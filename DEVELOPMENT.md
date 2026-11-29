@@ -33,6 +33,12 @@ Flags, combinable:
 
 Set `HAPPY_DEBUG_RENDERER_PORT` when a specific renderer CDP port is required.
 
+The development server accepts a Happy Agent built from source, which reports
+version `0.0.0`: start that daemon first and `pnpm dev` attaches to it. A
+built app keeps the released minimum unless its renderer is built with
+`HAPPY_ALLOW_SOURCE_AGENT=1`; `HAPPY_ALLOW_SOURCE_AGENT=0` keeps it under
+`pnpm dev` too.
+
 Other entries:
 
 ```sh

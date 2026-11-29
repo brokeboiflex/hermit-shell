@@ -35,6 +35,32 @@ function localWebVersionPlugin(build: NonNullable<typeof localWebBuild>): Plugin
     };
 }
 
+/**
+ * Whether the renderer accepts a Happy Agent built from source, which reports
+ * version 0.0.0 and so sits below every released minimum.
+ *
+ * The development server accepts one, so the app run from source works against
+ * a Happy Agent run from source with nothing to set. A build accepts one only
+ * when `HAPPY_ALLOW_SOURCE_AGENT=1` asks, which no release workflow does, so a
+ * packaged app keeps the released minimum. `HAPPY_ALLOW_SOURCE_AGENT=0` keeps
+ * it in development too.
+ */
+function sourceAgentPlugin(): Plugin {
+    return {
+        name: "happy-source-agent",
+        config(_config, { command }) {
+            const setting = process.env.HAPPY_ALLOW_SOURCE_AGENT;
+            return {
+                define: {
+                    __HAPPY_ALLOW_SOURCE_AGENT__: JSON.stringify(
+                        setting === "1" || (setting !== "0" && command === "serve"),
+                    ),
+                },
+            };
+        },
+    };
+}
+
 function profilerEntryPlugin(enabled: boolean): Plugin {
     return {
         name: "happy-profile-entry",
@@ -61,7 +87,6 @@ export default defineConfig({
     // runtime or reporting attribution that never attached.
     ...(profileBuild ? { server: { hmr: false } } : {}),
     define: {
-        __HAPPY_ALLOW_SOURCE_AGENT__: JSON.stringify(process.env.HAPPY_ALLOW_SOURCE_AGENT === "1"),
         __HAPPY_DESKTOP_PROFILE__: JSON.stringify(profileBuild),
         __HAPPY_LOCAL_WEB_BUILD_ID__: JSON.stringify(localWebBuild?.buildId ?? null),
         __HAPPY_LOCAL_WEB_VERSION__: JSON.stringify(localWebBuild?.version ?? null),
@@ -93,6 +118,7 @@ export default defineConfig({
         react(),
         babel({ presets: [reactCompilerPreset()] }),
         profilerEntryPlugin(profileBuild),
+        sourceAgentPlugin(),
         // Happy-ui's empty-state marks are drawn by a WASM Lottie renderer that
         // ships hardcoded CDN URLs for its binary. This cuts them out so the
         // renderer can only ever load the copy bundled here.
