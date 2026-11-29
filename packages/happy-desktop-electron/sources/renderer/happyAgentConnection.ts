@@ -140,6 +140,8 @@ export interface HappyAgentSession {
     readonly happyIntegration: () => HappyAgentIntegrationStore;
     /** Phones paired directly with this Happy Agent, and the pairing that adds one. */
     readonly mobileConnector: () => HappyAgentMobileConnectorStore;
+    /** This computer and the ones this Happy Agent is linked with. */
+    readonly mesh: () => import("happy-desktop-state").HappyAgentMeshStore;
     readonly profile: () => HappyAgentProfileStore | undefined;
     readonly providerUsage: HappyAgentProviderUsageStore | undefined;
     readonly providers: HappyAgentProvidersStore;
@@ -631,6 +633,7 @@ export function happyAgentConnectionOpen(input: {
                             ? pairingObserve.integration(client.happyIntegration())
                             : client.happyIntegration()),
                     mobileConnector: () => client.mobileConnector(),
+                    mesh: () => client.mesh(),
                     models: client.models,
                     profile: () => profileStore,
                     providerUsage: client.providerUsage(),

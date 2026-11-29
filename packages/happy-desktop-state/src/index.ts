@@ -64,6 +64,7 @@ export * from "./happyAgent/happyAgentGroupAccess.js";
 export * from "./happyAgent/happyAgentHost.js";
 export * from "./happyAgent/happyAgentIntegrationStore.js";
 export * from "./happyAgent/happyAgentMobileConnectorStore.js";
+export * from "./happyAgent/happyAgentMeshStore.js";
 export * from "./happyAgent/happyAgentInboxStore.js";
 export * from "./artifacts/artifactTypes.js";
 export { happyAgentArtifactBackground } from "./artifacts/artifactProject.js";

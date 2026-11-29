@@ -2,14 +2,16 @@ import type { HappyAgentHealth } from "./happyAgentSync.js";
 
 /**
  * Capabilities a surface gates on: artifact covers, a feed read for some kinds
- * of subject only, Gen UI secret forms, plugins, and payments.
+ * of subject only, Gen UI secret forms, plugins, payments, and the mesh of
+ * linked computers.
  */
 export type HappyAgentHealthCapabilityName =
     | "artifactCovers"
     | "feedSubjectFilter"
     | "artifactSecretActions"
     | "plugins"
-    | "payments";
+    | "payments"
+    | "mesh";
 
 /** Whether this daemon said it can; a daemon that has not said, or has not answered yet, cannot. */
 export function happyAgentHealthCapability(

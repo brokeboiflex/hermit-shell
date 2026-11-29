@@ -132,6 +132,7 @@ import {
     happyAgentMobileConnectorStoreCreate,
     type HappyAgentMobileConnectorStore,
 } from "./happyAgentMobileConnectorStore.js";
+import { happyAgentMeshStoreCreate, type HappyAgentMeshStore } from "./happyAgentMeshStore.js";
 import { happyAgentArtifactsCreate, type HappyAgentArtifacts } from "../artifacts/artifacts.js";
 import {
     happyAgentFeedCreate,
@@ -204,6 +205,12 @@ export interface HappyAgentWorkspaceClient {
     happyIntegration(): HappyAgentIntegrationStore;
     /** Phones paired directly with this Happy Agent, and the pairing that adds one. */
     mobileConnector(): HappyAgentMobileConnectorStore;
+    /**
+     * This computer and the ones this Happy Agent is linked with: what each
+     * offers, and waking one that sleeps. Materialized on first access; a Happy
+     * Agent without the mesh says so through the store.
+     */
+    mesh(): HappyAgentMeshStore;
     /** The one host-owned identity work is authored as. */
     profile(): HappyAgentProfileStore | undefined;
     /**
@@ -638,6 +645,7 @@ export function happyAgentWorkspaceClientCreate(
             client: deps.client,
             sync: deps.connection.sync,
         }));
+    let meshStore: HappyAgentMeshStore | undefined;
     let profileStore: HappyAgentProfileStore | undefined;
     let providersStore: HappyAgentProvidersStore | undefined;
     let pluginsStore: HappyAgentPluginsStore | undefined;
@@ -990,6 +998,14 @@ export function happyAgentWorkspaceClientCreate(
             if (disposed) throw new Error("The Happy Agent client is disposed.");
             return mobileConnectorStore();
         },
+        mesh() {
+            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            meshStore ??= happyAgentMeshStoreCreate({
+                client: deps.client,
+                sync: deps.connection.sync,
+            });
+            return meshStore;
+        },
         profile() {
             if (disposed) throw new Error("The Happy Agent client is disposed.");
             if (!deps.profileSource || !deps.profileActions || !deps.profilePhotoCodec)
@@ -1212,6 +1228,8 @@ export function happyAgentWorkspaceClientCreate(
             ownMobileConnectorStore?.[Symbol.dispose]();
             ownMobileConnectorStore = undefined;
             happyIntegrationStore = undefined;
+            meshStore?.[Symbol.dispose]();
+            meshStore = undefined;
             profileStore?.[Symbol.dispose]();
             profileStore = undefined;
             providersStore?.[Symbol.dispose]();
