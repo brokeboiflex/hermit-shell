@@ -4243,10 +4243,11 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                             source: "sse",
                         });
                         publishConnection("reconnecting");
-                    } else if (update.kind === "document") {
+                    } else if (update.kind === "document" || update.kind === "viewers") {
                         // A live document frame carries someone's typing to
                         // the document stores following it; it has no cursor
-                        // and is never journaled, so nothing here moves.
+                        // and is never journaled, so nothing here moves. A
+                        // viewers frame is as live and as cursorless.
                     } else {
                         reportDebug({
                             detail: debugDetail(eventDebugOf(update.event)),

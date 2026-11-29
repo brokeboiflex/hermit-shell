@@ -95,6 +95,8 @@ export function happyAgentSyncCreate() {
                     return;
                 if (input.kind === "update" && input.update.kind === "document" && !documents)
                     return;
+                // Nothing here views a target, so no follower takes presence frames.
+                if (input.kind === "update" && input.update.kind === "viewers") return;
                 if (input.kind === "bootstrap") queue.length = 0;
                 // A slow endpoint cannot accumulate an unbounded journal. The
                 // authoritative narrow read repairs discarded delivery hints.

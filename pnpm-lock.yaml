@@ -305,8 +305,8 @@ importers:
         specifier: ^0.34.49
         version: 0.34.52
       '@slopus/happy-agent-client':
-        specifier: 0.0.172
-        version: 0.0.172
+        specifier: file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-9b4d17491.tgz
+        version: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-9b4d17491.tgz
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1(patch_hash=dad7ef3811d9695542897805549d74c7e31a4042cb0ee6f913d221781a6ff0c4)
@@ -1528,6 +1528,10 @@ packages:
     resolution: {integrity: sha512-V1JJ1WTRUqHHrOSh597hURcMqVKVGL/ea3kv0gSnEdsEZ0/+VyPghM1lMNGc00z7CIQorSvbKpuJkxvuHbvdbg==}
     engines: {node: '>= 16'}
 
+  '@noble/hashes@1.8.0':
+    resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
+    engines: {node: ^14.21.3 || >=16}
+
   '@noble/hashes@2.2.0':
     resolution: {integrity: sha512-IYqDGiTXab6FniAgnSdZwgWbomxpy9FtYvLKs7wCUs2a8RkITG+DFGO1DM9cr+E3/RgADRpFjrKVaJ1z6sjtEg==}
     engines: {node: '>= 20.19.0'}
@@ -2381,8 +2385,9 @@ packages:
     resolution: {integrity: sha512-xNjm8bZwWyWJ46Z7azXyNIz2UWHNEXRIH2hI4SndhLpozESgUbhNJIFidNjqs+N6suxuUeCg+0aU/y/kmFejqw==}
     engines: {node: '>=20'}
 
-  '@slopus/happy-agent-client@0.0.172':
-    resolution: {integrity: sha512-8Nk1QCGYrqju4+Chk7kuxcGWykCbiv1col1zy5d1uhIVcCUWxgHSK3romPDApyll+WdMlPsBBjUj+csfvwSDNQ==}
+  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-9b4d17491.tgz':
+    resolution: {integrity: sha512-+XQ4Arv9JZpWX/BFqrlJ4IOebchssSm0Oss3UT14y8NPGH5BM3ycxVnBgC/O++fofSUBizWlWDgfOl+Um9uydA==, tarball: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-9b4d17491.tgz}
+    version: 0.0.186
     engines: {node: '>=20'}
 
   '@standard-schema/spec@1.1.0':
@@ -7370,6 +7375,8 @@ snapshots:
 
   '@noble/hashes@1.4.0': {}
 
+  '@noble/hashes@1.8.0': {}
+
   '@noble/hashes@2.2.0': {}
 
   '@oxc-parser/binding-android-arm-eabi@0.140.0':
@@ -7980,8 +7987,9 @@ snapshots:
       '@sinclair/typebox': 0.34.52
       parse5: 8.0.1
 
-  '@slopus/happy-agent-client@0.0.172':
+  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-9b4d17491.tgz':
     dependencies:
+      '@noble/hashes': 1.8.0
       '@sinclair/typebox': 0.34.52
       parse5: 8.0.1
 
