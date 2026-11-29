@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 import { desktopFlavorNames, desktopFlavorRead } from "./desktopFlavors.mjs";
 import { desktopBuildVersion } from "./release/desktopVersion.mjs";
 import { packagedFilesVerify, packagedMainModulesVerify } from "./verify-packaged-main-modules.mjs";
@@ -16,15 +16,28 @@ const packageJson = JSON.parse(await readFile(join(desktopDirectory, "package.js
 const releaseVersion = desktopBuildVersion(process.env.RELEASE_VERSION, packageJson.version);
 packageJson.version = releaseVersion;
 const localWebOrigin = "https://local.app.happy.engineering";
-const flavor = argument("--flavor", ["all", ...desktopFlavorNames], "all");
-const architecture = argument("--arch", ["all", "arm64", "x64"], "all");
+/*
+ * `--local` builds an app for this Mac alone: ad-hoc signed instead of the
+ * release team's Developer ID, not notarized, only the `.app` (no DMG or zip),
+ * for this Mac's architecture, and with a renderer that also accepts a Happy
+ * Agent run from source. It is never published and needs no credentials.
+ */
+const local = process.argv.includes("--local");
+const flavor = argument("--flavor", ["all", ...desktopFlavorNames], local ? "standard" : "all");
+const architecture = argument(
+    "--arch",
+    ["all", "arm64", "x64"],
+    local ? (process.arch === "x64" ? "x64" : "arm64") : "all",
+);
 const flavors = flavor === "all" ? desktopFlavorNames : [flavor];
 const architectures = architecture === "all" ? ["arm64", "x64"] : [architecture];
 
 if (process.platform !== "darwin")
     throw new Error("Signed Happy macOS releases must be built on macOS.");
-releaseEnvironmentValidate();
-await keychainSigningIdentityValidate();
+if (!local) {
+    releaseEnvironmentValidate();
+    await keychainSigningIdentityValidate();
+}
 
 await run("pnpm", ["desktop:assets"]);
 await run("pnpm", ["--dir", "packages/happy-desktop-electron", "typecheck"]);
@@ -43,7 +56,11 @@ for (const selectedFlavorName of flavors) {
     // build writes it; without it every artifact diff and code quote renders as plain text.
     await run("pnpm", ["--dir", "packages/happy-desktop-electron", "build:artifact-code"]);
     if (selectedFlavorName === "standard")
-        await run("pnpm", ["--dir", "packages/happy-desktop-electron", "exec", "vite", "build"]);
+        await run(
+            "pnpm",
+            ["--dir", "packages/happy-desktop-electron", "exec", "vite", "build"],
+            local ? { HAPPY_ALLOW_SOURCE_AGENT: "1" } : {},
+        );
     await run(
         "pnpm",
         [
@@ -98,7 +115,7 @@ for (const selectedFlavorName of flavors) {
             projectDir: join(desktopDirectory, staging),
             publish: "never",
             targets: Platform.MAC.createTarget(
-                ["dmg", "zip"],
+                local ? ["dir"] : ["dmg", "zip"],
                 ...architectures.map((value) => (value === "arm64" ? Arch.arm64 : Arch.x64)),
             ),
         });
@@ -106,7 +123,7 @@ for (const selectedFlavorName of flavors) {
         await rm(join(desktopDirectory, staging), { force: true, recursive: true });
     }
     await releaseVerify(selectedFlavor, output);
-    if (architectures.length === 2)
+    if (!local && architectures.length === 2)
         await run(
             process.execPath,
             ["scripts/create-mac-update-manifest.mjs", selectedFlavorName],
@@ -117,7 +134,9 @@ for (const selectedFlavorName of flavors) {
 }
 
 console.log(
-    `Built, signed, notarized, stapled, and verified ${flavors.join(", ")} for ${architectures.join(", ")}.`,
+    local
+        ? `Built, ad-hoc signed, and verified ${flavors.join(", ")} for ${architectures.join(", ")} (local, not notarized).`
+        : `Built, signed, notarized, stapled, and verified ${flavors.join(", ")} for ${architectures.join(", ")}.`,
 );
 
 function builderConfiguration(base, output, app, flavorName, selectedFlavor) {
@@ -130,6 +149,28 @@ function builderConfiguration(base, output, app, flavorName, selectedFlavor) {
         productName: selectedFlavor.productName,
         artifactName: `${selectedFlavor.artifactPrefix}-\${version}-\${arch}.\${ext}`,
         beforeBuild: () => false,
+        // electron-builder writes the updater's configuration only for the
+        // targets it publishes (DMG, zip). A local build packs just the `.app`,
+        // so it writes the same file itself, before the app is signed.
+        ...(local
+            ? {
+                  afterPack: (context) =>
+                      writeFile(
+                          join(
+                              context.appOutDir,
+                              `${selectedFlavor.productName}.app`,
+                              "Contents",
+                              "Resources",
+                              "app-update.yml",
+                          ),
+                          stringify({
+                              ...structuredClone(base.publish),
+                              channel: selectedFlavor.channel,
+                              updaterCacheDirName: selectedFlavor.updaterCacheDirName,
+                          }),
+                      ),
+              }
+            : {}),
         electronVersion: packageJson.devDependencies.electron.replace(/^\D+/u, ""),
         directories: {
             buildResources,
@@ -165,6 +206,8 @@ function builderConfiguration(base, output, app, flavorName, selectedFlavor) {
             entitlements,
             entitlementsInherit: entitlements,
             icon,
+            // Ad-hoc: signed for this Mac only, with no identity from the keychain.
+            ...(local ? { identity: "-", notarize: false } : {}),
         },
         publish: { ...structuredClone(base.publish), channel: selectedFlavor.channel },
     };
@@ -217,6 +260,8 @@ async function releaseVerify(selectedFlavor, output) {
             "dist/artifact-code/code.js",
         ]);
         await run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", application]);
+        // A local build is neither notarized nor packed into a DMG.
+        if (local) continue;
         await staplerValidate(application);
         await run("spctl", ["--assess", "--type", "execute", "--verbose=4", application]);
         await run("hdiutil", ["verify", dmg]);
