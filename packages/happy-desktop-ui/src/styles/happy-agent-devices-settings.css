@@ -194,3 +194,151 @@
     --happy-button-label-y: 0px;
     flex: none;
 }
+
+/*
+ * File transfers — what agents move between the computers. A transfer is one
+ * row of a settings group, built like a computer's: a head (tile, what is
+ * moved and where, its state and Cancel at the trailing edge) and, under it,
+ * a progress track over two lines of detail. No state changes a row's size:
+ * Cancel's box is held where it is not offered, and the detail
+ * is always two text lines tall.
+ */
+
+.happy-agent-transfers {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.happy-agent-transfer {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--divider);
+}
+
+.happy-agent-transfer__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.happy-agent-transfer__identity {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+/* The name of what moved is the agent's own text: it ends in an ellipsis, never sets the row's width. */
+.happy-agent-transfer__name {
+    overflow: hidden;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The computer gives way before the time does not. */
+.happy-agent-transfer__where {
+    display: flex;
+    min-width: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.happy-agent-transfer__computer {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.happy-agent-transfer__when {
+    flex: none;
+    white-space: pre;
+}
+
+.happy-agent-transfer__state {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+
+.happy-agent-transfer__action {
+    display: flex;
+}
+
+.happy-agent-transfer__action[data-shown="false"] {
+    visibility: hidden;
+}
+
+/* A working button swaps its glyph for a spinner; the label keeps its width. */
+.happy-agent-transfer__action .happy-button__icon {
+    justify-content: center;
+}
+
+/* Under the name, past the 28px tile and its gap. */
+.happy-agent-transfer__detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 42px;
+    padding-left: 40px;
+}
+
+.happy-agent-transfer__track {
+    overflow: hidden;
+    flex: none;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--divider);
+}
+
+.happy-agent-transfer__fill {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--status-connecting);
+}
+
+.happy-agent-transfer__track[data-status="completed"] .happy-agent-transfer__fill {
+    background: var(--status-connected);
+}
+
+.happy-agent-transfer__track[data-status="failed"] .happy-agent-transfer__fill {
+    background: var(--status-error);
+}
+
+.happy-agent-transfer__track[data-status="cancelled"] .happy-agent-transfer__fill,
+.happy-agent-transfer__track[data-status="ended"] .happy-agent-transfer__fill,
+.happy-agent-transfer__track[data-status="waiting"] .happy-agent-transfer__fill {
+    background: var(--status-default);
+}
+
+.happy-agent-transfer__text {
+    display: -webkit-box;
+    overflow: hidden;
+    min-width: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.happy-agent-transfer__text[data-tone="problem"] {
+    color: var(--text-destructive);
+}

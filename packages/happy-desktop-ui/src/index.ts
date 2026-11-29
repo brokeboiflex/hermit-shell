@@ -1024,6 +1024,8 @@ export {
 export {
     HappyAgentDevicesSettings,
     type HappyAgentDevice,
+    type HappyAgentDeviceComfyui,
+    type HappyAgentDeviceComfyuiModels,
     type HappyAgentDeviceDetails,
     type HappyAgentDeviceGraphics,
     type HappyAgentDeviceWake,
@@ -1033,6 +1035,14 @@ export {
     type HappyAgentDevicesState,
     type HappyAgentLinkedDevice,
 } from "./pages/settings/HappyAgentDevicesSettings";
+export {
+    HappyAgentTransfers,
+    type HappyAgentTransfer,
+    type HappyAgentTransferCancel,
+    type HappyAgentTransferStatus,
+    type HappyAgentTransfersProps,
+    type HappyAgentTransfersState,
+} from "./pages/settings/HappyAgentTransfers";
 export {
     HappyAgentDeviceAddDialog,
     type HappyAgentDeviceAddDialogProps,

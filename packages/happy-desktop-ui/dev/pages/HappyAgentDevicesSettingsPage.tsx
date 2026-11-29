@@ -8,6 +8,8 @@ import {
     type HappyAgentDevicesState,
     type HappyAgentLinkedDevice,
     type HappyAgentSettingsCategory,
+    type HappyAgentTransfer,
+    type HappyAgentTransfersState,
 } from "../../src";
 import { ComponentPage, FullScreenSpecimen } from "../kit";
 import { deviceCodeFixture } from "./happyAgentDeviceFixtures";
@@ -44,7 +46,6 @@ const macDetails: HappyAgentDeviceDetails = {
     processor: { model: "Apple M4 Pro", cores: 14 },
     memoryBytes: 64 * GIB,
     graphics: [{ name: "Apple M4 Pro" }],
-    services: [],
 };
 
 const pcDetails: HappyAgentDeviceDetails = {
@@ -53,7 +54,14 @@ const pcDetails: HappyAgentDeviceDetails = {
     processor: { model: "AMD Ryzen 9 7950X", cores: 32 },
     memoryBytes: 64 * GIB,
     graphics: [{ name: "NVIDIA GeForce RTX 4090", memoryBytes: 25_757_220_864 }],
-    services: [],
+    comfyui: {
+        version: "0.46.0",
+        models: [
+            { kind: "checkpoints", total: 12, truncated: false },
+            { kind: "loras", total: 30, truncated: false },
+            { kind: "vae", total: 1, truncated: false },
+        ],
+    },
 };
 
 const nasDetails: HappyAgentDeviceDetails = {
@@ -62,7 +70,6 @@ const nasDetails: HappyAgentDeviceDetails = {
     processor: { model: "Intel N100", cores: 4 },
     memoryBytes: 16 * GIB,
     graphics: [],
-    services: [],
 };
 
 const self: HappyAgentDevice = {
@@ -132,7 +139,6 @@ const laptopNoWake: HappyAgentLinkedDevice = {
         processor: { model: "Apple M3", cores: 8 },
         memoryBytes: 16 * GIB,
         graphics: [{ name: "Apple M3" }],
-        services: [],
     },
 };
 
@@ -169,7 +175,15 @@ const longNames: HappyAgentLinkedDevice = {
             },
             { name: "ASPEED Graphics Family" },
         ],
-        services: ["ComfyUI", "Model library"],
+        comfyui: {
+            version: "0.46.0-nightly.20261128.build.7f3c9a1b2d4e5f60718293a4b5c6d7e8",
+            models: [
+                { kind: "checkpoints", total: 214, truncated: true },
+                { kind: "loras", total: 1280, truncated: true },
+                { kind: "upscale_models", total: 3, truncated: false },
+                { kind: "style_models", total: 2, truncated: false },
+            ],
+        },
     },
 };
 
@@ -202,6 +216,172 @@ const everyState: readonly HappyAgentLinkedDevice[] = [
     { ...justLinked, id: "just-linked" },
 ];
 
+const MIB = 1024 ** 2;
+
+/** What the Happy Agent's transfer record carries, named as a person sees it. */
+function transfer(
+    id: string,
+    rest: Omit<HappyAgentTransfer, "id" | "computer" | "direction" | "source" | "name"> &
+        Partial<Pick<HappyAgentTransfer, "computer" | "direction" | "source" | "name">>,
+): HappyAgentTransfer {
+    return {
+        id,
+        computer: "Gaming PC",
+        direction: "incoming",
+        source: "C:\\Users\\steve\\ComfyUI\\output\\portraits",
+        name: "portraits",
+        ...rest,
+    };
+}
+
+const moving = transfer("moving", {
+    status: "moving",
+    destination: "/Users/steve/Pictures/portraits",
+    filesDone: 7,
+    filesFailed: 0,
+    filesTotal: 24,
+    bytesDone: 612 * MIB,
+    bytesTotal: 2 * GIB,
+    at: NOW - 3 * MINUTE,
+});
+
+const sending = transfer("sending", {
+    direction: "outgoing",
+    computer: "NAS",
+    name: "reference-photos.zip",
+    source: "/Users/steve/Documents/reference-photos.zip",
+    status: "moving",
+    filesDone: 0,
+    filesFailed: 0,
+    filesTotal: 1,
+    bytesDone: 38 * MIB,
+    bytesTotal: 480 * MIB,
+    at: NOW - 40_000,
+});
+
+const queued = transfer("queued", {
+    direction: "outgoing",
+    name: "workflow.json",
+    source: "/Users/steve/Documents/workflow.json",
+    status: "queued",
+    filesDone: 0,
+    filesFailed: 0,
+    filesTotal: 0,
+    bytesDone: 0,
+    bytesTotal: 0,
+    at: NOW - 5_000,
+});
+
+const paused = transfer("paused", {
+    name: "checkpoints",
+    source: "D:\\models\\checkpoints",
+    status: "waiting",
+    reason: "Gaming PC went offline.",
+    filesDone: 2,
+    filesFailed: 0,
+    filesTotal: 9,
+    bytesDone: 9 * GIB,
+    bytesTotal: 41 * GIB,
+    at: NOW - 20 * MINUTE,
+});
+
+const done = transfer("done", {
+    name: "portraits",
+    status: "completed",
+    destination: "/Users/steve/Pictures/portraits",
+    filesDone: 24,
+    filesFailed: 0,
+    filesTotal: 24,
+    bytesDone: 2 * GIB,
+    bytesTotal: 2 * GIB,
+    at: NOW - 8 * MINUTE,
+});
+
+const doneWithFailures = transfer("done-failures", {
+    name: "renders",
+    status: "completed",
+    filesDone: 40,
+    filesFailed: 2,
+    filesTotal: 40,
+    bytesDone: 3 * GIB,
+    bytesTotal: 3 * GIB,
+    at: NOW - 50 * MINUTE,
+});
+
+const failed = transfer("failed", {
+    direction: "outgoing",
+    computer: "NAS",
+    name: "reference-photos.zip",
+    source: "/Users/steve/Documents/reference-photos.zip",
+    status: "failed",
+    reason: "NAS has no room for 480 MB at /volume1/incoming: 112 MB is free.",
+    filesDone: 0,
+    filesFailed: 1,
+    filesTotal: 1,
+    bytesDone: 0,
+    bytesTotal: 480 * MIB,
+    at: NOW - 2 * HOUR,
+});
+
+const cancelled = transfer("cancelled", {
+    name: "checkpoints",
+    source: "D:\\models\\checkpoints",
+    status: "cancelled",
+    reason: "Cancelled on request.",
+    filesDone: 3,
+    filesFailed: 0,
+    filesTotal: 9,
+    bytesDone: 12 * GIB,
+    bytesTotal: 41 * GIB,
+    at: NOW - 3 * HOUR,
+});
+
+const longTransfer = transfer("long", {
+    computer:
+        "Render farm workstation in the basement rack, second shelf from the top, the loud one",
+    name: "final-delivery-2026-11-28-client-review-round-three-with-every-alternate-crop-and-colour-grade.zip",
+    source: "C:\\Users\\steve\\Projects\\Clients\\Example Studio\\Deliveries\\final-delivery-2026-11-28-client-review-round-three-with-every-alternate-crop-and-colour-grade.zip",
+    destination:
+        "/Users/steve/Downloads/final-delivery-2026-11-28-client-review-round-three-with-every-alternate-crop-and-colour-grade.zip",
+    status: "failed",
+    reason: "The other computer closed the connection while sending part 7 of 12, after it had waited for the disk to catch up for longer than the Happy Agent is willing to wait.",
+    filesDone: 1,
+    filesFailed: 1,
+    filesTotal: 1,
+    bytesDone: 3 * GIB,
+    bytesTotal: 9 * GIB,
+    at: NOW - 26 * HOUR,
+});
+
+const longMoving = transfer("long-moving", {
+    computer: longTransfer.computer,
+    name: longTransfer.name,
+    source: longTransfer.source,
+    status: "moving",
+    filesDone: 1,
+    filesFailed: 0,
+    filesTotal: 3,
+    bytesDone: 3 * GIB,
+    bytesTotal: 27 * GIB,
+    at: NOW - MINUTE,
+});
+
+/** Three moving, then the ten most recent that ended, as the store hands them over. */
+const manyTransfers: readonly HappyAgentTransfer[] = [
+    sending,
+    moving,
+    paused,
+    ...Array.from({ length: 10 }, (_, index): HappyAgentTransfer => {
+        const base = [done, doneWithFailures, failed, cancelled][index % 4]!;
+        return { ...base, id: `recent-${index}`, at: NOW - (index + 1) * 2 * HOUR };
+    }),
+];
+
+const ready = (transfers: readonly HappyAgentTransfer[]): HappyAgentTransfersState => ({
+    kind: "ready",
+    transfers,
+});
+
 const codeOnShow: HappyAgentDeviceAdding = {
     side: "show",
     shown: {
@@ -223,6 +403,8 @@ interface Screen {
     readonly unavailable?: string;
     readonly adding?: HappyAgentDeviceAdding;
     readonly removal?: HappyAgentDeviceRemoval;
+    /** Absent: the Happy Agent keeps no transfers, and the group is left out. */
+    readonly transfers?: HappyAgentTransfersState;
     /** Also shown at the Electron minimum window. */
     readonly narrow?: boolean;
     readonly height?: number;
@@ -366,6 +548,127 @@ const screens: readonly Screen[] = [
         devices: { kind: "ready", self, linked: [] },
     },
     {
+        name: "comfyui",
+        label: "Computers that offer ComfyUI",
+        detail: "The Images line says so with counts; this computer, which has none, says it is not available",
+        devices: { kind: "ready", self, linked: [pcOnline, nasOnline], linkable: true },
+        narrow: true,
+        height: 760,
+    },
+    {
+        name: "comfyui-truncated",
+        label: "ComfyUI with long lists",
+        detail: "A list that was cut short, and a kind with no word of its own, end in “and more”",
+        devices: { kind: "ready", self, linked: [longNames], linkable: true },
+        height: 960,
+    },
+    {
+        name: "transfers-loading",
+        label: "Transfers, reading",
+        detail: "The group is there as soon as the Happy Agent says it keeps transfers",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: { kind: "loading" },
+        height: 900,
+    },
+    {
+        name: "transfers-read-failed",
+        label: "Transfers, read failed",
+        detail: "It is asked for again by itself",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: {
+            kind: "read-failed",
+            message: "The Happy Agent did not answer. Trying again.",
+        },
+        height: 900,
+    },
+    {
+        name: "transfers-empty",
+        label: "No transfers yet",
+        detail: "Agents start transfers; there is nothing to start here",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: ready([]),
+        narrow: true,
+        height: 900,
+    },
+    {
+        name: "transfers-unsupported",
+        label: "Happy Agent without transfers",
+        detail: "No capability, no group: the page is as it was",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        height: 900,
+    },
+    {
+        name: "transfers-running",
+        label: "Transfers moving",
+        detail: "Coming and going, waiting to start, paused: each with Cancel, in one row size",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: ready([queued, sending, moving, paused]),
+        narrow: true,
+        height: 1240,
+    },
+    {
+        name: "transfers-ended",
+        label: "Transfers that ended",
+        detail: "Done, done with two files failed, failed with the reason, cancelled; Cancel’s place is held",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: ready([moving, done, doneWithFailures, failed, cancelled]),
+        narrow: true,
+        height: 1360,
+    },
+    {
+        name: "transfers-cancel-pending",
+        label: "Cancel on its way",
+        detail: "The button works and the row says so; nothing moves",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: ready([{ ...moving, cancel: { status: "pending" } }, done]),
+        height: 900,
+    },
+    {
+        name: "transfers-cancel-failed",
+        label: "Cancel refused",
+        detail: "The reason in the Happy Agent’s words; Cancel can be tried again",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: ready([
+            {
+                ...moving,
+                cancel: {
+                    status: "failed",
+                    message: "Only the owner of this Happy Agent may cancel a transfer.",
+                },
+            },
+            done,
+        ]),
+        narrow: true,
+        height: 900,
+    },
+    {
+        name: "transfers-long",
+        label: "Long names and a long reason",
+        detail: "Names end in an ellipsis, the reason in two lines, the full path on hover",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: ready([longMoving, longTransfer]),
+        narrow: true,
+        height: 1000,
+    },
+    {
+        name: "transfers-many",
+        label: "Many transfers",
+        detail: "Three moving, then the ten most recent; older ones are not kept",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: ready(manyTransfers),
+        narrow: true,
+        height: 2400,
+    },
+    {
+        name: "transfers-unavailable",
+        label: "Transfers, Happy Agent unreachable",
+        detail: "Cancel waits for the connection",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        transfers: ready([moving, done]),
+        unavailable: "This computer’s Happy Agent is reconnecting.",
+        height: 900,
+    },
+    {
         name: "add-show",
         label: "Add device, before a code",
         detail: "The dialog over the page; nothing is asked of the Happy Agent yet",
@@ -486,6 +789,10 @@ export function HappyAgentDevicesSettingsPage() {
                                             onDeviceAddAssist={asked}
                                             onDeviceRemoveAssist={asked}
                                             onDeviceWake={noop}
+                                            onTransferCancel={noop}
+                                            {...(screen.transfers
+                                                ? { transfers: screen.transfers }
+                                                : {})}
                                             onWakeAssist={asked}
                                             {...(screen.adding ? { adding: screen.adding } : {})}
                                             {...(screen.removal ? { removal: screen.removal } : {})}

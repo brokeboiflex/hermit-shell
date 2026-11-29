@@ -19,6 +19,7 @@ import {
     HappyAgentDeviceRemoveDialog,
     type HappyAgentDeviceRemoval,
 } from "./HappyAgentDeviceRemoveDialog";
+import { HappyAgentTransfers, type HappyAgentTransfersState } from "./HappyAgentTransfers";
 import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 
@@ -26,6 +27,22 @@ import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 export interface HappyAgentDeviceGraphics {
     readonly name: string;
     readonly memoryBytes?: number;
+}
+
+/** One kind of model file the ComfyUI of a computer has installed. */
+export interface HappyAgentDeviceComfyuiModels {
+    /** ComfyUI's own folder name: `checkpoints`, `loras`, `upscale_models`, and so on. */
+    readonly kind: string;
+    /** How many files of this kind are installed, all of them. */
+    readonly total: number;
+    /** The list of their names was cut short. */
+    readonly truncated: boolean;
+}
+
+/** A ComfyUI that answers on a computer, which can then generate images. */
+export interface HappyAgentDeviceComfyui {
+    readonly version: string;
+    readonly models: readonly HappyAgentDeviceComfyuiModels[];
 }
 
 /** What a computer said about itself the last time it described itself. */
@@ -36,8 +53,8 @@ export interface HappyAgentDeviceDetails {
     readonly processor: { readonly model: string; readonly cores: number };
     readonly memoryBytes: number;
     readonly graphics: readonly HappyAgentDeviceGraphics[];
-    /** What it runs for the others beyond its hardware, by name. */
-    readonly services: readonly string[];
+    /** Present only while ComfyUI answers on it. */
+    readonly comfyui?: HappyAgentDeviceComfyui;
 }
 
 /** One computer: this one, or one linked with it. */
@@ -151,6 +168,12 @@ export interface HappyAgentDevicesSettingsProps {
     onDeviceRemoveClose?(): void;
     /** Hands a refused removal to the Chief of Staff. */
     onDeviceRemoveAssist?(): Promise<void>;
+    /**
+     * The file transfers between the computers. Absent where the Happy Agent
+     * keeps none, when the group is left out rather than shown empty.
+     */
+    readonly transfers?: HappyAgentTransfersState;
+    onTransferCancel?(id: string): void;
 }
 
 /**
@@ -269,6 +292,14 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
                     )}
                 </HappyAgentSettingsSection>
             )}
+            {props.transfers ? (
+                <HappyAgentTransfers
+                    now={props.now}
+                    onTransferCancel={(id) => props.onTransferCancel?.(id)}
+                    transfers={props.transfers}
+                    {...(props.unavailable === undefined ? {} : { unavailable: props.unavailable })}
+                />
+            ) : null}
             {linkable && props.adding ? (
                 <HappyAgentDeviceAddDialog
                     adding={props.adding}
@@ -538,7 +569,44 @@ function DeviceIdentity(props: {
     );
 }
 
-const UNSHARED = ["Processor", "Memory", "Graphics"] as const;
+const UNSHARED = ["Processor", "Memory", "Graphics", "Images"] as const;
+
+const COMFYUI_MODEL_WORDS: Record<string, readonly [string, string]> = {
+    checkpoints: ["checkpoint", "checkpoints"],
+    diffusion_models: ["diffusion model", "diffusion models"],
+    loras: ["LoRA", "LoRAs"],
+    vae: ["VAE", "VAEs"],
+    text_encoders: ["text encoder", "text encoders"],
+    controlnet: ["ControlNet", "ControlNets"],
+    upscale_models: ["upscaler", "upscalers"],
+    background_removal: ["background remover", "background removers"],
+};
+
+/**
+ * What ComfyUI gives a person to work with, in one line: that it generates
+ * images, its version and how
+ * many models of each kind it has. A kind this build has no word for, and a
+ * list that was cut short, are "and more": no count is passed off as the whole.
+ */
+function comfyuiText(comfyui: HappyAgentDeviceComfyui): string {
+    const counted = comfyui.models.flatMap((models) => {
+        const words = COMFYUI_MODEL_WORDS[models.kind];
+        if (words === undefined || models.total === 0) return [];
+        return [
+            `${models.total.toLocaleString("en-US")} ${models.total === 1 ? words[0] : words[1]}`,
+        ];
+    });
+    const more = comfyui.models.some(
+        (models) => models.truncated || COMFYUI_MODEL_WORDS[models.kind] === undefined,
+    );
+    const models =
+        counted.length === 0
+            ? more
+                ? "more models"
+                : "no models yet"
+            : `${counted.join(", ")}${more ? " and more" : ""}`;
+    return `Can generate images with ComfyUI ${comfyui.version} · ${models}`;
+}
 
 /**
  * What the computer offers, in the words a person would use for it. `held`
@@ -604,16 +672,17 @@ function DeviceOffers(props: {
                     )}
                 </dd>
             </Box>
-            {details.services.length === 0 ? null : (
-                <Box className="happy-agent-computer__offer">
-                    <dt>Services</dt>
-                    <dd>
-                        {details.services.map((service) => (
-                            <span key={service}>{service}</span>
-                        ))}
-                    </dd>
-                </Box>
-            )}
+            {/* Always a line: ComfyUI comes and goes with the computer, and its row keeps its size. */}
+            <Box className="happy-agent-computer__offer">
+                <dt>Images</dt>
+                <dd>
+                    {details.comfyui === undefined ? (
+                        <span className="happy-agent-computer__none">Not available</span>
+                    ) : (
+                        <span>{comfyuiText(details.comfyui)}</span>
+                    )}
+                </dd>
+            </Box>
         </dl>
     );
 }

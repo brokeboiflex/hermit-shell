@@ -1030,6 +1030,9 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                 // so both last only while the category is the one on screen.
                 <AppDevicesSettings
                     mesh={host?.session?.mesh?.() ?? happyAgentMeshStoreNoop}
+                    {...(host?.session?.meshTransfers
+                        ? { transfers: host.session.meshTransfers() }
+                        : {})}
                     online={happyAgentOnline}
                     {...(sessionClock ? { clock: sessionClock } : {})}
                     {...(hostWorkspace

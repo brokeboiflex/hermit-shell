@@ -10,7 +10,11 @@ import type {
     HappyAgentMeshNodeWake,
     HappyAgentMeshSnapshot,
     HappyAgentMeshStore,
+    HappyAgentMeshTransfer,
+    HappyAgentMeshTransferSnapshot,
+    HappyAgentMeshTransferStore,
 } from "happy-desktop-state";
+import { happyAgentMeshComfyui } from "happy-desktop-state";
 import {
     HappyAgentDevicesSettings,
     type HappyAgentDevice,
@@ -23,10 +27,13 @@ import {
     type HappyAgentDeviceWake,
     type HappyAgentDevicesState,
     type HappyAgentLinkedDevice,
+    type HappyAgentTransfer,
+    type HappyAgentTransfersState,
 } from "happy-desktop-ui";
 
 const noSubscribe = () => () => undefined;
 const clockStopped = () => 0;
+const emptyTransfersGet = (): undefined => undefined;
 
 /**
  * The Devices category for one Happy Agent. It owns the one subscription to
@@ -42,6 +49,11 @@ const clockStopped = () => 0;
  */
 export function AppDevicesSettings(props: {
     readonly mesh: HappyAgentMeshStore;
+    /**
+     * The file transfers between the computers. Absent where there is no
+     * Happy Agent, when the page has no such group.
+     */
+    readonly transfers?: HappyAgentMeshTransferStore;
     /** Absent while there is no Happy Agent, when nothing shown is timed. */
     readonly clock?: HappyAgentClockStore;
     readonly unavailable?: string;
@@ -56,12 +68,24 @@ export function AppDevicesSettings(props: {
         props.clock?.get ?? clockStopped,
         props.clock?.get ?? clockStopped,
     );
+    const transfers = props.transfers;
+    const transferSnapshot = useSyncExternalStore(
+        transfers?.subscribe ?? noSubscribe,
+        transfers?.get ?? emptyTransfersGet,
+        transfers?.get ?? emptyTransfersGet,
+    );
     const ask = props.chiefOfStaffAsk;
     const nodes = snapshot.mesh.kind === "ready" ? snapshot.mesh.nodes : [];
     return (
         <HappyAgentDevicesSettings
             devices={appDevicesProject(snapshot)}
             now={now}
+            {...(transferSnapshot === undefined
+                ? {}
+                : transfersProject(transferSnapshot, snapshot))}
+            onTransferCancel={(id) => {
+                if (props.online()) transfers?.transferCancel(id);
+            }}
             onDeviceWake={(id) => {
                 if (props.online()) mesh.nodeWake(id);
             }}
@@ -142,6 +166,88 @@ function appDevicesProject(snapshot: HappyAgentMeshSnapshot): HappyAgentDevicesS
     };
 }
 
+/**
+ * The file transfers as the page shows them, with each other computer named
+ * from the live list. Absent for a Happy Agent that keeps none, so the page
+ * has no group rather than an empty one.
+ */
+function transfersProject(
+    transfers: HappyAgentMeshTransferSnapshot,
+    mesh: HappyAgentMeshSnapshot,
+): { readonly transfers?: HappyAgentTransfersState } {
+    const read = transfers.transfers;
+    if (read.kind === "unsupported") return {};
+    if (read.kind !== "ready") return { transfers: read };
+    const nodes = mesh.mesh.kind === "ready" ? mesh.mesh.nodes : [];
+    return {
+        transfers: {
+            kind: "ready",
+            transfers: read.transfers.map(
+                (transfer): HappyAgentTransfer => transferProject(transfer, transfers, nodes),
+            ),
+        },
+    };
+}
+
+/** The last part of a path as the computer it is on writes it: `/` or `\` between names. */
+function pathName(path: string): string {
+    const parts = path.split(/[\\/]+/).filter((part) => part !== "");
+    return parts.at(-1) ?? path;
+}
+
+function transferProject(
+    transfer: HappyAgentMeshTransfer,
+    transfers: HappyAgentMeshTransferSnapshot,
+    nodes: readonly HappyAgentMeshNode[],
+): HappyAgentTransfer {
+    const cancel = transfers.cancels.get(transfer.id);
+    const ended = transfer.finishedAt !== null;
+    return {
+        id: transfer.id,
+        direction: transfer.direction,
+        computer: nodeName(nodes, transfer.nodeId),
+        // The item is named where it is written once that is settled, which carries a rename.
+        name: pathName(transfer.destination ?? transfer.source),
+        source: transfer.source,
+        ...(transfer.destination === null ? {} : { destination: transfer.destination }),
+        status: transferStatus(transfer.state, ended),
+        ...(transfer.error === null ? {} : { reason: transfer.error }),
+        filesDone: transfer.filesDone,
+        filesFailed: transfer.filesFailed,
+        filesTotal: transfer.filesTotal,
+        bytesDone: transfer.bytesDone,
+        bytesTotal: transfer.bytesTotal,
+        at: ended && transfer.finishedAt !== null ? transfer.finishedAt : transfer.createdAt,
+        ...(cancel === undefined
+            ? {}
+            : {
+                  cancel:
+                      cancel.kind === "pending"
+                          ? { status: "pending" as const }
+                          : { status: "failed" as const, message: cancel.message },
+              }),
+    };
+}
+
+/** A transfer has ended exactly when it has a finish time; the state only says how. */
+function transferStatus(state: string, ended: boolean): HappyAgentTransfer["status"] {
+    if (ended) {
+        return state === "completed" || state === "failed" || state === "cancelled"
+            ? state
+            : "ended";
+    }
+    switch (state) {
+        case "queued":
+            return "queued";
+        case "running":
+            return "moving";
+        case "waiting":
+            return "waiting";
+        default:
+            return "active";
+    }
+}
+
 /** A computer is called what it calls itself; before it has said, `unnamed`. */
 function deviceProject(node: HappyAgentMeshNode, unnamed: string): HappyAgentDevice {
     return {
@@ -163,10 +269,15 @@ function detailsProject(
             name: gpu.name,
             ...(gpu.vramBytes === null ? {} : { memoryBytes: gpu.vramBytes }),
         })),
-        // The record's `services` names none yet. Each service the client comes
-        // to type gets its name here; a property it does not type is not read.
-        services: [],
+        ...comfyuiProject(record),
     };
+}
+
+function comfyuiProject(
+    record: NonNullable<HappyAgentMeshNode["record"]>,
+): Pick<HappyAgentDeviceDetails, "comfyui"> {
+    const comfyui = happyAgentMeshComfyui(record);
+    return comfyui === undefined ? {} : { comfyui };
 }
 
 function nodeName(nodes: readonly HappyAgentMeshNode[], nodeId: string): string {

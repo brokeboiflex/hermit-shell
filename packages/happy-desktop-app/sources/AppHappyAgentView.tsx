@@ -667,6 +667,8 @@ export interface AppHappyAgentSession {
     readonly mobileConnector?: () => import("happy-desktop-state").HappyAgentMobileConnectorStore;
     /** This computer and the ones this Happy Agent is linked with, as the Devices settings show them. */
     readonly mesh?: () => import("happy-desktop-state").HappyAgentMeshStore;
+    /** The file transfers between this computer and the ones linked with it. */
+    readonly meshTransfers?: () => import("happy-desktop-state").HappyAgentMeshTransferStore;
     readonly workspace: HappyAgentWorkspaceStore;
     /**
      * Every question this Happy Agent's agents are waiting on. Absent when the machine
