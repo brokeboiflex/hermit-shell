@@ -30,7 +30,11 @@ import {
     type HappyDaemonPaths,
 } from "./happyAgentBinaryPaths";
 
-const HAPPY_AGENT_RELEASES_URL = "https://api.github.com/repos/slopus/happy-agent/releases";
+/**
+ * This fork's own Happy Agent releases. Upstream's are never offered: they lack
+ * the fork's features, so moving onto one would take them away.
+ */
+const HAPPY_AGENT_RELEASES_URL = "https://api.github.com/repos/brokeboiflex/happy-agent/releases";
 const HAPPY_AGENT_LATEST_RELEASE_URL = `${HAPPY_AGENT_RELEASES_URL}/latest`;
 const RELEASE_PAGE_SIZE = 100;
 const MAXIMUM_ARCHIVE_BYTES = 512 * 1024 * 1024;
@@ -63,6 +67,26 @@ export class HappyAgentDownloadError extends Error {
         super(message, options);
         this.name = "HappyAgentDownloadError";
     }
+}
+
+/**
+ * Nothing this machine could run is published: the repository has no release
+ * yet, or none for this platform and channel. That is the absence of an update,
+ * not a failed lookup, so a machine already running a Happy Agent stays quiet.
+ */
+export class HappyAgentNoReleasesError extends HappyAgentDownloadError {
+    constructor(message = "No Happy Agent releases are published yet.", options?: ErrorOptions) {
+        super(message, "release_unavailable", undefined, options);
+        this.name = "HappyAgentNoReleasesError";
+    }
+}
+
+/**
+ * Whether a lookup or resolution found nothing to use: GitHub answered 404, or a
+ * release offers nothing for this machine and channel.
+ */
+function releaseMissing(error: unknown): boolean {
+    return error instanceof HappyAgentDownloadError && error.code === "release_unavailable";
 }
 
 interface ReleaseAsset {
@@ -140,6 +164,7 @@ export async function happyAgentReleaseVersion(
 
 /**
  * A nonempty, version-ordered catalog shared by discovery and the picker.
+ * Throws `HappyAgentNoReleasesError` when nothing usable is published.
  * Latest stable remains reachable when previews fill the recent page;
  * an unavailable stable endpoint must not block an otherwise usable preview.
  *
@@ -157,14 +182,28 @@ export async function happyAgentReleasesList(
     );
     const fetch_ = options.fetch ?? globalThis.fetch;
     const signal = AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS);
-    if (options.channel !== "preview" && options.catalog === "latest")
-        return [
-            releaseResolve(
-                await releaseFetch(fetch_, HAPPY_AGENT_LATEST_RELEASE_URL, signal),
-                target,
-                "stable",
-            ),
-        ];
+    if (options.channel !== "preview" && options.catalog === "latest") {
+        let latest: Release;
+        try {
+            latest = await releaseFetch(fetch_, HAPPY_AGENT_LATEST_RELEASE_URL, signal);
+        } catch (error) {
+            // GitHub has no latest release when the repository published none.
+            if (releaseMissing(error))
+                throw new HappyAgentNoReleasesError(undefined, { cause: error });
+            throw error;
+        }
+        try {
+            return [releaseResolve(latest, target, "stable")];
+        } catch (error) {
+            // Published, but not for this machine or channel: still no update.
+            if (releaseMissing(error))
+                throw new HappyAgentNoReleasesError(
+                    "No supported Happy Agent releases are available for this machine.",
+                    { cause: error },
+                );
+            throw error;
+        }
+    }
     const [latest, recent] = await Promise.allSettled([
         releaseFetch(fetch_, HAPPY_AGENT_LATEST_RELEASE_URL, signal),
         releasesFetch(fetch_, signal),
@@ -185,11 +224,14 @@ export async function happyAgentReleasesList(
     }
     if (candidates.size === 0) {
         if (recent.status === "rejected") throw recent.reason;
-        if (latest.status === "rejected") throw latest.reason;
-        throw new HappyAgentDownloadError(
-            "No supported Happy Agent releases are available for this machine.",
-            "release_unavailable",
-        );
+        // A 404 for the latest release means no stable release exists: as
+        // empty-handed as a list with nothing usable in it.
+        if (latest.status === "rejected" && !releaseMissing(latest.reason)) throw latest.reason;
+        throw releases.length === 0
+            ? new HappyAgentNoReleasesError()
+            : new HappyAgentNoReleasesError(
+                  "No supported Happy Agent releases are available for this machine.",
+              );
     }
     return [...candidates.values()].sort((left, right) =>
         happyAgentVersionNewer(left.version, right.version)

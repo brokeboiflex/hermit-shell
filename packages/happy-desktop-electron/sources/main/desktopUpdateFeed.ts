@@ -1,7 +1,12 @@
 import { happyAgentVersionAllowed, happyAgentVersionNewer } from "./happyAgentVersion";
 import { githubReleaseJsonFetch } from "./githubReleaseJsonFetch";
 
-const releasesUrl = "https://api.github.com/repos/slopus/happy-desktop/releases";
+/**
+ * This fork's own releases. An upstream Happy Desktop release is never offered:
+ * installing one would replace the fork with an app that lacks its features.
+ */
+const releasesRepository = "brokeboiflex/hermit-shell";
+const releasesUrl = `https://api.github.com/repos/${releasesRepository}/releases`;
 
 /** A platform whose releases publish electron-updater manifests. */
 export type DesktopUpdatePlatform = "darwin" | "win32";
@@ -26,13 +31,17 @@ export function desktopUpdateManifestName(
  * prerelease-channel inference (which otherwise traps a preview on its channel).
  * Only releases carrying this platform's manifest qualify, so a release that
  * shipped another platform or flavor alone is never offered here.
+ *
+ * Resolves to nothing when no compatible release is published, which is the
+ * ordinary state of a repository that has not released yet: there is simply no
+ * update, and that is not an error.
  */
 export async function desktopUpdateFeedResolve(input: {
     readonly preview: boolean;
     readonly flavor: "standard" | "local-web";
     readonly platform: DesktopUpdatePlatform;
     readonly fetch?: typeof globalThis.fetch;
-}): Promise<DesktopUpdateFeed> {
+}): Promise<DesktopUpdateFeed | undefined> {
     const recent = await githubReleaseJsonFetch(`${releasesUrl}?per_page=100`, input.fetch);
     if (!Array.isArray(recent) || recent.length > 100)
         throw new Error("GitHub returned an invalid Desktop release list.");
@@ -69,9 +78,9 @@ export async function desktopUpdateFeedResolve(input: {
             continue;
         if (newest === undefined || happyAgentVersionNewer(version, newest)) newest = version;
     }
-    if (newest === undefined) throw new Error("No compatible Happy Desktop release is available.");
+    if (newest === undefined) return undefined;
     return {
-        url: `https://github.com/slopus/happy-desktop/releases/download/v${newest}/`,
+        url: `https://github.com/${releasesRepository}/releases/download/v${newest}/`,
         version: newest,
     };
 }

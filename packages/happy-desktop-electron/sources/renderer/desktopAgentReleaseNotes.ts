@@ -17,7 +17,7 @@ export const RELEASE_NOTES_CHANGELOG_URL = "https://happy.engineering/changelog/
 export const RELEASE_NOTES_CONTRIBUTORS_LIMIT = 12;
 
 const RELEASE_NOTES_BASE_URL =
-    "https://raw.githubusercontent.com/slopus/happy-agent/main/release-notes";
+    "https://raw.githubusercontent.com/brokeboiflex/happy-agent/main/release-notes";
 /** The release process writes a few short bullets; anything past these is not notes. */
 const NOTES_FILE_MAX_CHARS = 8_192;
 const SECTION_MAX_BULLETS = 6;

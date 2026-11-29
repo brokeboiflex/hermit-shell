@@ -22,7 +22,7 @@ const BROKEN_HOLD_MS = 3_000;
 const RECONNECT_WAIT_MS = PLANNED_RESTART_GRACE_MS;
 
 const HAPPY_URL = "https://happy.engineering";
-const HAPPY_AGENT_REPOSITORY_URL = "https://github.com/slopus/happy-agent";
+const HAPPY_AGENT_REPOSITORY_URL = "https://github.com/brokeboiflex/happy-agent";
 
 export interface DesktopAgentBrokenSnapshot {
     /** The local Happy Agent is broken and the window should say only that. */

@@ -381,7 +381,7 @@ describe("the downgrade guard", () => {
     });
 });
 
-const RELEASES_URL = "https://api.github.com/repos/slopus/happy-agent/releases";
+const RELEASES_URL = "https://api.github.com/repos/brokeboiflex/happy-agent/releases";
 const LATEST_URL = `${RELEASES_URL}/latest`;
 
 /** GitHub answering with one stable release for this machine, recording every request. */
@@ -396,7 +396,7 @@ function releaseFetch(version: string) {
             JSON.stringify({
                 assets: [
                     {
-                        browser_download_url: `https://github.com/slopus/happy-agent/releases/download/v${version}/happy-agent-${version}-${target}.tar.gz`,
+                        browser_download_url: `https://github.com/brokeboiflex/happy-agent/releases/download/v${version}/happy-agent-${version}-${target}.tar.gz`,
                         digest: `sha256:${"0".repeat(64)}`,
                         name: `happy-agent-${version}-${target}.tar.gz`,
                         size: 1024,

@@ -41,6 +41,7 @@ import {
 } from "./happyAgentBinaryPaths";
 import {
     HappyAgentDownloadError,
+    HappyAgentNoReleasesError,
     happyAgentReleaseDownload,
     happyAgentReleaseLatest,
     happyAgentReleasesList,
@@ -260,6 +261,25 @@ export class DesktopDaemonController {
                         });
                     });
             } catch (error) {
+                // Nothing is published, so the version this machine already runs
+                // is the newest there is: an ordinary state, not a failure. A
+                // machine with nothing installed still hears why setup cannot
+                // download anything.
+                if (error instanceof HappyAgentNoReleasesError && selected !== undefined) {
+                    this.latestRelease = undefined;
+                    this.publishedCatalog = [];
+                    this.catalogRead = true;
+                    this.publish({
+                        ...this.snapshotValue,
+                        availableVersion: undefined,
+                        error: undefined,
+                        message: "Happy Agent is up to date.",
+                        operation: "idle",
+                        updateAvailable: false,
+                        versions: await this.versionsProject(),
+                    });
+                    return;
+                }
                 this.publish({
                     ...failureProject(this.snapshotValue, error),
                     message: undefined,

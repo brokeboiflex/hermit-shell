@@ -26,7 +26,7 @@ function releasesFetch(releases: readonly Release[]): typeof globalThis.fetch {
             ),
         );
         Object.defineProperty(response, "url", {
-            value: "https://api.github.com/repos/slopus/happy-desktop/releases?per_page=100",
+            value: "https://api.github.com/repos/brokeboiflex/hermit-shell/releases?per_page=100",
         });
         return response;
     };
@@ -52,7 +52,7 @@ describe("desktopUpdateFeedResolve", () => {
         await expect(
             resolve(releases, { preview: true, flavor: "standard", platform: "win32" }),
         ).resolves.toEqual({
-            url: "https://github.com/slopus/happy-desktop/releases/download/v0.0.103/",
+            url: "https://github.com/brokeboiflex/hermit-shell/releases/download/v0.0.103/",
             version: "0.0.103",
         });
         await expect(
@@ -140,13 +140,13 @@ describe("desktopUpdateFeedResolve", () => {
         ).resolves.toMatchObject({ version: "2026.12.1-preview.1" });
     });
 
-    it("fails when no release carries the Windows manifest", async () => {
+    it("offers nothing when no release carries the Windows manifest", async () => {
         await expect(
             resolve([{ version: "0.0.103", assets: [...macStandard, ...macNightly] }], {
                 preview: true,
                 flavor: "standard",
                 platform: "win32",
             }),
-        ).rejects.toThrow("No compatible Happy Desktop release is available.");
+        ).resolves.toBeUndefined();
     });
 });

@@ -140,7 +140,7 @@ describe("releaseNotesParse", () => {
 describe("releaseNotesUrl", () => {
     it("names the tag's file and refuses anything that is not a version", () => {
         expect(releaseNotesUrl("0.4.106-preview.5")).toBe(
-            "https://raw.githubusercontent.com/slopus/happy-agent/main/release-notes/v0.4.106-preview.5.md",
+            "https://raw.githubusercontent.com/brokeboiflex/happy-agent/main/release-notes/v0.4.106-preview.5.md",
         );
         expect(releaseNotesUrl("../../main")).toBeUndefined();
         expect(releaseNotesUrl("0.4.106+local.1")).toBeUndefined();

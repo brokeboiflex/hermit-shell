@@ -83,6 +83,13 @@ export function desktopUpdaterCreate(input: {
                     platform,
                 });
                 if (activeGeneration !== generation) return;
+                // Nothing is published for this channel and platform yet, so
+                // there is nothing newer to offer.
+                if (feed === undefined) {
+                    availableVersion = undefined;
+                    input.update({ status: "idle" });
+                    return;
+                }
                 autoUpdater.allowPrerelease = preview;
                 autoUpdater.setFeedURL({
                     provider: "generic",

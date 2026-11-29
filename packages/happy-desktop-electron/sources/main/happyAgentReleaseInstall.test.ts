@@ -277,7 +277,7 @@ describe("Windows file locks", () => {
 });
 
 describe("Happy Agent release lookup failure codes", () => {
-    const latestUrl = "https://api.github.com/repos/slopus/happy-agent/releases/latest";
+    const latestUrl = "https://api.github.com/repos/brokeboiflex/happy-agent/releases/latest";
     const lookup = (fetch: typeof globalThis.fetch) =>
         happyAgentReleaseLatest({ arch: "arm64", fetch, platform: "darwin" }).catch(
             (error: unknown) => error,
