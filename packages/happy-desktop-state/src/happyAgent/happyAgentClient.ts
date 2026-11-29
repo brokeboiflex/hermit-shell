@@ -133,6 +133,10 @@ import {
     type HappyAgentMobileConnectorStore,
 } from "./happyAgentMobileConnectorStore.js";
 import { happyAgentMeshStoreCreate, type HappyAgentMeshStore } from "./happyAgentMeshStore.js";
+import {
+    happyAgentMeshTransferStoreCreate,
+    type HappyAgentMeshTransferStore,
+} from "./happyAgentMeshTransferStore.js";
 import { happyAgentArtifactsCreate, type HappyAgentArtifacts } from "../artifacts/artifacts.js";
 import {
     happyAgentFeedCreate,
@@ -211,6 +215,12 @@ export interface HappyAgentWorkspaceClient {
      * Agent without the mesh says so through the store.
      */
     mesh(): HappyAgentMeshStore;
+    /**
+     * The file transfers between this computer and the ones linked with it,
+     * followed and stopped. Materialized on first access; a Happy Agent that
+     * keeps none says so through the store.
+     */
+    meshTransfers(): HappyAgentMeshTransferStore;
     /** The one host-owned identity work is authored as. */
     profile(): HappyAgentProfileStore | undefined;
     /**
@@ -646,6 +656,7 @@ export function happyAgentWorkspaceClientCreate(
             sync: deps.connection.sync,
         }));
     let meshStore: HappyAgentMeshStore | undefined;
+    let meshTransferStore: HappyAgentMeshTransferStore | undefined;
     let profileStore: HappyAgentProfileStore | undefined;
     let providersStore: HappyAgentProvidersStore | undefined;
     let pluginsStore: HappyAgentPluginsStore | undefined;
@@ -1006,6 +1017,14 @@ export function happyAgentWorkspaceClientCreate(
             });
             return meshStore;
         },
+        meshTransfers() {
+            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            meshTransferStore ??= happyAgentMeshTransferStoreCreate({
+                client: deps.client,
+                sync: deps.connection.sync,
+            });
+            return meshTransferStore;
+        },
         profile() {
             if (disposed) throw new Error("The Happy Agent client is disposed.");
             if (!deps.profileSource || !deps.profileActions || !deps.profilePhotoCodec)
@@ -1230,6 +1249,8 @@ export function happyAgentWorkspaceClientCreate(
             happyIntegrationStore = undefined;
             meshStore?.[Symbol.dispose]();
             meshStore = undefined;
+            meshTransferStore?.[Symbol.dispose]();
+            meshTransferStore = undefined;
             profileStore?.[Symbol.dispose]();
             profileStore = undefined;
             providersStore?.[Symbol.dispose]();

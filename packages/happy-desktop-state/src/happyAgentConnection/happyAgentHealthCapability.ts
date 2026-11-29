@@ -3,7 +3,8 @@ import type { HappyAgentHealth } from "./happyAgentSync.js";
 /**
  * Capabilities a surface gates on: artifact covers, a feed read for some kinds
  * of subject only, Gen UI secret forms, plugins, payments, the mesh of linked
- * computers, and linking or removing one of them with a code.
+ * computers, linking or removing one of them with a code, and the file
+ * transfers between them.
  */
 export type HappyAgentHealthCapabilityName =
     | "artifactCovers"
@@ -12,7 +13,8 @@ export type HappyAgentHealthCapabilityName =
     | "plugins"
     | "payments"
     | "mesh"
-    | "meshPairing";
+    | "meshPairing"
+    | "meshTransfers";
 
 /** Whether this daemon said it can; a daemon that has not said, or has not answered yet, cannot. */
 export function happyAgentHealthCapability(
