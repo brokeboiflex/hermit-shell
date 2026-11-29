@@ -1,7 +1,7 @@
 {
     "package": "@slopus/happy-agent-client",
     "version": "0.0.186",
-    "commit": "76a4ca8b8feaa91a450aa27d5baf355cfe804c77",
-    "sha256": "593a9780b6038a869e4a15caa1a3f4da66099ab6d9bbba2e246c08cd9b7bb796",
-    "file": "slopus-happy-agent-client-0.0.186-hermit-76a4ca8b8.tgz"
+    "commit": "8139b59c2d425479ed24e7c6d28204d99885f3c8",
+    "sha256": "4da0afcf8837f22ba5b3f9b2f6cbab195b93dcb17bd29217b8b9a1c727140709",
+    "file": "slopus-happy-agent-client-0.0.186-hermit-8139b59c2.tgz"
 }
