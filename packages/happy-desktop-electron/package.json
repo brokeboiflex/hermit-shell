@@ -85,8 +85,8 @@
     },
     "packageManager": "pnpm@10.28.1",
     "build": {
-        "appId": "com.slopus.happy",
-        "productName": "Happy",
+        "appId": "bot.hermit.desktop",
+        "productName": "Hermit",
         "asar": {
             "smartUnpack": false
         },
@@ -176,11 +176,11 @@
                 }
             ]
         },
-        "artifactName": "Happy-${version}-${arch}.${ext}",
+        "artifactName": "Hermit-${version}-${arch}.${ext}",
         "publish": {
             "provider": "github",
-            "owner": "slopus",
-            "repo": "happy-desktop",
+            "owner": "brokeboiflex",
+            "repo": "hermit-shell",
             "releaseType": "release"
         }
     }

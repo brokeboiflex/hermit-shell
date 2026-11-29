@@ -190,7 +190,12 @@ function desktopProfilerBuildMode(): DesktopProfilerBuildMode {
  * literally "Electron" while running unpackaged — a window that claims to be
  * Electron tells the reader nothing about which of their checkouts it came from.
  */
-const applicationName = buildIdentity ? "Happy Dev" : "Happy";
+/*
+ * The packaged fork is Hermit. A development build keeps "Happy Dev": the name
+ * also names its user-data directory, and renaming it would orphan the settings
+ * and window state every existing checkout already has.
+ */
+const applicationName = buildIdentity ? "Happy Dev" : "Hermit";
 app.setName(applicationName);
 /*
  * Each checkout is its own installation of the app. Everything below is keyed on

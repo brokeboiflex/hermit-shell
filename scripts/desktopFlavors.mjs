@@ -1,6 +1,11 @@
 /**
  * The one description of each macOS distribution Happy ships.
  *
+ * This fork ships as Hermit: its own application identity and updater cache, so
+ * macOS treats it as its own app and it never takes over, or is taken over by,
+ * an installed upstream Happy. The data home (`~/.happy`) and the `happy://`
+ * URL scheme are deliberately unchanged.
+ *
  * Every value here is needed by more than one step of a release — the builder
  * names the app with it, the updater manifest is named from it, and the upload
  * has to pick the right files — and a release only works when all of those steps
@@ -17,23 +22,23 @@
  */
 export const desktopFlavors = {
     standard: {
-        appId: "com.slopus.happy",
-        artifactPrefix: "Happy",
+        appId: "bot.hermit.desktop",
+        artifactPrefix: "Hermit",
         /** electron-updater's stable release channel. */
         channel: "latest",
         output: "standard",
-        productName: "Happy",
+        productName: "Hermit",
         /** Electron-updater's on-disk download cache; distinct from Nightly's. */
-        updaterCacheDirName: "happy-desktop-updater",
+        updaterCacheDirName: "hermit-desktop-updater",
     },
     "local-web": {
-        appId: "com.slopus.happy.nightly",
-        artifactPrefix: "Happy-Nightly",
+        appId: "bot.hermit.desktop.nightly",
+        artifactPrefix: "Hermit-Nightly",
         channel: "nightly",
         output: "local-web",
-        productName: "Happy Nightly",
+        productName: "Hermit Nightly",
         /** Electron-updater's on-disk download cache; distinct from standard's. */
-        updaterCacheDirName: "happy-desktop-nightly-updater",
+        updaterCacheDirName: "hermit-desktop-nightly-updater",
     },
 };
 
