@@ -46,6 +46,15 @@ pnpm dev:web      # the same renderer in an ordinary browser, via Portless
 pnpm blueprint    # the happy-desktop-ui component blueprint
 ```
 
+## Installing a local build on a Mac
+
+`pnpm desktop:mac:local` builds `Hermit.app` for this Mac: Apple silicon, signed
+ad hoc, not notarized, and not a release. `scripts/install-hermit-local.sh`
+installs it in `/Applications` together with an agent binary built from the
+agent repository. The steps are in
+[`docs/devices.md`](docs/devices.md#1-the-mac), which also covers linking
+computers, ComfyUI, waking a computer and the phone.
+
 ## First-run sandbox
 
 ```sh

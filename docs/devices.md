@@ -1,0 +1,325 @@
+# Devices: linking your computers and your phone
+
+Hermit links the computers you own so agents on one can use the others: hand
+over a task, move files, generate images with ComfyUI on the machine that has
+the GPU, and wake a sleeping machine. Your phone follows and steers all of it.
+
+Two programs are involved on each computer:
+
+- **Hermit Agent** is the background service that does the work. The code and
+  its command are still named `happy-agent`.
+- **Hermit Desktop** is this app. It talks to the Hermit Agent on the same
+  computer.
+
+Everything below was built and checked on one Mac, between two Hermit Agents
+on the same machine. See [What has not been tested](#what-has-not-been-tested)
+before trusting a step on real hardware.
+
+## 1. The Mac
+
+### Build and install Hermit
+
+This makes `/Applications/Hermit.app`, which starts Hermit Agent by itself.
+It needs Node 24, pnpm 10, a Rust toolchain, cmake and the Xcode command-line
+tools, and the agent repository checked out beside this one as `hermit-agent`.
+
+1. Build the agent's two native parts. Once is enough; it takes a few minutes.
+
+    ```sh
+    cd ~/programming/hermit-agent
+    pnpm install && pnpm build
+    pnpm --filter @slopus/happy-agent build:native:libsql
+    pnpm --filter @slopus/happy-agent build:native:monty
+    ```
+
+2. Build the agent as one binary. It takes seconds. The version must not be
+   lower than the one in `~/.happy/agent/data-version.json`.
+
+    ```sh
+    cd packages/happy-agent
+    HAPPY_AGENT_RELEASE_VERSION=2026.11.11-hermit.1 pnpm build:bun --target darwin-arm64
+    ```
+
+3. Build the app. It takes a few minutes.
+
+    ```sh
+    cd ~/programming/hermit.bot
+    pnpm install
+    pnpm desktop:mac:local
+    ```
+
+4. Install both.
+
+    ```sh
+    bash scripts/install-hermit-local.sh
+    ```
+
+The installer backs up `~/.happy/agent` to a dated folder beside it, registers
+the agent under `~/.happy/dist/version/<version>+local.N` and selects it, and
+copies `Hermit.app` to `/Applications`. It uses no sudo, never launches the
+app, and prints how to undo what it did. Running it again after a rebuild
+replaces the app and registers the new agent as the next `+local.N`.
+
+An agent that is already running keeps running, and Hermit connects to it. To
+have Hermit start the installed one, stop the running agent first, or pass
+`--stop-running-daemon` to the installer.
+
+A local build is signed ad hoc: fine on the Mac that built it, not for giving
+to someone else. Hermit looks for updates in `brokeboiflex/hermit-shell` and
+for agent updates in `brokeboiflex/happy-agent`; while those have no releases
+it reports that it is up to date.
+
+### Run from source instead
+
+Start Hermit Agent first, then the app. If the app finds no agent running, it
+starts the one selected in `~/.happy/dist`.
+
+```sh
+cd ~/programming/hermit-agent
+pnpm install && pnpm build
+node packages/happy-agent/dist/cli.js start
+node packages/happy-agent/dist/cli.js status
+
+cd ~/programming/hermit.bot
+pnpm install && pnpm dev
+```
+
+### Your existing data
+
+The fork's agent upgrades `~/.happy` the first time it runs, and the released
+Happy Agent then refuses that folder ("written by a newer Happy Agent"). To
+try the fork without touching it, set a separate home before starting either
+program:
+
+```sh
+export HAPPY_HOME_DIR=$HOME/hermit-dev/.happy
+```
+
+## 2. The Windows PC
+
+### Hermit Agent
+
+**From the built executable.** The agent repository has an on-demand workflow
+that builds one unsigned `happy-agent-win32-x64.exe` with everything inside it.
+
+1. Open <https://github.com/brokeboiflex/happy-agent/actions>, choose **Verify
+   happy-agent-supervisor**, **Run workflow**, tick **windows_only**. It takes
+   about half an hour.
+2. When the run finishes, download its `happy-agent-win32-x64` artifact. Inside
+   the zip is `happy-agent-<version>-win32-x64.tar.gz` and its checksum.
+3. In PowerShell, unpack it somewhere permanent and start it:
+
+    ```powershell
+    mkdir C:\Hermit
+    tar -xzf happy-agent-<version>-win32-x64.tar.gz -C C:\Hermit
+    cd C:\Hermit
+    .\happy-agent-win32-x64.exe start
+    .\happy-agent-win32-x64.exe status
+    ```
+
+The run of 2026-11-29 built version `0.4.48-windows-ci.1` from commit
+`8139b59c2` and passed the workflow's own checks on a Windows machine.
+
+Windows SmartScreen warns about an unsigned program: **More info**, then **Run
+anyway**. The agent's command sandbox needs a one-time
+`.\happy-agent-win32-x64.exe sandbox setup`, which asks for administrator
+approval.
+
+**From source.** Needs Git, Node 24 and pnpm 10.
+
+```powershell
+git clone https://github.com/brokeboiflex/happy-agent
+cd happy-agent
+pnpm install
+pnpm build
+node packages\happy-agent\dist\cli.js start
+```
+
+Nothing starts the agent at sign-in. Start it again after a restart, or add the
+`start` command to Task Scheduler.
+
+Settings live in `%USERPROFILE%\happy\config\happy.toml` on Windows and
+`~/Happy/Config/happy.toml` on macOS.
+
+### Hermit Desktop
+
+```powershell
+git clone https://github.com/brokeboiflex/hermit-shell
+cd hermit-shell
+pnpm install
+pnpm dev
+```
+
+Start Hermit Agent before the app here too.
+
+## 3. Link the two computers
+
+Both must be on the same network, or both on your Tailscale network.
+
+1. On the Mac: **Settings › Devices › Add device › Show a code**.
+2. The first time, macOS asks whether to allow incoming connections. Allow it.
+3. On the PC: **Settings › Devices › Add device › Enter a code**, paste, **Link**.
+4. Each computer now lists the other, with its processor, memory and graphics.
+
+A code works for ten minutes and for one computer. Closing the dialog cancels
+it. If the PC has no Hermit Desktop, give the code to the admin bot in a chat
+there ("link with this code: …").
+
+Once a computer has shown a code, its agent listens on every network
+interface. To restrict that, set the address in `happy.toml` and restart:
+
+```toml
+[peer_messaging]
+host = "100.x.y.z"   # this computer's Tailscale address
+```
+
+If a computer's address changes, remove the link and add it again.
+
+## 4. Generate images on the PC with ComfyUI
+
+1. Run ComfyUI on the PC as usual, listening on `127.0.0.1`. Port 8188
+   (portable install) and 8000 (desktop app) are found without configuration.
+2. On another port, tell the agent on the PC and restart it:
+
+    ```toml
+    [comfyui]
+    url = "http://127.0.0.1:9000"
+    ```
+
+3. On the Mac, the PC's row under **Settings › Devices** gains an **Images**
+   line: the ComfyUI version and how many models it has.
+4. Ask any agent on the Mac for an image. It runs on the PC and the file comes
+   back to the folder the agent names, or to `Happy/Generated`.
+
+ComfyUI stays on `127.0.0.1`. Only the two agents talk across the network.
+
+## 5. Tasks and files between computers
+
+Agents get these tools once computers are linked:
+
+| Tool | What it does |
+| --- | --- |
+| `list_nodes` | Every linked computer, whether it is online, what it offers |
+| `delegate_to_node` | Run a task on another computer and get its answer back |
+| `send_to_node`, `fetch_from_node` | Move a file or folder, verified and resumable |
+| `comfyui_imagegen`, `comfyui_workflow` | Generate images where ComfyUI runs |
+| `wake_node` | Wake a sleeping computer |
+
+A linked computer is trusted: it can start agents here, and read and write
+below your home folder. Credential folders (`.ssh`, `.aws`, `.claude`,
+keychains, browser profiles and the like) are always refused. To narrow the
+folders, on each computer:
+
+```toml
+[mesh]
+transfer_roots = ["~/projects", "~/Happy"]
+```
+
+Running transfers show under **Settings › Devices › File transfers**.
+
+## 6. Wake the PC
+
+The PC must have been online and linked at least once, so the Mac knows its
+network card. Then **Wake** on its row, or ask an agent.
+
+On the PC, once:
+
+1. Use Ethernet. Wake over Wi-Fi rarely works.
+2. In the firmware (BIOS/UEFI) settings, enable Wake on LAN.
+3. Device Manager › the network adapter › **Power Management**: allow it to
+   wake the computer; **Advanced**: enable **Wake on Magic Packet**.
+4. Turn off Fast Startup (Control Panel › Power Options › Choose what the power
+   buttons do).
+5. Put the PC to sleep or hibernate. A PC that was shut down usually does not
+   wake.
+
+`powercfg /a` shows which sleep states the PC supports and
+`powercfg /devicequery wake_armed` shows which devices may wake it.
+
+A wake signal only travels inside the home network. From outside, the phone
+asks the Mac, and the Mac sends it. Tailscale cannot wake a sleeping computer.
+
+## 7. The iPhone
+
+### Install the app
+
+With the iPhone connected to the Mac, unlocked, and Developer Mode on:
+
+```sh
+cd ~/programming/hermit-mobile/packages/happy-ios
+xcodegen generate
+xcodebuild -project Happy.xcodeproj -scheme Happy -configuration Debug \
+  -destination 'platform=iOS,name=iPhone' -derivedDataPath .build-device \
+  -skipPackagePluginValidation -skipMacroValidation -allowProvisioningUpdates \
+  DEVELOPMENT_TEAM=<your team id> build
+xcrun devicectl device install app --device <device id> \
+  .build-device/Build/Products/Debug-iphoneos/Hermit.app
+```
+
+`xcrun devicectl list devices` shows the device id. With a free Personal Team
+the app stops opening after seven days and must be installed again; the first
+time, trust the developer on the phone under **Settings › General › VPN &
+Device Management**. The App Store needs a paid Apple Developer Program team in
+**Xcode › Settings › Accounts**.
+
+### Pair it with a computer
+
+1. In Hermit Desktop: **Settings › Experimental**, turn on **Direct phone
+   connection**.
+2. **Settings › Mobile access › Connect a phone**, choose **Direct**. A QR code
+   appears.
+3. In Hermit on the phone: **Start**, then **Scan QR code**.
+4. Both screens show four emoji. If they match, confirm on both.
+
+Pair each computer the same way. They appear as separate entries; switch
+between them in the app. **Settings › Devices** on the phone lists the
+computers linked to the one you are connected to, with **Wake**.
+
+How the phone reaches the computer depends on the agent's settings:
+
+- **Nothing configured.** The connection is relayed through servers at
+  `tailcat.dev`, run by the makers of Happy. Nothing to set up, and it works
+  from anywhere. It needs the network helper that is inside the built agent
+  (the installed Hermit and the Windows executable have it); an agent run from
+  source may not.
+- **Over your own Tailscale network.** Nothing passes through anyone else's
+  servers, and the phone must have Tailscale on. On each computer:
+
+    ```toml
+    [api]
+    public_url = "https://<machine>.<tailnet>.ts.net"
+    ```
+
+    ```sh
+    tailscale serve --bg --tls-terminated-tcp=443 tcp://localhost:24782
+    ```
+
+    Turn on MagicDNS and HTTPS certificates in the Tailscale admin console
+    first, then restart the agent and pair again.
+
+### Agents on the phone itself
+
+**Start › ⋯ › Use This iPhone**, then **Model Service**: paste an Anthropic API
+key, or point it at any OpenAI-compatible server, such as a model server on
+the PC. A Claude subscription cannot be used here. The phone's agent works in
+its own folder, can fetch web pages and run small scripts, and can hand a task
+to a paired computer.
+
+## What has not been tested
+
+- On Windows: linking, file transfer, ComfyUI and wake. The executable itself
+  was built and smoke-tested by the workflow on a Windows machine; running the
+  agent from source, Hermit Desktop, and the firewall dialogs were not tried.
+- Linking two physical machines. Every link so far joined two agents on one
+  Mac over the loopback address.
+- Waking a computer that is really asleep. Wake signals were sent and
+  received, nothing more.
+- ComfyUI with a model and a GPU. The whole path ran against a real ComfyUI
+  server with no model installed, so no image was ever sampled.
+- A real iPhone and real Tailscale. Pairing, chat and Devices ran in the
+  simulator through a local stand-in for `tailscale serve`.
+- The phone's own agent against a real model. It ran against a scripted one.
+- Hermit Desktop's window itself. The Devices page was checked as rendered
+  screens and against real agents, never in the running app. The installed
+  `Hermit.app` was built, verified and installed, but its first launch was not
+  observed.
