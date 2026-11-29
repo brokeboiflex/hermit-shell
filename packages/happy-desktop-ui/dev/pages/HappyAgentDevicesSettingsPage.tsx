@@ -2,12 +2,15 @@ import {
     HappyAgentDevicesSettings,
     HappyAgentSettingsShell,
     type HappyAgentDevice,
+    type HappyAgentDeviceAdding,
     type HappyAgentDeviceDetails,
+    type HappyAgentDeviceRemoval,
     type HappyAgentDevicesState,
     type HappyAgentLinkedDevice,
     type HappyAgentSettingsCategory,
 } from "../../src";
 import { ComponentPage, FullScreenSpecimen } from "../kit";
+import { deviceCodeFixture } from "./happyAgentDeviceFixtures";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-352";
@@ -68,23 +71,28 @@ const self: HappyAgentDevice = {
     details: macDetails,
 };
 
+/** Linked with a code, so it can be removed here. */
 const pcOnline: HappyAgentLinkedDevice = {
     id: "pc",
     name: "Gaming PC",
     online: true,
     since: NOW - 42 * MINUTE,
     wakeable: true,
+    removable: true,
     details: pcDetails,
 };
 
 const pcOffline: HappyAgentLinkedDevice = { ...pcOnline, online: false, since: NOW - 26 * HOUR };
 
+/** Written into the settings file by hand: it shows a lock where Remove would be. */
 const nasOnline: HappyAgentLinkedDevice = {
     id: "nas",
     name: "NAS",
     online: true,
     since: NOW - 9 * DAY,
     wakeable: true,
+    removable: false,
+    fromSettingsFile: true,
     details: nasDetails,
 };
 
@@ -94,6 +102,20 @@ const neverSeen: HappyAgentLinkedDevice = {
     name: "studio",
     online: false,
     wakeable: false,
+    removable: false,
+    fromSettingsFile: true,
+};
+
+/**
+ * A computer in the first moment after its code was entered: listed, but its
+ * link is not up and it has not described itself. It is called by its ID.
+ */
+const justLinked: HappyAgentLinkedDevice = {
+    id: "gaming-pc-k3f9x2",
+    name: "gaming-pc-k3f9x2",
+    online: false,
+    wakeable: false,
+    removable: true,
 };
 
 /** Online, but it reported no connection a wake signal can reach. */
@@ -103,6 +125,7 @@ const laptopNoWake: HappyAgentLinkedDevice = {
     online: true,
     since: NOW - 5 * MINUTE,
     wakeable: false,
+    removable: true,
     details: {
         platform: "darwin",
         hostname: "travel-laptop.local",
@@ -119,6 +142,7 @@ const longNames: HappyAgentLinkedDevice = {
     online: false,
     since: NOW - 4 * DAY,
     wakeable: true,
+    removable: true,
     wake: {
         status: "sent",
         senders: [
@@ -151,8 +175,8 @@ const longNames: HappyAgentLinkedDevice = {
 
 /**
  * One computer in every state its row can take. Every row is the same size:
- * a wake starting, ending or failing, or the computer coming online, moves
- * nothing under it.
+ * a wake starting, ending or failing, the computer coming online, or one that
+ * was just linked describing itself, moves nothing under it.
  */
 const everyState: readonly HappyAgentLinkedDevice[] = [
     { ...pcOffline, id: "idle" },
@@ -174,7 +198,22 @@ const everyState: readonly HappyAgentLinkedDevice[] = [
     },
     { ...pcOffline, id: "unwakeable", wakeable: false },
     { ...pcOnline, id: "online" },
+    { ...pcOnline, id: "from-settings-file", removable: false, fromSettingsFile: true },
+    { ...justLinked, id: "just-linked" },
 ];
+
+const codeOnShow: HappyAgentDeviceAdding = {
+    side: "show",
+    shown: {
+        status: "open",
+        code: deviceCodeFixture(139),
+        expiresAt: NOW + 10 * MINUTE,
+        localOnly: false,
+        cancelling: false,
+    },
+    code: "",
+    entered: { status: "idle" },
+};
 
 interface Screen {
     readonly name: string;
@@ -182,6 +221,8 @@ interface Screen {
     readonly detail: string;
     readonly devices: HappyAgentDevicesState;
     readonly unavailable?: string;
+    readonly adding?: HappyAgentDeviceAdding;
+    readonly removal?: HappyAgentDeviceRemoval;
     /** Also shown at the Electron minimum window. */
     readonly narrow?: boolean;
     readonly height?: number;
@@ -209,23 +250,36 @@ const screens: readonly Screen[] = [
     {
         name: "empty",
         label: "No linked computers",
-        detail: "This computer alone, and what linking gives",
-        devices: { kind: "ready", self, linked: [] },
+        detail: "Add a device is the first row; the empty state under it leads to it",
+        devices: { kind: "ready", self, linked: [], linkable: true },
         narrow: true,
     },
     {
         name: "one-online",
         label: "One linked computer, online",
-        detail: "The Wake button's place is held, empty",
-        devices: { kind: "ready", self, linked: [pcOnline] },
+        detail: "Add a device has not moved; the Wake button's place is held, empty",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+    },
+    {
+        name: "just-linked",
+        label: "A computer the moment it is linked",
+        detail: "Listed before its link is up or it has described itself, at its final size",
+        devices: { kind: "ready", self, linked: [justLinked, nasOnline], linkable: true },
+        narrow: true,
+        height: 900,
     },
     {
         name: "mixed",
         label: "Online and offline",
-        detail: "One to wake, one that cannot be, one never seen",
-        devices: { kind: "ready", self, linked: [laptopNoWake, nasOnline, pcOffline, neverSeen] },
+        detail: "Remove where the Happy Agent can; a lock on the two from the settings file",
+        devices: {
+            kind: "ready",
+            self,
+            linked: [laptopNoWake, nasOnline, pcOffline, neverSeen],
+            linkable: true,
+        },
         narrow: true,
-        height: 1040,
+        height: 1160,
     },
     {
         name: "wake-pending",
@@ -235,7 +289,9 @@ const screens: readonly Screen[] = [
             kind: "ready",
             self,
             linked: [nasOnline, { ...pcOffline, wake: { status: "pending" } }],
+            linkable: true,
         },
+        height: 820,
     },
     {
         name: "wake-sent",
@@ -251,7 +307,9 @@ const screens: readonly Screen[] = [
                     wake: { status: "sent", senders: [{ name: "NAS", self: false }] },
                 },
             ],
+            linkable: true,
         },
+        height: 820,
     },
     {
         name: "wake-failed",
@@ -264,31 +322,124 @@ const screens: readonly Screen[] = [
                 nasOnline,
                 { ...pcOffline, wake: { status: "unsent", reason: "no_node_on_subnet" } },
             ],
+            linkable: true,
         },
         narrow: true,
+        height: 820,
     },
     {
         name: "unavailable",
         label: "Happy Agent unreachable",
-        detail: "What is known stays; waking waits for the connection",
-        devices: { kind: "ready", self, linked: [nasOnline, pcOffline] },
+        detail: "What is known stays; adding, removing and waking wait for the connection",
+        devices: { kind: "ready", self, linked: [nasOnline, pcOffline], linkable: true },
         unavailable: "This computer’s Happy Agent is reconnecting.",
+        height: 900,
     },
     {
         name: "long-names",
         label: "Long names and many graphics cards",
         detail: "Names end in an ellipsis; lists wrap inside the row",
-        devices: { kind: "ready", self, linked: [longNames] },
+        devices: { kind: "ready", self, linked: [longNames], linkable: true },
         narrow: true,
-        height: 900,
+        height: 960,
     },
     {
         name: "every-state",
         label: "One computer in every state",
         detail: "Every row is the same size",
-        devices: { kind: "ready", linked: everyState },
+        devices: { kind: "ready", linked: everyState, linkable: true },
         narrow: true,
-        height: 1320,
+        height: 1760,
+    },
+    {
+        name: "without-linking",
+        label: "Happy Agent that cannot link",
+        detail: "It lists and wakes; Add device and Remove are left out, not shown broken",
+        devices: { kind: "ready", self, linked: [nasOnline, pcOffline] },
+        narrow: true,
+        height: 820,
+    },
+    {
+        name: "empty-without-linking",
+        label: "No linked computers, and no linking",
+        detail: "The empty state alone, as before",
+        devices: { kind: "ready", self, linked: [] },
+    },
+    {
+        name: "add-show",
+        label: "Add device, before a code",
+        detail: "The dialog over the page; nothing is asked of the Happy Agent yet",
+        devices: { kind: "ready", self, linked: [], linkable: true },
+        adding: { side: "show", shown: { status: "idle" }, code: "", entered: { status: "idle" } },
+        narrow: true,
+    },
+    {
+        name: "add-code",
+        label: "Add device, code on show",
+        detail: "The same card, the same size",
+        devices: { kind: "ready", self, linked: [], linkable: true },
+        adding: codeOnShow,
+        narrow: true,
+    },
+    {
+        name: "add-joined",
+        label: "Add device, the other computer joined",
+        detail: "The list behind gained its row; the dialog names it from that list",
+        devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
+        adding: { ...codeOnShow, shown: { status: "joined", names: ["Gaming PC"] } },
+        narrow: true,
+    },
+    {
+        name: "add-enter-failed",
+        label: "Add device, a code that was refused",
+        detail: "The reason in plain words, and the Chief of Staff",
+        devices: { kind: "ready", self, linked: [], linkable: true },
+        adding: {
+            side: "enter",
+            shown: { status: "idle" },
+            code: deviceCodeFixture(139),
+            entered: {
+                status: "failed",
+                failure: {
+                    reason: "unreachable",
+                    message:
+                        "The other device could not be reached at 100.72.10.5:24780, 192.168.1.20:24780. Check that both devices are on the same network or on Tailscale, and that a firewall is not blocking it.",
+                },
+            },
+        },
+        narrow: true,
+    },
+    {
+        name: "remove-confirm",
+        label: "Remove, asking",
+        detail: "What stops and what stays",
+        devices: { kind: "ready", self, linked: [nasOnline, pcOffline], linkable: true },
+        removal: { name: "Gaming PC", state: { status: "confirming" } },
+        narrow: true,
+        height: 820,
+    },
+    {
+        name: "remove-failed",
+        label: "Remove, refused",
+        detail: "The computer stays listed; the card has not changed size",
+        devices: { kind: "ready", self, linked: [nasOnline, pcOffline], linkable: true },
+        removal: {
+            name: "Gaming PC",
+            state: {
+                status: "failed",
+                failure: { reason: "failed", message: "Node pc could not be removed." },
+            },
+        },
+        narrow: true,
+        height: 820,
+    },
+    {
+        name: "remove-untold",
+        label: "Removed, but the other computer was not told",
+        detail: "Gone from the list here; what is left to do there",
+        devices: { kind: "ready", self, linked: [nasOnline], linkable: true },
+        removal: { name: "Gaming PC", state: { status: "untold", outcome: "unreachable" } },
+        narrow: true,
     },
 ];
 
@@ -302,7 +453,7 @@ export function HappyAgentDevicesSettingsPage() {
         <ComponentPage
             number={componentNumber}
             title="Devices settings"
-            summary="This computer and the ones linked with it: what each offers, whether it is online, and waking one that is asleep."
+            summary="This computer and the ones linked with it: what each offers, whether it is online, waking one that is asleep, adding one with a code, and removing one."
         >
             {windows.flatMap((window) =>
                 screens
@@ -319,24 +470,31 @@ export function HappyAgentDevicesSettingsPage() {
                                 screen={`${number}-${screen.name}-${window.width}x${window.height}`}
                                 window={{ width: window.width, height }}
                             >
-                                <HappyAgentSettingsShell
-                                    activeCategoryId="devices"
-                                    categories={categories}
-                                    description={description}
-                                    onCategorySelect={noop}
-                                    onClose={noop}
-                                    title="Devices"
-                                >
-                                    <HappyAgentDevicesSettings
-                                        devices={screen.devices}
-                                        now={NOW}
-                                        onDeviceWake={noop}
-                                        onWakeAssist={asked}
-                                        {...(screen.unavailable === undefined
-                                            ? {}
-                                            : { unavailable: screen.unavailable })}
-                                    />
-                                </HappyAgentSettingsShell>
+                                {/* The transform makes a dialog's fixed dim cover this viewport, not the page. */}
+                                <div style={{ transform: "translateZ(0)" }}>
+                                    <HappyAgentSettingsShell
+                                        activeCategoryId="devices"
+                                        categories={categories}
+                                        description={description}
+                                        onCategorySelect={noop}
+                                        onClose={noop}
+                                        title="Devices"
+                                    >
+                                        <HappyAgentDevicesSettings
+                                            devices={screen.devices}
+                                            now={NOW}
+                                            onDeviceAddAssist={asked}
+                                            onDeviceRemoveAssist={asked}
+                                            onDeviceWake={noop}
+                                            onWakeAssist={asked}
+                                            {...(screen.adding ? { adding: screen.adding } : {})}
+                                            {...(screen.removal ? { removal: screen.removal } : {})}
+                                            {...(screen.unavailable === undefined
+                                                ? {}
+                                                : { unavailable: screen.unavailable })}
+                                        />
+                                    </HappyAgentSettingsShell>
+                                </div>
                             </FullScreenSpecimen>
                         );
                     }),

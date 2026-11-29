@@ -498,7 +498,8 @@ const SETTINGS_JUMPS: readonly {
         section: "devices",
         sectionLabel: "Devices",
         icon: "link",
-        keywords: "computers linked machines wake online offline graphics",
+        keywords:
+            "computers linked machines wake online offline graphics add device link code remove",
     },
     {
         id: "settings:debug",

@@ -1034,6 +1034,24 @@ export {
     type HappyAgentLinkedDevice,
 } from "./pages/settings/HappyAgentDevicesSettings";
 export {
+    HappyAgentDeviceAddDialog,
+    type HappyAgentDeviceAddDialogProps,
+    type HappyAgentDeviceAddSide,
+    type HappyAgentDeviceAdding,
+    type HappyAgentDeviceCodeEntered,
+    type HappyAgentDeviceCodeShown,
+} from "./pages/settings/HappyAgentDeviceAddDialog";
+export {
+    HappyAgentDeviceRemoveDialog,
+    type HappyAgentDeviceRemoval,
+    type HappyAgentDeviceRemoveDialogProps,
+    type HappyAgentDeviceUntold,
+} from "./pages/settings/HappyAgentDeviceRemoveDialog";
+export type {
+    HappyAgentDeviceLinkFailure,
+    HappyAgentDeviceLinkRefusal,
+} from "./pages/settings/happyAgentDeviceLinkFailure";
+export {
     HappyAgentMobileSettings,
     type HappyAgentMobileSettingsProps,
     type HappyAgentMobileStatus,

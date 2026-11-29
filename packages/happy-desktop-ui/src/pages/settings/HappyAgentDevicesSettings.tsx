@@ -3,11 +3,22 @@ import { Banner } from "../../Banner";
 import { Box } from "../../Box";
 import { Button } from "../../Button";
 import { EmptyState } from "../../EmptyState";
+import { FormRow } from "../../FormRow";
+import { Icon } from "../../Icon";
 import { IconTile, type IconTileTone } from "../../IconTile";
 import { relativeTime } from "../../relativeTime";
 import { Spinner } from "../../Spinner";
 import type { IoniconName } from "../../vectorIcons/VectorIcon";
 import { systemMonitorBytes } from "../surfaces/systemMonitorFormat";
+import {
+    HappyAgentDeviceAddDialog,
+    type HappyAgentDeviceAddSide,
+    type HappyAgentDeviceAdding,
+} from "./HappyAgentDeviceAddDialog";
+import {
+    HappyAgentDeviceRemoveDialog,
+    type HappyAgentDeviceRemoval,
+} from "./HappyAgentDeviceRemoveDialog";
 import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 
@@ -81,6 +92,13 @@ export interface HappyAgentLinkedDevice extends HappyAgentDevice {
     /** Whether it has shared a connection a wake signal can be aimed at. */
     readonly wakeable: boolean;
     readonly wake?: HappyAgentDeviceWake;
+    /** Whether the Happy Agent can remove it. Absent, it cannot. */
+    readonly removable?: boolean;
+    /**
+     * It was written into this computer's settings file by hand, which is why
+     * it is removed there and not here.
+     */
+    readonly fromSettingsFile?: boolean;
 }
 
 /** What is known of this computer and the ones linked with it. */
@@ -93,6 +111,12 @@ export type HappyAgentDevicesState =
           readonly kind: "ready";
           readonly self?: HappyAgentDevice;
           readonly linked: readonly HappyAgentLinkedDevice[];
+          /**
+           * The Happy Agent can link another computer with a code, and remove
+           * one. Absent, Add device and Remove are left out rather than shown
+           * leading nowhere.
+           */
+          readonly linkable?: boolean;
       };
 
 export interface HappyAgentDevicesSettingsProps {
@@ -107,19 +131,43 @@ export interface HappyAgentDevicesSettingsProps {
      * the Chief of Staff cannot be asked. Absent where there is none to ask.
      */
     onWakeAssist?(id: string): Promise<void>;
+    /** The open Add device dialog, if any. */
+    readonly adding?: HappyAgentDeviceAdding;
+    onDeviceAddOpen?(): void;
+    onDeviceAddClose?(): void;
+    onDeviceAddSideSelect?(side: HappyAgentDeviceAddSide): void;
+    /** Asks for a code to show on this computer. */
+    onCodeShow?(): void;
+    onCodeCancel?(): void;
+    /** The code typed or pasted so far, from another computer. */
+    onCodeChange?(code: string): void;
+    onCodeSubmit?(): void;
+    /** Hands a failed half of adding a device to the Chief of Staff. */
+    onDeviceAddAssist?(side: HappyAgentDeviceAddSide): Promise<void>;
+    /** The open Remove dialog, if any. */
+    readonly removal?: HappyAgentDeviceRemoval;
+    onDeviceRemoveRequest?(id: string): void;
+    onDeviceRemoveConfirm?(): void;
+    onDeviceRemoveClose?(): void;
+    /** Hands a refused removal to the Chief of Staff. */
+    onDeviceRemoveAssist?(): Promise<void>;
 }
 
 /**
  * C-352 HappyAgentDevicesSettings — the Devices category: this computer, then
  * each computer linked with it, with what kind of machine it is, whether it is
- * online, what it offers, and waking one that is offline.
+ * online, what it offers, waking one that is offline, adding one with a code,
+ * and removing one.
  *
- * A row keeps one size through every state. The Wake button's place is held
- * while it is not offered, and what waking would do, is doing, or did always
- * takes the same two lines' height at the foot of the row.
+ * A row keeps one size through every state. The Wake and Remove buttons' places
+ * are held while they are not offered, what a computer offers has its lines
+ * before it has said, and what waking would do, is doing, or did always takes
+ * the same two lines' height at the foot of the row. Add a device is the first
+ * row of the group, so it stays where it is when the first computer arrives.
  */
 export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps) {
     const { devices } = props;
+    const linkable = devices.kind === "ready" && devices.linkable === true;
     return (
         <>
             {props.unavailable ? (
@@ -142,31 +190,62 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
                             </HappyAgentSettingsGroup>
                         </HappyAgentSettingsSection>
                     ) : null}
-                    {/* Adding a device starts here: a first row of the group, as Mobile access adds a phone. */}
                     <HappyAgentSettingsSection rows="cards" title="Linked computers">
+                        {linkable || devices.linked.length > 0 ? (
+                            <HappyAgentSettingsGroup>
+                                {/* The first row, as Mobile access adds a phone: it stays put while computers come and go under it. */}
+                                {linkable ? (
+                                    <FormRow
+                                        control={
+                                            <Button
+                                                disabled={props.unavailable !== undefined}
+                                                icon="plus"
+                                                onClick={() => props.onDeviceAddOpen?.()}
+                                                size="small"
+                                                title={props.unavailable}
+                                                variant="primary"
+                                            >
+                                                Add device
+                                            </Button>
+                                        }
+                                        description="Link another of your computers with a one-time code"
+                                        icon={<IconTile ionicon="add-outline" tone="green" />}
+                                        label="Add a device"
+                                    />
+                                ) : null}
+                                {devices.linked.length === 0 ? null : (
+                                    <ul
+                                        aria-label="Linked computers"
+                                        className="happy-agent-computers"
+                                    >
+                                        {devices.linked.map((device) => (
+                                            <LinkedRow
+                                                device={device}
+                                                key={device.id}
+                                                linkable={linkable}
+                                                now={props.now}
+                                                onDeviceRemoveRequest={props.onDeviceRemoveRequest}
+                                                onDeviceWake={props.onDeviceWake}
+                                                onWakeAssist={props.onWakeAssist}
+                                                unavailable={props.unavailable}
+                                            />
+                                        ))}
+                                    </ul>
+                                )}
+                            </HappyAgentSettingsGroup>
+                        ) : null}
                         {devices.linked.length === 0 ? (
                             <EmptyState
-                                description="Computers you link appear here with what they offer, such as their processor, memory and graphics cards. One that is asleep can be woken from this page."
+                                description={
+                                    linkable
+                                        ? "Add a device to link another of your computers. It then appears here with what it offers, and one that is asleep can be woken from this page."
+                                        : "Computers you link appear here with what they offer, such as their processor, memory and graphics cards. One that is asleep can be woken from this page."
+                                }
                                 icon="link"
                                 size="inline"
                                 title="No linked computers yet"
                             />
-                        ) : (
-                            <HappyAgentSettingsGroup>
-                                <ul aria-label="Linked computers" className="happy-agent-computers">
-                                    {devices.linked.map((device) => (
-                                        <LinkedRow
-                                            device={device}
-                                            key={device.id}
-                                            now={props.now}
-                                            onDeviceWake={props.onDeviceWake}
-                                            onWakeAssist={props.onWakeAssist}
-                                            unavailable={props.unavailable}
-                                        />
-                                    ))}
-                                </ul>
-                            </HappyAgentSettingsGroup>
-                        )}
+                        ) : null}
                     </HappyAgentSettingsSection>
                 </>
             ) : (
@@ -190,6 +269,32 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
                     )}
                 </HappyAgentSettingsSection>
             )}
+            {linkable && props.adding ? (
+                <HappyAgentDeviceAddDialog
+                    adding={props.adding}
+                    onClose={() => props.onDeviceAddClose?.()}
+                    onCodeCancel={() => props.onCodeCancel?.()}
+                    onCodeChange={(code) => props.onCodeChange?.(code)}
+                    onCodeShow={() => props.onCodeShow?.()}
+                    onCodeSubmit={() => props.onCodeSubmit?.()}
+                    onSideSelect={(side) => props.onDeviceAddSideSelect?.(side)}
+                    {...(props.onDeviceAddAssist
+                        ? { onFailureAssist: props.onDeviceAddAssist }
+                        : {})}
+                    {...(props.unavailable === undefined ? {} : { unavailable: props.unavailable })}
+                />
+            ) : null}
+            {props.removal ? (
+                <HappyAgentDeviceRemoveDialog
+                    onClose={() => props.onDeviceRemoveClose?.()}
+                    onConfirm={() => props.onDeviceRemoveConfirm?.()}
+                    removal={props.removal}
+                    {...(props.onDeviceRemoveAssist
+                        ? { onFailureAssist: props.onDeviceRemoveAssist }
+                        : {})}
+                    {...(props.unavailable === undefined ? {} : { unavailable: props.unavailable })}
+                />
+            ) : null}
         </>
     );
 }
@@ -228,10 +333,13 @@ function SelfRow(props: {
 
 function LinkedRow(props: {
     readonly device: HappyAgentLinkedDevice;
+    /** The list offers Remove, so every row holds its place. */
+    readonly linkable: boolean;
     readonly now: number;
     readonly unavailable: string | undefined;
     onDeviceWake(id: string): void;
     readonly onWakeAssist: ((id: string) => Promise<void>) | undefined;
+    readonly onDeviceRemoveRequest: ((id: string) => void) | undefined;
 }) {
     const { device } = props;
     // A wake only speaks for a computer that is still offline.
@@ -259,27 +367,36 @@ function LinkedRow(props: {
                         label={device.online ? "Online" : "Offline"}
                         variant={device.online ? "success" : "neutral"}
                     />
-                    {/* The button's box is held while it is not offered, so the row never resizes. */}
-                    <Box
-                        className="happy-agent-computer__action"
-                        data-shown={wakeOffered ? "true" : "false"}
-                    >
-                        <Button
-                            aria-label={`Wake ${device.name}`}
-                            disabled={!wakeOffered || props.unavailable !== undefined}
-                            icon="zap"
-                            loading={wakeOffered && wake?.status === "pending"}
-                            onClick={() => props.onDeviceWake(device.id)}
-                            size="small"
-                            title={props.unavailable}
-                            variant="secondary"
+                    <Box className="happy-agent-computer__actions">
+                        {/* The button's box is held while it is not offered, so the row never resizes. */}
+                        <Box
+                            className="happy-agent-computer__action"
+                            data-shown={wakeOffered ? "true" : "false"}
                         >
-                            Wake
-                        </Button>
+                            <Button
+                                aria-label={`Wake ${device.name}`}
+                                disabled={!wakeOffered || props.unavailable !== undefined}
+                                icon="zap"
+                                loading={wakeOffered && wake?.status === "pending"}
+                                onClick={() => props.onDeviceWake(device.id)}
+                                size="small"
+                                title={props.unavailable}
+                                variant="secondary"
+                            >
+                                Wake
+                            </Button>
+                        </Box>
+                        {props.linkable ? (
+                            <DeviceRemove
+                                device={device}
+                                onDeviceRemoveRequest={props.onDeviceRemoveRequest}
+                                unavailable={props.unavailable}
+                            />
+                        ) : null}
                     </Box>
                 </Box>
             </Box>
-            <DeviceOffers details={device.details} />
+            <DeviceOffers details={device.details} held />
             <Box className="happy-agent-computer__wake" data-happy-desktop-ui="happy-agent-wake">
                 <span
                     className="happy-agent-computer__wake-text"
@@ -307,6 +424,54 @@ function LinkedRow(props: {
                 ) : null}
             </Box>
         </li>
+    );
+}
+
+const SETTINGS_FILE_REASON =
+    "Added in this computer’s settings file (happy.toml). Remove it from that file.";
+
+/**
+ * Remove, at the row's trailing edge in every row of a list that offers it. A
+ * computer that cannot be removed keeps the box: empty, or holding a lock that
+ * says why when it comes from the settings file.
+ */
+function DeviceRemove(props: {
+    readonly device: HappyAgentLinkedDevice;
+    readonly unavailable: string | undefined;
+    readonly onDeviceRemoveRequest: ((id: string) => void) | undefined;
+}) {
+    const { device } = props;
+    if (device.removable !== true)
+        return (
+            <Box
+                className="happy-agent-computer__remove"
+                data-happy-desktop-ui="happy-agent-remove"
+            >
+                {device.fromSettingsFile ? (
+                    <span
+                        aria-label={SETTINGS_FILE_REASON}
+                        className="happy-agent-computer__fixed"
+                        role="img"
+                        title={SETTINGS_FILE_REASON}
+                    >
+                        <Icon name="lock" size={14} />
+                    </span>
+                ) : null}
+            </Box>
+        );
+    return (
+        <Box className="happy-agent-computer__remove" data-happy-desktop-ui="happy-agent-remove">
+            <Button
+                aria-label={`Remove ${device.name}`}
+                disabled={props.unavailable !== undefined}
+                icon="trash"
+                iconOnly
+                onClick={() => props.onDeviceRemoveRequest?.(device.id)}
+                size="small"
+                title={props.unavailable ?? "Remove"}
+                variant="ghost"
+            />
+        </Box>
     );
 }
 
@@ -373,10 +538,36 @@ function DeviceIdentity(props: {
     );
 }
 
-/** What the computer offers, in the words a person would use for it. */
-function DeviceOffers(props: { readonly details: HappyAgentDeviceDetails | undefined }) {
+const UNSHARED = ["Processor", "Memory", "Graphics"] as const;
+
+/**
+ * What the computer offers, in the words a person would use for it. `held`
+ * keeps the lines of a computer that has not said yet: one that was just
+ * linked says a moment later, and its row is already the size it will be.
+ */
+function DeviceOffers(props: {
+    readonly details: HappyAgentDeviceDetails | undefined;
+    readonly held?: boolean;
+}) {
     const { details } = props;
-    if (!details) return null;
+    if (!details)
+        return props.held ? (
+            <dl className="happy-agent-computer__offers">
+                {UNSHARED.map((label) => (
+                    <Box className="happy-agent-computer__offer" key={label}>
+                        <dt>{label}</dt>
+                        <dd>
+                            <span
+                                aria-label="Not shared yet"
+                                className="happy-agent-computer__none"
+                            >
+                                —
+                            </span>
+                        </dd>
+                    </Box>
+                ))}
+            </dl>
+        ) : null;
     return (
         <dl className="happy-agent-computer__offers">
             <Box className="happy-agent-computer__offer">

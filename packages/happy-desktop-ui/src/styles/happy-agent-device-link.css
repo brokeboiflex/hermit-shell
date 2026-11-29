@@ -1,0 +1,201 @@
+/*
+ * C-353 HappyAgentDeviceAddDialog and C-354 HappyAgentDeviceRemoveDialog —
+ * linking another computer with a one-time code, and removing one.
+ *
+ * Each dialog's body is one fixed height on the 4px grid, so the card is the
+ * same size in every state: a code arriving, a link going through, a refusal
+ * and its reason all happen inside room that was already there. A working
+ * footer button keeps its width, because its spinner takes its glyph's slot.
+ */
+
+.happy-agent-device-add__body,
+.happy-agent-device-remove__body {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    color: var(--text);
+    font-family: var(--happy-font-ui);
+    font-synthesis: none;
+}
+
+/* The Show | Enter control, then the half in front. 300 holds the tallest state:
+   a code six lines long, when it stops working, and three lines of note. */
+.happy-agent-device-add__body {
+    gap: 16px;
+    height: 300px;
+}
+
+.happy-agent-device-add__panel {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+}
+
+/* How a half ended stands in the middle of the room its form had. */
+.happy-agent-device-add__panel[data-outcome] {
+    align-items: center;
+    justify-content: center;
+}
+
+.happy-agent-device-add__lead,
+.happy-agent-device-remove__lead {
+    margin: 0;
+    color: var(--text);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+/* What the person does, and on which computer, in the order they do it. The
+   numbers hang in the list's own 20px inset, so the steps align with the text. */
+.happy-agent-device-add__steps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0 0 0 20px;
+    color: var(--text);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.happy-agent-device-add__note,
+.happy-agent-device-remove__note {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.happy-agent-device-add__note[data-tone="warning"] {
+    color: var(--box-warning-text);
+}
+
+/* A reported reason is the Happy Agent's text: three lines, whole in the title. */
+.happy-agent-device-add__note[data-tone="problem"] {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text-destructive);
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+}
+
+/* The code's scrollport, on the field's own well: it has no spacing of its
+   own, and its lane is held so a long code wraps as a short one does. A code
+   over six lines scrolls here. */
+.happy-agent-device-add__code {
+    box-sizing: border-box;
+    flex: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    max-height: 146px;
+    border: 1px solid var(--divider);
+    border-radius: var(--happy-radius-sm);
+    background: var(--input-background);
+    scrollbar-gutter: stable;
+}
+
+/* The code exactly as made, in the code face, broken anywhere so a selection
+   copies it whole and unchanged. One click selects all of it. */
+.happy-agent-device-add__code-text {
+    display: block;
+    padding: 12px;
+    color: var(--input-text);
+    font-family: var(--happy-font-mono);
+    font-size: 13px;
+    line-height: 20px;
+    word-break: break-all;
+    user-select: all;
+    -webkit-user-select: all;
+}
+
+/* When it stops working, and Copy at the trailing edge. */
+.happy-agent-device-add__code-meta {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 28px;
+}
+
+.happy-agent-device-add__expiry {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+/* A code is not prose: it is typed and read in the code face. */
+.happy-agent-device-add__field textarea.happy-text-field__input {
+    font-family: var(--happy-font-mono);
+}
+
+.happy-agent-device-add__progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+/* What went wrong, and the Chief of Staff under it. */
+.happy-agent-device-problem {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    font-family: var(--happy-font-ui);
+    font-synthesis: none;
+}
+
+.happy-agent-device-problem__title {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+}
+
+/* Our own sentences fit; the Happy Agent's own, for a reason without words
+   here, is cut at four lines and whole in the title. */
+.happy-agent-device-problem__text {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text-destructive);
+    font-size: 12px;
+    line-height: 16px;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+}
+
+.happy-agent-device-problem__actions {
+    display: flex;
+}
+
+.happy-agent-device-add__actions,
+.happy-agent-device-remove__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* A working button swaps its 16px glyph for a narrower spinner. The slot keeps
+   the glyph's width, so the button is the same size before, during and after. */
+.happy-agent-device-add__actions .happy-button__icon,
+.happy-agent-device-remove__actions .happy-button__icon {
+    justify-content: center;
+    width: 16px;
+}
+
+/* What removing means, then why it was refused or what is left to do. 172 holds
+   the refusal: four lines of reason and the Chief of Staff under them. */
+.happy-agent-device-remove__body {
+    gap: 12px;
+    height: 172px;
+}

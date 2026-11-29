@@ -164,6 +164,7 @@
 @import "./styles/happy-agent-mobile-link.css";
 @import "./styles/happy-agent-secret-settings.css";
 @import "./styles/happy-agent-devices-settings.css";
+@import "./styles/happy-agent-device-link.css";
 @import "./styles/secret-value-field.css";
 @import "./styles/happy-agent-file-tier-settings.css";
 @import "./styles/happy-agent-usage-settings.css";

@@ -4,8 +4,9 @@
  * A computer is one row of a settings group: a head (tile, name and kind, and
  * its state at the trailing edge), what it offers under the name, and, for a
  * linked computer, one line about waking it. Geometry is on the 4px grid, and
- * no state changes a row's size: the Wake button's box is held while the button
- * is not offered, and the waking line is always two text lines tall.
+ * no state changes a row's size: the Wake and Remove boxes are held while their
+ * buttons are not offered, what a computer offers has its lines before it has
+ * said, and the waking line is always two text lines tall.
  */
 
 .happy-agent-computers {
@@ -76,12 +77,19 @@
     white-space: nowrap;
 }
 
-/* Online or offline over the Wake button, both at the row's trailing edge. */
+/* Online or offline over the row's buttons, both at the row's trailing edge. */
 .happy-agent-computer__state {
     display: flex;
     flex: none;
     flex-direction: column;
     align-items: flex-end;
+    gap: 6px;
+}
+
+/* Wake, then Remove at the trailing edge, on one line. */
+.happy-agent-computer__actions {
+    display: flex;
+    align-items: center;
     gap: 6px;
 }
 
@@ -98,6 +106,23 @@
 .happy-agent-computer__action .happy-button__icon {
     justify-content: center;
     width: 14px;
+}
+
+/* Remove's box, a small button square, is there in every row of a list that
+   offers removing: empty for a computer that cannot be removed, or holding the
+   lock that says why. Wake therefore stands in one column down the list. */
+.happy-agent-computer__remove {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+}
+
+.happy-agent-computer__fixed {
+    display: flex;
+    color: var(--text-secondary);
 }
 
 /* What it offers reads under the name, past the 28px tile and its gap. */

@@ -2,7 +2,11 @@ import { useSyncExternalStore } from "react";
 import type {
     HappyAgentChiefOfStaffRequest,
     HappyAgentClockStore,
+    HappyAgentMeshInvitation,
+    HappyAgentMeshJoinStatus,
+    HappyAgentMeshLinking,
     HappyAgentMeshNode,
+    HappyAgentMeshNodeRemoval,
     HappyAgentMeshNodeWake,
     HappyAgentMeshSnapshot,
     HappyAgentMeshStore,
@@ -10,7 +14,12 @@ import type {
 import {
     HappyAgentDevicesSettings,
     type HappyAgentDevice,
+    type HappyAgentDeviceAddSide,
+    type HappyAgentDeviceAdding,
+    type HappyAgentDeviceCodeEntered,
+    type HappyAgentDeviceCodeShown,
     type HappyAgentDeviceDetails,
+    type HappyAgentDeviceRemoval,
     type HappyAgentDeviceWake,
     type HappyAgentDevicesState,
     type HappyAgentLinkedDevice,
@@ -27,7 +36,9 @@ const clockStopped = () => 0;
  *
  * The app only asks its Happy Agent to act on a computer the Happy Agent
  * already listed, by the ID it listed it under. It names no machine, resolves
- * no address and holds no credential.
+ * no address and holds no credential. A code that links two computers is the
+ * Happy Agent's: made by it, or handed to it. The app shows the one and passes
+ * on the other as it was typed, and reads, checks, logs and keeps neither.
  */
 export function AppDevicesSettings(props: {
     readonly mesh: HappyAgentMeshStore;
@@ -38,24 +49,61 @@ export function AppDevicesSettings(props: {
     /** Writes a request into the Chief of Staff's draft and opens it; absent where there is none. */
     readonly chiefOfStaffAsk?: (request: HappyAgentChiefOfStaffRequest) => Promise<void>;
 }) {
-    const snapshot = useSyncExternalStore(props.mesh.subscribe, props.mesh.get, props.mesh.get);
+    const { mesh } = props;
+    const snapshot = useSyncExternalStore(mesh.subscribe, mesh.get, mesh.get);
     const now = useSyncExternalStore(
         props.clock?.subscribe ?? noSubscribe,
         props.clock?.get ?? clockStopped,
         props.clock?.get ?? clockStopped,
     );
     const ask = props.chiefOfStaffAsk;
+    const nodes = snapshot.mesh.kind === "ready" ? snapshot.mesh.nodes : [];
     return (
         <HappyAgentDevicesSettings
             devices={appDevicesProject(snapshot)}
             now={now}
             onDeviceWake={(id) => {
-                if (props.online()) props.mesh.nodeWake(id);
+                if (props.online()) mesh.nodeWake(id);
             }}
+            {...(snapshot.linking ? { adding: addingProject(snapshot.linking, nodes) } : {})}
+            onDeviceAddOpen={() => {
+                if (props.online()) mesh.linkingOpen();
+            }}
+            // Closing needs no connection: the code is let go here either way.
+            onDeviceAddClose={() => mesh.linkingClose()}
+            onDeviceAddSideSelect={(side) =>
+                mesh.linkingSideSelect(side === "show" ? "invite" : "join")
+            }
+            onCodeShow={() => {
+                if (props.online()) mesh.invitationCreate();
+            }}
+            onCodeCancel={() => {
+                if (props.online()) mesh.invitationCancel();
+            }}
+            onCodeChange={(code) => mesh.codeUpdate(code)}
+            onCodeSubmit={() => {
+                if (props.online()) mesh.codeAccept();
+            }}
+            {...(snapshot.removal ? { removal: removalProject(snapshot.removal) } : {})}
+            onDeviceRemoveRequest={(id) => {
+                if (props.online()) mesh.nodeRemoveRequest(id);
+            }}
+            onDeviceRemoveConfirm={() => {
+                if (props.online()) mesh.nodeRemoveConfirm();
+            }}
+            onDeviceRemoveClose={() => mesh.nodeRemoveClose()}
             {...(ask
                 ? {
                       onWakeAssist: (id: string) => {
-                          const request = wakeFailureRequest(props.mesh.get(), id);
+                          const request = wakeFailureRequest(mesh.get(), id);
+                          return request ? ask(request) : Promise.resolve();
+                      },
+                      onDeviceAddAssist: (side: HappyAgentDeviceAddSide) => {
+                          const request = linkFailureRequest(mesh.get(), side);
+                          return request ? ask(request) : Promise.resolve();
+                      },
+                      onDeviceRemoveAssist: () => {
+                          const request = removeFailureRequest(mesh.get());
                           return request ? ask(request) : Promise.resolve();
                       },
                   }
@@ -84,9 +132,13 @@ function appDevicesProject(snapshot: HappyAgentMeshSnapshot): HappyAgentDevicesS
                     online: node.online,
                     wakeable: node.wakeable,
                     ...(wake ? { wake: wakeProject(wake, mesh.nodes) } : {}),
+                    // The Happy Agent says which it can remove, and where each comes from.
+                    removable: node.removable === true,
+                    fromSettingsFile: node.source === "config",
                 },
             ];
         }),
+        linkable: mesh.pairing,
     };
 }
 
@@ -143,6 +195,90 @@ function wakeProject(
     }
 }
 
+/** The Add device surface as its dialog shows it, with computers named from the live list. */
+function addingProject(
+    linking: HappyAgentMeshLinking,
+    nodes: readonly HappyAgentMeshNode[],
+): HappyAgentDeviceAdding {
+    return {
+        side: linking.side === "invite" ? "show" : "enter",
+        shown: shownProject(linking.invitation, nodes),
+        code: linking.join.code,
+        entered: enteredProject(linking.join.status, nodes),
+    };
+}
+
+function shownProject(
+    invitation: HappyAgentMeshInvitation,
+    nodes: readonly HappyAgentMeshNode[],
+): HappyAgentDeviceCodeShown {
+    switch (invitation.kind) {
+        case "idle":
+            return { status: "idle" };
+        case "creating":
+            return { status: "creating" };
+        case "open":
+            return {
+                status: "open",
+                code: invitation.code,
+                expiresAt: invitation.expiresAt,
+                localOnly: invitation.loopbackOnly,
+                cancelling: invitation.cancelling,
+                ...(invitation.cancelError === undefined
+                    ? {}
+                    : { cancelError: invitation.cancelError }),
+            };
+        case "joined":
+            return {
+                status: "joined",
+                names: invitation.nodeIds.map((nodeId) => nodeName(nodes, nodeId)),
+            };
+        case "ended":
+            return { status: "ended", cause: invitation.cause };
+        case "failed":
+            return { status: "failed", failure: invitation.failure };
+    }
+}
+
+function enteredProject(
+    status: HappyAgentMeshJoinStatus,
+    nodes: readonly HappyAgentMeshNode[],
+): HappyAgentDeviceCodeEntered {
+    switch (status.kind) {
+        case "idle":
+            return { status: "idle" };
+        case "pending":
+            return { status: "pending" };
+        case "joined": {
+            const node = nodes.find((candidate) => candidate.nodeId === status.nodeId);
+            return {
+                status: "joined",
+                // The list names it once it has described itself; until then, the name its code carried.
+                name: node?.record?.name ?? status.name,
+                // Its link is up when the list says so, which can be a moment after the answer.
+                online: node?.online === true,
+            };
+        }
+        case "failed":
+            return { status: "failed", failure: status.failure };
+    }
+}
+
+function removalProject(removal: HappyAgentMeshNodeRemoval): HappyAgentDeviceRemoval {
+    // As its row named it: what it called itself, or else its ID.
+    const name = removal.name ?? removal.nodeId;
+    switch (removal.status.kind) {
+        case "confirming":
+            return { name, state: { status: "confirming" } };
+        case "pending":
+            return { name, state: { status: "pending" } };
+        case "failed":
+            return { name, state: { status: "failed", failure: removal.status.failure } };
+        case "untold":
+            return { name, state: { status: "untold", outcome: removal.status.outcome } };
+    }
+}
+
 /** The request a wake that was not sent hands the Chief of Staff, in the Happy Agent's own words. */
 function wakeFailureRequest(
     snapshot: HappyAgentMeshSnapshot,
@@ -155,5 +291,47 @@ function wakeFailureRequest(
         deviceId: nodeId,
         deviceName: nodeName(snapshot.mesh.kind === "ready" ? snapshot.mesh.nodes : [], nodeId),
         message: wake.kind === "unsent" ? wake.detail : wake.message,
+    };
+}
+
+/**
+ * The request a failed half of adding a device hands the Chief of Staff: which
+ * half, and the Happy Agent's reason and words. The code is never part of it.
+ */
+function linkFailureRequest(
+    snapshot: HappyAgentMeshSnapshot,
+    side: HappyAgentDeviceAddSide,
+): HappyAgentChiefOfStaffRequest | undefined {
+    const linking = snapshot.linking;
+    if (linking === null) return undefined;
+    const failure =
+        side === "show"
+            ? linking.invitation.kind === "failed"
+                ? linking.invitation.failure
+                : undefined
+            : linking.join.status.kind === "failed"
+              ? linking.join.status.failure
+              : undefined;
+    if (failure === undefined) return undefined;
+    return {
+        kind: "deviceLinkFailed",
+        step: side === "show" ? "codeShow" : "codeEnter",
+        reason: failure.reason,
+        message: failure.message,
+    };
+}
+
+/** The request a refused removal hands the Chief of Staff. */
+function removeFailureRequest(
+    snapshot: HappyAgentMeshSnapshot,
+): HappyAgentChiefOfStaffRequest | undefined {
+    const removal = snapshot.removal;
+    if (removal?.status.kind !== "failed") return undefined;
+    return {
+        kind: "deviceRemoveFailed",
+        deviceId: removal.nodeId,
+        deviceName: removal.name ?? removal.nodeId,
+        reason: removal.status.failure.reason,
+        message: removal.status.failure.message,
     };
 }

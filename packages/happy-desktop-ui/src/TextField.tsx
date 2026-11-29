@@ -51,6 +51,8 @@ export type TextFieldProps = {
     autoComplete?: string;
     /** The on-screen keyboard and input hint, such as `numeric` for a code. */
     inputMode?: "text" | "email" | "numeric";
+    /** Off for a value that is not prose, such as a code, which a spell checker would underline whole. */
+    spellCheck?: boolean;
 };
 /** Leading-icon glyph box by control size (matches Button's 14/16/18 ramp). */
 const iconSizes: Record<TextFieldSize, 14 | 16 | 18> = {
@@ -101,6 +103,7 @@ export function TextField(props: TextFieldProps) {
         "required",
         "rows",
         "size",
+        "spellCheck",
         "style",
         "type",
         "value",
@@ -197,6 +200,7 @@ export function TextField(props: TextFieldProps) {
                             ref={textareaAttach}
                             required={local.required}
                             rows={rows()}
+                            spellCheck={local.spellCheck}
                             style={{ height: `${rows() * MULTILINE_LINE_HEIGHT}px` }}
                             value={local.value ?? ""}
                         />
@@ -230,6 +234,7 @@ export function TextField(props: TextFieldProps) {
                             controlEl.current = element;
                         }}
                         required={local.required}
+                        spellCheck={local.spellCheck}
                         type={local.type ?? "text"}
                         value={local.value ?? ""}
                     />
