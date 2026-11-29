@@ -1022,6 +1022,18 @@ export {
     type HappyAgentProductAnalyticsSettingsProps,
 } from "./pages/settings/HappyAgentProductAnalyticsSettings";
 export {
+    HappyAgentDevicesSettings,
+    type HappyAgentDevice,
+    type HappyAgentDeviceDetails,
+    type HappyAgentDeviceGraphics,
+    type HappyAgentDeviceWake,
+    type HappyAgentDeviceWakeRefusal,
+    type HappyAgentDeviceWakeSender,
+    type HappyAgentDevicesSettingsProps,
+    type HappyAgentDevicesState,
+    type HappyAgentLinkedDevice,
+} from "./pages/settings/HappyAgentDevicesSettings";
+export {
     HappyAgentMobileSettings,
     type HappyAgentMobileSettingsProps,
     type HappyAgentMobileStatus,

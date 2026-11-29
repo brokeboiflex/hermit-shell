@@ -47,6 +47,7 @@ import {
     happyAgentIntegrationStoreNoop,
     happyAgentMobileConnectorStoreNoop,
     happyAgentMobileConnectorStoreUnfollowed,
+    happyAgentMeshStoreNoop,
     happyAgentIntegrationRemovalIncomplete,
     happyAgentVersionAtLeast,
     HAPPY_AGENT_COMPUTER_REMOVAL_VERSION,
@@ -96,6 +97,7 @@ import {
     type HappyAgentStateDocument,
 } from "happy-desktop-ui";
 import { chatWallpaperImageRead } from "../chatWallpaperImage";
+import { AppDevicesSettings } from "../components/AppDevicesSettings";
 import { HappyAgentVersionProvider } from "../HappyAgentVersionProvider";
 import {
     AppMobileDirectSection,
@@ -122,6 +124,8 @@ export const HAPPY_AGENT_SETTINGS_CATEGORIES: readonly HappyAgentSettingsCategor
     // address stays `sharing`, so links to it keep working.
     { icon: "bell", id: "sharing", label: "Notifications" },
     { icon: "mobile", id: "mobile-access", label: "Mobile access" },
+    // This computer and the ones its Happy Agent is linked with.
+    { icon: "link", id: "devices", label: "Devices" },
     { icon: "call", id: "voice", label: "Voice" },
     // What agents on this machine are told, run on, and may use.
     { group: "Agents", icon: "doc", id: "instructions", label: "Instructions" },
@@ -352,6 +356,7 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
     general: "Appearance, behavior and new-session defaults",
     sharing: "Which of other people’s tasks, docs, lists and calendars come to you",
     "mobile-access": "Use Happy on your phone with this computer",
+    devices: "This computer and the ones linked with it",
     account: "Your name, email and photo",
     "file-tiers": "Which changed files are listed apart",
     instructions: "Agent guidance and permission review for this machine",
@@ -719,6 +724,7 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
               })
             : undefined;
     const sessionClock = host?.session?.clock;
+    const hostWorkspace = host?.session?.workspace;
     const mobileSetup = happyIntegrationStore.mobileSetup;
     // Linking a phone is a page inside Mobile Access: the same Settings
     // window, with its header leading back to the category.
@@ -1017,6 +1023,21 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                         ? { disconnectError: happyIntegration.disconnectError.message }
                         : {})}
                     {...(happyIntegration.message ? { message: happyIntegration.message } : {})}
+                    {...(unavailable === undefined ? {} : { unavailable })}
+                />
+            ) : section === "devices" ? (
+                // Mounting this is what reads and follows the linked computers,
+                // so both last only while the category is the one on screen.
+                <AppDevicesSettings
+                    mesh={host?.session?.mesh?.() ?? happyAgentMeshStoreNoop}
+                    online={happyAgentOnline}
+                    {...(sessionClock ? { clock: sessionClock } : {})}
+                    {...(hostWorkspace
+                        ? {
+                              chiefOfStaffAsk: (request) =>
+                                  hostWorkspace.chiefOfStaffDraftAppend(request),
+                          }
+                        : {})}
                     {...(unavailable === undefined ? {} : { unavailable })}
                 />
             ) : section === "debug" ? (

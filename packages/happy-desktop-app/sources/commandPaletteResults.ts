@@ -493,6 +493,14 @@ const SETTINGS_JUMPS: readonly {
         keywords: "phone pairing happy mobile",
     },
     {
+        id: "settings:devices",
+        title: "Settings › Devices",
+        section: "devices",
+        sectionLabel: "Devices",
+        icon: "link",
+        keywords: "computers linked machines wake online offline graphics",
+    },
+    {
         id: "settings:debug",
         title: "Settings › Dev tools",
         section: "debug",

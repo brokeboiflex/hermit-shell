@@ -38,6 +38,7 @@ const categories: readonly HappyAgentSettingsCategory[] = [
     { icon: "settings", id: "general", label: "General" },
     { icon: "users", id: "account", label: "Account" },
     { icon: "mobile", id: "mobile-access", label: "Mobile access" },
+    { icon: "link", id: "devices", label: "Devices" },
     { group: "Agents", icon: "doc", id: "instructions", label: "Instructions" },
     { group: "Agents", icon: "globe", id: "providers", label: "Inference" },
     { group: "Agents", icon: "zap", id: "usage", label: "Usage" },
