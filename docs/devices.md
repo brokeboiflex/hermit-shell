@@ -297,14 +297,6 @@ How the phone reaches the computer depends on the agent's settings:
     Turn on MagicDNS and HTTPS certificates in the Tailscale admin console
     first, then restart the agent and pair again.
 
-### Agents on the phone itself
-
-**Start › ⋯ › Use This iPhone**, then **Model Service**: paste an Anthropic API
-key, or point it at any OpenAI-compatible server, such as a model server on
-the PC. A Claude subscription cannot be used here. The phone's agent works in
-its own folder, can fetch web pages and run small scripts, and can hand a task
-to a paired computer.
-
 ## What has not been tested
 
 - On Windows: linking, file transfer, ComfyUI and wake. The executable itself
