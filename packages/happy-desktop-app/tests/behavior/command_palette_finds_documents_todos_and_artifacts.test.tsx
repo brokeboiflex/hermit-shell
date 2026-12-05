@@ -20,6 +20,7 @@ import type {
     HappyAgentWorkspaceStore,
 } from "happy-desktop-state";
 import {
+    happyAgentPanelStoreCreate,
     appearanceStoreCreate,
     commandPaletteStoreCreate,
     happyAgentArtifactCatalogStoreNoop,
@@ -42,7 +43,13 @@ import {
 
 const NOW = 1_764_000_000_000;
 const CONNECTED = { connection: "connected", daemon: "ready", attempt: 0 } as const;
-const PANEL_CLOSED = { open: false, tabs: [] } as const;
+/* The panel store's own opening snapshot: closed, with no tabs. Taken from the
+ * store rather than written out, so it keeps every field the view reads. */
+const PANEL_CLOSED = happyAgentPanelStoreCreate({
+    terminalOpen: () => {
+        throw new Error("This test opens no terminal.");
+    },
+}).get();
 const MODELS_LOADING = { type: "loading" } as const;
 
 beforeAll(() => {

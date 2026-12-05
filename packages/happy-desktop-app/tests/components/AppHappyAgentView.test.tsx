@@ -11,6 +11,8 @@ import type {
     HappyAgentWorkspaceStore,
 } from "happy-desktop-state";
 import {
+    happyAgentCommandShortcutsStoreOwnedCreate,
+    happyAgentPanelStoreCreate,
     appearanceStoreCreate,
     happyAgentGroupAccessRefused,
     HAPPY_AGENT_RETAINED_CONVERSATIONS_NONE,
@@ -52,8 +54,14 @@ function clock(): HappyAgentClockStore {
 }
 
 /* The right panel starts hidden, so these projections render the workspace
- * without it and never reach a terminal. */
-const PANEL_CLOSED = { open: false, tabs: [] } as const;
+ * without it and never reach a terminal. The closed snapshot is the panel
+ * store's own opening one rather than written out, so it keeps every field the
+ * view reads. */
+const PANEL_CLOSED = happyAgentPanelStoreCreate({
+    terminalOpen: () => {
+        throw new Error("This test opens no terminal.");
+    },
+}).get();
 
 function panel(): HappyAgentPanelStore {
     return {
@@ -121,11 +129,15 @@ function workspace(): HappyAgentWorkspaceStore {
         fileComments: { comments: [] },
         reviews: new Map(),
     };
+    const shortcuts = happyAgentCommandShortcutsStoreOwnedCreate().store;
     return {
         get: () => snapshot,
         deviceBridgeSupport: () => undefined,
         conversationsRetained: HAPPY_AGENT_RETAINED_CONVERSATIONS_NONE,
         panel: panel(),
+        /* The open project's floaty offers its command shortcuts: the real
+         * store, never read, so it lists none. */
+        commandShortcuts: () => shortcuts,
         subscribe: () => () => undefined,
         conversationOpen: () => undefined,
         conversationClose: () => undefined,

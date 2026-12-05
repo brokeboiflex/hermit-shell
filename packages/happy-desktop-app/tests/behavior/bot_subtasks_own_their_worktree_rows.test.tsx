@@ -17,6 +17,8 @@ import type {
     HappyAgentAttentionStore,
 } from "happy-desktop-state";
 import {
+    happyAgentCommandShortcutsStoreOwnedCreate,
+    happyAgentPanelStoreCreate,
     appearanceStoreCreate,
     happyAgentSidebarCollapseStoreCreate,
     happyAgentGroupAccessRefused,
@@ -38,7 +40,13 @@ import {
  * archives the task through the workspace without navigating. */
 
 const CONNECTED = { connection: "connected", daemon: "ready", attempt: 0 } as const;
-const PANEL_CLOSED = { open: false, tabs: [] } as const;
+/* The panel store's own opening snapshot: closed, with no tabs. Taken from the
+ * store rather than written out, so it keeps every field the view reads. */
+const PANEL_CLOSED = happyAgentPanelStoreCreate({
+    terminalOpen: () => {
+        throw new Error("This test opens no terminal.");
+    },
+}).get();
 const MODELS_LOADING = { type: "loading" } as const;
 
 const conversation = (id: string, title: string) => ({
@@ -154,6 +162,7 @@ function workspace(actions: {
         fileComments: { comments: [] },
         reviews: new Map(),
     };
+    const shortcuts = happyAgentCommandShortcutsStoreOwnedCreate().store;
     return {
         get: () => snapshot,
         deviceBridgeSupport: () => undefined,
@@ -163,6 +172,9 @@ function workspace(actions: {
             subscribe: () => () => undefined,
             [Symbol.dispose]: () => undefined,
         } as unknown as HappyAgentPanelStore,
+        /* The open project's floaty offers its command shortcuts: the real
+         * store, never read, so it lists none. */
+        commandShortcuts: () => shortcuts,
         subscribe: () => () => undefined,
         sidebarRowsUpdate: () => undefined,
         ...actions,
