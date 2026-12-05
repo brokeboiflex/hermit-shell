@@ -164,11 +164,31 @@ export function hiddenWindowsInstall(): boolean {
             if (window.isVisible()) hiddenWindowsViolation(window, "visible");
             else if (window.isFocused()) hiddenWindowsViolation(window, "focused");
         }
-        if (process.platform === "darwin" && app.dock?.isVisible()) {
+    }, 100).unref();
+    // `dock.isVisible()` reads the activation policy, and macOS reports this
+    // accessory process as a regular one for a few milliseconds at a time (1 to
+    // 34 ms measured, every few seconds to minutes) while nothing asks for a
+    // tile, even in an Electron app that does nothing else. A tile that is
+    // really there stays, since nothing in this mode hides it again, so only a
+    // reading that holds for a tenth of a second ends the run. It holds only
+    // while it is watched: a busy main thread that skipped samples may have
+    // slept through the tile going away and a later flicker.
+    if (process.platform === "darwin") {
+        let dockSince: number | undefined;
+        let dockLast = 0;
+        setInterval(() => {
+            const now = Date.now();
+            if (!app.dock?.isVisible()) {
+                dockSince = undefined;
+                return;
+            }
+            if (dockSince === undefined || now - dockLast > 20) dockSince = now;
+            dockLast = now;
+            if (now - dockSince < 100) return;
             console.error("[hidden-windows] VIOLATION: the Dock tile appeared; the process exits.");
             app.exit(hiddenWindowsViolationExitCode);
-        }
-    }, 100).unref();
+        }, 5).unref();
+    }
     console.error(
         `[hidden-windows] active${playwrightLaunched ? " (Playwright launch)" : ""}: ` +
             "windows render for real and are never shown.",

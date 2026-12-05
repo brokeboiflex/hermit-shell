@@ -51,13 +51,18 @@ export async function hiddenWindowRun(
     try {
         await app.evaluate(({ app: electronApp, BrowserWindow }) => {
             const samples = { samples: 0, visible: 0, focused: 0, dock: 0 };
+            // macOS reads a hidden app as regular for a few milliseconds now
+            // and then; a tile is a reading that holds for five samples, a
+            // tenth of a second (happy-desktop-electron hiddenWindows.ts).
+            const dock = { streak: 0 };
             const timer = setInterval(() => {
                 samples.samples++;
                 for (const window of BrowserWindow.getAllWindows()) {
                     if (window.isVisible()) samples.visible++;
                     if (window.isFocused()) samples.focused++;
                 }
-                if (electronApp.dock?.isVisible()) samples.dock++;
+                dock.streak = electronApp.dock?.isVisible() ? dock.streak + 1 : 0;
+                if (dock.streak >= 5) samples.dock++;
             }, 20);
             (globalThis as MainInvisibilityGlobal).__happyDesktopGymInvisibility = {
                 samples,
