@@ -142,6 +142,9 @@ export interface HappyAgentSession {
     readonly mobileConnector: () => HappyAgentMobileConnectorStore;
     /** This computer and the ones this Happy Agent is linked with. */
     readonly mesh: () => import("happy-desktop-state").HappyAgentMeshStore;
+    /** The person's Bible on this computer; undefined where the Happy Agent keeps none. */
+    readonly bible: () => import("happy-desktop-state").HappyAgentBibleStore | undefined;
+    readonly bibleFiles: () => import("happy-desktop-state").HappyAgentBibleFilesStore | undefined;
     readonly profile: () => HappyAgentProfileStore | undefined;
     readonly providerUsage: HappyAgentProviderUsageStore | undefined;
     readonly providers: HappyAgentProvidersStore;
@@ -634,6 +637,8 @@ export function happyAgentConnectionOpen(input: {
                             : client.happyIntegration()),
                     mobileConnector: () => client.mobileConnector(),
                     mesh: () => client.mesh(),
+                    bible: () => client.bible(),
+                    bibleFiles: () => client.bibleFiles(),
                     models: client.models,
                     profile: () => profileStore,
                     providerUsage: client.providerUsage(),

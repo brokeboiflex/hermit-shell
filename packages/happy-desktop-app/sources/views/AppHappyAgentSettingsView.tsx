@@ -22,6 +22,8 @@ import type {
     HappyAgentSettingsStore,
     HappyAgentTaskSettingsSnapshot,
     HappyAgentSidebarVisibilityStore,
+    HappyAgentTask,
+    HappyAgentTaskId,
     HappyAgentWindowStore,
     KeepAwakeStore,
     StatusBarStore,
@@ -97,6 +99,7 @@ import {
     type HappyAgentStateDocument,
 } from "happy-desktop-ui";
 import { chatWallpaperImageRead } from "../chatWallpaperImage";
+import { AppBibleSettings } from "../components/AppBibleSettings";
 import { AppDevicesSettings } from "../components/AppDevicesSettings";
 import { HappyAgentVersionProvider } from "../HappyAgentVersionProvider";
 import {
@@ -108,6 +111,7 @@ import {
 } from "../components/AppMobilePairing";
 import {
     hostHappyAgent,
+    taskJoinedThen,
     type AppHappyAgentDirectorySnapshot,
     type AppHappyAgentDirectoryStore,
     type AppHappyAgentEntry,
@@ -126,6 +130,8 @@ export const HAPPY_AGENT_SETTINGS_CATEGORIES: readonly HappyAgentSettingsCategor
     { icon: "mobile", id: "mobile-access", label: "Mobile access" },
     // This computer and the ones its Happy Agent is linked with.
     { icon: "link", id: "devices", label: "Devices" },
+    // The person's knowledge base, one repository synced between those computers.
+    { icon: "repository", id: "bible", label: "Bible" },
     { icon: "call", id: "voice", label: "Voice" },
     // What agents on this machine are told, run on, and may use.
     { group: "Agents", icon: "doc", id: "instructions", label: "Instructions" },
@@ -357,6 +363,7 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
     sharing: "Which of other people’s tasks, docs, lists and calendars come to you",
     "mobile-access": "Use Happy on your phone with this computer",
     devices: "This computer and the ones linked with it",
+    bible: "Your notes and files, in one repository every agent on every computer uses",
     account: "Your name, email and photo",
     "file-tiers": "Which changed files are listed apart",
     instructions: "Agent guidance and permission review for this machine",
@@ -416,6 +423,8 @@ export interface AppHappyAgentSettingsViewProps {
     happyAgents: AppHappyAgentDirectoryStore;
     onClose(): void;
     onCategorySelect(id: string): void;
+    /** Opens one conversation in the workspace window, such as a task's. */
+    onChatOpen?(happyAgentId: string, groupId: string, chatId: string): void;
     platform?: "desktop" | "web";
     section: string;
     settings: HappyAgentSettingsStore;
@@ -518,7 +527,11 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
     );
     const section = props.section;
     const stateOpen = section === "debug";
-    const categories = HAPPY_AGENT_SETTINGS_CATEGORIES;
+    // The Bible is listed only where this computer's Happy Agent keeps one.
+    const bibleStore = host?.session?.bible?.();
+    const categories = HAPPY_AGENT_SETTINGS_CATEGORIES.filter(
+        (category) => category.id !== "bible" || bibleStore !== undefined,
+    );
     const hostAvailability = host?.session
         ? happyAgentAvailabilityProject(host.session.connection.get(), true, {
               status: host.status,
@@ -539,6 +552,28 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                   ...(current.message === undefined ? {} : { message: current.message }),
               }).online
             : false;
+    };
+    /**
+     * Opens a task in the workspace window, as the sidebar does: one the
+     * reader has joined at once, and one they are not in once it is joined.
+     */
+    const taskOpen = (taskId: HappyAgentTaskId): void => {
+        const current = hostHappyAgent(props.happyAgents.get());
+        const session = current?.session;
+        const chatOpen = props.onChatOpen;
+        if (!current || !session || !chatOpen) return;
+        const open = (task: HappyAgentTask) =>
+            chatOpen(current.id, task.workspaceId, task.conversation.id);
+        const task = current.tasks?.find((entry) => entry.id === taskId);
+        if (task) {
+            open(task);
+            return;
+        }
+        if (!happyAgentOnline()) return;
+        void session.workspace
+            .taskJoin(taskId)
+            .then(() => taskJoinedThen(session.workspace, taskId, open))
+            .catch(() => undefined);
     };
     // The catalog shown is this machine's: providers are configured in the Happy Agent
     // the window runs on, and the defaults chosen here are the window's own.
@@ -1035,6 +1070,22 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                         : {})}
                     online={happyAgentOnline}
                     {...(sessionClock ? { clock: sessionClock } : {})}
+                    {...(hostWorkspace
+                        ? {
+                              chiefOfStaffAsk: (request) =>
+                                  hostWorkspace.chiefOfStaffDraftAppend(request),
+                          }
+                        : {})}
+                    {...(unavailable === undefined ? {} : { unavailable })}
+                />
+            ) : section === "bible" ? (
+                // Mounting this is what reads and follows the Bible, so both
+                // last only while the category is the one on screen.
+                <AppBibleSettings
+                    {...(bibleStore ? { bible: bibleStore } : {})}
+                    online={happyAgentOnline}
+                    {...(sessionClock ? { clock: sessionClock } : {})}
+                    {...(props.onChatOpen ? { onTaskOpen: taskOpen } : {})}
                     {...(hostWorkspace
                         ? {
                               chiefOfStaffAsk: (request) =>

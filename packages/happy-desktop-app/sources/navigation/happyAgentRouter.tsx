@@ -499,6 +499,15 @@ const pluginsRoute = createRoute({
     path: "/plugins/$happyAgentId",
 });
 
+/**
+ * The person's Bible on one machine. The Happy Agent is in the address because
+ * the Bible is cloned and synced by that machine, the way its plugins are its own.
+ */
+const bibleRoute = createRoute({
+    getParentRoute: () => workspaceRoute,
+    path: "/bible/$happyAgentId",
+});
+
 /** One plugin on the machine that offers it. */
 const pluginRoute = createRoute({
     getParentRoute: () => workspaceRoute,
@@ -627,6 +636,7 @@ const routeTree = rootRoute.addChildren([
         artifactRoute,
         pluginsRoute,
         pluginRoute,
+        bibleRoute,
         feedRoute,
         surfaceRoute.addChildren([surfaceChatRoute]),
         botCreateRoute,
@@ -653,6 +663,7 @@ function HappyAgentWorkspaceLayout() {
     const matched = new Set<string>(useMatches().map((match) => match.routeId));
     const shows = {
         artifacts: matched.has(artifactsRoute.id) || matched.has(artifactRoute.id),
+        bible: matched.has(bibleRoute.id),
         blueprint: matched.has(blueprintRoute.id),
         botCreate: matched.has(botCreateRoute.id),
         feed: matched.has(feedRoute.id),
@@ -714,6 +725,10 @@ function HappyAgentWorkspaceLayout() {
                     params: { happyAgentId, pluginId },
                     to: "/plugins/$happyAgentId/$pluginId",
                 })
+            }
+            bibleOpen={shows.bible}
+            onBibleOpen={(happyAgentId) =>
+                void navigate({ params: { happyAgentId }, to: "/bible/$happyAgentId" })
             }
             {...(shows.artifacts && params.artifactId !== undefined
                 ? { artifactId: params.artifactId }
@@ -890,6 +905,12 @@ function HappyAgentSettingsRoute() {
             {...(context.attention ? { attention: context.attention } : {})}
             onCategorySelect={(section) =>
                 void navigate({ params: { section }, to: "/settings/$section" })
+            }
+            onChatOpen={(happyAgentId, groupId, chatId) =>
+                void navigate({
+                    params: { chatId, groupId, happyAgentId },
+                    to: "/chats/$happyAgentId/$groupId/$chatId",
+                })
             }
             onClose={() => happyAgentRouterSettingsClose(router)}
             happyAgents={context.happyAgents}

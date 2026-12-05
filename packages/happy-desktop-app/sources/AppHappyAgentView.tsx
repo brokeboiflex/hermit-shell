@@ -398,6 +398,7 @@ import {
 } from "./views/HappyAgentToolMediaPreview";
 import { BlueprintView } from "./views/BlueprintView";
 import { HappyAgentPluginsSurface } from "./views/HappyAgentPluginsSurface";
+import { HappyAgentBibleSurface } from "./views/HappyAgentBibleSurface";
 import { HappyAgentFeedSurface } from "./views/HappyAgentFeedSurface";
 import { botFace, ownerInitials, taskFace } from "./agentFaces";
 import { sidebarReadAheadRows } from "./sidebarReadAhead";
@@ -669,6 +670,10 @@ export interface AppHappyAgentSession {
     readonly mesh?: () => import("happy-desktop-state").HappyAgentMeshStore;
     /** The file transfers between this computer and the ones linked with it. */
     readonly meshTransfers?: () => import("happy-desktop-state").HappyAgentMeshTransferStore;
+    /** The person's Bible on this computer; absent or undefined where the machine keeps none. */
+    readonly bible?: () => import("happy-desktop-state").HappyAgentBibleStore | undefined;
+    /** The Bible's files, present exactly where `bible` is. */
+    readonly bibleFiles?: () => import("happy-desktop-state").HappyAgentBibleFilesStore | undefined;
     readonly workspace: HappyAgentWorkspaceStore;
     /**
      * Every question this Happy Agent's agents are waiting on. Absent when the machine
@@ -987,6 +992,10 @@ export interface AppHappyAgentViewProps {
     onPluginsOpen?(happyAgentId: string): void;
     /** Addresses one plugin on one Happy Agent. */
     onPluginOpen?(happyAgentId: string, pluginId: string): void;
+    /** Whether the URL addresses the addressed Happy Agent's Bible. */
+    bibleOpen?: boolean;
+    /** Addresses one Happy Agent's Bible. */
+    onBibleOpen?(happyAgentId: string): void;
     /** Leaves the open artifact for wherever it was opened from. */
     onArtifactClose?(happyAgentId: string): void;
     /** Whether the URL addresses the addressed Happy Agent's feed. */
@@ -2945,6 +2954,7 @@ function happyAgentTopSection(
             { ...FEED_SIDEBAR_ITEM, ...(feedUnread > 0 ? { badge: feedUnread } : {}) },
             ARTIFACTS_SIDEBAR_ITEM,
             ...(happyAgent?.session?.plugins?.() ? [PLUGINS_SIDEBAR_ITEM] : []),
+            ...(happyAgent?.session?.bible?.() ? [BIBLE_SIDEBAR_ITEM] : []),
             ...(catalog.availability === "available"
                 ? catalog.joined.map((surface) =>
                       surfaceSidebarItem(
@@ -3315,6 +3325,13 @@ const ARTIFACTS_ITEM = "artifacts";
 const PLUGINS_ITEM = "plugins";
 
 /**
+ * The row that opens the person's Bible on the addressed Happy Agent, directly
+ * under Plugins. Like it, it belongs to the machine rather than to any chat,
+ * and it never moves. It is there only where the machine keeps a Bible.
+ */
+const BIBLE_ITEM = "bible";
+
+/**
  * The row that opens the reader's feed on the addressed Happy Agent: what
  * happened there, newest change first. It heads the sidebar's first group and,
  * like Artifacts under it, never moves; it counts what the reader has not
@@ -3355,6 +3372,15 @@ const PLUGINS_SIDEBAR_ITEM: SidebarItem = {
     id: PLUGINS_ITEM,
     kind: "project",
     label: "Plugins",
+    reorderable: false,
+};
+
+const BIBLE_SIDEBAR_ITEM: SidebarItem = {
+    icon: "repository",
+    tint: "teal",
+    id: BIBLE_ITEM,
+    kind: "project",
+    label: "Bible",
     reorderable: false,
 };
 
@@ -3974,21 +4000,23 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                       ? artifactsItemId
                       : props.pluginsOpen
                         ? PLUGINS_ITEM
-                        : props.feedOpen
-                          ? FEED_ITEM
-                          : props.surfaceId !== undefined
-                            ? happyAgentItemId(props.happyAgentId, surfaceRowId(props.surfaceId))
-                            : props.groupId
-                              ? happyAgentItemId(
-                                    props.happyAgentId,
-                                    activeRowId(
-                                        active?.bots ?? [],
-                                        active?.tasks ?? [],
-                                        props.groupId,
-                                        props.chatId,
-                                    ),
-                                )
-                              : ""
+                        : props.bibleOpen
+                          ? BIBLE_ITEM
+                          : props.feedOpen
+                            ? FEED_ITEM
+                            : props.surfaceId !== undefined
+                              ? happyAgentItemId(props.happyAgentId, surfaceRowId(props.surfaceId))
+                              : props.groupId
+                                ? happyAgentItemId(
+                                      props.happyAgentId,
+                                      activeRowId(
+                                          active?.bots ?? [],
+                                          active?.tasks ?? [],
+                                          props.groupId,
+                                          props.chatId,
+                                      ),
+                                  )
+                                : ""
             }
             // The integrated band holds the toggle and search in this lane, so
             // the product mark stands down.
@@ -4269,6 +4297,10 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 }
                 if (id === PLUGINS_ITEM) {
                     props.onPluginsOpen?.(active?.id ?? props.happyAgentId);
+                    return;
+                }
+                if (id === BIBLE_ITEM) {
+                    props.onBibleOpen?.(active?.id ?? props.happyAgentId);
                     return;
                 }
                 const row = happyAgentItemParse(id);
@@ -4700,6 +4732,46 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     onPluginsOpen={() => props.onPluginsOpen?.(active.id)}
                     {...(props.pluginId === undefined ? {} : { pluginId: props.pluginId })}
                     store={plugins}
+                />
+            );
+        }
+
+        // The Bible belongs to the addressed machine, like its plugins. A
+        // machine that keeps none says so, in case its address was reached
+        // some other way than its sidebar row; one that has not answered yet
+        // says only where its connection stands.
+        if (props.bibleOpen && active?.session) {
+            const bible = active.session.bible?.();
+            const bibleFiles = active.session.bibleFiles?.();
+            if ((!bible || !bibleFiles) && activeAvailability?.refusal !== undefined)
+                return (
+                    <EmptyState
+                        description={activeAvailability.refusal}
+                        icon="repository"
+                        size="panel"
+                        title="Bible unavailable"
+                    />
+                );
+            if (!bible || !bibleFiles)
+                return (
+                    <EmptyState
+                        description="This Happy Agent does not keep a Bible. Update it to sync your notes and files between your computers."
+                        icon="repository"
+                        size="panel"
+                        title="No Bible here"
+                    />
+                );
+            return (
+                <HappyAgentBibleSurface
+                    bible={bible}
+                    clock={active.session.clock}
+                    files={bibleFiles}
+                    onSettingsOpen={() => props.onSettingsSectionOpen?.("bible")}
+                    onTaskOpen={taskOpen}
+                    online={activeHappyAgentOnline}
+                    {...(activeAvailability?.refusal === undefined
+                        ? {}
+                        : { unavailable: activeAvailability.refusal })}
                 />
             );
         }
@@ -6421,7 +6493,7 @@ const SURFACE_CHAT_LOADING = { type: "loading" } as const;
  * never if the host refuses it. Joining answers as soon as it is asked, so
  * the task is among the reader's Tasks only once the host has answered.
  */
-function taskJoinedThen(
+export function taskJoinedThen(
     workspace: HappyAgentWorkspaceStore,
     taskId: HappyAgentTaskId,
     open: (task: HappyAgentTask) => void,

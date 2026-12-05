@@ -18,6 +18,8 @@ export type HappyAgentRoute =
     /** One artifact on one machine, open in the viewer. */
     | { readonly kind: "artifact"; readonly happyAgentId: string; readonly artifactId: string }
     | { readonly kind: "blueprint" }
+    /** The person's Bible on one machine: its folders and the file open in it. */
+    | { readonly kind: "bible"; readonly happyAgentId: string }
     /**
      * Where a new bot is named. The machine is in the address because the bot
      * will live on that machine, so the window's back and forward move between
@@ -88,6 +90,8 @@ export function happyAgentRoutePath(route: HappyAgentRoute): string {
             return `/artifacts/${part(route.happyAgentId)}/${part(route.artifactId)}`;
         case "blueprint":
             return "/blueprint";
+        case "bible":
+            return `/bible/${part(route.happyAgentId)}`;
         case "botCreate":
             return `/bots/new/${part(route.happyAgentId)}`;
         case "chat":
@@ -168,6 +172,10 @@ export function happyAgentRoutePathParse(pathname: string): HappyAgentRoute | un
                 : { artifactId: second, kind: "artifact", happyAgentId: first };
         case "blueprint":
             return segments.length === 1 ? { kind: "blueprint" } : undefined;
+        case "bible":
+            return first !== undefined && segments.length === 2
+                ? { kind: "bible", happyAgentId: first }
+                : undefined;
         case "bug-reports":
             return first === "new" && second !== undefined && segments.length === 3
                 ? { kind: "bugReportCreate", happyAgentId: second }
@@ -273,6 +281,10 @@ export function happyAgentRouteParse(value: unknown): HappyAgentRoute | undefine
         }
         case "blueprint":
             return { kind: "blueprint" };
+        case "bible": {
+            const happyAgentId = fieldOf(record, "happyAgentId");
+            return happyAgentId ? { kind: "bible", happyAgentId } : undefined;
+        }
         case "botCreate": {
             const happyAgentId = fieldOf(record, "happyAgentId");
             return happyAgentId ? { kind: "botCreate", happyAgentId } : undefined;
