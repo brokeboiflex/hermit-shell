@@ -1,7 +1,6 @@
-import { spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { performance } from "node:perf_hooks";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright";
 
@@ -173,6 +172,7 @@ async function gymElectronDockWatch(app: ElectronApplication): Promise<void> {
                 record(`event ${event}`, false),
             );
         let shown = dock.isVisible();
+        let changedSince: number | undefined;
         // Written straight to the descriptor: stderr is a pipe, which Node
         // writes asynchronously on macOS, and the guard exits the process in
         // the same tick it sees the tile.
@@ -208,8 +208,17 @@ async function gymElectronDockWatch(app: ElectronApplication): Promise<void> {
         };
         setInterval(() => {
             const now = dock.isVisible();
-            if (now === shown) return;
+            if (now === shown) {
+                changedSince = undefined;
+                return;
+            }
+            // macOS reads this accessory process as regular for a few
+            // milliseconds now and then; only a change that holds for a tenth
+            // of a second is the tile (happy-desktop-electron hiddenWindows.ts).
+            changedSince ??= Date.now();
+            if (Date.now() - changedSince < 100) return;
             shown = now;
+            changedSince = undefined;
             report(`the Dock tile ${now ? "appeared" : "went away"}`);
         }, 10).unref();
         // The guard polls less often than this watcher, but a main thread busy
@@ -280,18 +289,28 @@ export async function gymElectronProcessRun(
 export async function gymElectronInvisibility(
     app: ElectronApplication,
 ): Promise<GymElectronInvisibility> {
-    return app.evaluate(({ app: electronApp, BrowserWindow }) => ({
-        hiddenMode: process.env.HAPPY_DESKTOP_WINDOWS_HIDDEN === "1",
-        dockVisible: electronApp.dock ? electronApp.dock.isVisible() : null,
-        focusedWindow: BrowserWindow.getFocusedWindow() !== null,
-        windows: BrowserWindow.getAllWindows().map((window) => ({
-            id: window.id,
-            visible: window.isVisible(),
-            focused: window.isFocused(),
-            minimized: window.isMinimized(),
-            bounds: window.getBounds(),
-        })),
-    }));
+    return app.evaluate(async ({ app: electronApp, BrowserWindow }) => {
+        // macOS reads a hidden app as regular for a few milliseconds now and
+        // then; the tile is only there when it is still there a tenth of a
+        // second later (happy-desktop-electron hiddenWindows.ts).
+        let dockVisible = electronApp.dock ? electronApp.dock.isVisible() : null;
+        for (let waited = 0; dockVisible === true && waited < 100; waited += 5) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            dockVisible = electronApp.dock!.isVisible();
+        }
+        return {
+            hiddenMode: process.env.HAPPY_DESKTOP_WINDOWS_HIDDEN === "1",
+            dockVisible,
+            focusedWindow: BrowserWindow.getFocusedWindow() !== null,
+            windows: BrowserWindow.getAllWindows().map((window) => ({
+                id: window.id,
+                visible: window.isVisible(),
+                focused: window.isFocused(),
+                minimized: window.isMinimized(),
+                bounds: window.getBounds(),
+            })),
+        };
+    });
 }
 
 /** Throws unless every window is hidden and unfocused and there is no Dock tile. */
@@ -306,15 +325,16 @@ export async function gymElectronInvisibleAssert(
 }
 
 export interface GymElectronVideoOptions {
-    /** Output path; `.webm` for VP8, `.mkv` for H.264. */
+    /** Output path; `.webm` for WebM, `.mkv` for H.264. */
     readonly path: string;
     readonly fps?: number;
     /**
-     * VP8 by default, which Playwright's own ffmpeg encodes. H.264 is several
-     * times cheaper to encode and needs an ffmpeg with libx264:
-     * `HAPPY_DESKTOP_GYM_FFMPEG`, else the one on PATH.
+     * WebM by default, in whichever of VP8 or VP9 Playwright's own ffmpeg
+     * encodes: its build moved from VP8 to VP9. H.264 is several times cheaper
+     * to encode and needs an ffmpeg with libx264: `HAPPY_DESKTOP_GYM_FFMPEG`,
+     * else the one on PATH.
      */
-    readonly codec?: "vp8" | "h264";
+    readonly codec?: "webm" | "h264";
     /** Output pixels per CSS pixel; 2 records at Retina resolution. */
     readonly scale?: number;
 }
@@ -336,6 +356,10 @@ export interface GymElectronVideo {
  * Records the page's own compositor frames to WebM, or H.264 Matroska. Chromium's screencast
  * streams frames from the hidden window exactly as it paints them; the latest
  * frame is written at a constant rate, so a still screen is still time.
+ *
+ * A recording never fails quietly: an ffmpeg that cannot encode the format is
+ * refused here, before anything is recorded, and an encoder that stops while
+ * recording says so on stderr at once, and again as `stop()`'s rejection.
  */
 export async function gymElectronVideoRecord(
     page: Page,
@@ -351,10 +375,23 @@ export async function gymElectronVideoRecord(
     const width = even(viewport.width);
     const height = even(viewport.height);
     const h264 = options.codec === "h264";
+    const ffmpeg = h264
+        ? process.env.HAPPY_DESKTOP_GYM_FFMPEG?.trim() || "ffmpeg"
+        : ffmpegExecutable();
+    const encoders = ffmpegEncoders(ffmpeg);
+    // VP8 where the build has it, as the gym has always recorded; VP9 from the
+    // build Playwright rolled to with microsoft/playwright#43021, which has only that.
+    const codec = (h264 ? ["libx264"] : ["libvpx", "libvpx-vp9"]).find((name) =>
+        encoders.has(name),
+    );
+    if (codec === undefined)
+        throw new Error(
+            `${ffmpeg} has no ${h264 ? "libx264" : "VP8 or VP9 (libvpx)"} encoder, so it cannot record ${options.path}.`,
+        );
     const encoder = spawn(
-        h264 ? process.env.HAPPY_DESKTOP_GYM_FFMPEG?.trim() || "ffmpeg" : ffmpegExecutable(),
-        // The screencast's JPEG frames in at a constant rate, VP8 WebM or
-        // H.264 Matroska out; a resized window keeps the first frame's size,
+        ffmpeg,
+        // The screencast's JPEG frames in at a constant rate, VP8 or VP9 WebM
+        // or H.264 Matroska out; a resized window keeps the first frame's size,
         // letterboxed.
         [
             "-loglevel",
@@ -370,10 +407,10 @@ export async function gymElectronVideoRecord(
             "pipe:0",
             "-an",
             ...(h264
-                ? ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-f", "matroska"]
+                ? ["-c:v", codec, "-preset", "ultrafast", "-crf", "18", "-f", "matroska"]
                 : [
                       "-c:v",
-                      "vp8",
+                      codec,
                       "-b:v",
                       "4M",
                       "-crf",
@@ -399,12 +436,36 @@ export async function gymElectronVideoRecord(
     encoder.stderr.on("data", (chunk: Buffer) => {
         encoderError += chunk.toString();
     });
+    // Frames written after the encoder is gone fail here; its exit says why.
+    encoder.stdin.on("error", () => undefined);
+    let stopping = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const encoded = new Promise<void>((resolve, reject) => {
-        encoder.on("error", reject);
-        encoder.on("close", (code) =>
-            code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}: ${encoderError}`)),
+        const fail = (error: Error) => {
+            clearInterval(timer);
+            // A caller that only awaits stop() at the end, or swallows its
+            // rejection while cleaning up, still leaves this in the run's log.
+            if (!stopping) console.error(`[gym-video] ${error.message}`);
+            reject(error);
+        };
+        encoder.on("error", (error) =>
+            fail(
+                new Error(`${ffmpeg} could not start to record ${options.path}: ${error.message}`),
+            ),
+        );
+        encoder.on("close", (code, signal) =>
+            code === 0
+                ? resolve()
+                : fail(
+                      new Error(
+                          `${ffmpeg} (${codec}) stopped recording ${options.path}${
+                              stopping ? "" : " before the recording ended"
+                          }, exit ${String(code ?? signal)}: ${encoderError.trim() || "no output"}`,
+                      ),
+                  ),
         );
     });
+    // stop() rejects with it; until then fail() has already reported it.
     encoded.catch(() => undefined);
 
     const cdp = await page.context().newCDPSession(page);
@@ -444,14 +505,21 @@ export async function gymElectronVideoRecord(
             framesWritten++;
         }
     };
-    const timer = setInterval(pump, 1000 / fps / 2);
+    // An encoder already gone has said so; there is nothing left to feed it.
+    if (encoder.exitCode === null && encoder.signalCode === null)
+        timer = setInterval(pump, 1000 / fps / 2);
     return {
         async stop() {
             pump();
+            stopping = true;
             clearInterval(timer);
             const durationMs = performance.now() - started;
-            await cdp.send("Page.stopScreencast").catch(() => undefined);
-            await cdp.detach().catch(() => undefined);
+            // A page that is gone has no screencast to stop, and asking a dead
+            // app waits on Playwright's timeout before it fails.
+            if (!page.isClosed()) {
+                await cdp.send("Page.stopScreencast").catch(() => undefined);
+                await cdp.detach().catch(() => undefined);
+            }
             encoder.stdin.end();
             await encoded;
             return {
@@ -466,33 +534,53 @@ export async function gymElectronVideoRecord(
     };
 }
 
-/** `HAPPY_DESKTOP_GYM_FFMPEG`, else the ffmpeg Playwright installs, else PATH. */
+/**
+ * `HAPPY_DESKTOP_GYM_FFMPEG`, else the ffmpeg of the Playwright this package
+ * runs, as Playwright's own registry finds it. The browser cache is shared by
+ * every Playwright on the machine and holds each one's ffmpeg build, and the
+ * builds differ: Playwright 1.61's encodes only VP8, 1.65's only VP9.
+ */
 function ffmpegExecutable(): string {
     const configured = process.env.HAPPY_DESKTOP_GYM_FFMPEG?.trim();
     if (configured) return configured;
-    const caches = [
-        process.env.PLAYWRIGHT_BROWSERS_PATH,
-        process.platform === "darwin"
-            ? join(homedir(), "Library", "Caches", "ms-playwright")
-            : process.platform === "win32"
-              ? join(process.env.LOCALAPPDATA ?? homedir(), "ms-playwright")
-              : join(homedir(), ".cache", "ms-playwright"),
-    ];
-    const binary =
-        process.platform === "darwin"
-            ? "ffmpeg-mac"
-            : process.platform === "win32"
-              ? "ffmpeg-win64.exe"
-              : "ffmpeg-linux";
-    for (const cache of caches) {
-        if (!cache || !existsSync(cache)) continue;
-        for (const entry of readdirSync(cache)
-            .filter((name) => name.startsWith("ffmpeg-"))
-            .sort()
-            .reverse()) {
-            const candidate = join(cache, entry, binary);
-            if (existsSync(candidate)) return candidate;
-        }
-    }
-    return "ffmpeg";
+    const playwright = createRequire(
+        createRequire(import.meta.url).resolve("playwright/package.json"),
+    );
+    const core = playwright("playwright-core/lib/coreBundle") as {
+        readonly registry?: {
+            readonly registry?: {
+                findExecutable(name: string): { executablePath(): string | undefined } | undefined;
+            };
+        };
+    };
+    const registry = core.registry?.registry;
+    if (!registry)
+        throw new Error(
+            "Playwright no longer exports its registry from playwright-core/lib/coreBundle; update ffmpegExecutable in happy-desktop-gym.",
+        );
+    const path = registry.findExecutable("ffmpeg")?.executablePath();
+    if (!path || !existsSync(path))
+        throw new Error(
+            `Playwright's ffmpeg is not installed${path ? ` at ${path}` : ""}. Run \`pnpm exec playwright install ffmpeg\` in happy-desktop-gym, or set HAPPY_DESKTOP_GYM_FFMPEG.`,
+        );
+    return path;
+}
+
+/** The video encoders an ffmpeg build has, by name. */
+function ffmpegEncoders(ffmpeg: string): ReadonlySet<string> {
+    const listed = spawnSync(ffmpeg, ["-hide_banner", "-encoders"], {
+        encoding: "utf8",
+        timeout: 10_000,
+    });
+    if (listed.error || listed.status !== 0)
+        throw new Error(
+            `${ffmpeg} could not list its encoders: ${listed.error?.message ?? listed.stderr.trim()}`,
+        );
+    // Rows read " V....D libvpx   libvpx VP8 (codec vp8)" below a legend.
+    return new Set(
+        listed.stdout.split("\n").flatMap((line) => {
+            const match = /^\s*V\S{5}\s+(\S+)/.exec(line);
+            return match?.[1] ? [match[1]] : [];
+        }),
+    );
 }

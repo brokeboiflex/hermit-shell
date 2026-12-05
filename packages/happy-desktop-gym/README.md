@@ -26,7 +26,12 @@ renders, lays out, composites, takes input, and produces screenshots and video.
   (`happy-desktop-electron` `sources/main/desktopSmokeReport.ts`).
 - Record video with `gymElectronVideoRecord(page, { path, scale })`: it writes
   the hidden window's own compositor frames (CDP screencast) to WebM. Never
-  pass Playwright `recordVideo`.
+  pass Playwright `recordVideo`. It encodes with the ffmpeg of the Playwright
+  this package uses, as Playwright's registry finds it
+  (`HAPPY_DESKTOP_GYM_FFMPEG` overrides), in VP8 or VP9, whichever that build
+  has. An ffmpeg that cannot encode is refused before recording starts, and an
+  encoder that stops mid-run prints a `[gym-video]` line at once and rejects
+  `stop()`.
 - Never call `page.bringToFront()`, `open`, osascript, `screencapture`, or any
   other desktop capture. Screenshots come from `page.screenshot()` or
   `webContents.capturePage()`.
@@ -40,7 +45,11 @@ created with `show: false`, keep painting (`paintWhenInitiallyHidden`, no
 background throttling), and every API that would show, focus, raise, maximize
 or full-screen a window, open a dialog, or hand a link or file to another
 application is replaced. A window that becomes visible or focused anyway is
-hidden and the process exits with code 87.
+hidden and the process exits with code 87, and so does a Dock tile that holds
+for a tenth of a second. `app.dock.isVisible()` alone is not enough: macOS
+reports the accessory process as a regular one for 1 to 34 ms at a time, every
+few seconds to minutes, even in a bare Electron app that asks for nothing, so
+the guard and the gym's checks count only a reading that holds.
 
 Measured on macOS with Electron 45: a never-shown window runs
 requestAnimationFrame at the display rate (≈120/s), lays out, keeps
