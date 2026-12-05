@@ -47,6 +47,22 @@ async function ink(view: View, selector: string, laneCenterY: number) {
     };
 }
 
+/*
+ * The lane a desk body's scrollport keeps for its native bar, measured rather
+ * than assumed. Where the engine paints the shared `::-webkit-scrollbar` rule
+ * (Chromium, WebKit) it is the 8px track. Playwright's headless Firefox hides
+ * every scrollbar with an agent stylesheet (`scrollbar-width: none
+ * !important`, juggler/content/hidden-scrollbars.css), so there it is 0 and
+ * the content takes the whole width. Widths below are the lane-free width less
+ * this lane, so the same contract holds in both.
+ */
+function scrollbarLane(scroller: Element) {
+    const element = scroller as HTMLElement;
+    const lane = element.offsetWidth - element.clientWidth;
+    if (CSS.supports("selector(::-webkit-scrollbar)")) expect(lane).toBe(8);
+    return lane;
+}
+
 const RUNNING: DeskRun[] = [
     {
         agent: "Codex",
@@ -213,9 +229,10 @@ it("holds AgentDesk geometry, colors, and typography in the 340px shell panel", 
     // Running tiles: raised surface, radius 10, padding 12.
     const tileOne = view.$(".happy-agent-desk__run:nth-of-type(1)");
     const tileTwo = view.$(".happy-agent-desk__run:nth-of-type(2)");
-    // The body keeps the native bar's 8px lane at its trailing edge.
-    expect(tileOne.bounds()).toEqual({ x: 14, y: 60, width: 304, height: 79 });
-    expect(tileTwo.bounds()).toEqual({ x: 14, y: 147, width: 304, height: 55 });
+    // The body keeps the native bar's lane at its trailing edge.
+    const lane = scrollbarLane(bodyViewport.element);
+    expect(tileOne.bounds()).toEqual({ x: 14, y: 60, width: 312 - lane, height: 79 });
+    expect(tileTwo.bounds()).toEqual({ x: 14, y: 147, width: 312 - lane, height: 55 });
     expect(tileOne.computedStyles(["background-color", "border-radius", "padding-top"])).toEqual({
         "background-color": "rgb(240, 240, 242)",
         "border-radius": "10px",
@@ -241,7 +258,7 @@ it("holds AgentDesk geometry, colors, and typography in the 340px shell panel", 
         '.happy-agent-desk__run:nth-of-type(1) [data-happy-desktop-ui="agent-desk-run-eta"]',
     );
     const etaBounds = eta.bounds();
-    expect(etaBounds.x + etaBounds.width).toBe(306);
+    expect(etaBounds.x + etaBounds.width).toBe(314 - lane);
     expect(eta.computedStyle("color")).toBe("rgb(73, 69, 79)");
     expect(eta.textMetrics().font).toEqual({
         family: "happy Mono, ui-monospace, monospace",
@@ -280,7 +297,7 @@ it("holds AgentDesk geometry, colors, and typography in the 340px shell panel", 
     const track = view.$(
         '.happy-agent-desk__run:nth-of-type(1) [data-happy-desktop-ui="agent-desk-run-track"]',
     );
-    expect(track.bounds()).toEqual({ x: 26, y: 124, width: 280, height: 3 });
+    expect(track.bounds()).toEqual({ x: 26, y: 124, width: 288 - lane, height: 3 });
     expect(track.computedStyles(["background-color", "border-radius", "overflow-y"])).toEqual({
         "background-color": "rgb(245, 245, 245)",
         "border-radius": "999px",
@@ -291,7 +308,7 @@ it("holds AgentDesk geometry, colors, and typography in the 340px shell panel", 
         '.happy-agent-desk__run:nth-of-type(1) [data-happy-desktop-ui="agent-desk-run-fill"]',
     );
     expect(fill.height()).toBe(3);
-    expect(Math.abs(fill.width() - 280 * 0.62)).toBeLessThanOrEqual(0.1);
+    expect(Math.abs(fill.width() - (288 - lane) * 0.62)).toBeLessThanOrEqual(0.1);
     expect(fill.computedStyle("background-color")).toBe("rgb(43, 172, 204)");
 
     // Section labels: 24px rows, 11px mono uppercase faint. Bottom-anchored
@@ -300,7 +317,7 @@ it("holds AgentDesk geometry, colors, and typography in the 340px shell panel", 
     // at 24px for QUEUED (the Q tail descends to the box edge) and 22.5px
     // for DONE TODAY (baseline + antialiasing) in every engine.
     const queuedLabel = view.$('[data-section="queued"]');
-    expect(queuedLabel.bounds()).toEqual({ x: 14, y: 214, width: 304, height: 24 });
+    expect(queuedLabel.bounds()).toEqual({ x: 14, y: 214, width: 312 - lane, height: 24 });
     expect(
         queuedLabel.computedStyles([
             "color",
@@ -324,7 +341,7 @@ it("holds AgentDesk geometry, colors, and typography in the 340px shell panel", 
     expect(view.$('[data-section="done"]').bounds()).toEqual({
         x: 14,
         y: 338,
-        width: 304,
+        width: 312 - lane,
         height: 24,
     });
     const doneLabelInk = await ink(view, '[data-section="done"]', 12);
@@ -337,7 +354,7 @@ it("holds AgentDesk geometry, colors, and typography in the 340px shell panel", 
     const queuedRows = desk.element.querySelectorAll('[data-happy-desktop-ui="agent-desk-queued"]');
     expect(queuedRows.length).toBe(2);
     const queuedOne = view.$('[data-happy-desktop-ui="agent-desk-queued"]');
-    expect(queuedOne.bounds()).toEqual({ x: 14, y: 246, width: 304, height: 36 });
+    expect(queuedOne.bounds()).toEqual({ x: 14, y: 246, width: 312 - lane, height: 36 });
     expect(
         queuedOne.computedStyles([
             "background-color",
@@ -397,7 +414,7 @@ it("holds AgentDesk geometry, colors, and typography in the 340px shell panel", 
 
     // Done rows: 32px quiet wash, mint check, no strike-through.
     const doneOne = view.$('[data-happy-desktop-ui="agent-desk-done"]');
-    expect(doneOne.bounds()).toEqual({ x: 14, y: 370, width: 304, height: 32 });
+    expect(doneOne.bounds()).toEqual({ x: 14, y: 370, width: 312 - lane, height: 32 });
     expect(
         doneOne.computedStyles(["background-color", "border-radius", "border-top-width"]),
     ).toEqual({
@@ -842,7 +859,12 @@ it("stays fluid, clamps progress, and scrolls overflowing content", async () => 
     const narrowTile = view.$(
         '[data-testid="desk-narrow"] [data-happy-desktop-ui="agent-desk-run"]',
     );
-    expect(narrowTile.bounds()).toEqual({ x: 14, y: 60, width: 244, height: 44 });
+    const narrowLane = scrollbarLane(
+        narrow.element.querySelector(
+            '[data-happy-desktop-ui="agent-desk-body"] [data-scrollbar-viewport]',
+        )!,
+    );
+    expect(narrowTile.bounds()).toEqual({ x: 14, y: 60, width: 252 - narrowLane, height: 44 });
     expect(
         narrow.element.querySelector('[data-happy-desktop-ui="agent-desk-run-track"]'),
     ).toBeNull();
@@ -852,8 +874,8 @@ it("stays fluid, clamps progress, and scrolls overflowing content", async () => 
             .length,
     ).toBe(0);
 
-    // Wide desk: the 348px track renders 0, 25, 62, and clamped >100
-    // percentages at exact pixel widths.
+    // Wide desk: the track (348px less the bar's lane) renders 0, 25, 62, and
+    // clamped >100 percentages at exact pixel widths.
     const wideTracks = view
         .$('[data-testid="desk-wide"]')
         .element.querySelectorAll('[data-happy-desktop-ui="agent-desk-run-track"]');
@@ -862,12 +884,19 @@ it("stays fluid, clamps progress, and scrolls overflowing content", async () => 
     expect(wideTracks[1]!.getAttribute("aria-valuenow")).toBe("0");
     expect(wideTracks[2]!.getAttribute("aria-valuenow")).toBe("25");
     expect(wideTracks[3]!.getAttribute("aria-valuenow")).toBe("62");
-    const fillWidths = [340, 0, 85, 210.8];
+    const wideTrack =
+        348 -
+        scrollbarLane(
+            view
+                .$('[data-testid="desk-wide"] [data-happy-desktop-ui="agent-desk-body"]')
+                .element.querySelector("[data-scrollbar-viewport]")!,
+        );
+    const fillWidths = [1, 0, 0.25, 0.62].map((share) => wideTrack * share);
     for (const [index, expected] of fillWidths.entries()) {
         const track = view.$(
             `[data-testid="desk-wide"] .happy-agent-desk__run:nth-of-type(${index + 1}) [data-happy-desktop-ui="agent-desk-run-track"]`,
         );
-        expect(track.bounds().width, `track ${index}`).toBe(340);
+        expect(track.bounds().width, `track ${index}`).toBe(wideTrack);
         expect(track.height(), `track ${index}`).toBe(3);
         const fill = view.$(
             `[data-testid="desk-wide"] .happy-agent-desk__run:nth-of-type(${index + 1}) [data-happy-desktop-ui="agent-desk-run-fill"]`,

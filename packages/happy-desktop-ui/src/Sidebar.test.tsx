@@ -373,8 +373,17 @@ it("holds Sidebar geometry, row treatments, and optical alignment", async () => 
             .$('[data-testid="full"] .happy-sidebar__compose .happy-sidebar__item-label')
             .textMetrics().text,
     ).toContain("Create");
-    // The panel's trailing inset is what remains of it past the native bar's lane.
-    expect(compose.bounds().width).toBe(346);
+    // The panel's trailing inset is what remains of it past the native bar's
+    // lane: the 8px track where the engine paints the shared
+    // `::-webkit-scrollbar` rule, and nothing under Playwright's headless
+    // Firefox, which hides every scrollbar (juggler/content/hidden-scrollbars.css).
+    // Measured, not assumed.
+    const bodyScroller = view.$(
+        '[data-testid="full"] [data-happy-desktop-ui="sidebar-body"] > [data-scrollbar-viewport]',
+    ).element as HTMLElement;
+    const lane = bodyScroller.offsetWidth - bodyScroller.clientWidth;
+    if (CSS.supports("selector(::-webkit-scrollbar)")) expect(lane).toBe(8);
+    expect(compose.bounds().width).toBe(354 - lane);
     expect(compose.bounds().height).toBe(32);
     expect(compose.bounds().x).toBe(6);
     expect(compose.bounds().y).toBe(62);
@@ -426,7 +435,7 @@ it("holds Sidebar geometry, row treatments, and optical alignment", async () => 
 
     const row = (id: string) => view.$(`[data-testid="full"] [data-item-id="${id}"]`);
     /* 32px rows on the grid: gaps 2, sections 12 apart, heads 24. */
-    expect(row("inbox").bounds()).toEqual({ x: 6, y: 96, width: 346, height: 32 });
+    expect(row("inbox").bounds()).toEqual({ x: 6, y: 96, width: 354 - lane, height: 32 });
     expect(row("my-issues").bounds().y).toBe(130);
     expect(row("agent-runs").bounds().y).toBe(164);
     expect(row("launch-week").bounds().y).toBe(234);

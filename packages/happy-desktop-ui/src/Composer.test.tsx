@@ -333,12 +333,14 @@ it("holds Composer geometry, colors, and typography", async () => {
         '[data-testid="composer-default"] .happy-composer__textarea-scroll',
     );
     expect(textareaScroll.bounds()).toEqual({ x: 40, y: 41, width: 520, height: 22 });
-    expect(textarea.bounds()).toEqual({ x: 40, y: textareaY(), width: 512, height: 22 });
-    // The draft's scroller keeps the bar's 8px lane beside the text from the start.
-    if (CSS.supports("selector(::-webkit-scrollbar)")) {
-        const scroller = textareaScroll.element.firstElementChild as HTMLElement;
-        expect(scroller.offsetWidth - scroller.clientWidth).toBe(8);
-    }
+    // The draft's scroller keeps the bar's lane beside the text from the start:
+    // the 8px track where the engine paints the shared `::-webkit-scrollbar`
+    // rule, and nothing under Playwright's headless Firefox, which hides every
+    // scrollbar (juggler/content/hidden-scrollbars.css). Measured, not assumed.
+    const scroller = textareaScroll.element.firstElementChild as HTMLElement;
+    const lane = scroller.offsetWidth - scroller.clientWidth;
+    if (CSS.supports("selector(::-webkit-scrollbar)")) expect(lane).toBe(8);
+    expect(textarea.bounds()).toEqual({ x: 40, y: textareaY(), width: 520 - lane, height: 22 });
     expect(
         textarea.computedStyles([
             "background-color",
