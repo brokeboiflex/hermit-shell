@@ -143,7 +143,13 @@ mkdir -m 700 "$backup_partial"
     # Each database through SQLite's online backup: a consistent copy even while it is written.
     find . -type f -name '*.sqlite' -print0 | while IFS= read -r -d '' database; do
         # Read-only, so closing this connection never checkpoints or changes the live database.
-        sqlite3 -readonly "$database" ".timeout 10000" ".backup '$backup_partial/$database'"
+        # A WAL database whose daemon has stopped cleanly has no -shm file, and a read-only
+        # connection cannot create one. With no -shm nothing has it open, so it is then copied
+        # as immutable.
+        if ! sqlite3 -readonly "$database" ".timeout 10000" ".backup '$backup_partial/$database'" 2>/dev/null; then
+            [ ! -e "$database-shm" ] || fail "could not back up $database while it is in use."
+            sqlite3 "file:$database?immutable=1" ".backup '$backup_partial/$database'"
+        fi
         chmod 600 "$backup_partial/$database"
         check="$(sqlite3 "$backup_partial/$database" 'PRAGMA quick_check;')"
         [ "$check" = "ok" ] || { echo "backup of $database failed its integrity check: $check" >&2; exit 1; }
