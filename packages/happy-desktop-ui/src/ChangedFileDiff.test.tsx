@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import "./theme.css";
 import "./styles/scrollbar.css";
 import "./styles/changed-file-diff.css";
+import "./styles/file-workspace.css";
 import { ChangedFileDiff } from "./ChangedFileDiff";
 import { createRenderer } from "./testing";
 

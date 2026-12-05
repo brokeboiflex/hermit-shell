@@ -4,6 +4,7 @@ import "./theme.css";
 import "./styles/icon.css";
 import "./styles/button.css";
 import "./styles/file-editor.css";
+import "./styles/file-workspace.css";
 import "./styles/file-path-label.css";
 import "./styles/code-editor.css";
 import "./styles/scrollbar.css";
@@ -14,24 +15,32 @@ import { createRenderer } from "./testing";
  * FileEditor owns the editor surface contract: a compact 32px diff-style path
  * row, a monospace code body on the code surface, no Save button or bottom
  * path, and Command-S persistence. The owning tab carries the file name and
- * unsaved marker. Buttons and icons are primitives tuned in their own tests,
- * so this file asserts layout, computed tokens, and intent callbacks.
+ * unsaved marker. The header always offers the file's Open actions menu, and
+ * the body sits in the shared file-workspace body that fills the editor.
+ * Buttons and icons are primitives tuned in their own tests, so this file
+ * asserts layout, computed tokens, and intent callbacks.
  */
 
 const fontUi = "happy Figtree, system-ui, sans-serif";
 const fontMono = "happy Mono, ui-monospace, monospace";
 const content = "const answer = 42;\nexport default answer;\n";
 
+/* The words a button shows, without its glyphs. An icon is a font codepoint
+ * hidden from assistive technology, so raw textContent would compare a PUA
+ * character; leaving out aria-hidden parts reads only the words. */
+function words(element: Element | null) {
+    if (element === null) return "";
+    const copy = element.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    return copy.textContent ?? "";
+}
+
 /* Visible word labels of the action buttons, in DOM order. Icon-only buttons
- * (Close) carry no label element and read as "" — their glyph is a font
- * codepoint, so reading raw textContent would compare a PUA character. */
+ * (Close) carry no label element and read as "". */
 function actionLabels(view: ReturnType<typeof createRenderer>, actionsSelector: string) {
     return Array.from(
         view.container.querySelectorAll(`${actionsSelector} [data-happy-desktop-ui="button"]`),
-    ).map(
-        (button) =>
-            button.querySelector('[data-happy-desktop-ui="button-label"]')?.textContent ?? "",
-    );
+    ).map((button) => words(button.querySelector('[data-happy-desktop-ui="button-label"]')));
 }
 
 it("holds FileEditor path row, code body, and tab-owned dirty affordances", async () => {
@@ -164,7 +173,7 @@ it("holds FileEditor path row, code body, and tab-owned dirty affordances", asyn
         ),
     ).toBeNull();
     const cleanActions = '[data-testid="clean"] [data-happy-desktop-ui="file-editor-actions"]';
-    expect(actionLabels(view, cleanActions)).toEqual([""]);
+    expect(actionLabels(view, cleanActions)).toEqual(["Open", ""]);
 
     const dirtyRoot = view.$('[data-testid="dirty"]');
     expect(dirtyRoot.element.getAttribute("data-dirty")).toBe("");
@@ -175,7 +184,7 @@ it("holds FileEditor path row, code body, and tab-owned dirty affordances", asyn
     ).toBeNull();
 
     const dirtyActions = '[data-testid="dirty"] [data-happy-desktop-ui="file-editor-actions"]';
-    expect(actionLabels(view, dirtyActions)).toEqual(["Revert", ""]);
+    expect(actionLabels(view, dirtyActions)).toEqual(["Revert", "Open", ""]);
 
     window.scrollTo(0, 0);
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -238,7 +247,8 @@ it("routes edit, Command-S, revert, and close intents and respects read-only", a
     );
     expect(saves).toBe(1);
 
-    /* Read-only: the editor refuses edits and no Save/Revert render. */
+    /* Read-only: the editor refuses edits and no Save/Revert render; the file's
+       Open actions menu stays, since copying or opening a file needs no edit. */
     const readOnly = view.$('[data-testid="ro"] [data-happy-desktop-ui="code-editor"]');
     expect(readOnly.element.getAttribute("data-read-only")).toBe("");
     expect(readOnly.element.querySelector(".cm-content")?.getAttribute("contenteditable")).toBe(
@@ -246,12 +256,8 @@ it("routes edit, Command-S, revert, and close intents and respects read-only", a
     );
     expect(readOnly.element.textContent).toContain("frozen");
     expect(
-        Array.from(
-            view.container.querySelectorAll(
-                '[data-testid="ro"] [data-happy-desktop-ui="file-editor-actions"] [data-happy-desktop-ui="button"]',
-            ),
-        ).map((element) => element.textContent),
-    ).toEqual([]);
+        actionLabels(view, '[data-testid="ro"] [data-happy-desktop-ui="file-editor-actions"]'),
+    ).toEqual(["Open"]);
 
     window.scrollTo(0, 0);
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
