@@ -137,6 +137,11 @@ import {
     happyAgentMeshTransferStoreCreate,
     type HappyAgentMeshTransferStore,
 } from "./happyAgentMeshTransferStore.js";
+import { happyAgentBibleStoreCreate, type HappyAgentBibleStore } from "./happyAgentBibleStore.js";
+import {
+    happyAgentBibleFilesStoreCreate,
+    type HappyAgentBibleFilesStore,
+} from "./happyAgentBibleFilesStore.js";
 import { happyAgentArtifactsCreate, type HappyAgentArtifacts } from "../artifacts/artifacts.js";
 import {
     happyAgentFeedCreate,
@@ -221,6 +226,17 @@ export interface HappyAgentWorkspaceClient {
      * keeps none says so through the store.
      */
     meshTransfers(): HappyAgentMeshTransferStore;
+    /**
+     * The person's Bible on this Happy Agent's computer: where it stands, and
+     * connecting it to a repository. Undefined while the Happy Agent's health
+     * does not say it keeps one. Materialized on first access and shared.
+     */
+    bible(): HappyAgentBibleStore | undefined;
+    /**
+     * The Bible's files: its folders, one open file, new notes and added
+     * files. Undefined exactly where `bible` is. Materialized on first access.
+     */
+    bibleFiles(): HappyAgentBibleFilesStore | undefined;
     /** The one host-owned identity work is authored as. */
     profile(): HappyAgentProfileStore | undefined;
     /**
@@ -657,6 +673,16 @@ export function happyAgentWorkspaceClientCreate(
         }));
     let meshStore: HappyAgentMeshStore | undefined;
     let meshTransferStore: HappyAgentMeshTransferStore | undefined;
+    let bibleStore: HappyAgentBibleStore | undefined;
+    let bibleFilesStore: HappyAgentBibleFilesStore | undefined;
+    const bibleOf = (): HappyAgentBibleStore | undefined => {
+        if (!happyAgentHealthCapability(deps.connection.sync.health(), "bible")) return undefined;
+        bibleStore ??= happyAgentBibleStoreCreate({
+            client: deps.client,
+            sync: deps.connection.sync,
+        });
+        return bibleStore;
+    };
     let profileStore: HappyAgentProfileStore | undefined;
     let providersStore: HappyAgentProvidersStore | undefined;
     let pluginsStore: HappyAgentPluginsStore | undefined;
@@ -1025,6 +1051,21 @@ export function happyAgentWorkspaceClientCreate(
             });
             return meshTransferStore;
         },
+        bible() {
+            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            return bibleOf();
+        },
+        bibleFiles() {
+            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            const bible = bibleOf();
+            if (bible === undefined) return undefined;
+            bibleFilesStore ??= happyAgentBibleFilesStoreCreate({
+                client: deps.client,
+                sync: deps.connection.sync,
+                bible,
+            });
+            return bibleFilesStore;
+        },
         profile() {
             if (disposed) throw new Error("The Happy Agent client is disposed.");
             if (!deps.profileSource || !deps.profileActions || !deps.profilePhotoCodec)
@@ -1251,6 +1292,10 @@ export function happyAgentWorkspaceClientCreate(
             meshStore = undefined;
             meshTransferStore?.[Symbol.dispose]();
             meshTransferStore = undefined;
+            bibleFilesStore?.[Symbol.dispose]();
+            bibleFilesStore = undefined;
+            bibleStore?.[Symbol.dispose]();
+            bibleStore = undefined;
             profileStore?.[Symbol.dispose]();
             profileStore = undefined;
             providersStore?.[Symbol.dispose]();
