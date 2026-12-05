@@ -57,7 +57,7 @@ function directSection(page: Page): Promise<boolean> {
 async function pairingOpen(page: Page): Promise<void> {
     await page.getByRole("button", { name: "Connect phone" }).click();
     // The local desktop first walks through getting the app.
-    const downloaded = page.getByRole("button", { name: "Downloaded and opened" });
+    const downloaded = page.getByRole("button", { name: "Installed and opened" });
     if (await downloaded.isVisible({ timeout: 3_000 }).catch(() => false)) {
         await page.waitForTimeout(600);
         await downloaded.click();

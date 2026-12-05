@@ -21,7 +21,8 @@ const BROKEN_HOLD_MS = 3_000;
  */
 const RECONNECT_WAIT_MS = PLANNED_RESTART_GRACE_MS;
 
-const HAPPY_URL = "https://happy.engineering";
+/** Where Hermit Desktop itself lives, named in the prompt instead of Happy's site. */
+const HAPPY_URL = "https://github.com/brokeboiflex/hermit-shell";
 const HAPPY_AGENT_REPOSITORY_URL = "https://github.com/brokeboiflex/happy-agent";
 
 export interface DesktopAgentBrokenSnapshot {
@@ -250,11 +251,11 @@ export function desktopAgentBrokenPrompt(snapshot: DesktopAgentBrokenSnapshot): 
             ? ` Restarting it from the app failed: "${snapshot.install.message}".`
             : "";
     return (
-        `I'm using Happy (${HAPPY_URL}), and the local Happy Agent on this computer is broken.` +
-        ` The Happy desktop app reports: "${snapshot.message ?? "The local Happy Agent is not responding."}"` +
-        (snapshot.version ? ` Happy Agent version: ${snapshot.version}.` : "") +
+        `I'm using Hermit (${HAPPY_URL}), and the local Hermit Agent on this computer is broken.` +
+        ` The Hermit desktop app reports: "${snapshot.message ?? "The local Hermit Agent is not responding."}"` +
+        (snapshot.version ? ` Hermit Agent version: ${snapshot.version}.` : "") +
         restartFailure +
-        ` Help me diagnose and recover it. Happy Agent's source code and documentation are at` +
+        ` Help me diagnose and recover it. Hermit Agent's source code and documentation are at` +
         ` ${HAPPY_AGENT_REPOSITORY_URL}; its CLI is \`happy-agent\` with the subcommands` +
         ` start, stop, kill, reload, and status.`
     );
@@ -267,11 +268,11 @@ function restartStatus(
         case "idle":
             return undefined;
         case "draining":
-            return { label: "Asking Happy Agent to stop…", busy: true };
+            return { label: "Asking Hermit Agent to stop…", busy: true };
         case "stopping":
-            return { label: "Stopping Happy Agent…", busy: true };
+            return { label: "Stopping Hermit Agent…", busy: true };
         case "starting":
-            return { label: "Starting Happy Agent…", busy: true };
+            return { label: "Starting Hermit Agent…", busy: true };
         case "reconnecting":
             return { label: "Reconnecting…", busy: true };
         case "error":
@@ -290,7 +291,7 @@ export function DesktopAgentBrokenGate(props: {
     const snapshot = useSyncExternalStore(props.store.subscribe, props.store.get, props.store.get);
     if (!snapshot.visible) return <>{props.children}</>;
     const status = snapshot.reconnecting
-        ? { label: "Starting Happy Agent…", busy: true }
+        ? { label: "Starting Hermit Agent…", busy: true }
         : restartStatus(snapshot.install);
     const restarting = status?.busy === true;
     return (
@@ -299,7 +300,7 @@ export function DesktopAgentBrokenGate(props: {
                 ? {
                       action: {
                           busy: restarting,
-                          label: "Restart Happy Agent",
+                          label: "Restart Hermit Agent",
                           onSelect: props.store.restart,
                       },
                   }
@@ -309,21 +310,21 @@ export function DesktopAgentBrokenGate(props: {
                 : {})}
             copy={
                 snapshot.restartable
-                    ? "Happy will reconnect when the local agent returns."
-                    : "Restart your external Happy Agent to reconnect."
+                    ? "Hermit will reconnect when the local agent returns."
+                    : "Restart your external Hermit Agent to reconnect."
             }
             data-testid="desktop-agent-broken-screen"
             scene="owl"
-            status={status ?? { label: "The local Happy Agent is not responding." }}
+            status={status ?? { label: "The local Hermit Agent is not responding." }}
             statusReserved
-            title="Happy is in a broken state"
+            title="Hermit is in a broken state"
         >
             <SetupPrompt
                 label="diagnostic details"
                 preview={
                     snapshot.install.phase === "error"
                         ? snapshot.install.message
-                        : (snapshot.message ?? "The local Happy Agent is not responding.")
+                        : (snapshot.message ?? "The local Hermit Agent is not responding.")
                 }
                 prompt={desktopAgentBrokenPrompt(snapshot)}
             />

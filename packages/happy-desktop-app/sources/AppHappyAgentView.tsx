@@ -379,13 +379,7 @@ import {
     type CommandPaletteTab,
 } from "./commandPaletteResults";
 import { openExternalLink } from "./externalLink";
-import {
-    BUG_REPORT_DISCORD_URL,
-    BUG_REPORT_X_URL,
-    bugReportDraft,
-    bugReportPlaceLink,
-    type AppBugReportHost,
-} from "./bugReport";
+import { bugReportDraft, bugReportPlaceLink, type AppBugReportHost } from "./bugReport";
 import { changedFileRenderedDiffOffered } from "./changedFileRenderedDiff";
 import { fileDownload } from "./fileDownload";
 import { imageCopy } from "./imageCopy";
@@ -2164,7 +2158,7 @@ function openGroupFind(
 const MODELS_NOT_CONFIGURED_NOTE = "Sign in to at least one AI to start chatting.";
 
 function composerPlaceholder(groupName: string | undefined): string {
-    return groupName === undefined ? "Message Happy…" : `Message Happy in “${groupName}”…`;
+    return groupName === undefined ? "Message Hermit…" : `Message Hermit in “${groupName}”…`;
 }
 
 /**
@@ -3823,8 +3817,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         <SidebarFooter
             bugReport={
                 <SidebarBugReport
-                    discordUrl={BUG_REPORT_DISCORD_URL}
-                    onLinkOpen={props.onExternalLinkOpen ?? openExternalLink}
                     onReport={async () => {
                         if (!bugReportWorkspace || !bugReportTaskTarget) return;
                         const bugReportStartedFrom = bugReportPlaceLink({
@@ -3861,8 +3853,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     }}
                     {...(bugReportTaskTarget
                         ? {}
-                        : { reportUnavailable: "Connect a Happy Agent to report from here." })}
-                    xPostUrl={BUG_REPORT_X_URL}
+                        : { reportUnavailable: "Connect a Hermit Agent to report from here." })}
                 />
             }
             voice={
@@ -4719,7 +4710,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
             if (!plugins)
                 return (
                     <EmptyState
-                        description="This Happy Agent does not offer plugins."
+                        description="This Hermit Agent does not offer plugins."
                         icon="plugin"
                         size="panel"
                         title="No plugins here"
@@ -4755,7 +4746,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
             if (!bible || !bibleFiles)
                 return (
                     <EmptyState
-                        description="This Happy Agent does not keep a Bible. Update it to sync your notes and files between your computers."
+                        description="This Hermit Agent does not keep a Bible. Update it to sync your notes and files between your computers."
                         icon="repository"
                         size="panel"
                         title="No Bible here"
@@ -4783,7 +4774,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
             if (!session.feed)
                 return (
                     <EmptyState
-                        description="This Happy Agent does not track activity yet. Update it to see activity here."
+                        description="This Hermit Agent does not track activity yet. Update it to see activity here."
                         icon="feed"
                         size="panel"
                         title="No activity here"
@@ -5005,7 +4996,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                               (active.status === "connecting"
                                   ? `Connecting to ${active.label}…`
                                   : `${active.label} is disconnected.`))
-                            : "Waiting for this machine's Happy Agent."
+                            : "Waiting for this machine's Hermit Agent."
                     }
                     icon={active?.status === "error" ? "shield" : "link"}
                     size="panel"
@@ -6062,7 +6053,7 @@ function HappyAgentArtifactCatalogSurface(props: {
     if (catalog.availability === "unsupported")
         return (
             <EmptyState
-                description="This Happy Agent does not keep artifacts. Updating it adds them."
+                description="This Hermit Agent does not keep artifacts. Updating it adds them."
                 icon="package"
                 size="panel"
                 title="No artifacts here"
@@ -8057,7 +8048,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                     openBot.conversation.id === conversation.value.conversationId ? (
                         <EmptyState
                             animation="chief-of-staff"
-                            description="This bot has elevated permissions to configure Happy around your needs. Tell it how you want Happy to work for you."
+                            description="This bot has elevated permissions to configure Hermit around your needs. Tell it how you want Hermit to work for you."
                             emphasis="prominent"
                             icon="shield"
                             size="panel"
@@ -9438,7 +9429,7 @@ function HappyAgentFileBody(props: {
                     description={props.saveRefusal}
                     icon="link"
                     size="panel"
-                    title="File unavailable while Happy Agent is offline"
+                    title="File unavailable while Hermit Agent is offline"
                 />
             </FileWorkspaceBody>
         );
@@ -9909,7 +9900,7 @@ function HappyAgentConversationBody(props: {
                 description={`${props.unavailable} The session will finish loading automatically after reconnect.`}
                 icon="link"
                 size="panel"
-                title="Session waiting for the Happy Agent"
+                title="Session waiting for the Hermit Agent"
             />
         );
     if (conversation.type === "loading")
@@ -11798,7 +11789,7 @@ function HappyAgentPanelBody(props: {
     const allFilesUnavailable =
         props.happyAgentAvailability !== undefined && props.workspaceFiles === undefined
             ? (props.happyAgentAvailabilityReason ??
-              "Happy Agent must reconnect before loading all files.")
+              "Hermit Agent must reconnect before loading all files.")
             : undefined;
     const baseTabs: TabItem[] = [
         ...(props.panel.filesViewOpen
@@ -11921,7 +11912,7 @@ function HappyAgentPanelBody(props: {
                 ? {
                       fileActionsUnavailable:
                           props.happyAgentAvailabilityReason ??
-                          "Happy Agent must reconnect before opening files.",
+                          "Hermit Agent must reconnect before opening files.",
                   }
                 : {})}
             onLayoutChange={(layout: HappyAgentFileLayout) => props.onLayoutChange(layout)}
@@ -12107,7 +12098,7 @@ function HappyAgentPanelBody(props: {
                             />
                         ) : (
                             <EmptyState
-                                description="This Happy Agent does not keep artifacts."
+                                description="This Hermit Agent does not keep artifacts."
                                 icon="package"
                                 size="panel"
                                 title="No artifacts"
@@ -12374,7 +12365,7 @@ function HappyAgentToolBodies(props: {
                             : {
                                   unavailable:
                                       props.happyAgentAvailabilityReason ??
-                                      "This Happy Agent is reconnecting. Browser navigation is paused.",
+                                      "This Hermit Agent is reconnecting. Browser navigation is paused.",
                               })}
                         renderContent={
                             props.browserContent
@@ -12461,7 +12452,7 @@ function HappyAgentToolBodies(props: {
                     />
                 ) : (
                     <EmptyState
-                        description="This Happy Agent does not keep artifacts."
+                        description="This Hermit Agent does not keep artifacts."
                         icon="package"
                         size="panel"
                         title="No artifacts"

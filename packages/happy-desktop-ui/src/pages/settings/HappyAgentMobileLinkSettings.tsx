@@ -3,7 +3,6 @@ import { Button } from "../../Button";
 import {
     desktopMobilePairingOptionsCopy,
     GetMobileAppCopy,
-    MobileStoreDownload,
     type DesktopMobilePairingOptions,
     type DesktopMobileSetupStep,
 } from "../../DesktopMobileSetup";
@@ -15,8 +14,6 @@ export interface HappyAgentMobileLinkSettingsProps {
     /** Both pairing methods; the view is MobilePairingOptions in its `settings` layout. */
     readonly pairingOptions: DesktopMobilePairingOptions;
     readonly onContinue: () => void;
-    /** Opens an external page: the host owns how a link leaves the app. */
-    onExternalOpen?(url: string): void;
 }
 
 /** What the Settings header names the page for `step`. */
@@ -32,7 +29,7 @@ export function happyAgentMobileLinkHeading(
 
 /**
  * Linking a phone from Settings › Mobile Access: the same two steps as
- * first-run setup — the store code, then both pairing codes — drawn on the
+ * first-run setup — getting the app, then both pairing codes — drawn on the
  * Settings surface beside its category column rather than on a setup page.
  * The Settings header carries the step's name and the way back.
  */
@@ -46,15 +43,10 @@ export function HappyAgentMobileLinkSettings(props: HappyAgentMobileLinkSettings
                     data-happy-desktop-ui="happy-agent-mobile-link"
                 >
                     <p className="happy-agent-mobile-link__copy">
-                        <GetMobileAppCopy
-                            {...(props.onExternalOpen
-                                ? { onExternalOpen: props.onExternalOpen }
-                                : {})}
-                        />
+                        <GetMobileAppCopy />
                     </p>
-                    <MobileStoreDownload />
                     <Button onClick={props.onContinue} variant="primary">
-                        Downloaded and opened
+                        Installed and opened
                     </Button>
                 </Box>
             </HappyAgentSettingsSection>

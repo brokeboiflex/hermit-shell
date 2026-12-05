@@ -878,7 +878,7 @@ const LIST_ROWS: SidebarItem[] = [
         label: "Create",
         shortcut: commandShortcut("n"),
     },
-    { emoji: "🙂", id: "happy", kind: "view", label: "Happy" },
+    { emoji: "🙂", id: "happy", kind: "view", label: "Hermit" },
     { id: "divider", kind: "separator", label: "" },
     { collapsed: false, id: "bots", kind: "section", label: "Bots" },
     { emoji: "🤖", id: "release-bot", kind: "view", label: "Release bot" },
@@ -1041,7 +1041,7 @@ const ALIGNMENT_WORKTREES: readonly {
         added: 245,
         deleted: 82,
         id: "happy-agent-documents",
-        label: "Happy Agent documents",
+        label: "Hermit Agent documents",
         working: false,
     },
     { added: 1200, deleted: 34, id: "slots", label: "Contribution slots", working: false },
@@ -1049,7 +1049,7 @@ const ALIGNMENT_WORKTREES: readonly {
         added: 96,
         deleted: 0,
         id: "multiple-happy-agents",
-        label: "Multiple Happy Agents",
+        label: "Multiple Hermit Agents",
         working: false,
     },
     { added: 12800, deleted: 4310, id: "portless", label: "Portless loopback", working: false },
@@ -1325,7 +1325,7 @@ const UPDATE_STATES: readonly {
     },
 ];
 
-const CHANGELOG_URL = "https://happy.engineering/changelog/";
+const CHANGELOG_URL = "https://github.com/brokeboiflex/happy-agent/releases";
 
 /*
  * Real Happy Agent notes, merged the way the desktop host merges them: every
@@ -1550,7 +1550,7 @@ function InlineRenameDemo() {
         { id: "rename-task", kind: "agent", label: "Sidebar polish", initials: "SP" },
         { id: "rename-unread", kind: "agent", label: "Unread task", unread: true },
         { id: "rename-working", kind: "agent", label: "Working task", status: "working" },
-        { id: "rename-project", kind: "project", label: "Happy desktop" },
+        { id: "rename-project", kind: "project", label: "Hermit desktop" },
         { id: "rename-worktree", kind: "workspace", label: "Sidebar branch", depth: 1 },
     ]);
     return (
@@ -1692,7 +1692,7 @@ export function SidebarPage() {
             </Specimen>
 
             <Specimen
-                detail="A ready Happy Agent update lists what is new since the installed version above the panel, inside the same 236px card: Features and Fixes tabs with counts, the range, at most five bullets, then the changelog. Past 20 releases it lists nothing and points at the changelog. When the releases thank people, a closed Happy contributors row under the notes opens to each person and what they are credited for. Install folds the notes away first."
+                detail="A ready Hermit Agent update lists what is new since the installed version above the panel, inside the same 236px card: Features and Fixes tabs with counts, the range, at most five bullets, then the changelog. Past 20 releases it lists nothing and points at the changelog. When the releases thank people, a closed Hermit contributors row under the notes opens to each person and what they are credited for. Install folds the notes away first."
                 label="Update notes"
                 number="01f"
                 stage="app"
@@ -1752,7 +1752,7 @@ export function SidebarPage() {
                         {
                             label: "Settled error",
                             connection: {
-                                message: "This Happy Agent connection is closed.",
+                                message: "This Hermit Agent connection is closed.",
                                 retrying: false,
                             },
                         },
@@ -2079,7 +2079,7 @@ export function SidebarPage() {
                             onItemAction={() => {}}
                             onItemSelect={() => {}}
                             sections={SHORTCUT_SECTIONS}
-                            title="Happy"
+                            title="Hermit"
                         />
                     </Frame>
                     <DimensionRule label="row 32 px" />

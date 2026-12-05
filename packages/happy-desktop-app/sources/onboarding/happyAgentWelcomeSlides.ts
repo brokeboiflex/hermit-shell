@@ -4,7 +4,7 @@ import type { WelcomeSlide } from "happy-desktop-ui";
 export const happyAgentWelcomeSlides: readonly WelcomeSlide[] = [
     {
         art: { kind: "logo" },
-        copy: "Happy is open source, so anyone can check what it does. Run it on hardware you trust, and reach it from your phone with end-to-end encryption.",
+        copy: "Hermit is open source, so anyone can check what it does. Run it on hardware you trust, and reach it from your phone with end-to-end encryption.",
         id: "happy",
         title: "Work with AI as a team. Safely.",
     },
@@ -22,7 +22,7 @@ export const happyAgentWelcomeSlides: readonly WelcomeSlide[] = [
     },
     {
         art: { kind: "scene", name: "wand" },
-        copy: "Happy is open source and built to be changed. Run it on your hardware, in your cloud, or in ours—then change Happy to fit your team’s needs.",
+        copy: "Hermit is open source and built to be changed. Run it on your hardware or in your cloud—then change Hermit to fit your team’s needs.",
         id: "open",
         title: "Yours to run. Yours to change.",
     },

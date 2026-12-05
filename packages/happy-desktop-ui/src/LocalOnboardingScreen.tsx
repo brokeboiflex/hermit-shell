@@ -459,12 +459,12 @@ const AGENT_PROMPTS = [
     {
         id: "custom",
         label: "My setup is custom",
-        text: `Set up Happy Agent on this computer with my custom model access: an API key, Bedrock, a gateway, or a custom base URL or proxy for Claude Code or Codex. Read the env block in ~/.claude/settings.json and ~/.codex/config.toml, then add the matching provider to Happy's happy.toml. Guide: ${HAPPY_DOCS}/configuration.md (Providers).`,
+        text: `Set up Hermit Agent on this computer with my custom model access: an API key, Bedrock, a gateway, or a custom base URL or proxy for Claude Code or Codex. Read the env block in ~/.claude/settings.json and ~/.codex/config.toml, then add the matching provider to Hermit's happy.toml. Guide: ${HAPPY_DOCS}/configuration.md (Providers).`,
     },
     {
         id: "sign-in",
         label: "Sign me in",
-        text: `Sign me in to Claude Code, Codex, or Grok on this computer so Happy can use it. Guide: ${HAPPY_DOCS}/configuration.md (Providers).`,
+        text: `Sign me in to Claude Code, Codex, or Grok on this computer so Hermit can use it. Guide: ${HAPPY_DOCS}/configuration.md (Providers).`,
     },
 ] as const;
 
@@ -620,7 +620,6 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                     ...(props.selectableStages ? { selectableStages: props.selectableStages } : {}),
                     onContinue: props.onHappyMobileConnect,
                     onSkip: props.onHappyMobileSkip,
-                    ...(props.onExternalOpen ? { onExternalOpen: props.onExternalOpen } : {}),
                     pairingOptions: props.happyMobilePairingOptions,
                 })}
             />
@@ -768,10 +767,10 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                 copy="Installed and connected."
                 data-testid="local-onboarding-screen"
                 scene="owl"
-                title="Happy Agent is running"
+                title="Hermit Agent is running"
             >
                 <div className="happy-local-onboarding__facts">
-                    {view.version ? <span>Happy Agent {view.version}</span> : null}
+                    {view.version ? <span>Hermit Agent {view.version}</span> : null}
                     {view.nodeVersion ? <span>Node {view.nodeVersion}</span> : null}
                 </div>
             </SetupPage>
@@ -824,7 +823,7 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                     onSelect: props.onHappyMobileConnect,
                 }}
                 className="happy-local-onboarding__mobile"
-                copy={<MobileAppCopy onExternalOpen={props.onExternalOpen} />}
+                copy={<MobileAppCopy />}
                 data-testid="local-onboarding-screen"
                 scene="alien-monster"
                 secondary={skipMobile}
@@ -870,7 +869,7 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                 // Whatever actually refused, verbatim, so a daemon failing for a
                 // nameable reason does not look like a button that does nothing.
                 status={{ label: view.message }}
-                title="Can't reach Happy Agent"
+                title="Can't reach Hermit Agent"
             />
         );
 
@@ -884,7 +883,7 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                               busy: view.update.busy,
                               label: view.update.version
                                   ? `Update to ${view.update.version}`
-                                  : "Update Happy Agent",
+                                  : "Update Hermit Agent",
                               onSelect: props.onAgentUpdate,
                               width: 280,
                           },
@@ -893,13 +892,13 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                     : {
                           // Nothing to press: Happy checks for the update by
                           // itself and offers it here as soon as there is one.
-                          status: { busy: true, label: "Waiting for a newer Happy Agent…" },
+                          status: { busy: true, label: "Waiting for a newer Hermit Agent…" },
                       })}
                 // What refused, verbatim: it names the version the data needs.
                 copy={view.message}
                 data-testid="local-onboarding-screen"
                 scene="owl"
-                title="Update Happy Agent to continue"
+                title="Update Hermit Agent to continue"
             />
         );
 

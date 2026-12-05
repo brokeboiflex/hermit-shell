@@ -7,19 +7,13 @@ import { ComponentPage, DimensionRule, Specimen } from "../kit";
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-341";
 
-const LINKS = {
-    discordUrl: "https://discord.gg/fX9WBAhyfD",
-    onLinkOpen: () => undefined,
-    xPostUrl: "https://x.com/intent/post?text=%40happy__eng",
-} as const;
-
 const STATES = [
     { label: "light", mode: "light", unavailable: undefined },
     { label: "dark", mode: "dark", unavailable: undefined },
     {
-        label: "no Happy Agent",
+        label: "no Hermit Agent",
         mode: "light",
-        unavailable: "Connect a Happy Agent to report from here.",
+        unavailable: "Connect a Hermit Agent to report from here.",
     },
 ] as const;
 
@@ -28,7 +22,7 @@ export function SidebarBugReportPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="The bug glyph in the sidebar footer, just before the theme menu, and the card it opens above the footer where a Happy Agent update's card stands: the crow, one button that starts a new task with the bug-report template as its unsent first message, and links to X and Discord."
+            summary="The bug glyph in the sidebar footer, just before the theme menu, and the card it opens above the footer where a Hermit Agent update's card stands: the crow, one button that starts a new task with the bug-report template as its unsent first message. Hermit passes no public links, so the X and Discord row stays out."
             title="Sidebar bug report"
         >
             <Specimen
@@ -60,7 +54,6 @@ export function SidebarBugReportPage() {
                                             <SidebarFooter
                                                 bugReport={
                                                     <SidebarBugReport
-                                                        {...LINKS}
                                                         defaultOpen
                                                         onReport={() => Promise.resolve()}
                                                         {...(state.unavailable === undefined
@@ -82,7 +75,7 @@ export function SidebarBugReportPage() {
                                         onItemSelect={() => {}}
                                         sections={[]}
                                         style={{ width: "100%" }}
-                                        title="Happy"
+                                        title="Hermit"
                                     />
                                 </div>
                             </ThemeScope>

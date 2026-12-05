@@ -6,7 +6,6 @@ import {
     type MobileOnboardingStage,
     type OnboardingStage,
 } from "./OnboardingSteps";
-import { QRCode } from "./QRCode";
 import { SetupDrift } from "./SetupDrift";
 import { SetupPage, type SetupPageProps } from "./SetupPage";
 import type { ThemeMode } from "./ThemeScope";
@@ -41,11 +40,11 @@ export function desktopMobilePairingOptionsCopy(options: DesktopMobilePairingOpt
     if (options.verifying) return "Check the emoji on this computer and on your phone.";
     switch (options.method) {
         case undefined:
-            return "Open Happy on your phone and scan either code.";
+            return "Open Hermit on your phone and scan either code.";
         case "direct":
-            return "Scan with Happy on your phone to connect straight to this computer.";
+            return "Scan with Hermit on your phone to connect straight to this computer.";
         case "relay":
-            return "Scan with Happy on your phone to connect through the Happy server.";
+            return "Scan with Hermit on your phone to connect through the Happy server.";
     }
 }
 
@@ -66,18 +65,11 @@ export interface DesktopMobileSetupProps {
     readonly step: DesktopMobileSetupStep;
     readonly onContinue: () => void;
     readonly onSkip: () => void;
-    /** Opens an external page: the host owns how a link leaves the app. */
-    onExternalOpen?(url: string): void;
     /** Both pairing methods, shown side by side on the link step, each with its own state. */
     readonly pairingOptions: DesktopMobilePairingOptions;
 }
 
-/** One address for every phone: it sends each one on to its own store. */
-const DOWNLOAD_URL = "https://link.happy.engineering/download";
-/** The same address as someone types it, without the scheme. */
-const DOWNLOAD_LINK_TEXT = "link.happy.engineering/download";
-const ENCRYPTION_DOCS_URL = "https://happy.engineering/docs/security/";
-/** What drifts beside the download code: a phone, its privacy, and its company. */
+/** What drifts beside the step: a phone, its privacy, and its company. */
 const DOWNLOAD_DRIFT = [
     "alien-monster",
     "monkey-hear-no-evil",
@@ -87,60 +79,20 @@ const DOWNLOAD_DRIFT = [
     "cherry-blossom",
 ] as const;
 
-/** The one line every phone screen leads with, and where encryption is explained. */
-export function MobileAppCopy(props: { onExternalOpen?(url: string): void }) {
-    return (
-        <>
-            Download the end-to-end encrypted mobile app.{" "}
-            <EncryptionLink onExternalOpen={props.onExternalOpen} />
-        </>
-    );
-}
-
-/**
- * What to do with the download code, the same address written out for a phone
- * without a camera, and where encryption is explained.
+/*
+ * Hermit's phone app is not in a store, so these say what to do without a
+ * download code or a link: Happy's own download address and documentation
+ * would send the reader to Happy's app instead.
  */
-export function GetMobileAppCopy(props: { onExternalOpen?(url: string): void }) {
-    return (
-        <>
-            Scan with your phone’s camera or open{" "}
-            <span className="happy-desktop-mobile-setup__raw-url">{DOWNLOAD_LINK_TEXT}</span>.
-            End-to-end encrypted. <EncryptionLink onExternalOpen={props.onExternalOpen} />
-        </>
-    );
+
+/** The one line every phone screen leads with. */
+export function MobileAppCopy() {
+    return <>Install the Hermit app on your phone, then link it to this computer.</>;
 }
 
-function EncryptionLink(props: { onExternalOpen?(url: string): void }) {
-    return (
-        <a
-            className="happy-desktop-mobile-setup__link"
-            href={ENCRYPTION_DOCS_URL}
-            onClick={(event) => {
-                if (!props.onExternalOpen) return;
-                event.preventDefault();
-                props.onExternalOpen(ENCRYPTION_DOCS_URL);
-            }}
-            rel="noopener noreferrer"
-            target="_blank"
-        >
-            How it works
-        </a>
-    );
-}
-
-/** The download code; the subtitle above it writes the same address out. */
-export function MobileStoreDownload() {
-    return (
-        <div className="happy-desktop-mobile-setup__download">
-            <QRCode
-                data={DOWNLOAD_URL}
-                data-testid="happy-mobile-store-qr"
-                label="QR code to download Happy mobile app"
-                size={224}
-            />
-        </div>
-    );
+/** What to do before the pairing code. */
+export function GetMobileAppCopy() {
+    return <>Install the Hermit app on your phone, then open it.</>;
 }
 
 /** Optional desktop-to-phone setup. All operations and progress arrive through props. */
@@ -182,15 +134,14 @@ export function desktopMobileSetupPage(props: DesktopMobileSetupProps): SetupPag
     } as const;
     const skip = { label: "Skip mobile setup", onSelect: props.onSkip };
 
-    // One screen gets the app onto the phone: what to do with the code, then
-    // the code. Like Subscriptions it is a choice, so no picture and centred
-    // words. Confirming it asks for the pairing code.
+    // One screen gets the app onto the phone. Like Subscriptions it is a
+    // choice, so no picture and centred words. Confirming it asks for the
+    // pairing code.
     if (step.kind === "intro")
         return {
             ...frame,
-            action: { label: "Downloaded and opened", onSelect: props.onContinue },
-            children: <MobileStoreDownload />,
-            copy: <GetMobileAppCopy onExternalOpen={props.onExternalOpen} />,
+            action: { label: "Installed and opened", onSelect: props.onContinue },
+            copy: <GetMobileAppCopy />,
             decoration: <SetupDrift scenes={DOWNLOAD_DRIFT} />,
             placement: "centered",
             secondary: skip,

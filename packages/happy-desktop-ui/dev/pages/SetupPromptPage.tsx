@@ -11,10 +11,10 @@ const longError =
     "    at startDaemon (/$bunfs/root/happy-agent-darwin-arm64:49918:4333)\n".repeat(40);
 
 const prompt =
-    "I'm using Happy (https://happy.engineering), and its local Happy Agent is broken: " +
-    'the desktop app reports "The Happy agent answered 502." (Happy Agent 0.4.71). ' +
-    "Help me diagnose and recover it. Happy Agent's source and documentation are at " +
-    "https://github.com/slopus/happy-agent; its CLI is `happy-agent` with the " +
+    "I'm using Hermit (https://github.com/brokeboiflex/hermit-shell), and its local Hermit Agent is broken: " +
+    'the desktop app reports "The Hermit agent answered 502." (Hermit Agent 0.4.71). ' +
+    "Help me diagnose and recover it. Hermit Agent's source and documentation are at " +
+    "https://github.com/brokeboiflex/happy-agent; its CLI is `happy-agent` with the " +
     "subcommands start, stop, kill, reload, and status.";
 
 const diagnosticPrompt = prompt + "\nRestart failed: " + longError + "\nEnd of diagnostic details.";
@@ -33,7 +33,7 @@ export function SetupPromptPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="A diagnostic excerpt limited to four lines, selectable and copied in full with one named action. Used when Happy itself cannot help, such as when its local Happy Agent is broken."
+            summary="A diagnostic excerpt limited to four lines, selectable and copied in full with one named action. Used when Hermit itself cannot help, such as when its local Hermit Agent is broken."
             title="Setup prompt"
         >
             <Specimen
@@ -50,16 +50,16 @@ export function SetupPromptPage() {
 
             <Specimen
                 detail="SetupPage with the error, one restart action, and the prompt as its body"
-                label="Happy Agent broken"
+                label="Hermit Agent broken"
                 number="02"
                 stage="surface"
             >
                 <div style={frame}>
                     <SetupPage
-                        action={{ label: "Restart Happy Agent", onSelect: noop }}
-                        copy="The Happy agent answered 502."
+                        action={{ label: "Restart Hermit Agent", onSelect: noop }}
+                        copy="The Hermit agent answered 502."
                         scene="owl"
-                        title="Happy is in a broken state"
+                        title="Hermit is in a broken state"
                     >
                         <SetupPrompt label="prompt" prompt={prompt} />
                     </SetupPage>
@@ -74,11 +74,11 @@ export function SetupPromptPage() {
             >
                 <div style={frame}>
                     <SetupPage
-                        action={{ busy: true, label: "Restart Happy Agent", onSelect: noop }}
-                        copy="The Happy agent answered 502."
+                        action={{ busy: true, label: "Restart Hermit Agent", onSelect: noop }}
+                        copy="The Hermit agent answered 502."
                         scene="owl"
-                        status={{ busy: true, label: "Starting Happy Agent…" }}
-                        title="Happy is in a broken state"
+                        status={{ busy: true, label: "Starting Hermit Agent…" }}
+                        title="Hermit is in a broken state"
                     >
                         <SetupPrompt label="prompt" prompt={prompt} />
                     </SetupPage>
@@ -92,12 +92,12 @@ export function SetupPromptPage() {
             >
                 <div style={{ ...frame, width: 480 }}>
                     <SetupPage
-                        action={{ label: "Restart Happy Agent", onSelect: noop }}
-                        copy="Happy will reconnect when the local agent returns."
+                        action={{ label: "Restart Hermit Agent", onSelect: noop }}
+                        copy="Hermit will reconnect when the local agent returns."
                         scene="owl"
                         status={{ label: "Restart failed. Copy the details below for help." }}
                         statusReserved
-                        title="Happy is in a broken state"
+                        title="Hermit is in a broken state"
                     >
                         <SetupPrompt
                             label="diagnostic details"

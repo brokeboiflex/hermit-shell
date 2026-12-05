@@ -22,7 +22,7 @@ const desktopSteps: readonly { label: string; view: LocalOnboardingView }[] = [
         label: "Progress · retry",
         view: {
             kind: "connect-failed",
-            message: "Happy Agent could not connect. Try again.",
+            message: "Hermit Agent could not connect. Try again.",
             retrying: false,
         },
     },
@@ -31,7 +31,7 @@ const desktopSteps: readonly { label: string; view: LocalOnboardingView }[] = [
         view: {
             kind: "data-newer",
             message:
-                "This data was written by a newer Happy Agent (version 0.4.106); update to continue.",
+                "This data was written by a newer Hermit Agent (version 0.4.106); update to continue.",
             update: { busy: false, version: "0.4.106" },
         },
     },
@@ -127,27 +127,27 @@ export function SetupPagePage() {
                 >
                     <SetupPage
                         action={{
-                            label: "Restart Happy Agent",
+                            label: "Restart Hermit Agent",
                             busy: state === "restarting",
                             onSelect: noop,
                         }}
-                        copy="Happy will reconnect when the local agent returns."
+                        copy="Hermit will reconnect when the local agent returns."
                         scene="owl"
                         statusReserved
                         status={
                             state === "restarting"
-                                ? { label: "Starting Happy Agent…", busy: true }
+                                ? { label: "Starting Hermit Agent…", busy: true }
                                 : state === "error"
                                   ? {
-                                        label: "Restart failed: Happy Agent did not answer before the connection timeout. The local service may still be starting. Check that the agent can open its data directory and that the installed version is compatible with the data on this machine. Happy continues watching for its return.",
+                                        label: "Restart failed: Hermit Agent did not answer before the connection timeout. The local service may still be starting. Check that the agent can open its data directory and that the installed version is compatible with the data on this machine. Hermit continues watching for its return.",
                                     }
                                   : undefined
                         }
-                        title="Happy is in a broken state"
+                        title="Hermit is in a broken state"
                     >
                         <SetupPrompt
                             label="prompt"
-                            prompt="I'm using Happy, and the local Happy Agent on this computer is not responding. Help me diagnose and recover it. Happy Agent's documentation is at https://github.com/slopus/happy-agent."
+                            prompt="I'm using Hermit, and the local Hermit Agent on this computer is not responding. Help me diagnose and recover it. Hermit Agent's documentation is at https://github.com/brokeboiflex/happy-agent."
                         />
                     </SetupPage>
                 </FullScreenSpecimen>
@@ -166,7 +166,7 @@ export function SetupPagePage() {
                             command="happy-agent start"
                             copy="connect ENOENT /Users/you/.happy/agent/server.sock"
                             scene="owl"
-                            title="Happy could not reach Happy Agent"
+                            title="Hermit could not reach Hermit Agent"
                         />
                     </div>
                     <DimensionRule label="Command is selectable · monospace on surface-high" />
@@ -181,7 +181,7 @@ export function SetupPagePage() {
             >
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                     <div style={frame}>
-                        <SetupPage title="How should Happy run?">
+                        <SetupPage title="How should Hermit run?">
                             <SetupChoice
                                 onSelect={noop}
                                 options={[
@@ -197,7 +197,7 @@ export function SetupPagePage() {
                                         actionLabel: "Install the CLI",
                                         actionVariant: "primary",
                                         description:
-                                            "Happy Agent is a coding agent you run from a terminal, always in sync with this app.",
+                                            "Hermit Agent is a coding agent you run from a terminal, always in sync with this app.",
                                         id: "happy-agent",
                                         scene: "robot",
                                         title: "Install CLI tools",
@@ -220,7 +220,7 @@ export function SetupPagePage() {
                     <div style={frame}>
                         <SetupPage
                             action={{ busy: true, label: "Check again", onSelect: noop }}
-                            copy="Happy Agent runs the coding assistants you have already signed in to, and none are signed in yet. Sign in to Codex, Claude Code or Grok in a terminal, and Happy picks it up from there."
+                            copy="Hermit Agent runs the coding assistants you have already signed in to, and none are signed in yet. Sign in to Codex, Claude Code or Grok in a terminal, and Hermit picks it up from there."
                             scene="owl"
                             title="No coding assistant yet"
                         />
@@ -249,7 +249,7 @@ export function SetupPagePage() {
 
             <Specimen
                 detail="Managed first install · one verified download action, with no terminal prerequisite"
-                label="Download Happy Agent"
+                label="Download Hermit Agent"
                 number="06"
                 stage="surface"
             >
@@ -257,9 +257,9 @@ export function SetupPagePage() {
                     <div style={frame}>
                         <SetupPage
                             action={{ label: "Download and start", onSelect: noop }}
-                            copy="Happy downloads the published release for this Mac, verifies its checksum, and keeps each version isolated before starting it."
+                            copy="Hermit downloads the published release for this Mac, verifies its checksum, and keeps each version isolated before starting it."
                             scene="owl"
-                            title="Download Happy Agent"
+                            title="Download Hermit Agent"
                         />
                     </div>
                     <DimensionRule label="One native action · 36px button, sized to its label" />
@@ -285,9 +285,9 @@ export function SetupPagePage() {
                                     kind: "measured",
                                 },
                             }}
-                            copy="Downloading Happy Agent 0.0.11…"
+                            copy="Downloading Hermit Agent 0.0.11…"
                             scene="owl"
-                            title="Download Happy Agent"
+                            title="Download Hermit Agent"
                         />
                     </div>
                     <DimensionRule label="280 track · 4 tall · width eased over the reported count" />
@@ -311,7 +311,7 @@ export function SetupPagePage() {
                             }}
                             copy="Checking what arrived and unpacking it."
                             scene="owl"
-                            title="Download Happy Agent"
+                            title="Download Hermit Agent"
                         />
                     </div>
                     <DimensionRule label="Same box · no fraction claimed, no position asserted" />
@@ -330,9 +330,9 @@ export function SetupPagePage() {
                             <SetupPage
                                 action={{ label: "Continue", onSelect: noop }}
                                 backdrop={{ appearance: "light", kind: "sky" }}
-                                copy="Happy Agent is running and ready for the next step."
+                                copy="Hermit Agent is running and ready for the next step."
                                 scene="sparkles"
-                                title="Happy Agent is ready"
+                                title="Hermit Agent is ready"
                                 transitionKey="ready"
                             />
                         </ThemeScope>
@@ -342,9 +342,9 @@ export function SetupPagePage() {
                             <SetupPage
                                 action={{ label: "Continue", onSelect: noop }}
                                 backdrop={{ appearance: "dark", kind: "sky" }}
-                                copy="Happy Agent is running and ready for the next step."
+                                copy="Hermit Agent is running and ready for the next step."
                                 scene="sparkles"
-                                title="Happy Agent is ready"
+                                title="Hermit Agent is ready"
                                 transitionKey="ready"
                             />
                         </ThemeScope>
@@ -617,7 +617,7 @@ export function SetupPagePage() {
             </Specimen>
 
             <Specimen
-                detail="every check settled as failed · no spinner, because nothing is waiting on the person · a failed CLI offers its sign-in again, the main way in · a custom endpoint or proxy is the custom column's, through its agent prompts, custom setup first · Happy keeps checking in the background"
+                detail="every check settled as failed · no spinner, because nothing is waiting on the person · a failed CLI offers its sign-in again, the main way in · a custom endpoint or proxy is the custom column's, through its agent prompts, custom setup first · Hermit keeps checking in the background"
                 label="Authentication couldn't be verified"
                 number="14c"
                 stage="surface"
@@ -803,7 +803,7 @@ export function SetupPagePage() {
                 </Specimen>
             ))}
             <Specimen
-                detail="Remote Happy Agent only · a new team member's profile · not part of local setup"
+                detail="Remote Hermit Agent only · a new team member's profile · not part of local setup"
                 label="Remote · profile"
                 number={String(18 + desktopSteps.length + mobileSteps.length + handoffSteps.length)}
                 stage="surface"

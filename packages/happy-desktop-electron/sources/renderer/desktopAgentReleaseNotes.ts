@@ -12,7 +12,8 @@ export const RELEASE_NOTES_LIST_LIMIT = 5;
  * behind the reader is and points at the changelog instead.
  */
 export const RELEASE_NOTES_OVERFLOW_THRESHOLD = 20;
-export const RELEASE_NOTES_CHANGELOG_URL = "https://happy.engineering/changelog/";
+/** The fork's agent releases, whose notes these are, rather than Happy's changelog. */
+export const RELEASE_NOTES_CHANGELOG_URL = "https://github.com/brokeboiflex/happy-agent/releases";
 /** How many contributors the card lists before it only counts them. */
 export const RELEASE_NOTES_CONTRIBUTORS_LIMIT = 12;
 

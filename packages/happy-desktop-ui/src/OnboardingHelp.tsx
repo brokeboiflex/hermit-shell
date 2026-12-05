@@ -1,19 +1,23 @@
 import { MenuButton } from "./MenuButton";
 
-/** Where somebody stuck during first-run setup can go, and to whom. */
-const HELP_LINKS = [
-    { id: "discord", label: "Ask on Discord", url: "https://discord.gg/fX9WBAhyfD" },
-    { id: "bra1n_dump", label: "DM @bra1n_dump on X", url: "https://x.com/bra1n_dump" },
-    { id: "ex3ndr", label: "DM @Ex3NDR on X", url: "https://x.com/Ex3NDR" },
-    {
-        id: "issues",
-        label: "Browse known issues",
-        url: "https://github.com/slopus/happy/issues",
-    },
-] as const;
+interface HelpLink {
+    readonly id: string;
+    readonly label: string;
+    readonly url: string;
+}
+
+/**
+ * Where somebody stuck during first-run setup can go, and to whom. Upstream's
+ * list was Happy's Discord, Happy's authors on X and Happy's issue tracker,
+ * none of which answers for Hermit, and Hermit has no public channel yet, so
+ * the list is empty and the menu stays hidden. Adding a link here brings it
+ * back on every setup screen.
+ */
+const HELP_LINKS: readonly HelpLink[] = [];
 
 /** Somewhere to turn on every screen, without leaving the step you are on. */
 export function OnboardingHelp(props: { onExternalOpen?(url: string): void }) {
+    if (HELP_LINKS.length === 0) return null;
     return (
         <MenuButton
             align="end"

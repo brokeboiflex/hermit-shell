@@ -12,12 +12,15 @@ export type SidebarBugReportProps = {
     readonly onReport: () => Promise<void>;
     /** Why no task can be started right now; the button is then disabled. */
     readonly reportUnavailable?: string;
-    /** A post on X addressed to the Happy team. */
-    readonly xPostUrl: string;
-    /** The Happy Discord invite. */
-    readonly discordUrl: string;
+    /**
+     * A post on X addressed to the team, for the person to finish; absent
+     * leaves the X link out. Hermit has no public channel, so it passes none.
+     */
+    readonly xPostUrl?: string;
+    /** A Discord invite; absent leaves the Discord link out. */
+    readonly discordUrl?: string;
     /** Opens one of the links above outside the app. */
-    readonly onLinkOpen: (url: string) => void;
+    readonly onLinkOpen?: (url: string) => void;
     /** Opens the card on the first render, for blueprint fixtures. */
     readonly defaultOpen?: boolean;
 };
@@ -28,8 +31,9 @@ export type SidebarBugReportProps = {
  * stands there: as wide as the footer row, inside the sidebar column.
  *
  * The card is short on purpose: the crow, one button that starts a
- * troubleshooting task from the bug-report template — nothing is sent — and
- * two links for reporting in public. The crow plays each time the card opens.
+ * troubleshooting task from the bug-report template — nothing is sent — and,
+ * when the host gives them, links for reporting in public. The crow plays each
+ * time the card opens.
  */
 export function SidebarBugReport(props: SidebarBugReportProps) {
     const [open, setOpen] = useState(props.defaultOpen ?? false);
@@ -63,7 +67,7 @@ export function SidebarBugReport(props: SidebarBugReportProps) {
             href={url}
             onClick={(event) => {
                 event.preventDefault();
-                props.onLinkOpen(url);
+                props.onLinkOpen?.(url);
             }}
         >
             <Ionicon name={icon} size={icon === "logo-x" ? 10 : 12} />
@@ -147,10 +151,16 @@ export function SidebarBugReport(props: SidebarBugReportProps) {
                     {note === undefined ? null : (
                         <span className="happy-sidebar-bug-report__note">{note}</span>
                     )}
-                    <span className="happy-sidebar-bug-report__links">
-                        {link(props.xPostUrl, "logo-x", "@happy__eng")}
-                        {link(props.discordUrl, "logo-discord", "Discord")}
-                    </span>
+                    {props.xPostUrl === undefined && props.discordUrl === undefined ? null : (
+                        <span className="happy-sidebar-bug-report__links">
+                            {props.xPostUrl === undefined
+                                ? null
+                                : link(props.xPostUrl, "logo-x", "@happy__eng")}
+                            {props.discordUrl === undefined
+                                ? null
+                                : link(props.discordUrl, "logo-discord", "Discord")}
+                        </span>
+                    )}
                 </div>
             ) : null}
         </div>
