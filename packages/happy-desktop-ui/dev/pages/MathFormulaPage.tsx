@@ -153,7 +153,7 @@ function TranscriptWindow(props: {
                     dock={
                         <ConversationDock
                             composer={COMPOSER}
-                            composerPlaceholder="Message Happy…"
+                            composerPlaceholder="Message Hermit…"
                             onComposerSend={noop}
                             onComposerValueChange={noop}
                             running={false}
@@ -267,7 +267,7 @@ export function MathFormulaPage() {
                         />
                         <Message
                             agent
-                            author="Happy"
+                            author="Hermit"
                             body={SERIES_FOLLOW_UP}
                             brandAvatar
                             time="9:42"
@@ -294,7 +294,7 @@ export function MathFormulaPage() {
                 <TranscriptWindow entries={ENTRIES} mode="dark" />
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="The user's question at the window Happy opens at"
+                detail="The user's question at the window Hermit opens at"
                 label="User message"
                 number="06"
                 screen="03-user-message-light-1100x760"

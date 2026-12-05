@@ -76,7 +76,7 @@ export function FileRevealPage() {
                 >
                     <Message
                         agent
-                        author="Happy"
+                        author="Hermit"
                         body={`Screenshots are in the shots folder: [now-1-1](${SHOTS}/now-1-1.png) · [now-1-2](${SHOTS}/now-1-2.png) · [notes](${SHOTS}/notes.md)`}
                         generationStatus="complete"
                         initials="H"

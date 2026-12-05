@@ -274,13 +274,13 @@ function FeedActivity(props: HappyAgentFeedPageProps) {
                 empty={
                     props.filter === "highlights"
                         ? {
-                              loading: "Reading the highlights on this Happy Agent.",
+                              loading: "Reading the highlights on this Hermit Agent.",
                               title: "No highlights yet",
                               description:
                                   "Artifacts and new tasks appear here, with every change to them.",
                           }
                         : {
-                              loading: "Reading what happened on this Happy Agent.",
+                              loading: "Reading what happened on this Hermit Agent.",
                               title: "Nothing has happened yet",
                               description:
                                   "New tasks, bots, documents, todo lists, and artifacts appear here, with every change to them.",
@@ -342,7 +342,7 @@ function FeedClusters(props: HappyAgentFeedPageProps) {
                     <EmptyState
                         description={
                             clusters.loading
-                                ? "Reading where this Happy Agent's feed gathers from."
+                                ? "Reading where this Hermit Agent's feed gathers from."
                                 : "Tasks, bots, and Surfaces appear here once something happens in them."
                         }
                         icon={clusters.loading ? "clock" : "users"}

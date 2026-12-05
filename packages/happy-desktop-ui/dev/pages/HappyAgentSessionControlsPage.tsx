@@ -20,7 +20,7 @@ export function HappyAgentSessionControlsPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Happy Agent session control bar: model / effort / permission / service-tier dropdowns built on Menu, driven by a HappyAgentMenusSnapshot."
+            summary="Hermit Agent session control bar: model / effort / permission / service-tier dropdowns built on Menu, driven by a HappyAgentMenusSnapshot."
             title="HappyAgentSessionControls"
         >
             <Specimen

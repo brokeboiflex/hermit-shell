@@ -811,7 +811,7 @@ export function MessagePage() {
                 {channelFrame(
                     <Message
                         agent
-                        author="Happy"
+                        author="Hermit"
                         brandAvatar
                         body=""
                         emptyText="(no text)"

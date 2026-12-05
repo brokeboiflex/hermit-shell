@@ -86,7 +86,7 @@ export function HappyAgentTaskBrowseDialog(props: HappyAgentTaskBrowseDialogProp
                     data-happy-desktop-ui="happy-agent-task-browse-dialog"
                 >
                     {props.joinDisabledReason ? (
-                        <Banner tone="neutral" title="Happy Agent unavailable">
+                        <Banner tone="neutral" title="Hermit Agent unavailable">
                             {props.joinDisabledReason}
                         </Banner>
                     ) : null}
@@ -100,7 +100,7 @@ export function HappyAgentTaskBrowseDialog(props: HappyAgentTaskBrowseDialogProp
                             className="happy-agent-task-browse-dialog__empty"
                             data-happy-desktop-ui="happy-agent-task-browse-dialog-empty"
                         >
-                            No active tasks on this Happy Agent yet.
+                            No active tasks on this Hermit Agent yet.
                         </p>
                     ) : (
                         <ul

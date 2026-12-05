@@ -361,7 +361,7 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
     debug: "Live state, debuggers and renderer profiles",
     general: "Appearance, behavior and new-session defaults",
     sharing: "Which of other people’s tasks, docs, lists and calendars come to you",
-    "mobile-access": "Use Happy on your phone with this computer",
+    "mobile-access": "Use Hermit on your phone with this computer",
     devices: "This computer and the ones linked with it",
     bible: "Your notes and files, in one repository every agent on every computer uses",
     account: "Your name, email and photo",
@@ -543,7 +543,7 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
             ? (hostAvailability.refusal ?? hostAvailability.message)
             : host?.session
               ? undefined
-              : "The local Happy Agent is unavailable.";
+              : "The local Hermit Agent is unavailable.";
     const happyAgentOnline = (): boolean => {
         const current = hostHappyAgent(props.happyAgents.get());
         return current?.session
@@ -857,7 +857,7 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                                     voiceSettings.error?.message ??
                                     (voiceSettings.settings
                                         ? undefined
-                                        : "This Happy Agent has no voice settings yet. Update it to choose the voice controller and prompt.")
+                                        : "This Hermit Agent has no voice settings yet. Update it to choose the voice controller and prompt.")
                                 }
                                 {...(voiceSettings.menus
                                     ? {
@@ -1329,7 +1329,9 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                         happyAgentOnline()
                             ? secretsStore.secretCreate(input)
                             : Promise.reject(
-                                  new Error(unavailable ?? "The local Happy Agent is unavailable."),
+                                  new Error(
+                                      unavailable ?? "The local Hermit Agent is unavailable.",
+                                  ),
                               )
                     }
                     secrets={secretRows(secrets.secrets)}
@@ -1509,7 +1511,7 @@ function stateDocuments(snapshots: {
             value: stateText(snapshots.profile),
         },
         {
-            description: "This Happy Agent's connection to Happy Mobile",
+            description: "This Hermit Agent's connection to your phones",
             id: "happy-integration",
             label: "Mobile integration",
             value: stateText(snapshots.happyIntegration),
@@ -1824,7 +1826,7 @@ function documentError(
     snapshot: HappyAgentInstructionsSnapshot,
 ): string | undefined {
     return store === undefined
-        ? "This window is not connected to a Happy Agent on this machine."
+        ? "This window is not connected to a Hermit Agent on this machine."
         : snapshot.stored.type === "error"
           ? snapshot.stored.error.message
           : undefined;

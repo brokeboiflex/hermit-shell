@@ -56,7 +56,7 @@ export const HAPPY_AGENT_GROUP_ACCESS_OPEN: HappyAgentGroupAccess = {
  * withdrawn it. Both refuse; only the second is a removal.
  */
 export const HAPPY_AGENT_GROUP_UNREAD_REFUSAL =
-    "Happy is still reading this Happy Agent's workspaces.";
+    "Hermit is still reading this Hermit Agent's workspaces.";
 export const HAPPY_AGENT_GROUP_UNLISTED_REFUSAL = "That project or workspace is no longer listed.";
 /** Why an archived task takes nothing new; its conversation stays readable. */
 export const HAPPY_AGENT_TASK_ARCHIVED_REFUSAL =

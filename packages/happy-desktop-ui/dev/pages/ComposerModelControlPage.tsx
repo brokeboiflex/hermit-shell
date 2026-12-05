@@ -413,7 +413,7 @@ const UNAVAILABLE_NOTICE: ComposerModelAccountNotice = {
     explanation: "The grok_api account is switched off, so nothing is sent to it.",
     request: [
         "Troubleshooting: account unavailable (grok_api)",
-        "A conversation is set to the grok_api account, which is switched off on this Happy Agent, so nothing is routed to it.",
+        "A conversation is set to the grok_api account, which is switched off on this Hermit Agent, so nothing is routed to it.",
         "Account: grok_api, model grok-4.7\nAgent: agent-7f3k2",
         'Please help me manage my connected accounts: bring this account back, or tell me which account to move the conversation to. Use the "Accounts and models" recipe, and ask before changing anything.',
     ].join("\n\n"),
@@ -583,7 +583,7 @@ export function ComposerModelControlPage() {
                         onAttachmentsSelect={() => undefined}
                         onSend={() => undefined}
                         onValueChange={() => undefined}
-                        placeholder="Message Happy…"
+                        placeholder="Message Hermit…"
                         value=""
                     />
                 </div>
@@ -777,7 +777,7 @@ export function ComposerModelControlPage() {
                         onAttachmentsSelect={() => undefined}
                         onSend={() => undefined}
                         onValueChange={() => undefined}
-                        placeholder="Message Happy…"
+                        placeholder="Message Hermit…"
                         value=""
                     />
                 </div>

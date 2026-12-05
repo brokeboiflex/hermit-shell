@@ -611,7 +611,7 @@ export async function completeOnboarding(page: Page): Promise<void> {
         .locator('[data-happy-desktop-ui="welcome-screen"]')
         .waitFor({ state: "visible", timeout: 5_000 })
         .catch(() => undefined);
-    let welcomeClicked = await clickButtonIfVisible(page, "Go Happy");
+    let welcomeClicked = await clickButtonIfVisible(page, "Go Hermit");
     let sawOnboarding = false;
     const clickIfVisible = async (label: string | RegExp): Promise<boolean> => {
         return clickButtonIfVisible(page, label);

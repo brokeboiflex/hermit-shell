@@ -571,7 +571,7 @@ function FilePreviewBody(props: {
             <Icon name={KIND_ICON[props.kind]} size={20} />
             <span className="happy-file-preview__notice-title">{props.name} has no preview</span>
             <span className="happy-file-preview__notice-detail">
-                This file is not a format Happy can show.
+                This file is not a format Hermit can show.
             </span>
         </div>
     );

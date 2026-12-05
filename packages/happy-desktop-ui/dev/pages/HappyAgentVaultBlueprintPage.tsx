@@ -462,7 +462,7 @@ const UPLOADS: readonly HappyAgentVaultUpload[] = [
         size: 920_000_000,
         sent: 120_000_000,
         phase: "failed",
-        error: new UserError("The connection to the Happy Agent was lost."),
+        error: new UserError("The connection to the Hermit Agent was lost."),
         retryable: true,
     },
     {
@@ -759,7 +759,7 @@ export function HappyAgentVaultBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="A change the Happy Agent refused, until dismissed; and the quiet note while the vault is read again."
+                detail="A change the Hermit Agent refused, until dismissed; and the quiet note while the vault is read again."
                 label="Failure"
                 number="13"
                 screen="13-failure-1100x760"
@@ -770,7 +770,7 @@ export function HappyAgentVaultBlueprintPage() {
                         failure: new UserError(
                             "“Q3 summary.pdf” could not be moved: Brand already has a file with that name.",
                         ),
-                        error: new UserError("The Happy Agent did not answer."),
+                        error: new UserError("The Hermit Agent did not answer."),
                     })}
                 />
             </FullScreenSpecimen>
@@ -915,7 +915,7 @@ export function HappyAgentVaultBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="The Happy Agent has no such vault."
+                detail="The Hermit Agent has no such vault."
                 label="Missing"
                 number="21"
                 screen="21-missing-720x640"

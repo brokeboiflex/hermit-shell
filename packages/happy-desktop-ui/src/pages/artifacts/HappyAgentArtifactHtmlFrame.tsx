@@ -79,8 +79,8 @@ function StaticNotice(props: {
         props.reason.type === "app-outdated"
             ? {
                   tone: "warning",
-                  title: "Update Happy to run this app",
-                  text: `This version of Happy shows the app without running its scripts. Update Happy and restart it to run the app live.${missing}`,
+                  title: "Update Hermit to run this app",
+                  text: `This version of Hermit shows the app without running its scripts. Update Hermit and restart it to run the app live.${missing}`,
               }
             : {
                   tone: "danger",

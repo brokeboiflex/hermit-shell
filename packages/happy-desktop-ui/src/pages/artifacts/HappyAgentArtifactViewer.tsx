@@ -410,7 +410,7 @@ export function HappyAgentArtifactViewer(props: HappyAgentArtifactViewerProps) {
                     />
                     {state.type === "missing" ? (
                         <EmptyState
-                            description="Nothing with this name is published on this Happy Agent."
+                            description="Nothing with this name is published on this Hermit Agent."
                             icon="package"
                             size="panel"
                             title="Artifact not found"

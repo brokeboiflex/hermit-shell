@@ -173,7 +173,7 @@ export function AvatarPage() {
             <Specimen
                 number="05"
                 label="Image variant"
-                detail="Portrait images cover the box and inherit its radius · the Happy brand mark has no avatar rounding and keeps 1px internal padding"
+                detail="Portrait images cover the box and inherit its radius · the Hermit brand mark has no avatar rounding and keeps 1px internal padding"
                 stage="app"
             >
                 <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>

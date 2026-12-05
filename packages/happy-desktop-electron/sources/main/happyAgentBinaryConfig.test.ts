@@ -43,7 +43,7 @@ afterEach(async () => {
     }
 });
 
-describe("Happy Agent version selection on the real filesystem", () => {
+describe("Hermit Agent version selection on the real filesystem", () => {
     it("removes superseded versions but keeps the selection, the previous one, retained ones, and local builds", async () => {
         const paths = await fixturePaths();
         const versions = [

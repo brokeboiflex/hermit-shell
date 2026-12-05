@@ -42,7 +42,7 @@ export function windowsSandboxSetupPage(props: WindowsSandboxSetupProps): SetupP
         },
         backdrop: { appearance: props.appearance, kind: "sky" },
         className: "happy-windows-sandbox",
-        copy: "Happy’s sandbox lets agents work with fewer interruptions. Auto review helps catch unintended actions when they request access beyond it.",
+        copy: "Hermit’s sandbox lets agents work with fewer interruptions. Auto review helps catch unintended actions when they request access beyond it.",
         "data-testid": "windows-sandbox-setup",
         ...(props.help ? { help: props.help } : {}),
         ...(props.identity ? { identity: props.identity } : {}),

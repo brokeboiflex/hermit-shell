@@ -163,10 +163,10 @@ it("marks an unavailable selection red and asks the Chief of Staff from its popo
     expect(ask.element.textContent).toContain("Ask Chief of Staff");
     await userEvent.click(ask.element);
     expect(onAsk).toHaveBeenCalledTimes(1);
-    settle!.reject(new Error("Chief of Staff is not available on this Happy Agent."));
+    settle!.reject(new Error("Chief of Staff is not available on this Hermit Agent."));
     await vi.waitFor(() =>
         expect(popover.element.textContent).toContain(
-            "Chief of Staff is not available on this Happy Agent.",
+            "Chief of Staff is not available on this Hermit Agent.",
         ),
     );
     await userEvent.click(ask.element);

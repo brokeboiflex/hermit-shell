@@ -277,7 +277,7 @@ it("falls back to the stage when an older shell sends no failure code", () => {
     ).toBe("start_failed");
 });
 
-it("sends app_opened once, as soon as the Happy Agent's version is known", () => {
+it("sends app_opened once, as soon as the Hermit Agent's version is known", () => {
     vi.useFakeTimers();
     const client = clientCreate();
     const directory = directoryCreate([{ id: "local", status: "connecting", bots: [] }]);

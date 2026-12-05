@@ -1029,7 +1029,7 @@ function DesktopProtocolGate(props: {
                       action: {
                           busy: upgrading,
                           label: upgrading
-                              ? "Updating Happy Agent…"
+                              ? "Updating Hermit Agent…"
                               : `Update to ${daemon.availableVersion ?? "latest"}`,
                           onSelect: daemonStore.daemonUpgrade,
                           width: 280,
@@ -1040,14 +1040,14 @@ function DesktopProtocolGate(props: {
                 !daemon.managed
                     ? "This daemon is supplied by an external development environment; update it there and reconnect."
                     : daemon.error
-                      ? `Happy could not check for its update: ${daemon.error}`
+                      ? `Hermit could not check for its update: ${daemon.error}`
                       : daemon.updateAvailable || upgrading
                         ? "Install the verified update to reconnect with the current protocol."
-                        : "Happy is checking for a compatible update automatically."
+                        : "Hermit is checking for a compatible update automatically."
             }`}
             data-testid="desktop-protocol-screen"
             scene="owl"
-            title="Happy Agent is out of date"
+            title="Hermit Agent is out of date"
         />
     );
 }
@@ -1089,11 +1089,11 @@ function DesktopLocalOffScreen(props: { onboarding: LocalOnboardingStore }) {
                 label: "Set up this computer",
                 onSelect: () => props.onboarding.agentSetupBegin(),
             }}
-            copy="Set up Happy Agent to run agents on this computer's files and tools."
+            copy="Set up Hermit Agent to run agents on this computer's files and tools."
             data-testid="desktop-local-off-screen"
             scene="cloud-variation"
             {...(setup.failure ? { status: { label: setup.failure.message } } : {})}
-            title="Happy Agent isn't running here"
+            title="Hermit Agent isn't running here"
         />
     );
 }
@@ -1694,7 +1694,7 @@ if (mediaPreviewBridge) {
                 if (!location) throw new Error(`${bot.name}'s conversation is not available yet.`);
                 await session.workspace.draftAppend(
                     location.sessionId,
-                    "Help me get started with Happy. Let’s choose one project or create a new one, " +
+                    "Help me get started with Hermit. Let’s choose one project or create a new one, " +
                         "then make one small change together. Ask before looking for local projects " +
                         "or changing anything.",
                 );

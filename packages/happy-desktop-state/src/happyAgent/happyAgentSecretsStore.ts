@@ -119,7 +119,7 @@ export function happyAgentSecretsStoreCreate(
             secrets.push(...page.secrets);
             const next = page.nextCursor ?? undefined;
             if (next !== undefined && next === cursor)
-                throw new Error("Happy Agent returned a repeating secrets cursor.");
+                throw new Error("Hermit Agent returned a repeating secrets cursor.");
             cursor = next;
         } while (cursor !== undefined);
         return secrets;
@@ -295,6 +295,6 @@ const UNAVAILABLE: HappyAgentSecretsSnapshot = { loading: false, secrets: [] };
 export const happyAgentSecretsStoreNoop: HappyAgentSecretsStore = {
     get: () => UNAVAILABLE,
     subscribe: () => () => undefined,
-    secretCreate: () => Promise.reject(new UserError("This Happy Agent is unavailable.")),
+    secretCreate: () => Promise.reject(new UserError("This Hermit Agent is unavailable.")),
     [Symbol.dispose]: () => undefined,
 };

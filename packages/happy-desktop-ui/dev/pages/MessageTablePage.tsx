@@ -141,7 +141,7 @@ export function MessageTablePage() {
                             860,
                             <Message
                                 agent
-                                author="Happy"
+                                author="Hermit"
                                 brandAvatar
                                 body={markdownTableFixtures[item.fixture]}
                             />,
@@ -151,7 +151,7 @@ export function MessageTablePage() {
                             500,
                             <Message
                                 agent
-                                author="Happy"
+                                author="Hermit"
                                 brandAvatar
                                 body={markdownTableFixtures[item.fixture]}
                             />,

@@ -13,7 +13,7 @@ function daemonSocketPath(directory: string): string {
         : join(directory, "daemon.sock");
 }
 
-describe("isolated Happy Agent HTTP transport", () => {
+describe("isolated Hermit Agent HTTP transport", () => {
     let isolated: Awaited<ReturnType<typeof happyAgentRendererUtilityServerCreate>> | undefined;
     let daemon: Server | undefined;
     let bridge: Server | undefined;
@@ -178,7 +178,7 @@ describe("isolated Happy Agent HTTP transport", () => {
         await vi.waitFor(() => expect(cancelled).toBe(true));
     });
 
-    it("refuses every desktop service while no Happy Agent backs it", async () => {
+    it("refuses every desktop service while no Hermit Agent backs it", async () => {
         isolated = await happyAgentRendererUtilityServerCreate(() => undefined, false);
         const auth = `Basic ${Buffer.from(`${isolated.username}:${isolated.password}`).toString("base64")}`;
         for (const path of [
@@ -189,7 +189,7 @@ describe("isolated Happy Agent HTTP transport", () => {
             expect(await get(path, auth)).toEqual({
                 status: 503,
                 body: JSON.stringify({
-                    error: "Happy Agent isn't running on this computer.",
+                    error: "Hermit Agent isn't running on this computer.",
                     code: "local_unavailable",
                 }),
             });

@@ -69,14 +69,14 @@ export async function happyAgentRendererUtilityProxyCreate(options: {
         };
     });
     startupTimer = setTimeout(() => {
-        initialReject?.(new Error("The isolated Happy Agent transport could not start."));
+        initialReject?.(new Error("The isolated Hermit Agent transport could not start."));
         closed = true;
         if (reconnect) clearTimeout(reconnect);
         child?.kill();
     }, 15_000);
     const sendBacking = (target: HappyAgentRendererTarget): Promise<void> => {
         if (!target.transport || !child)
-            return Promise.reject(new Error("The isolated Happy Agent transport is unavailable."));
+            return Promise.reject(new Error("The isolated Hermit Agent transport is unavailable."));
         const id = ++currentId;
         backings.set(id, target);
         const input: RendererUtilityInput = {
@@ -199,7 +199,7 @@ export async function happyAgentRendererUtilityProxyCreate(options: {
                 record.target.liveAttemptClose?.(record.attempt);
             for (const waiter of pending.values()) {
                 clearTimeout(waiter.timer);
-                waiter.reject(new Error("The isolated Happy Agent transport exited."));
+                waiter.reject(new Error("The isolated Hermit Agent transport exited."));
             }
             pending = new Map();
             if (closed) return;
@@ -282,7 +282,7 @@ export async function happyAgentRendererUtilityProxyCreate(options: {
             backings.clear();
             for (const waiter of pending.values()) {
                 clearTimeout(waiter.timer);
-                waiter.reject(new Error("The isolated Happy Agent transport closed."));
+                waiter.reject(new Error("The isolated Hermit Agent transport closed."));
             }
             pending.clear();
             child?.kill();

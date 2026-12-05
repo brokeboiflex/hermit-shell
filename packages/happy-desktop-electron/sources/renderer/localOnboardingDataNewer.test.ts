@@ -12,7 +12,7 @@ import type {
 } from "../shared/desktopContract";
 
 const REFUSAL =
-    "This data was written by a newer Happy Agent (version 0.4.106); update to continue.";
+    "This data was written by a newer Hermit Agent (version 0.4.106); update to continue.";
 
 function daemon(extra: Partial<DesktopDaemonSnapshot>): DesktopDaemonSnapshot {
     return {
@@ -77,7 +77,7 @@ describe("a newer-data refusal in setup", () => {
                 view("connectFailed", {
                     daemon: daemon({
                         availableVersion: "0.4.106",
-                        error: "GitHub returned HTTP 500 while downloading Happy Agent.",
+                        error: "GitHub returned HTTP 500 while downloading Hermit Agent.",
                         updateAvailable: true,
                     }),
                     runtime: refused,
@@ -86,7 +86,7 @@ describe("a newer-data refusal in setup", () => {
         ).toMatchObject({
             kind: "data-newer",
             update: { busy: false },
-            updateError: "GitHub returned HTTP 500 while downloading Happy Agent.",
+            updateError: "GitHub returned HTTP 500 while downloading Hermit Agent.",
         });
     });
 
@@ -114,7 +114,7 @@ describe("a newer-data refusal in setup", () => {
 
     it("explains a first install refused over newer data instead of retrying it", () => {
         const message =
-            "Happy Agent 0.4.105 is older than your data, which a newer Happy Agent already updated. It needs Happy Agent 0.4.106 or newer.";
+            "Hermit Agent 0.4.105 is older than your data, which a newer Hermit Agent already updated. It needs Hermit Agent 0.4.106 or newer.";
         expect(
             localOnboardingView(
                 view("daemonDownload", {

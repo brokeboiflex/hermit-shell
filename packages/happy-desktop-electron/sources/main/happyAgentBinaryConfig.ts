@@ -83,7 +83,7 @@ export async function happyAgentBinaryPrune(
             await lock.release();
         }
     } catch (error) {
-        console.warn("Happy could not remove old Happy Agent versions.", error);
+        console.warn("Hermit could not remove old Hermit Agent versions.", error);
     }
 }
 
@@ -95,7 +95,7 @@ async function selectionRecord(
 ): Promise<HappyAgentBinaryConfig> {
     const installedVersions = await happyAgentBinaryDownloaded(paths);
     if (!installedVersions.includes(selectedVersion)) {
-        throw new Error(`Happy Agent ${selectedVersion} is not completely installed.`);
+        throw new Error(`Hermit Agent ${selectedVersion} is not completely installed.`);
     }
     // Launchers that read the previous config may still be starting its selection.
     const previousVersion = await happyAgentBinaryConfigRead(paths).then(
@@ -114,14 +114,14 @@ async function selectionRecord(
     );
     const remainingVersions = await happyAgentBinaryDownloaded(paths);
     if (!remainingVersions.includes(selectedVersion)) {
-        throw new Error(`Happy Agent ${selectedVersion} is not completely installed.`);
+        throw new Error(`Hermit Agent ${selectedVersion} is not completely installed.`);
     }
     const config: HappyAgentBinaryConfig = {
         downloadedVersions: newestRecordedVersions(remainingVersions, selectedVersion),
         selectedVersion,
     };
     if (!happyAgentBinaryConfigValid(config)) {
-        throw new Error("The downloaded Happy Agent versions could not be recorded.");
+        throw new Error("The downloaded Hermit Agent versions could not be recorded.");
     }
     const temporaryPath = `${paths.binaryConfigPath}.${process.pid}.${randomUUID()}.tmp`;
     const handle = await open(temporaryPath, "wx", 0o600);
@@ -161,7 +161,7 @@ async function happyAgentBinaryRemove(
         } catch (error) {
             // Windows refuses to delete a binary that is still running; the next selection retries.
             if (busy(error)) continue;
-            console.warn(`Happy could not remove Happy Agent ${version}.`, error);
+            console.warn(`Hermit could not remove Hermit Agent ${version}.`, error);
         }
     }
 }

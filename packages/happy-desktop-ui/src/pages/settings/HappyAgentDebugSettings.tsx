@@ -38,7 +38,7 @@ export function HappyAgentDebugSettings(props: HappyAgentDebugSettingsProps) {
     if (!props.supported && !props.loading)
         return (
             <Banner tone="neutral" title="Electron desktop only">
-                Live debugger attachment is available in Happy’s Electron desktop window.
+                Live debugger attachment is available in Hermit’s Electron desktop window.
             </Banner>
         );
 
@@ -64,7 +64,7 @@ export function HappyAgentDebugSettings(props: HappyAgentDebugSettingsProps) {
                 </Box>
             ) : null}
             <HappyAgentSettingsSection
-                description="Happy stays open and nothing reloads"
+                description="Hermit stays open and nothing reloads"
                 title="Control"
             >
                 <FormRow
@@ -94,7 +94,7 @@ export function HappyAgentDebugSettings(props: HappyAgentDebugSettingsProps) {
                             </Button>
                         </Box>
                     }
-                    description="Electron main, this renderer, and the local Happy Agent"
+                    description="Electron main, this renderer, and the local Hermit Agent"
                     label="All debuggers"
                 />
             </HappyAgentSettingsSection>
@@ -110,20 +110,20 @@ export function HappyAgentDebugSettings(props: HappyAgentDebugSettingsProps) {
                     target={props.main}
                 />
                 <DebuggerRow
-                    copyLabel="Copy Happy renderer CDP URL"
-                    label="Happy renderer"
+                    copyLabel="Copy Hermit renderer CDP URL"
+                    label="Hermit renderer"
                     onStart={props.onRendererStart}
                     onStop={props.onRendererStop}
                     target={props.renderer}
                 />
                 <DebuggerRow
-                    copyLabel="Copy Happy Agent daemon debugger URL"
+                    copyLabel="Copy Hermit Agent daemon debugger URL"
                     disabled={!props.daemonConnected}
-                    label="Happy Agent daemon"
+                    label="Hermit Agent daemon"
                     onStart={props.onDaemonStart}
                     onStop={props.onDaemonStop}
                     target={props.daemon}
-                    unavailable="Happy Agent is not connected"
+                    unavailable="Hermit Agent is not connected"
                 />
             </HappyAgentSettingsSection>
         </>

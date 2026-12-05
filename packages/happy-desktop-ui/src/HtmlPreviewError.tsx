@@ -91,13 +91,13 @@ function htmlPreviewFailureDescribe(failure: HtmlPreviewFailure): HtmlPreviewFai
         case "address-unavailable":
             return page(
                 "This file is not being served as a page",
-                "Happy asked where to publish this file and did not get an answer, so there is nothing for the page to load from.",
+                "Hermit asked where to publish this file and did not get an answer, so there is nothing for the page to load from.",
                 [failure.path, failure.detail].filter(Boolean).join(" · "),
                 "doc",
             );
         case "unsupported":
             return page(
-                "Pages render in the Happy desktop app",
+                "Pages render in the Hermit desktop app",
                 "This build has no engine that can draw a page, so the document can only be read as source.",
                 "",
                 "doc",
@@ -143,14 +143,14 @@ function htmlPreviewLoadDescribe(
     if (failure.status === 413)
         return page(
             "This file is too large to preview",
-            "Happy will not pull a file this big into a page.",
+            "Hermit will not pull a file this big into a page.",
             detail,
             "doc",
         );
     if (failure.status !== undefined)
         return page(
             "This page isn’t working",
-            "Happy serves this document itself, and that answered with an error instead of the page.",
+            "Hermit serves this document itself, and that answered with an error instead of the page.",
             detail,
         );
     switch (failure.code) {
@@ -160,7 +160,7 @@ function htmlPreviewLoadDescribe(
         case -111:
         case -102: // ERR_CONNECTION_REFUSED
             return page(
-                "Happy is not serving this page",
+                "Hermit is not serving this page",
                 "The local server this document is published through did not answer.",
                 detail,
             );
@@ -187,7 +187,7 @@ function htmlPreviewLoadDescribe(
         case -300: // ERR_INVALID_URL
             return page(
                 "This page has no address",
-                "Happy was given an address it cannot load a document from.",
+                "Hermit was given an address it cannot load a document from.",
                 detail,
             );
         default:

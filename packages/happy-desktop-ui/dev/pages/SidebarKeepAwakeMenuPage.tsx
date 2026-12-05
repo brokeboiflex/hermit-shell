@@ -70,7 +70,7 @@ export function SidebarKeepAwakeMenuPage() {
                                     }
                                     onItemSelect={() => {}}
                                     sections={[]}
-                                    title="Happy"
+                                    title="Hermit"
                                 />
                             </div>
                         ))}

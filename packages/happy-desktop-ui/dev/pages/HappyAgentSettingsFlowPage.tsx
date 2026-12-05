@@ -65,7 +65,7 @@ const descriptions: Record<string, string> = {
     debug: "Live state, debuggers and renderer profiles",
     general: "Appearance, behavior and new-session defaults",
     sharing: "Which of other people’s tasks, docs, lists and calendars come to you",
-    "mobile-access": "Use Happy on your phone with this computer",
+    "mobile-access": "Use Hermit on your phone with this computer",
     devices: "This computer and the ones linked with it",
     account: "Your name, email and photo",
     "file-tiers": "Which changed files are listed apart",
@@ -112,7 +112,7 @@ function General(props: { pickerOpen?: boolean }) {
                 availableVersion: "0.3.1",
                 installedVersion: "0.3.0",
                 managed: true,
-                message: "Happy Agent 0.3.1 is ready to install.",
+                message: "Hermit Agent 0.3.1 is ready to install.",
                 operation: "idle",
                 readyVersion: "0.3.1",
                 runningVersion: "0.3.0",
@@ -171,7 +171,7 @@ export function HappyAgentSettingsFlowPage() {
             contract="Props only"
             number={componentNumber}
             summary="Every settings category once, in the order the window lists them, at one review window size."
-            title="Happy Agent settings flow"
+            title="Hermit Agent settings flow"
             width={WINDOW.width + 96}
         >
             <Screen id="general" number="01" screen="01-general">
@@ -325,7 +325,7 @@ export function HappyAgentSettingsFlowPage() {
                     onPromptReset={noop}
                     onPromptSave={noop}
                     prompt={
-                        "You are Happy's voice. Answer what the window already shows.\nHand anything that needs work to the controller."
+                        "You are Hermit's voice. Answer what the window already shows.\nHand anything that needs work to the controller."
                     }
                     promptCustom={false}
                     promptEditing={false}

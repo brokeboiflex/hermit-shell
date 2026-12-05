@@ -32,7 +32,7 @@ const sections = (): SidebarSection[] => [
                 icon: "doc",
                 id: "open",
                 kind: "view",
-                label: "Happy desktop",
+                label: "Hermit desktop",
             },
             { depth: 1, icon: "doc", id: "child", kind: "view", label: "Child" },
             {

@@ -64,7 +64,7 @@ export function SplashCoverPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                     <div style={frame}>
                         <SplashCover
-                            note="Connecting to your local Happy Agent daemon…"
+                            note="Connecting to your local Hermit Agent daemon…"
                             ready={false}
                         >
                             <Underneath />
@@ -87,7 +87,7 @@ export function SplashCoverPage() {
                             steps={[
                                 {
                                     id: "agent",
-                                    label: "Starting Happy Agent",
+                                    label: "Starting Hermit Agent",
                                     state: "running",
                                 },
                                 { id: "connect", label: "Connecting", state: "pending" },

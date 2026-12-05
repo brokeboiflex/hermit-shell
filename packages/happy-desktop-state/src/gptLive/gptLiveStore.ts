@@ -323,7 +323,7 @@ export function gptLiveStoreCreate(
                     publish({
                         ...snapshot,
                         status: "unavailable",
-                        error: "GPT-Live availability could not be checked. Check your Happy Agent connection.",
+                        error: "GPT-Live availability could not be checked. Check your Hermit Agent connection.",
                     });
                 },
             );

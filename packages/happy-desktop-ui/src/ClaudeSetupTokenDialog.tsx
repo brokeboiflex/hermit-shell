@@ -74,7 +74,7 @@ export function ClaudeSetupTokenDialog(props: ClaudeSetupTokenDialogProps) {
             >
                 <div className="happy-claude-setup-token__body">
                     <p className="happy-claude-setup-token__lead">
-                        Happy connects to Claude with a setup token: a key Claude Code makes for
+                        Hermit connects to Claude with a setup token: a key Claude Code makes for
                         your own Claude account. It takes about a minute.
                     </p>
                     <ol className="happy-claude-setup-token__steps">
@@ -109,7 +109,7 @@ export function ClaudeSetupTokenDialog(props: ClaudeSetupTokenDialogProps) {
                         <li className="happy-claude-setup-token__step">
                             <span className="happy-claude-setup-token__number">{first + 1}</span>
                             <span className="happy-claude-setup-token__words">
-                                Your browser opens Claude. Sign in with the account Happy should
+                                Your browser opens Claude. Sign in with the account Hermit should
                                 use, and allow access.
                             </span>
                         </li>

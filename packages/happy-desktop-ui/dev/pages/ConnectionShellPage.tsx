@@ -201,7 +201,7 @@ export function ConnectionShellPage() {
                                         {
                                             id: "happy",
                                             kind: "project",
-                                            label: "Happy Desktop",
+                                            label: "Hermit Desktop",
                                             initials: "H",
                                             unread: true,
                                         },

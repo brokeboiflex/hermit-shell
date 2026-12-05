@@ -98,8 +98,8 @@ function segments(container: HTMLElement): { label: string; tag: string | undefi
 }
 
 const copy = {
-    relay: "Scan with Happy on your phone to connect through the Happy server.",
-    direct: "Scan with Happy on your phone to connect straight to this computer.",
+    relay: "Scan with Hermit on your phone to connect through the Happy server.",
+    direct: "Scan with Hermit on your phone to connect straight to this computer.",
 } as const;
 
 function options(

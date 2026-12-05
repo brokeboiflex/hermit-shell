@@ -129,7 +129,7 @@ describe("browserLocalHappyAgentPlugin", () => {
         const connect = vi
             .fn<() => Promise<LocalHappyAgentConnection>>()
             .mockRejectedValueOnce(
-                new Error("Timed out while waiting for the normal Happy Agent daemon."),
+                new Error("Timed out while waiting for the normal Hermit Agent daemon."),
             )
             .mockResolvedValueOnce(connectionWith(() => Promise.resolve(healthReady("0.0.55"))));
         const middleware = middlewareOf(browserLocalHappyAgentPlugin({ connect }));

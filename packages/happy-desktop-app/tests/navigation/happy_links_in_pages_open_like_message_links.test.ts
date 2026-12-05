@@ -164,7 +164,7 @@ describe("A Happy link followed in a page", () => {
         expect(artifacts).toEqual([]);
     });
 
-    it("opens a link naming an instance only on the Happy Agent that is that instance", async () => {
+    it("opens a link naming an instance only on the Hermit Agent that is that instance", async () => {
         const { directory, artifacts } = windowWith();
         const router = await windowAt(directory, "/chats/local/prj_one/ses_one");
 

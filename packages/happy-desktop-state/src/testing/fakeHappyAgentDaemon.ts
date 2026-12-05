@@ -925,7 +925,7 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
             if (!healthReady)
                 throw new HappyAgentApiError(
                     503,
-                    "Happy Agent is still starting.",
+                    "Hermit Agent is still starting.",
                     "not_initialized",
                     null,
                 );

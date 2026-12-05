@@ -542,7 +542,7 @@ describe("failure card actions", () => {
 
             daemon.failOnce(
                 "saveAgentDraft",
-                new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+                new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
             );
             await store.draftSet("Held across draining and switch", 850, "window-1");
             await vi.waitFor(() => expect(daemon.callCount("saveAgentDraft")).toBe(1));

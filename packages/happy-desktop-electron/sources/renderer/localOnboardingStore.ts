@@ -301,7 +301,7 @@ export function localOnboardingStoreCreate(
                     ...snapshot,
                     failure: {
                         cause: "download",
-                        message: `Happy could not download Happy Agent. ${errorMessage(error)}`,
+                        message: `Hermit could not download Hermit Agent. ${errorMessage(error)}`,
                     },
                 });
             })
@@ -365,7 +365,7 @@ export function localOnboardingStoreCreate(
                     ...snapshot,
                     failure: {
                         cause: "start",
-                        message: `Happy could not start Happy Agent. ${errorMessage(error)}`,
+                        message: `Hermit could not start Hermit Agent. ${errorMessage(error)}`,
                     },
                 });
             })
@@ -444,7 +444,7 @@ export function localOnboardingStoreCreate(
             return;
         localLostOn = undefined;
         reconnectRequestedFor = runtime.connectionId;
-        attempt(bridge.runtimeRetry(), "Happy could not ask Happy Agent to start again.");
+        attempt(bridge.runtimeRetry(), "Hermit could not ask Hermit Agent to start again.");
     }
 
     const chiefOfStaffRead = () => {
@@ -500,7 +500,7 @@ export function localOnboardingStoreCreate(
         attempt(
             (async () => {
                 const open = await options.chiefOfStaffPrepare();
-                if (!current()) throw new Error("The local Happy Agent changed. Try again.");
+                if (!current()) throw new Error("The local Hermit Agent changed. Try again.");
                 await bridge.onboardingChiefOfStaffComplete();
                 const completed = await bridge.onboardingGet();
                 if (current() && completed.stage === "complete") {
@@ -508,7 +508,7 @@ export function localOnboardingStoreCreate(
                     onboardingSet(completed);
                 }
             })(),
-            "Happy could not open your first conversation.",
+            "Hermit could not open your first conversation.",
         );
     }
 
@@ -1023,7 +1023,7 @@ export function localOnboardingStoreCreate(
                             ...snapshot,
                             failure: {
                                 cause: "stateRead",
-                                message: `Happy could not read the state of first-run setup. ${errorMessage(error)}`,
+                                message: `Hermit could not read the state of first-run setup. ${errorMessage(error)}`,
                             },
                         });
                     },
@@ -1037,7 +1037,7 @@ export function localOnboardingStoreCreate(
                             ...snapshot,
                             failure: {
                                 cause: "stateRead",
-                                message: `Happy could not read Happy Agent download state. ${errorMessage(error)}`,
+                                message: `Hermit could not read Hermit Agent download state. ${errorMessage(error)}`,
                             },
                         });
                     },
@@ -1051,7 +1051,7 @@ export function localOnboardingStoreCreate(
                             ...snapshot,
                             failure: {
                                 cause: "stateRead",
-                                message: `Happy could not read Happy Agent connection state. ${errorMessage(error)}`,
+                                message: `Hermit could not read Hermit Agent connection state. ${errorMessage(error)}`,
                             },
                         });
                     },
@@ -1089,10 +1089,10 @@ export function localOnboardingStoreCreate(
             };
         },
         connectRetry() {
-            attempt(bridge.runtimeRetry(), "Happy could not ask Happy Agent to start again.");
+            attempt(bridge.runtimeRetry(), "Hermit could not ask Hermit Agent to start again.");
         },
         agentUpdate() {
-            attempt(bridge.daemonUpgrade(), "Happy could not update Happy Agent.");
+            attempt(bridge.daemonUpgrade(), "Hermit could not update Hermit Agent.");
         },
         agentSetupBegin() {
             // A computer that has never run Happy Agent starts it only when
@@ -1107,7 +1107,7 @@ export function localOnboardingStoreCreate(
                             ? bridge.runtimeStart({ mode: "local" })
                             : undefined,
                     ),
-                "Happy could not start setting up Happy Agent.",
+                "Hermit could not start setting up Hermit Agent.",
             );
             if (agentSetupActive) return;
             agentSetupActive = true;
@@ -1117,29 +1117,29 @@ export function localOnboardingStoreCreate(
             chiefOfStaffSetupBegin();
         },
         assistantsContinue() {
-            attempt(bridge.onboardingAssistantsContinue(), "Happy could not continue setup.");
+            attempt(bridge.onboardingAssistantsContinue(), "Hermit could not continue setup.");
         },
         stepBack(step) {
-            attempt(bridge.onboardingStepBack(step), "Happy could not go back to that step.");
+            attempt(bridge.onboardingStepBack(step), "Hermit could not go back to that step.");
         },
         assistantSignIn(id) {
             signInRequested.add(id);
             providerCliAttempt(
                 (api) => api.signIn(id, crypto.randomUUID()),
-                "Happy could not start that sign-in.",
+                "Hermit could not start that sign-in.",
             );
         },
         assistantInstall(id) {
             providerCliAttempt(
                 (api) => api.install(id, crypto.randomUUID()),
-                "Happy could not start that install.",
+                "Hermit could not start that install.",
             );
         },
         assistantConnectCancel(id) {
             signInRequested.delete(id);
             providerCliAttempt(
                 (api) => api.cancel(id, crypto.randomUUID()),
-                "Happy could not stop that.",
+                "Hermit could not stop that.",
             );
         },
         claudeSetupTokenSave(token) {
@@ -1157,10 +1157,10 @@ export function localOnboardingStoreCreate(
                         claudeToken: {
                             error:
                                 error instanceof LocalProviderClisUnavailable
-                                    ? "This version of Happy Agent can't take a setup token yet. Update Happy Agent, then try again."
+                                    ? "This version of Hermit Agent can't take a setup token yet. Update Hermit Agent, then try again."
                                     : error instanceof LocalProviderCliRefused
                                       ? error.message
-                                      : "Happy couldn't reach Happy Agent. Try again.",
+                                      : "Hermit couldn't reach Hermit Agent. Try again.",
                             phase: "failed",
                         },
                     });
@@ -1172,7 +1172,7 @@ export function localOnboardingStoreCreate(
             publish({ ...snapshot, claudeToken: { phase: "idle" } });
         },
         sandboxSetup() {
-            attempt(bridge.onboardingSandboxSetup(), "Happy could not start sandbox setup.");
+            attempt(bridge.onboardingSandboxSetup(), "Hermit could not start sandbox setup.");
         },
         happyMobileConnect() {
             happyMobileStore?.happyMobileConnect();
@@ -1233,7 +1233,7 @@ export function localOnboardingView(
                 return dataNewerProject(snapshot.daemon, snapshot.runtime.message);
             return {
                 kind: "connect-failed",
-                message: message ?? "Happy could not reach your Happy Agent daemon.",
+                message: message ?? "Hermit could not reach your Hermit Agent daemon.",
                 retrying: onboarding.retrying === true,
             };
         case "providersMissing":

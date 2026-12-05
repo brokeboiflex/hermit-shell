@@ -98,7 +98,7 @@ export function happyAgentCatalogSourceCreate(
     return {
         read() {
             if (disposed)
-                return Promise.reject(new Error("The Happy Agent catalog source is disposed."));
+                return Promise.reject(new Error("The Hermit Agent catalog source is disposed."));
             if (snapshot) return Promise.resolve(snapshot);
             start();
             return new Promise<HappyAgentSessionCatalogSnapshot>((resolve, reject) => {
@@ -120,7 +120,7 @@ export function happyAgentCatalogSourceCreate(
             disposed = true;
             connection?.close();
             connection = undefined;
-            const error = new Error("The Happy Agent catalog source was disposed.");
+            const error = new Error("The Hermit Agent catalog source was disposed.");
             for (const waiter of waiting) waiter.reject(error);
             waiting.clear();
             listeners.clear();

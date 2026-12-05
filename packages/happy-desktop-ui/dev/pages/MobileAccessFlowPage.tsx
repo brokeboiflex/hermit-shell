@@ -115,7 +115,7 @@ function shell(children: ReactNode) {
             <HappyAgentSettingsShell
                 activeCategoryId="mobile-access"
                 categories={categories}
-                description="This Happy Agent's connection to Happy Mobile"
+                description="This Hermit Agent's connection to your phones"
                 onCategorySelect={noop}
                 onClose={noop}
                 title="Mobile access"
@@ -130,7 +130,7 @@ export function MobileAccessFlowPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Settings › Mobile access in the order a person meets it, at the window Happy opens at and at its minimum window: pairing, the composed phone status, and the disconnect confirmation. Each viewport is named for `pnpm blueprint:screens`."
+            summary="Settings › Mobile access in the order a person meets it, at the window Hermit opens at and at its minimum window: pairing, the composed phone status, and the disconnect confirmation. Each viewport is named for `pnpm blueprint:screens`."
             title="Mobile Access flow"
         >
             {windows.flatMap((window) =>

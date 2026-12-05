@@ -33,7 +33,7 @@ function message(
                       }
                     : {
                           id: "happy-agent:agent",
-                          displayName: "Happy",
+                          displayName: "Hermit",
                           username: "happy",
                           kind: "agent",
                           agentRole: "default",

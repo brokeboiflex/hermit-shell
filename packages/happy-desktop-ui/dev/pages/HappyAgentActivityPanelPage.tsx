@@ -17,7 +17,7 @@ const NOW = Date.UTC(2026, 6, 25, 17, 0, 0);
 
 const goal: HappyAgentGoal = {
     objective:
-        "Build a fully featured Happy Agent client UI that matches the TUI feature-for-feature.",
+        "Build a fully featured Hermit Agent client UI that matches the TUI feature-for-feature.",
     status: "active",
     createdAt: NOW - 3_600_000,
     updatedAt: NOW - 60_000,
@@ -135,7 +135,7 @@ export function HappyAgentActivityPanelPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Happy Agent session activity monitor (`/goal`, `/tasks`, `/agents`, `/ps`): live agents and terminals lead, settled agents stay in a collapsed disclosure, and agent rows can open their session. SSE-reactive."
+            summary="Hermit Agent session activity monitor (`/goal`, `/tasks`, `/agents`, `/ps`): live agents and terminals lead, settled agents stay in a collapsed disclosure, and agent rows can open their session. SSE-reactive."
             title="HappyAgentActivityPanel"
         >
             <Specimen

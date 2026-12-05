@@ -13,7 +13,7 @@ export const happyAgentOwnerAuthor: ConversationAuthor = {
 /** Stable identity of the agent running the conversation. */
 export const agentAuthor: ConversationAuthor = {
     id: "happy-agent:agent",
-    displayName: "Happy",
+    displayName: "Hermit",
     username: "happy",
     kind: "agent",
     agentRole: "default",

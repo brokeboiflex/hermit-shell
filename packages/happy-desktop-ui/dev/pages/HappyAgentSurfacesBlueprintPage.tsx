@@ -421,7 +421,7 @@ function said(
         ada: { id: "u2", displayName: "Ada Park", username: "ada", kind: "human" },
         agent: {
             id: "happy-agent:agent",
-            displayName: "Happy",
+            displayName: "Hermit",
             username: "happy",
             kind: "agent",
             agentRole: "default",
@@ -509,7 +509,7 @@ function MockChat(props: {
         <ConversationView
             agentAuthor={{
                 id: "happy-agent:agent",
-                displayName: "Happy",
+                displayName: "Hermit",
                 username: "happy",
                 kind: "agent",
             }}
@@ -542,7 +542,7 @@ function MockChat(props: {
                             }
                         />
                     }
-                    composerPlaceholder={`Message Happy in “${surfaceName}”…`}
+                    composerPlaceholder={`Message Hermit in “${surfaceName}”…`}
                     onComposerSend={send}
                     onComposerValueChange={setText}
                 />
@@ -1054,7 +1054,7 @@ export function HappyAgentSurfacesBlueprintPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="Shared Surfaces on a Happy Agent: the sidebar group they head with Artifacts, a todo list whose active todos are dragged into a shared order, a shared document, an artifact, bot, or task kept among them, the state for a type this build cannot show, and the dialog that makes one."
+            summary="Shared Surfaces on a Hermit Agent: the sidebar group they head with Artifacts, a todo list whose active todos are dragged into a shared order, a shared document, an artifact, bot, or task kept among them, the state for a type this build cannot show, and the dialog that makes one."
             title="HappyAgentSurfaces"
         >
             <FullScreenSpecimen
@@ -1201,7 +1201,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="A document the reader made and opened at once, which a Happy Agent from before documents then turned down: its name, and why, where the page would have been."
+                detail="A document the reader made and opened at once, which a Hermit Agent from before documents then turned down: its name, and why, where the page would have been."
                 label="Not made"
                 number="05b"
                 screen="05b-not-made-1100x760"
@@ -1209,7 +1209,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             >
                 <HappyAgentSurfaceNotMadePage
                     name="Launch plan"
-                    reason="This Happy Agent can’t make documents yet."
+                    reason="This Hermit Agent can’t make documents yet."
                     type={{ kind: "document" }}
                 />
             </FullScreenSpecimen>
@@ -1271,7 +1271,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="Something written here is still on its way to the Happy Agent."
+                detail="Something written here is still on its way to the Hermit Agent."
                 label="Document, saving"
                 number="08c"
                 screen="08c-document-saving-720x640"
@@ -1311,7 +1311,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="The Happy Agent refused the last change. A shared document cannot keep what it will not hold, so the change was undone, and the page says why until the next one."
+                detail="The Hermit Agent refused the last change. A shared document cannot keep what it will not hold, so the change was undone, and the page says why until the next one."
                 label="Document, change refused"
                 number="08c3"
                 screen="08c3-document-refused-720x640"
@@ -1344,8 +1344,8 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="On a Happy Agent from before shared editing: the Markdown to read, and one quiet line saying writing in it needs a newer Happy Agent."
-                label="Document, older Happy Agent"
+                detail="On a Hermit Agent from before shared editing: the Markdown to read, and one quiet line saying writing in it needs a newer Hermit Agent."
+                label="Document, older Hermit Agent"
                 number="08e"
                 screen="08e-document-read-only-1100x760"
                 window={{ width: 1100, height: 760 }}
@@ -1357,8 +1357,8 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="On a Happy Agent from before shared editing, with nothing written in it: the quiet line alone."
-                label="Document, older Happy Agent, empty"
+                detail="On a Hermit Agent from before shared editing, with nothing written in it: the quiet line alone."
+                label="Document, older Hermit Agent, empty"
                 number="08f"
                 screen="08f-document-read-only-empty-720x640"
             >
@@ -1369,7 +1369,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="The Happy Agent has no such document."
+                detail="The Hermit Agent has no such document."
                 label="Document, missing"
                 number="08g"
                 screen="08g-document-missing-720x640"
@@ -1474,7 +1474,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="It could not be opened — here, a Happy Agent from before Surface chats. Said once, quietly; closing the panel forgets it."
+                detail="It could not be opened — here, a Hermit Agent from before Surface chats. Said once, quietly; closing the panel forgets it."
                 label="Chat, not opened"
                 number="10c"
                 screen="10c-chat-failed-420x640"
@@ -1484,7 +1484,7 @@ export function HappyAgentSurfacesBlueprintPage() {
                     onClose={noop}
                     state={{
                         phase: "failed",
-                        message: "This Happy Agent can’t keep shared chats yet.",
+                        message: "This Hermit Agent can’t keep shared chats yet.",
                     }}
                     surfaceName="Groceries"
                 />
@@ -1517,7 +1517,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="Live. The reader's own messages on the right, everyone else's under their name, a run from one person together. Grace's edited message says so beside its time; a deleted one keeps its place and says it was deleted. Hover one of your own for Edit and Delete; Edit puts it in the composer, Escape or Cancel leaves it as it was. A post shows as sending until the Happy Agent has it."
+                detail="Live. The reader's own messages on the right, everyone else's under their name, a run from one person together. Grace's edited message says so beside its time; a deleted one keeps its place and says it was deleted. Hover one of your own for Edit and Delete; Edit puts it in the composer, Escape or Cancel leaves it as it was. A post shows as sending until the Hermit Agent has it."
                 label="Chat"
                 number="11b"
                 screen="11b-chat-1100x760"
@@ -1555,7 +1555,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="A message still on its way, an edit the Happy Agent refused, and the Happy Agent offline: writing stays open and sending waits."
+                detail="A message still on its way, an edit the Hermit Agent refused, and the Hermit Agent offline: writing stays open and sending waits."
                 label="Chat, sending and refused"
                 number="11d"
                 screen="11d-chat-sending-1100x760"
@@ -1577,7 +1577,7 @@ export function HappyAgentSurfacesBlueprintPage() {
                         ),
                     }}
                     surface={MESSAGES_SURFACE}
-                    unavailable="This Happy Agent is offline. Messages are sent once it is back."
+                    unavailable="This Hermit Agent is offline. Messages are sent once it is back."
                     viewer={MESSAGES_VIEWER}
                 />
             </FullScreenSpecimen>
@@ -1598,7 +1598,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="Gone, or on a Happy Agent this one can't reach."
+                detail="Gone, or on a Hermit Agent this one can't reach."
                 label="Chat, missing"
                 number="11f"
                 screen="11f-chat-missing-720x640"
@@ -1623,7 +1623,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </Specimen>
 
             <Specimen
-                detail="The composer's @ picker, as wide as its composer: the reader's Surfaces first, then the bots, tasks, and chats they can open, then files, each with the glyph of what it is. Choosing a Surface or chat writes the Happy reference that names it."
+                detail="The composer's @ picker, as wide as its composer: the reader's Surfaces first, then the bots, tasks, and chats they can open, then files, each with the glyph of what it is. Choosing a Surface or chat writes the Hermit reference that names it."
                 label="Mentioning a Surface or chat"
                 number="12"
                 stage="surface"

@@ -183,7 +183,7 @@ const states: readonly {
     },
     {
         id: "16",
-        label: "Older Happy Agent",
+        label: "Older Hermit Agent",
         detail: "GET /v0/mobile-connector answered 404",
         render: () => panel(direct.unsupported),
     },
@@ -195,9 +195,10 @@ const states: readonly {
     },
     {
         id: "18",
-        label: "Happy Agent unavailable",
+        label: "Hermit Agent unavailable",
         detail: "Offline: actions disabled, the state stays readable",
-        render: () => panel(direct.verifying, { unavailable: "Happy Agent is reconnecting." }, 480),
+        render: () =>
+            panel(direct.verifying, { unavailable: "Hermit Agent is reconnecting." }, 480),
     },
 ];
 
@@ -206,7 +207,7 @@ export function MobileDirectPairingPanelPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="A direct phone pairing over Tailcat from code to result, and the section listing phones paired directly. Every value is Happy Agent's snapshot: the panel draws the emoji it is given and never reads the code."
+            summary="A direct phone pairing over Tailcat from code to result, and the section listing phones paired directly. Every value is Hermit Agent's snapshot: the panel draws the emoji it is given and never reads the code."
             title="MobileDirectPairingPanel"
         >
             {states.map((state) => (
@@ -248,7 +249,7 @@ export function MobileDirectPairingPanelPage() {
                     ["22", "Section · opening", direct.starting],
                     ["23", "Section · disabled", direct.disabled],
                     ["24", "Section · failed", direct.socketFailed],
-                    ["25", "Section · older Happy Agent", direct.unsupported],
+                    ["25", "Section · older Hermit Agent", direct.unsupported],
                     ["26", "Section · read failed", direct.readFailed],
                 ] as const
             ).map(([id, label, connector]) => (
@@ -298,7 +299,7 @@ export function MobileDirectPairingPanelPage() {
                         removal={{
                             deviceId: devices[1]?.id ?? "",
                             pending: false,
-                            error: "This phone is no longer paired with this Happy Agent.",
+                            error: "This phone is no longer paired with this Hermit Agent.",
                         }}
                     />,
                     480,

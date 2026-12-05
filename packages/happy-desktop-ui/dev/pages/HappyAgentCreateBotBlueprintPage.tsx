@@ -217,8 +217,8 @@ export function HappyAgentCreateBotBlueprintPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="known Happy Agent offline · the name and the composer stay editable · only making the bot is unavailable, and the panel says why"
-                label="Happy Agent offline"
+                detail="known Hermit Agent offline · the name and the composer stay editable · only making the bot is unavailable, and the panel says why"
+                label="Hermit Agent offline"
                 number="04"
                 stage="app"
             >
@@ -227,7 +227,7 @@ export function HappyAgentCreateBotBlueprintPage() {
                         <HappyAgentCreateBotPage
                             {...HANDLERS}
                             name=""
-                            submitDisabledReason="Happy Agent is offline. The draft is preserved."
+                            submitDisabledReason="Hermit Agent is offline. The draft is preserved."
                         />,
                         TASK,
                         true,

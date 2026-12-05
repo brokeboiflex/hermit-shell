@@ -108,7 +108,7 @@ export function HappyAgentMobileSettings(props: HappyAgentMobileSettingsProps) {
         <>
             <HappyAgentSettingsSection rows="cards">
                 {props.unavailable ? (
-                    <Banner tone="warning" title="Happy Agent unavailable">
+                    <Banner tone="warning" title="Hermit Agent unavailable">
                         {props.unavailable}
                     </Banner>
                 ) : null}
@@ -117,7 +117,7 @@ export function HappyAgentMobileSettings(props: HappyAgentMobileSettingsProps) {
                         className="happy-agent-mobile-settings__off"
                         data-testid="happy-mobile-settings-pairing-off"
                     >
-                        Phone pairing is turned off on this Happy Agent.
+                        Phone pairing is turned off on this Hermit Agent.
                     </p>
                 ) : null}
                 {props.error ? (
@@ -176,8 +176,8 @@ export function HappyAgentMobileSettings(props: HappyAgentMobileSettingsProps) {
                                 }
                                 description={
                                     props.pairingDirectOnly
-                                        ? "For the latest Happy phone app. Your Happy server link stays."
-                                        : "Scan a code with Happy on your phone"
+                                        ? "For the latest Hermit phone app. Your Happy server link stays."
+                                        : "Scan a code with Hermit on your phone"
                                 }
                                 icon={<IconTile ionicon="qr-code-outline" tone="green" />}
                                 label={pairingTitle}
@@ -262,20 +262,20 @@ function mobileState(props: HappyAgentMobileSettingsProps): MobileState {
             return {
                 label: "Checking…",
                 variant: "neutral",
-                description: "Reading the Happy Mobile connection from Happy Agent.",
+                description: "Reading the Happy Mobile connection from Hermit Agent.",
             };
         case "unavailable":
             return {
                 label: "Unavailable",
                 variant: "neutral",
-                description: "This Happy Agent does not report Happy Mobile integration state.",
+                description: "This Hermit Agent does not report Happy Mobile integration state.",
             };
         case "disabled":
             return {
                 label: "Disabled",
                 variant: "neutral",
                 description:
-                    "Happy Mobile integration is disabled in this Happy Agent installation.",
+                    "Happy Mobile integration is disabled in this Hermit Agent installation.",
             };
         case "pairing":
             return {
@@ -311,7 +311,7 @@ function mobileState(props: HappyAgentMobileSettingsProps): MobileState {
                   : {
                         label: "Checking…",
                         variant: "neutral",
-                        description: "Reading whether this Happy Agent has a saved pairing.",
+                        description: "Reading whether this Hermit Agent has a saved pairing.",
                     };
         case "failed":
             if (props.configured === true && props.removalIncomplete)
@@ -326,7 +326,7 @@ function mobileState(props: HappyAgentMobileSettingsProps): MobileState {
                       label: "Can't connect",
                       variant: "danger",
                       description:
-                          "The pairing is saved, but Happy Agent could not connect to Happy Mobile.",
+                          "The pairing is saved, but Hermit Agent could not connect to Happy Mobile.",
                   }
                 : {
                       label: "Not set up",

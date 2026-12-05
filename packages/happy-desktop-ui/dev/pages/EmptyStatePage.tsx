@@ -128,7 +128,7 @@ export function EmptyStatePage() {
                             <EmptyState
                                 animation="chief-of-staff"
                                 animationPlay="on-demand"
-                                description="This bot has elevated permissions to configure Happy around your needs. Tell it how you want Happy to work for you."
+                                description="This bot has elevated permissions to configure Hermit around your needs. Tell it how you want Hermit to work for you."
                                 emphasis="prominent"
                                 icon="shield"
                                 size="panel"

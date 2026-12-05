@@ -427,7 +427,7 @@ function conversation(screen: Screen): ReactNode {
                             {...(screen.picker ? { preview: screen.picker } : {})}
                         />
                     }
-                    composerPlaceholder="Message Happy…"
+                    composerPlaceholder="Message Hermit…"
                     onAbort={noop}
                     onComposerSend={noop}
                     onComposerValueChange={noop}

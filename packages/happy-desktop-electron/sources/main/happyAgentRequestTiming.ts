@@ -22,7 +22,7 @@ export function happyAgentRequestTimingCreate(
         const headers = stages.get("daemon-headers");
         const firstByte = stages.get("daemon-first-byte");
         debug(
-            `Happy Agent HTTP slow total=${elapsed.toFixed(0)}ms ` +
+            `Hermit Agent HTTP slow total=${elapsed.toFixed(0)}ms ` +
                 `daemonHeaders=${headers === undefined ? "-" : (headers - start).toFixed(0)}ms ` +
                 `firstByte=${firstByte === undefined ? "-" : (firstByte - start).toFixed(0)}ms ` +
                 `body=${headers === undefined ? "-" : (finishNow - headers).toFixed(0)}ms ` +

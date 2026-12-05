@@ -402,7 +402,7 @@ function conversation(screen: Screen): ReactNode {
             dock={
                 <ConversationDock
                     composer={COMPOSER}
-                    composerPlaceholder="Message Happy…"
+                    composerPlaceholder="Message Hermit…"
                     onAbort={noop}
                     onComposerSend={noop}
                     onComposerValueChange={noop}

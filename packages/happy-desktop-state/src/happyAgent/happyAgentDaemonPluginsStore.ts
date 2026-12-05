@@ -254,7 +254,7 @@ export function happyAgentDaemonPluginsStoreCreate(
 
     /** Runs one write, then reads both lists again whether it succeeded or not. */
     const write = async <T>(send: () => Promise<T>): Promise<T> => {
-        if (disposed) throw new UserError("This Happy Agent connection is closed.");
+        if (disposed) throw new UserError("This Hermit Agent connection is closed.");
         try {
             return await send();
         } catch (error) {

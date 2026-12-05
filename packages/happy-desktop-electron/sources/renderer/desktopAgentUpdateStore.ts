@@ -141,7 +141,7 @@ export function desktopAgentUpdateStoreCreate(input: {
             if (drainOf !== undefined) drainFinished = drainOf;
             lost = {
                 failedAt: "reconnecting",
-                message: "Happy Agent did not come back within a minute of stopping.",
+                message: "Hermit Agent did not come back within a minute of stopping.",
             };
             expanded = true;
             reconcile();
@@ -288,7 +288,7 @@ export function desktopAgentUpdateStoreCreate(input: {
         if (target !== null && entry.version !== target) {
             lost = {
                 failedAt: "starting",
-                message: `Happy Agent came back on version ${entry.version ?? "unknown"}, not ${target}.`,
+                message: `Hermit Agent came back on version ${entry.version ?? "unknown"}, not ${target}.`,
             };
             expanded = true;
             return lostProject(lost);

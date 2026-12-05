@@ -49,7 +49,7 @@ function guided(integration: HappyIntegration) {
     });
 }
 
-it("ends the guided phone step when the Happy Agent turned its relay off", async () => {
+it("ends the guided phone step when the Hermit Agent turned its relay off", async () => {
     const store = guided(disabled);
     const statuses: string[] = [];
     const leave = store.subscribe(() => statuses.push(store.get().status));

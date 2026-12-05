@@ -185,7 +185,7 @@ export function HappyAgentUserInputPromptPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Happy Agent user-input request: single- and multi-select option pickers with a submit gated on required questions. Each question states its own selection rule beside its name."
+            summary="Hermit Agent user-input request: single- and multi-select option pickers with a submit gated on required questions. Each question states its own selection rule beside its name."
             title="HappyAgentUserInputPrompt"
         >
             {[

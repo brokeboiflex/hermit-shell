@@ -209,7 +209,7 @@ async function drainBeginAwait(
         }
         onStarting(Date.now() - started >= KILLABLE_AFTER_MS);
         if (Date.now() >= deadline) {
-            throw new Error("Happy Agent was still starting after 5 minutes.");
+            throw new Error("Hermit Agent was still starting after 5 minutes.");
         }
         await killableDelay(START_POLL_MS, killSignal);
     }
@@ -254,7 +254,7 @@ async function drainAwait(
         );
         if (Date.now() >= deadline) {
             throw new Error(
-                `Happy Agent was still finishing ${waitingSummary(waitingFor)} after 15 minutes.`,
+                `Hermit Agent was still finishing ${waitingSummary(waitingFor)} after 15 minutes.`,
             );
         }
         await killableDelay(DRAIN_POLL_MS, killSignal);
@@ -292,7 +292,7 @@ async function processExitAwait(pid: number, timeoutMs: number): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (processExists(pid)) {
         if (Date.now() >= deadline) {
-            throw new Error("Happy Agent accepted the shutdown but did not exit.");
+            throw new Error("Hermit Agent accepted the shutdown but did not exit.");
         }
         await delay(EXIT_POLL_MS);
     }
@@ -306,7 +306,7 @@ async function readyAwait(
 ): Promise<void> {
     for (;;) {
         if (Date.now() >= deadline) {
-            throw new Error("The new Happy Agent was not ready after 5 minutes.");
+            throw new Error("The new Hermit Agent was not ready after 5 minutes.");
         }
         const health = await startupHealthRead(paths, deadline);
         if (

@@ -32,8 +32,8 @@ export function happyAgentProjectAddError(error: unknown, path: string): UserErr
     if (error instanceof ProjectRegistrationProtocolError) {
         return new UserError(
             error.code === "request_failed"
-                ? `“${folder}” could not be added: this machine’s Happy Agent did not answer. Try again.`
-                : `“${folder}” could not be added: this machine’s Happy Agent gave an answer Happy could not read.`,
+                ? `“${folder}” could not be added: this machine’s Hermit Agent did not answer. Try again.`
+                : `“${folder}” could not be added: this machine’s Hermit Agent gave an answer Hermit could not read.`,
             undefined,
             error,
         );

@@ -32,7 +32,7 @@ const suggestions: CommandPaletteResultsSection[] = [
                 id: "update",
                 emphasis: "update",
                 meta: "Version 2.6.1 · restart to apply",
-                title: "Update Happy",
+                title: "Update Hermit",
             },
         ],
     },
@@ -48,7 +48,7 @@ const suggestions: CommandPaletteResultsSection[] = [
                 imageMark: { src: happyMark },
                 meta: "Bot",
                 shortcut: NUMBERS[0],
-                title: "Happy",
+                title: "Hermit",
             },
             {
                 kind: "command",

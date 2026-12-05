@@ -105,7 +105,7 @@ export function ProfilePhotoCropDialogPage() {
                 {frame(
                     <ProfilePhotoCropDialog
                         {...handlers}
-                        error="Happy Agent could not read this image. Try a different PNG, JPEG, or WebP file."
+                        error="Hermit Agent could not read this image. Try a different PNG, JPEG, or WebP file."
                         source={landscape}
                     />,
                     700,

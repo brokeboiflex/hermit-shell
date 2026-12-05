@@ -77,7 +77,7 @@ export interface LocalDaemonBinarySource {
 
 export class HappyAgentBinaryMissingError extends Error {
     constructor() {
-        super("Happy Agent has not been downloaded yet.");
+        super("Hermit Agent has not been downloaded yet.");
         this.name = "HappyAgentBinaryMissingError";
     }
 }
@@ -435,7 +435,7 @@ export function localHappyAgentConnectorCreate(
                 // custom Happy Agent checkout's, say — not "whatever the shared daemon
                 // happens to be". Attaching to anything else defeats the point
                 // of naming it, so this never falls through to discovery.
-                debug(`Happy Agent daemon: exact connection at ${explicitSocketPath}`);
+                debug(`Hermit Agent daemon: exact connection at ${explicitSocketPath}`);
                 return exactDaemonConnect(
                     { socketPath: explicitSocketPath, tokenPath: explicitTokenPath },
                     clientCreate,
@@ -448,7 +448,7 @@ export function localHappyAgentConnectorCreate(
 
             if (connectionOptions.startIfMissing === false) {
                 throw new Error(
-                    "Happy Agent is no longer running. Reopen Happy or start the daemon to resume.",
+                    "Hermit Agent is no longer running. Reopen Hermit or start the daemon to resume.",
                 );
             }
 
@@ -463,7 +463,7 @@ export function localHappyAgentConnectorCreate(
                 await happyAgentDataVersionRequire(happyDaemonPaths(environment), selected.version);
                 let startError: unknown;
                 try {
-                    debug(`Happy Agent executable: ${selected.path}`);
+                    debug(`Hermit Agent executable: ${selected.path}`);
                     await host.execFile(selected.path, ["start"], { env: environment });
                 } catch (error) {
                     // The data is newer than this release. No daemon is coming,
@@ -475,8 +475,8 @@ export function localHappyAgentConnectorCreate(
                 const daemon = await sharedDaemonAttach(daemonPaths, clientCreate, wait, 10_000);
                 if (!daemon) {
                     const message = startError
-                        ? `Happy Agent could not be started: ${errorMessage(startError)}`
-                        : "Timed out while waiting for Happy Agent.";
+                        ? `Hermit Agent could not be started: ${errorMessage(startError)}`
+                        : "Timed out while waiting for Hermit Agent.";
                     const options = startError ? { cause: startError } : undefined;
                     // No answer at all, or a start command its timeout killed.
                     const timedOut =
@@ -527,7 +527,7 @@ export function discoveryOutputParse(shellOutput: string): {
     const markerIndex = shellOutput.indexOf(nodePathMarker);
     if (markerIndex < 0)
         throw new Error(
-            "The login shell did not return a machine-readable Happy Agent environment.",
+            "The login shell did not return a machine-readable Hermit Agent environment.",
         );
     const records = shellOutput.slice(markerIndex).split("\0");
     let nodeCommand: string | undefined;
@@ -639,7 +639,7 @@ async function exactDaemonConnect(
     const token = await happyAgentDaemonTokenRead(paths.tokenPath);
     if (!token)
         throw new Error(
-            `No Happy Agent daemon token was found at ${paths.tokenPath}. HAPPY_AGENT_SERVER_SOCKET_PATH and HAPPY_AGENT_SERVER_TOKEN_PATH name one exact daemon, so Happy will not fall back to another one.`,
+            `No Hermit Agent daemon token was found at ${paths.tokenPath}. HAPPY_AGENT_SERVER_SOCKET_PATH and HAPPY_AGENT_SERVER_TOKEN_PATH name one exact daemon, so Hermit will not fall back to another one.`,
         );
     const client = clientCreate({
         socketPath: paths.socketPath,
@@ -649,7 +649,7 @@ async function exactDaemonConnect(
     try {
         health = await client.health();
     } catch (error) {
-        throw new Error(`Could not reach the Happy Agent daemon at ${paths.socketPath}.`, {
+        throw new Error(`Could not reach the Hermit Agent daemon at ${paths.socketPath}.`, {
             cause: error,
         });
     }
@@ -705,7 +705,7 @@ async function readyHealthWait(
         if (health.status === "ready") return health;
         await wait(50);
     }
-    throw new HappyAgentStartTimeoutError("The shared Happy Agent daemon did not become ready.");
+    throw new HappyAgentStartTimeoutError("The shared Hermit Agent daemon did not become ready.");
 }
 
 function errorMessage(error: unknown): string {

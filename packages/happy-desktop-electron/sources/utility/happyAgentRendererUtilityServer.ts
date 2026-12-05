@@ -92,7 +92,7 @@ function localUnavailable(response: ServerResponse): void {
         .writeHead(503, { "content-type": "application/json", "cache-control": "no-store" })
         .end(
             JSON.stringify({
-                error: "Happy Agent isn't running on this computer.",
+                error: "Hermit Agent isn't running on this computer.",
                 code: "local_unavailable",
             }),
         );

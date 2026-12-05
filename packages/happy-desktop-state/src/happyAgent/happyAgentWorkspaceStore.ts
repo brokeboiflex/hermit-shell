@@ -3118,9 +3118,9 @@ export function happyAgentWorkspaceStoreCreate(
                 continue;
             const attempt = attempts?.get(entry.id);
             const refusal = !chief
-                ? "Chief of Staff is not available on this Happy Agent."
+                ? "Chief of Staff is not available on this Hermit Agent."
                 : chat.connection !== "live"
-                  ? "This Happy Agent is offline or reconnecting. Try again when it is available."
+                  ? "This Hermit Agent is offline or reconnecting. Try again when it is available."
                   : chief.conversation.id === chat.sessionId
                     ? `This is already ${chief.name}'s conversation. Use the composer for follow-up.`
                     : list.groupConversationRefusal(chief.workspaceId);
@@ -7668,7 +7668,8 @@ export function happyAgentWorkspaceStoreCreate(
         },
         async chiefOfStaffDraftAppend(request) {
             const chief = list.get().bots.find((bot) => bot.systemKey === "chief_of_staff");
-            if (!chief) throw new UserError("Chief of Staff is not available on this Happy Agent.");
+            if (!chief)
+                throw new UserError("Chief of Staff is not available on this Hermit Agent.");
             const location = {
                 sessionId: chief.conversation.id as HappyAgentSessionId,
                 groupId: chief.workspaceId,

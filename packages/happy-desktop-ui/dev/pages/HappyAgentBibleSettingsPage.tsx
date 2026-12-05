@@ -79,7 +79,7 @@ const screens: readonly Screen[] = [
     },
     {
         name: "unsupported",
-        label: "Happy Agent without a Bible",
+        label: "Hermit Agent without a Bible",
         detail: "Its health does not report the capability; the category is not listed then",
         bible: { kind: "unsupported" },
     },
@@ -87,7 +87,7 @@ const screens: readonly Screen[] = [
         name: "read-failed",
         label: "Read failed",
         detail: "It is asked for again by itself",
-        bible: { kind: "read-failed", message: "The Happy Agent did not answer. Trying again." },
+        bible: { kind: "read-failed", message: "The Hermit Agent did not answer. Trying again." },
     },
     {
         name: "disconnected",
@@ -99,14 +99,14 @@ const screens: readonly Screen[] = [
     {
         name: "connecting",
         label: "Connecting",
-        detail: "The typed URL on its way to the Happy Agent",
+        detail: "The typed URL on its way to the Hermit Agent",
         bible: ready(disconnected),
         remote: REMOTE,
         remotePending: "connect",
     },
     {
         name: "connect-refused",
-        label: "A URL the Happy Agent refused",
+        label: "A URL the Hermit Agent refused",
         detail: "Its own sentence under the field",
         bible: ready(disconnected),
         remote: "https://steve:hunter2@github.com/steve/bible.git",
@@ -136,7 +136,7 @@ const screens: readonly Screen[] = [
     {
         name: "failed",
         label: "Sync failed to sign in",
-        detail: "The Happy Agent’s sentence, naming git’s own reason; Sign-in says what to do",
+        detail: "The Hermit Agent’s sentence, naming git’s own reason; Sign-in says what to do",
         bible: ready({
             ...synced,
             state: "failed",
@@ -193,14 +193,14 @@ const screens: readonly Screen[] = [
         label: "Disconnect refused",
         detail: "Its reason under the repository",
         bible: ready(synced),
-        remoteError: "Only the owner of this Happy Agent may change the Bible.",
+        remoteError: "Only the owner of this Hermit Agent may change the Bible.",
     },
     {
         name: "unavailable",
-        label: "Happy Agent unreachable",
+        label: "Hermit Agent unreachable",
         detail: "What is known stays; changes wait for the connection",
         bible: ready(synced),
-        unavailable: "This computer’s Happy Agent is reconnecting.",
+        unavailable: "This computer’s Hermit Agent is reconnecting.",
     },
 ];
 

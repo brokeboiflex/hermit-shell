@@ -60,7 +60,7 @@ function accountNoticeOf(
         explanation:
             menus.currentAccount === "disabled"
                 ? `The ${accountName} account is switched off, so nothing is sent to it.`
-                : `The ${accountName} account is no longer configured on this Happy Agent.`,
+                : `The ${accountName} account is no longer configured on this Hermit Agent.`,
         request: happyAgentChiefOfStaffRequestText(request),
         onAsk: () => ask(request),
     };

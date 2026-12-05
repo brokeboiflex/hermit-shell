@@ -121,11 +121,11 @@ export function HappyAgentSecretCreateDialog(props: HappyAgentSecretCreateDialog
                     data-happy-desktop-ui="happy-agent-secret-create"
                 >
                     <Banner icon="lock" tone="neutral" title="Values stay hidden">
-                        Secret values are sent once and are never returned by Happy Agent or shown
+                        Secret values are sent once and are never returned by Hermit Agent or shown
                         in this list.
                     </Banner>
                     {props.unavailable ? (
-                        <Banner tone="neutral" title="Happy Agent unavailable">
+                        <Banner tone="neutral" title="Hermit Agent unavailable">
                             {props.unavailable}
                         </Banner>
                     ) : null}

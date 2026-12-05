@@ -52,7 +52,7 @@ export function HappyAgentFileTierSettings<TierId extends string>(
     return (
         <>
             {props.unavailable ? (
-                <Banner tone="neutral" title="Happy Agent reconnecting">
+                <Banner tone="neutral" title="Hermit Agent reconnecting">
                     {props.unavailable}
                 </Banner>
             ) : null}

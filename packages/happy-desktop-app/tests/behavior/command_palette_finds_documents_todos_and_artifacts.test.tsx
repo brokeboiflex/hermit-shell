@@ -290,7 +290,7 @@ it("finds documents, open todos, and artifacts, and opens each where its own row
     expect(onSurfaceOpen).toHaveBeenLastCalledWith("local", "srf_plan");
 });
 
-it("says under the sidebar's Surfaces when the Happy Agent refused a join that opening one asked for", () => {
+it("says under the sidebar's Surfaces when the Hermit Agent refused a join that opening one asked for", () => {
     const calendar = surface("srf_week", "Launch week", "document");
     const { container } = view({
         ...CATALOG,

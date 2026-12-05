@@ -860,7 +860,7 @@ function ImageViewerStage(props: {
                     {props.name} has no preview
                 </span>
                 <span className="happy-image-viewer__notice-detail">
-                    This file is not a picture Happy can show.
+                    This file is not a picture Hermit can show.
                 </span>
             </div>
         );

@@ -135,7 +135,7 @@ const menus = (modelId: string): HappyAgentMenusSnapshot => {
 };
 
 const DEFAULT_PROMPT = [
-    "You are Happy's voice. Answer what the window already shows from AppState.",
+    "You are Hermit's voice. Answer what the window already shows from AppState.",
     "Hand anything that needs work to the controller, and say what happened in one short sentence.",
     "Never send a message for the reader: stage it in the composer and let them send it.",
 ].join("\n");

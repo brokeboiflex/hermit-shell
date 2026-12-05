@@ -64,7 +64,7 @@ export function SplashScreen(props: SplashScreenProps) {
             <WindowDragRegion />
             <div className="happy-splash-screen__body">
                 <img
-                    alt={local.label ?? "Happy"}
+                    alt={local.label ?? "Hermit"}
                     className="happy-brand-logo happy-splash-screen__mark"
                     data-happy-desktop-ui="splash-screen-mark"
                     src={happyLogoBlackUrl}

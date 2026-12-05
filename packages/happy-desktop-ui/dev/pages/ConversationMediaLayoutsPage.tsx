@@ -53,7 +53,7 @@ function TranscriptWindow(props: {
                     dock={
                         <ConversationDock
                             composer={COMPOSER}
-                            composerPlaceholder="Message Happy…"
+                            composerPlaceholder="Message Hermit…"
                             onComposerSend={noop}
                             onComposerValueChange={noop}
                             running={false}

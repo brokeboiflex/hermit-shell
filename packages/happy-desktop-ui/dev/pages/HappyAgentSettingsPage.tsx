@@ -51,7 +51,7 @@ const usageDescription = "How much of each provider account's plan this machine 
 
 const accountDescription = "Your name, email and photo";
 
-const mobileDescription = "This Happy Agent's connection to Happy Mobile";
+const mobileDescription = "This Hermit Agent's connection to your phones";
 
 const usageAccounts: readonly HappyAgentUsageProviderRow[] = [
     {
@@ -659,11 +659,11 @@ export function HappyAgentSettingsBlueprintPage() {
             contract="Props only"
             number={componentNumber}
             summary="The local workspace's settings window: a permanent category column whose heading is the way back out, and one category body beside it. Server-backed state is prop-driven, while transient write-only form values stay inside shared UI."
-            title="Happy Agent settings"
+            title="Hermit Agent settings"
         >
             <FullScreenSpecimen
                 detail="Local Git author identity"
-                label="Happy Agent settings — account"
+                label="Hermit Agent settings — account"
                 number="01a"
             >
                 <HappyAgentSettingsShell
@@ -692,7 +692,7 @@ export function HappyAgentSettingsBlueprintPage() {
                 <FullScreenSpecimen
                     detail="Desktop update status stays in Settings while downloading; Restart appears once the download finishes."
                     key={updateStatus}
-                    label={`Happy Agent settings — general · update ${updateStatus}`}
+                    label={`Hermit Agent settings — general · update ${updateStatus}`}
                     number="01"
                     screen={`desktop-update-${updateStatus}`}
                 >
@@ -721,7 +721,7 @@ export function HappyAgentSettingsBlueprintPage() {
                                 availableVersion: "0.3.1",
                                 installedVersion: "0.3.0",
                                 managed: true,
-                                message: "Happy Agent 0.3.1 is ready to install.",
+                                message: "Hermit Agent 0.3.1 is ready to install.",
                                 operation: "idle",
                                 readyVersion: "0.3.1",
                                 runningVersion: "0.3.0",
@@ -776,7 +776,7 @@ export function HappyAgentSettingsBlueprintPage() {
                 </FullScreenSpecimen>
             ))}
             <FullScreenSpecimen
-                label="Happy Agent settings — Experimental"
+                label="Hermit Agent settings — Experimental"
                 detail="Independent choices for each unfinished feature"
                 number="01x"
             >
@@ -807,7 +807,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Mobile Access category: configured and connected, with the selected owner's disconnect action"
-                label="Happy Agent settings — Mobile access"
+                label="Hermit Agent settings — Mobile access"
                 number="01e"
             >
                 <HappyAgentSettingsShell
@@ -829,8 +829,8 @@ export function HappyAgentSettingsBlueprintPage() {
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="Happy could not confirm removing this computer: one banner with Try again and Keep linked; the status line does not repeat the reason."
-                label="Happy Agent settings — Mobile access removal incomplete"
+                detail="Hermit could not confirm removing this computer: one banner with Try again and Keep linked; the status line does not repeat the reason."
+                label="Hermit Agent settings — Mobile access removal incomplete"
                 number="01e-removal"
             >
                 <HappyAgentSettingsShell
@@ -843,8 +843,8 @@ export function HappyAgentSettingsBlueprintPage() {
                 >
                     <HappyAgentMobileSettings
                         configured
-                        disconnectError="Happy Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed."
-                        message="Happy Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed."
+                        disconnectError="Hermit Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed."
+                        message="Hermit Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed."
                         direct={directSectionSpecimen()}
                         onDisconnect={noop}
                         onPairingOptionsOpen={noop}
@@ -858,7 +858,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Remote Agents pair in place with both codes; local Desktop opens the shared mobile setup instead."
-                label="Happy Agent settings — Remote Mobile Access pairing"
+                label="Hermit Agent settings — Remote Mobile Access pairing"
                 number="01f"
             >
                 <HappyAgentSettingsShell
@@ -928,7 +928,7 @@ export function HappyAgentSettingsBlueprintPage() {
                         phase: {
                             kind: "failed",
                             message:
-                                "Happy cannot reach the local Happy Agent. Reconnect and try again.",
+                                "Hermit cannot reach the local Hermit Agent. Reconnect and try again.",
                         },
                     },
                     pairing: {
@@ -936,14 +936,14 @@ export function HappyAgentSettingsBlueprintPage() {
                         relay: {
                             kind: "failed",
                             message:
-                                "Happy cannot reach the local Happy Agent. Reconnect and try again.",
+                                "Hermit cannot reach the local Hermit Agent. Reconnect and try again.",
                         },
                     },
                 })}
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Live debugger controls and a bounded raw renderer profile with React attribution"
-                label="Happy Agent settings — Dev tools"
+                label="Hermit Agent settings — Dev tools"
                 number="01g"
             >
                 <HappyAgentSettingsShell
@@ -1044,7 +1044,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Instructions category: the machine's AGENTS.md and SECURITY.md as peer editable files"
-                label="Happy Agent settings — instructions"
+                label="Hermit Agent settings — instructions"
                 number="02"
             >
                 <HappyAgentSettingsShell
@@ -1091,7 +1091,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Edited in place: the fields differ from what is stored, and the last save was refused"
-                label="Happy Agent settings — profile edited"
+                label="Hermit Agent settings — profile edited"
                 number="02b"
             >
                 <HappyAgentSettingsShell
@@ -1120,25 +1120,25 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <ProfileSpecimen
                 detail="A stored photo, read and shown on the avatar, with removal beside the picker"
-                label="Happy Agent settings — profile photo"
+                label="Hermit Agent settings — profile photo"
                 number="02c"
                 profile={{ photo: profilePhoto }}
             />
             <ProfileSpecimen
                 detail="The photo's bytes are still being read: its ThumbHash stands in on the avatar"
-                label="Happy Agent settings — profile photo loading"
+                label="Hermit Agent settings — profile photo loading"
                 number="02d"
                 profile={{ photo: { thumbhash: profilePhoto.thumbhash } }}
             />
             <ProfileSpecimen
                 detail="A chosen photo is being sent; the picker carries the spinner and removal waits"
-                label="Happy Agent settings — profile photo uploading"
+                label="Hermit Agent settings — profile photo uploading"
                 number="02e"
                 profile={{ photo: profilePhoto, photoUploading: true }}
             />
             <ProfileSpecimen
                 detail="The last photo change was refused, and the stored photo is unchanged"
-                label="Happy Agent settings — profile photo refused"
+                label="Hermit Agent settings — profile photo refused"
                 number="02f"
                 profile={{
                     photo: profilePhoto,
@@ -1147,7 +1147,7 @@ export function HappyAgentSettingsBlueprintPage() {
             />
             <ProfileSpecimen
                 detail="No profile is stored yet, so a photo has no one to belong to until the first save"
-                label="Happy Agent settings — profile photo before the first save"
+                label="Hermit Agent settings — profile photo before the first save"
                 number="02g"
                 profile={{
                     dirty: true,
@@ -1158,25 +1158,25 @@ export function HappyAgentSettingsBlueprintPage() {
             />
             <FileTierSettingsSpecimen
                 detail="File tiers: one global list, a card per tier in match order — name, patterns, reorder, remove"
-                label="Happy Agent settings — file tiers"
+                label="Hermit Agent settings — file tiers"
                 number="02f"
                 tiers={fileTierRows}
             />
             <FileTierSettingsSpecimen
                 detail="File tiers with none yet: every changed file is listed together"
-                label="Happy Agent settings — file tiers empty"
+                label="Hermit Agent settings — file tiers empty"
                 number="02f-empty"
                 tiers={[]}
             />
             <FullScreenSpecimen
                 detail="Secrets category: safe metadata lists write-only environment bundles without exposing values"
-                label="Happy Agent settings — secrets"
+                label="Hermit Agent settings — secrets"
                 number="02s"
             >
                 <HappyAgentSettingsShell
                     activeCategoryId="secrets"
                     categories={categories}
-                    description="Write-only environment bundles this Happy Agent can provide to agents"
+                    description="Write-only environment bundles this Hermit Agent can provide to agents"
                     onCategorySelect={noop}
                     onClose={noop}
                     title="Secrets"
@@ -1189,13 +1189,13 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Create flow: one write-only value row, explicit global availability, and the standard modal form placement"
-                label="Happy Agent settings — create secret"
+                label="Hermit Agent settings — create secret"
                 number="02t"
             >
                 <HappyAgentSettingsShell
                     activeCategoryId="secrets"
                     categories={categories}
-                    description="Write-only environment bundles this Happy Agent can provide to agents"
+                    description="Write-only environment bundles this Hermit Agent can provide to agents"
                     onCategorySelect={noop}
                     onClose={noop}
                     title="Secrets"
@@ -1209,13 +1209,13 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Providers category: connected, unauthenticated, disabled, and model-less providers together"
-                label="Happy Agent settings — providers"
+                label="Hermit Agent settings — providers"
                 number="03"
             >
                 <HappyAgentSettingsShell
                     activeCategoryId="providers"
                     categories={categories}
-                    description="Every model provider this Happy Agent daemon knows about"
+                    description="Every model provider this Hermit Agent daemon knows about"
                     onCategorySelect={noop}
                     onClose={noop}
                     title="Inference"
@@ -1229,7 +1229,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Team providers: team API keys in each state, one with none yet, and Bedrock's region"
-                label="Happy Agent settings — providers with team keys"
+                label="Hermit Agent settings — providers with team keys"
                 number="03b"
                 screen="providers-team-keys"
             >
@@ -1253,7 +1253,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="The team's own providers: one serving models, one on a protocol the server doesn't serve yet, and the way to add another"
-                label="Happy Agent settings — the team's own providers"
+                label="Hermit Agent settings — the team's own providers"
                 number="03e"
                 screen="providers-custom"
             >
@@ -1279,7 +1279,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Adding a provider: name and ID, base URL, protocol, and one model"
-                label="Happy Agent settings — add a provider"
+                label="Hermit Agent settings — add a provider"
                 number="03f"
                 screen="providers-custom-add"
             >
@@ -1311,7 +1311,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Editing a provider: what it stores, two models, one reading images, and a refusal from the server"
-                label="Happy Agent settings — edit a provider"
+                label="Hermit Agent settings — edit a provider"
                 number="03g"
                 screen="providers-custom-edit"
             >
@@ -1347,13 +1347,13 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="A refused provider change: the list still shows what the daemon holds, with the refusal above it"
-                label="Happy Agent settings — providers refused"
+                label="Hermit Agent settings — providers refused"
                 number="03a"
             >
                 <HappyAgentSettingsShell
                     activeCategoryId="providers"
                     categories={categories}
-                    description="Every model provider this Happy Agent daemon knows about"
+                    description="Every model provider this Hermit Agent daemon knows about"
                     onCategorySelect={noop}
                     onClose={noop}
                     title="Inference"
@@ -1362,19 +1362,19 @@ export function HappyAgentSettingsBlueprintPage() {
                         onModelEnabledChange={noop}
                         onProviderEnabledChange={noop}
                         providers={providers}
-                        saveError="This Happy Agent cannot change its providers while it is running."
+                        saveError="This Hermit Agent cannot change its providers while it is running."
                     />
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="The catalog has not arrived yet, so both the picker and the provider list say so"
-                label="Happy Agent settings — loading"
+                label="Hermit Agent settings — loading"
                 number="04"
             >
                 <HappyAgentSettingsShell
                     activeCategoryId="providers"
                     categories={categories}
-                    description="Every model provider this Happy Agent daemon knows about"
+                    description="Every model provider this Hermit Agent daemon knows about"
                     onCategorySelect={noop}
                     onClose={noop}
                     title="Inference"
@@ -1389,19 +1389,19 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="A failed catalog read is a loud alert rather than an empty provider list"
-                label="Happy Agent settings — error"
+                label="Hermit Agent settings — error"
                 number="05"
             >
                 <HappyAgentSettingsShell
                     activeCategoryId="providers"
                     categories={categories}
-                    description="Every model provider this Happy Agent daemon knows about"
+                    description="Every model provider this Hermit Agent daemon knows about"
                     onCategorySelect={noop}
                     onClose={noop}
                     title="Inference"
                 >
                     <HappyAgentProviderSettings
-                        error="The Happy Agent daemon could not read its model catalog."
+                        error="The Hermit Agent daemon could not read its model catalog."
                         onModelEnabledChange={noop}
                         onProviderEnabledChange={noop}
                         providers={[]}
@@ -1409,8 +1409,8 @@ export function HappyAgentSettingsBlueprintPage() {
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="Known Happy Agent offline: appearance remains local, retained defaults stay visible, and daemon-backed changes wait for reconnect"
-                label="Happy Agent settings — offline"
+                detail="Known Hermit Agent offline: appearance remains local, retained defaults stay visible, and daemon-backed changes wait for reconnect"
+                label="Hermit Agent settings — offline"
                 number="06"
             >
                 <HappyAgentSettingsShell
@@ -1439,15 +1439,15 @@ export function HappyAgentSettingsBlueprintPage() {
                         chatWallpaper="none"
                         onChatWallpaperChange={noop}
                         titleShimmerEnabled={false}
-                        unavailable="Happy Agent is offline. Showing the last synced defaults."
+                        unavailable="Hermit Agent is offline. Showing the last synced defaults."
                         onPreviewUpdatesChange={noop}
                         previewUpdatesEnabled={false}
                     />
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="Known Happy Agent offline: instruction drafts remain editable and visible; Save waits for reconnect"
-                label="Happy Agent settings — instructions offline"
+                detail="Known Hermit Agent offline: instruction drafts remain editable and visible; Save waits for reconnect"
+                label="Hermit Agent settings — instructions offline"
                 number="07"
             >
                 <HappyAgentSettingsShell
@@ -1475,7 +1475,7 @@ export function HappyAgentSettingsBlueprintPage() {
                                 placeholder: "Anything every agent on this machine should know…",
                                 saveDisabled: true,
                                 saveDisabledReason:
-                                    "Happy Agent is offline. Draft preserved until reconnect.",
+                                    "Hermit Agent is offline. Draft preserved until reconnect.",
                                 value: instructions,
                             },
                         ]}
@@ -1484,7 +1484,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Usage category: three accounts separated by a rule rather than boxed — one with room across three windows, one spent with credits behind it; the one that could not be read is simply absent"
-                label="Happy Agent settings — usage"
+                label="Hermit Agent settings — usage"
                 number="08"
             >
                 <HappyAgentSettingsShell
@@ -1503,7 +1503,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Token counts with no plan share behind them: what each model spent per rolling window, two accounts of the same vendor kept apart by their own names, and the one that has spent nothing left out"
-                label="Happy Agent settings — usage tokens only"
+                label="Hermit Agent settings — usage tokens only"
                 number="08a"
             >
                 <HappyAgentSettingsShell
@@ -1522,7 +1522,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Before the first reading arrives, so an empty account list is not claimed early"
-                label="Happy Agent settings — usage loading"
+                label="Hermit Agent settings — usage loading"
                 number="08b"
             >
                 <HappyAgentSettingsShell
@@ -1538,7 +1538,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Nothing has reported a plan or spent a token yet"
-                label="Happy Agent settings — usage empty"
+                label="Hermit Agent settings — usage empty"
                 number="08c"
             >
                 <HappyAgentSettingsShell
@@ -1554,7 +1554,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="The reading failed: nothing says so, what was already read stays, and an account never read is absent"
-                label="Happy Agent settings — usage after a failed read"
+                label="Hermit Agent settings — usage after a failed read"
                 number="08d"
             >
                 <HappyAgentSettingsShell
@@ -1569,7 +1569,7 @@ export function HappyAgentSettingsBlueprintPage() {
                         currentTime={1_700_000_000_000}
                         error={{
                             name: "UserError",
-                            message: "The Happy Agent stopped reporting usage.",
+                            message: "The Hermit Agent stopped reporting usage.",
                         }}
                         providers={usageUnread}
                     />
@@ -1577,7 +1577,7 @@ export function HappyAgentSettingsBlueprintPage() {
             </FullScreenSpecimen>
             <FullScreenSpecimen
                 detail="Each account says when it was last read: one just now, one being read again, one whose refresh failed keeps its reading quietly, and one whose only read failed is absent"
-                label="Happy Agent settings — usage freshness"
+                label="Hermit Agent settings — usage freshness"
                 number="08e"
             >
                 <HappyAgentSettingsShell

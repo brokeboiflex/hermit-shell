@@ -113,7 +113,7 @@ const answered: readonly HappyAgentInboxItem[] = [
                 multiSelect: true,
                 required: true,
                 options: [
-                    { label: "Regenerate from upstream", description: "Matches Happy exactly." },
+                    { label: "Regenerate from upstream", description: "Matches Hermit exactly." },
                     { label: "Check the map into the repo", description: "No build-time step." },
                 ],
             },
@@ -132,7 +132,7 @@ const failed: ReadonlyMap<HappyAgentInboxItemId, HappyAgentInboxSubmission> = ne
             type: "failed",
             error: {
                 name: "UserError",
-                message: "The Happy Agent refused the answer: the session ended.",
+                message: "The Hermit Agent refused the answer: the session ended.",
             },
         } as HappyAgentInboxSubmission,
     ],
@@ -154,7 +154,7 @@ export function HappyAgentInboxBlueprintPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="The queue of questions a Happy Agent's agents are waiting on: pending first in the order they were asked, answered below as a record. A waiting question is one outlined block headed by the session that asked; a settled one drops the outline and keeps the agent's context with what was decided."
+            summary="The queue of questions a Hermit Agent's agents are waiting on: pending first in the order they were asked, answered below as a record. A waiting question is one outlined block headed by the session that asked; a settled one drops the outline and keeps the agent's context with what was decided."
             title="HappyAgentInboxPage"
         >
             <FullScreenSpecimen
@@ -204,7 +204,7 @@ export function HappyAgentInboxBlueprintPage() {
                     answered={[]}
                     error={{
                         name: "UserError",
-                        message: "The Happy Agent stopped reporting questions.",
+                        message: "The Hermit Agent stopped reporting questions.",
                     }}
                     itemLocation={location}
                     itemTime={time}
@@ -214,7 +214,7 @@ export function HappyAgentInboxBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="An answer the Happy Agent refused; the selections are retained inside the question so the retry sends the same thing."
+                detail="An answer the Hermit Agent refused; the selections are retained inside the question so the retry sends the same thing."
                 label="Answer not sent"
                 number="05"
             >

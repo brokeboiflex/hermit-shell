@@ -95,7 +95,7 @@ export function MentionLayerBenchPage() {
                 {...(variant === "plain" ? {} : { mentions: [] })}
                 onSend={() => setValue("")}
                 onValueChange={setValue}
-                placeholder="Message Happy…"
+                placeholder="Message Hermit…"
                 value={value}
             />
         </div>

@@ -155,7 +155,7 @@ export class WindowsSandbox {
         this.settingUp = (async () => {
             try {
                 const binary = await this.options.selectedBinary();
-                if (!binary) throw new Error("Happy Agent is not installed.");
+                if (!binary) throw new Error("Hermit Agent is not installed.");
                 this.publish(await this.setupRun(binary.path, retry));
                 this.answeredFor = binary.path;
             } catch {

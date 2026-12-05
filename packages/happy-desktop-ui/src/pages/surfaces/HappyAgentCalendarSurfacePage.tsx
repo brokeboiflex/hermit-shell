@@ -275,7 +275,7 @@ export function HappyAgentCalendarSurfacePage(props: HappyAgentCalendarSurfacePa
             <div className="happy-agent-calendar-surface__body">
                 {calendar.status === "missing" ? (
                     <p className="happy-agent-calendar-surface__missing">
-                        This calendar is no longer on this Happy Agent.
+                        This calendar is no longer on this Hermit Agent.
                     </p>
                 ) : calendar.view === "month" ? (
                     <HappyAgentCalendarMonthView

@@ -55,7 +55,7 @@ async function request<Value>(action: string, input?: unknown): Promise<Value> {
     });
     const result = (await response.json()) as DevResponse<Value>;
     if (!response.ok || result.error)
-        throw new Error(result.error ?? "Local Happy Agent request failed.");
+        throw new Error(result.error ?? "Local Hermit Agent request failed.");
     return result.value as Value;
 }
 
@@ -84,7 +84,7 @@ export function browserDevBridgeCreate(): HappyDesktopBridge {
         externalUrlOpen: async (candidate) => {
             const url = new URL(candidate);
             if (url.protocol !== "https:")
-                throw new Error("Happy opens only HTTPS addresses in the browser.");
+                throw new Error("Hermit opens only HTTPS addresses in the browser.");
             window.open(url.href, "_blank", "noopener,noreferrer");
         },
         // Browser-local mode has no isolated Electron guest to relay from.
@@ -116,10 +116,10 @@ export function browserDevBridgeCreate(): HappyDesktopBridge {
         // No live config subscription in browser development yet. Its appearance
         // store withholds Midnight/Custom instead of exposing a non-live theme.
         daemonCheck: async () => {
-            throw new Error("Happy Agent updates are available in the Electron desktop window.");
+            throw new Error("Hermit Agent updates are available in the Electron desktop window.");
         },
         daemonDownload: async () => {
-            throw new Error("Happy Agent downloads are available in the Electron desktop window.");
+            throw new Error("Hermit Agent downloads are available in the Electron desktop window.");
         },
         daemonGet: async () => ({
             install: { phase: "idle" },
@@ -131,22 +131,22 @@ export function browserDevBridgeCreate(): HappyDesktopBridge {
             versions: [],
         }),
         daemonInstall: async () => {
-            throw new Error("Happy Agent updates are installed in the Electron desktop window.");
+            throw new Error("Hermit Agent updates are installed in the Electron desktop window.");
         },
         daemonInstallDismiss: async () => undefined,
         daemonInstallKill: async () => undefined,
         daemonRestart: async () => {
-            throw new Error("Happy Agent is restarted from the Electron desktop window.");
+            throw new Error("Hermit Agent is restarted from the Electron desktop window.");
         },
         daemonStart: async () => {
-            throw new Error("Happy Agent is started from the Electron desktop window.");
+            throw new Error("Hermit Agent is started from the Electron desktop window.");
         },
         daemonSubscribe: () => () => undefined,
         daemonUpgrade: async () => {
-            throw new Error("Happy Agent updates are available in the Electron desktop window.");
+            throw new Error("Hermit Agent updates are available in the Electron desktop window.");
         },
         daemonVersionSelect: async () => {
-            throw new Error("Happy Agent versions are chosen in the Electron desktop window.");
+            throw new Error("Hermit Agent versions are chosen in the Electron desktop window.");
         },
         debugGet: async () => unsupportedDebugSnapshot,
         debugAllStart: async () => nativeDebugUnavailable(),

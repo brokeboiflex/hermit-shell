@@ -97,7 +97,7 @@ describe("releaseNotesParse", () => {
 
     it("ignores everything that is not a top-level bullet of a known section", () => {
         const text = [
-            "# Happy Agent 0.4.106",
+            "# Hermit Agent 0.4.106",
             "Intro prose that is not a bullet.",
             "- A bullet before any section",
             "## Features",

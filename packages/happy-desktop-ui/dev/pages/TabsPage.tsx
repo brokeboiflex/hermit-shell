@@ -25,7 +25,7 @@ const laneTabs = (state: {
 }): TabItem[] =>
     ["one", "two", "three"].map((id, index) => ({
         id,
-        label: ["Migrate the table", "Rewrite the header", "Connect a Happy Agent"][index]!,
+        label: ["Migrate the table", "Rewrite the header", "Connect a Hermit Agent"][index]!,
         icon: state.avatar === true ? "chat" : undefined,
         busy: state.busy === true,
         waiting: state.waiting === true,

@@ -36,7 +36,7 @@ function sandbox(run: WindowsSandboxCommandRun, applicable = true) {
 }
 
 describe("Windows sandbox contract", () => {
-    it("reads Happy Agent's typed status and setup answers", () => {
+    it("reads Hermit Agent's typed status and setup answers", () => {
         expect(windowsSandboxStatusParse(json({ status: "ready", setupVersion: 5 }))).toEqual({
             state: "ready",
         });

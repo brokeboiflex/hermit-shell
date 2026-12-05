@@ -428,8 +428,8 @@ export function ChangedFileDiffPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="known Happy Agent offline · the edit draft and diff remain · Command-S waits for reconnect"
-                label="Happy Agent offline"
+                detail="known Hermit Agent offline · the edit draft and diff remain · Command-S waits for reconnect"
+                label="Hermit Agent offline"
                 number="10"
                 stage="surface"
             >

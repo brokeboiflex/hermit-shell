@@ -130,7 +130,7 @@ import { serverOAuthRedirectUri } from "../shared/serverRemoteAuthorization";
 import { happyExternalLinkUrl } from "./happyLink";
 
 if (process.platform !== "darwin" && process.platform !== "linux" && process.platform !== "win32") {
-    console.error("Happy Place desktop is available only on macOS, Linux, and Windows.");
+    console.error("Hermit Desktop is available only on macOS, Linux, and Windows.");
     app.exit(1);
 }
 /*
@@ -146,7 +146,7 @@ const packagedDebugSwitches = [
     "remote-debugging-pipe",
 ];
 if (app.isPackaged && packagedDebugSwitches.some((name) => app.commandLine.hasSwitch(name))) {
-    console.error("Happy does not accept debugging switches in a packaged build.");
+    console.error("Hermit does not accept debugging switches in a packaged build.");
     app.exit(1);
 }
 // Gym and agent-driven launches render real windows nobody can see. This must
@@ -213,7 +213,7 @@ const secondInstanceLaunch: HiddenWindowsLaunch = { hidden: desktopWindowsHidden
 if (!app.requestSingleInstanceLock(secondInstanceLaunch)) {
     if (desktopWindowsHidden)
         console.error(
-            "[hidden-windows] another Happy instance owns this user data; pass --user-data-dir.",
+            "[hidden-windows] another Hermit instance owns this user data; pass --user-data-dir.",
         );
     app.quit();
 }
@@ -525,7 +525,7 @@ function callbackProtocolRegister(protocol: string): void {
         : process.argv[1]
           ? app.setAsDefaultProtocolClient(protocol, process.execPath, [process.argv[1]])
           : app.setAsDefaultProtocolClient(protocol);
-    if (!registered) console.warn(`Happy could not register the ${protocol}: callback protocol.`);
+    if (!registered) console.warn(`Hermit could not register the ${protocol}: callback protocol.`);
 }
 callbackProtocolRegister(serverOAuthRedirect.protocol.slice(0, -1));
 
@@ -584,7 +584,7 @@ function desktopDebugPublish(snapshot: DesktopDebugSnapshot): void {
 function desktopDaemonSenderRequire(sender: WebContents): void {
     const presenting = windowLifecycle.get();
     if (!presenting || presenting.webContents !== sender)
-        throw new Error("This window cannot control Happy Agent.");
+        throw new Error("This window cannot control Hermit Agent.");
 }
 
 function desktopDebugSenderRequire(sender: WebContents): void {
@@ -638,16 +638,16 @@ function desktopDebugDaemonStartIfReady(snapshot: ReturnType<DesktopRuntime["get
         .then((debugSnapshot) => {
             const target = debugSnapshot.daemon;
             if (target.status === "running" && target.url) {
-                desktopDebugLog(`Happy Agent daemon inspector: ${target.url}`);
+                desktopDebugLog(`Hermit Agent daemon inspector: ${target.url}`);
             } else {
                 desktopDebugError(
-                    `Happy Agent daemon inspector did not start (${target.status})${
+                    `Hermit Agent daemon inspector did not start (${target.status})${
                         target.error ? `: ${target.error}` : ""
                     }`,
                 );
             }
         })
-        .catch((error) => desktopDebugError("Happy Agent daemon inspector startup failed", error));
+        .catch((error) => desktopDebugError("Hermit Agent daemon inspector startup failed", error));
 }
 
 function desktopProfilerPublish(snapshot: DesktopProfilerSnapshot): void {
@@ -683,7 +683,7 @@ async function directoryPickShow(owner: BrowserWindow | undefined): Promise<stri
     const options: OpenDialogOptions = {
         buttonLabel: "Choose",
         properties: ["openDirectory", "createDirectory"],
-        title: "Choose a Happy Agent working directory",
+        title: "Choose a Hermit Agent working directory",
     };
     const result = owner
         ? await dialog.showOpenDialog(owner, options)
@@ -1671,7 +1671,7 @@ void app
                 );
                 app.once("will-quit", closeQuit);
             } catch (error) {
-                console.error("Happy Desktop quit control could not start:", error);
+                console.error("Hermit Desktop quit control could not start:", error);
             }
         }
         if (!desktopWindowsHidden && !app.isPackaged && applicationIconPath)
@@ -1694,7 +1694,7 @@ void app
                             ? [`${rendererUtilityOriginArgument}${rendererOrigin}`]
                             : []),
                     ],
-                    { serviceName: "Happy Agent HTTP transport" },
+                    { serviceName: "Hermit Agent HTTP transport" },
                 ),
             desktopDebugEnabled ? desktopDebugLog : undefined,
             serverSessions,
@@ -1909,13 +1909,13 @@ void app
         ipcMain.handle(desktopIpc.serverSignInBegin, (event, connectionId: unknown) => {
             desktopDaemonSenderRequire(event.sender);
             if (typeof connectionId !== "string")
-                throw new Error("Happy asked to sign in to an invalid server.");
+                throw new Error("Hermit asked to sign in to an invalid server.");
             return serverSignInResult(serverSessions.signInBegin(connectionId));
         });
         ipcMain.handle(desktopIpc.serverSignInFinish, (event, attemptId: unknown) => {
             desktopDaemonSenderRequire(event.sender);
             if (typeof attemptId !== "string")
-                throw new Error("Happy asked to finish an invalid sign-in.");
+                throw new Error("Hermit asked to finish an invalid sign-in.");
             return serverSignInResult(serverSessions.signInFinish(attemptId).then(() => null));
         });
         ipcMain.handle(desktopIpc.serverSignInCancel, (event, attemptId: unknown) => {
@@ -1933,10 +1933,10 @@ void app
         ipcMain.handle(desktopIpc.externalUrlOpen, (event, candidate: unknown) => {
             desktopDaemonSenderRequire(event.sender);
             if (typeof candidate !== "string")
-                throw new Error("Happy was asked to open an invalid web address.");
+                throw new Error("Hermit was asked to open an invalid web address.");
             const url = new URL(candidate);
             if (url.protocol !== "https:")
-                throw new Error("Happy opens only HTTPS addresses in the browser.");
+                throw new Error("Hermit opens only HTTPS addresses in the browser.");
             return shell.openExternal(url.href);
         });
         ipcMain.handle(desktopIpc.daemonGet, (event) => {
@@ -2046,7 +2046,7 @@ void app
         ipcMain.handle(desktopIpc.browserNetworkResolve, (event, target: unknown) => {
             desktopDaemonSenderRequire(event.sender);
             if (event.senderFrame !== event.sender.mainFrame)
-                throw new Error("Only Happy can open a browser tab.");
+                throw new Error("Only Hermit can open a browser tab.");
             return runtime.browserNetworkResolve(
                 desktopBrowserProxyTargetValidate(target),
                 AbortSignal.timeout(10_000),
@@ -2055,7 +2055,7 @@ void app
         ipcMain.handle(desktopIpc.browserNetworkProfileOpen, (event, network: unknown) => {
             desktopDaemonSenderRequire(event.sender);
             if (event.senderFrame !== event.sender.mainFrame)
-                throw new Error("Only Happy can configure a browser profile.");
+                throw new Error("Only Hermit can configure a browser profile.");
             return browserProxyApply(desktopBrowserNetworkValidate(network));
         });
         ipcMain.handle(
@@ -2165,7 +2165,7 @@ void app
             // address this build is not already serving.
             const preview = mediaPreviewResolve(raw, mediaPreviewBases());
             if (!preview)
-                throw new Error("That file is not served by a Happy Agent in this window.");
+                throw new Error("That file is not served by a Hermit Agent in this window.");
             mediaPreviewShow(preview);
         });
         ipcMain.handle(desktopIpc.mediaPreviewGet, (event) =>
@@ -2258,7 +2258,7 @@ void app
     })
     .catch((error: unknown) => {
         dialog.showErrorBox(
-            "Happy could not start",
+            "Hermit could not start",
             error instanceof Error ? error.message : "The desktop runtime failed to initialize.",
         );
         app.quit();

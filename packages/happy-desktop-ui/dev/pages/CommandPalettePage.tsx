@@ -34,7 +34,7 @@ const suggestions: CommandPaletteResultsSection[] = [
                 id: "update",
                 emphasis: "update",
                 meta: "Version 2.6.1 · restart to apply",
-                title: "Update Happy",
+                title: "Update Hermit",
             },
         ],
     },
@@ -48,7 +48,7 @@ const suggestions: CommandPaletteResultsSection[] = [
                 imageMark: { src: happyMark },
                 meta: "Bot",
                 shortcut: NUMBERS[0],
-                title: "Happy",
+                title: "Hermit",
             },
             {
                 kind: "command",
@@ -341,7 +341,7 @@ const WINDOW_SECTIONS: SidebarSection[] = [
     {
         id: "bots",
         label: "Bots",
-        items: [{ id: "happy", imageUrl: happyMark, kind: "project", label: "Happy" }],
+        items: [{ id: "happy", imageUrl: happyMark, kind: "project", label: "Hermit" }],
     },
     {
         id: "tasks",
@@ -792,7 +792,7 @@ export function CommandPalettePage() {
                         description="Find work, documents, todos, and artifacts on this machine."
                         icon="search"
                         size="inline"
-                        title="Search Happy"
+                        title="Search Hermit"
                     />
                 </PaletteSpecimen>
                 <PaletteSpecimen

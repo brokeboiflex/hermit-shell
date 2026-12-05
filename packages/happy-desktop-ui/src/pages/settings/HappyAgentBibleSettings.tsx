@@ -134,7 +134,7 @@ export function HappyAgentBibleSettings(props: HappyAgentBibleSettingsProps) {
     return (
         <>
             {props.unavailable ? (
-                <Banner tone="neutral" title="Happy Agent unavailable">
+                <Banner tone="neutral" title="Hermit Agent unavailable">
                     {props.unavailable}
                 </Banner>
             ) : null}
@@ -149,10 +149,10 @@ export function HappyAgentBibleSettings(props: HappyAgentBibleSettingsProps) {
                         </Box>
                     ) : bible.kind === "unsupported" ? (
                         <EmptyState
-                            description="The Happy Agent on this computer can’t keep a Bible yet. Update it to sync your notes and files between your computers."
+                            description="The Hermit Agent on this computer can’t keep a Bible yet. Update it to sync your notes and files between your computers."
                             icon="repository"
                             size="inline"
-                            title="The Bible needs a newer Happy Agent"
+                            title="The Bible needs a newer Hermit Agent"
                         />
                     ) : (
                         <Banner tone="danger" title="Bible unavailable">

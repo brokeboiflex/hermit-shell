@@ -35,7 +35,7 @@ export function HappyAgentProjectCloneDialogPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="Cloning a GitHub repository onto one Happy Agent: paste a GitHub URL or write owner/repository, then let that Happy Agent create the checkout."
+            summary="Cloning a GitHub repository onto one Hermit Agent: paste a GitHub URL or write owner/repository, then let that Hermit Agent create the checkout."
             title="HappyAgentProjectCloneDialog"
         >
             <Specimen
@@ -78,7 +78,7 @@ export function HappyAgentProjectCloneDialogPage() {
             </Specimen>
 
             <Specimen
-                detail="480px · Happy Agent offline · clear reason shown and submission unavailable"
+                detail="480px · Hermit Agent offline · clear reason shown and submission unavailable"
                 label="Unavailable"
                 number="04"
                 stage="app"
@@ -87,7 +87,7 @@ export function HappyAgentProjectCloneDialogPage() {
                     <HappyAgentProjectCloneDialog
                         {...handlers}
                         repository="owner/project"
-                        submitDisabledReason="This Happy Agent is reconnecting. Try again when it is online."
+                        submitDisabledReason="This Hermit Agent is reconnecting. Try again when it is online."
                     />,
                 )}
             </Specimen>

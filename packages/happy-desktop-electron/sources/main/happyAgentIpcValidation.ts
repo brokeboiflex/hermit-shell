@@ -34,7 +34,7 @@ export function desktopBrowserCommandValidate(value: unknown): DesktopBrowserCom
 /** The explicit Happy Agent connection, workspace, and agent asked for its network. */
 export function desktopBrowserProxyTargetValidate(value: unknown): DesktopBrowserProxyTarget {
     if (typeof value !== "object" || value === null)
-        throw new Error("The Happy Agent browser target is invalid.");
+        throw new Error("The Hermit Agent browser target is invalid.");
     const target = value as {
         readonly connectionId?: unknown;
         readonly workspaceId?: unknown;
@@ -45,33 +45,33 @@ export function desktopBrowserProxyTargetValidate(value: unknown): DesktopBrowse
             ? null
             : boundedString(
                   target.connectionId,
-                  "The Happy Agent browser connection identity",
+                  "The Hermit Agent browser connection identity",
                   256,
               );
     const workspaceId = boundedString(
         target.workspaceId,
-        "The Happy Agent browser workspace identity",
+        "The Hermit Agent browser workspace identity",
         256,
     );
-    const agentId = boundedString(target.agentId, "The Happy Agent browser agent identity", 256);
+    const agentId = boundedString(target.agentId, "The Hermit Agent browser agent identity", 256);
     return { connectionId, workspaceId, agentId };
 }
 
 /** The explicit Happy Agent connection and opaque network a browser profile belongs to. */
 export function desktopBrowserNetworkValidate(value: unknown): DesktopBrowserNetwork {
     if (typeof value !== "object" || value === null)
-        throw new Error("The Happy Agent browser network is invalid.");
+        throw new Error("The Hermit Agent browser network is invalid.");
     const network = value as { readonly connectionId?: unknown; readonly networkId?: unknown };
     const connectionId =
         network.connectionId === null
             ? null
             : boundedString(
                   network.connectionId,
-                  "The Happy Agent browser connection identity",
+                  "The Hermit Agent browser connection identity",
                   256,
               );
     if (!Value.Check(networkIdSchema, network.networkId))
-        throw new Error("The Happy Agent browser network is invalid.");
+        throw new Error("The Hermit Agent browser network is invalid.");
     const artifactId = (value as { readonly artifactId?: unknown }).artifactId;
     if (artifactId === undefined) return { connectionId, networkId: network.networkId };
     return {
@@ -109,6 +109,6 @@ function terminalSize(cols: unknown, rows: unknown) {
         (rows as number) < 1 ||
         (rows as number) > 1000
     )
-        throw new Error("The Happy Agent terminal size is invalid.");
+        throw new Error("The Hermit Agent terminal size is invalid.");
     return { cols: cols as number, rows: rows as number };
 }

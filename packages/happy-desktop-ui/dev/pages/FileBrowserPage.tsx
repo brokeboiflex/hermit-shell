@@ -507,8 +507,8 @@ export function FileBrowserPage() {
             </Specimen>
 
             <Specimen
-                detail="known Happy Agent offline · retained rows and local selection remain · remote reads and writes are unavailable"
-                label="Happy Agent offline"
+                detail="known Hermit Agent offline · retained rows and local selection remain · remote reads and writes are unavailable"
+                label="Hermit Agent offline"
                 number="10"
                 stage="surface"
             >
@@ -522,7 +522,7 @@ export function FileBrowserPage() {
                             nodes={fileTreeFlatten(changed)}
                             scope="changed"
                             scopeUnavailable={{
-                                all: "Happy Agent must reconnect before loading all files.",
+                                all: "Hermit Agent must reconnect before loading all files.",
                             }}
                             selectedId="packages/happy-desktop-ui/src/FileTree.tsx"
                         />,
@@ -530,7 +530,7 @@ export function FileBrowserPage() {
                     {panelFrame(
                         <FileBrowser
                             count={everything.length}
-                            fileActionsUnavailable="Happy Agent must reconnect before opening files."
+                            fileActionsUnavailable="Hermit Agent must reconnect before opening files."
                             layout="tree"
                             nodes={fileTreeBuild(everything, untouched)}
                             scope="all"

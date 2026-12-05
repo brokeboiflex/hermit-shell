@@ -198,7 +198,7 @@ it("keeps an inline timestamp attached to the final message text with a non-brea
         () =>
             stage(
                 "inline-time-wrap-reference",
-                <Message agent author="Happy Agent" body={messageText} compact />,
+                <Message agent author="Hermit Agent" body={messageText} compact />,
             ),
         { width: 480, height: 120 },
     );
@@ -210,7 +210,13 @@ it("keeps an inline timestamp attached to the final message text with a non-brea
                     <style>
                         {`[data-testid="inline-time-wrap"] [data-happy-desktop-ui="message-hover-meta"] { opacity: 1; }`}
                     </style>
-                    <Message agent author="Happy Agent" body={messageText} compact time="4:02 PM" />
+                    <Message
+                        agent
+                        author="Hermit Agent"
+                        body={messageText}
+                        compact
+                        time="4:02 PM"
+                    />
                 </>,
             ),
         { width: 480, height: 120 },

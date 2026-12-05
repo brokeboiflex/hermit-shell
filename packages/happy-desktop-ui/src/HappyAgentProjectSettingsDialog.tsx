@@ -291,7 +291,7 @@ export function HappyAgentProjectSettingsDialog(props: HappyAgentProjectSettings
                     data-happy-desktop-ui="happy-agent-project-settings"
                 >
                     {props.submitDisabledReason ? (
-                        <Banner tone="neutral" title="Happy Agent reconnecting">
+                        <Banner tone="neutral" title="Hermit Agent reconnecting">
                             {props.submitDisabledReason}
                         </Banner>
                     ) : null}

@@ -75,7 +75,7 @@ const agentTarget = (target: object): target is LiveAgentTarget =>
 const agentTargetRefusal = (): Refusal =>
     new Refusal(
         "unavailable",
-        "This desktop cannot address the Happy Agent's own conversation. Nothing was done.",
+        "This desktop cannot address the Hermit Agent's own conversation. Nothing was done.",
     );
 
 /** How long a navigation target stays highlighted before the window turns to it. */
@@ -767,12 +767,12 @@ export function gptLiveControllerCreate(options: {
         if (action.type === "taskCreate" && !capabilities.has("taskCreate"))
             throw new Refusal(
                 "unavailable",
-                "This Happy Agent has not enabled task creation by voice. Nothing was created.",
+                "This Hermit Agent has not enabled task creation by voice. Nothing was created.",
             );
         if (action.type === "sessionModelChange" && !capabilities.has("sessionModelChange"))
             throw new Refusal(
                 "unavailable",
-                "This Happy Agent has not enabled model changes by voice. Nothing was changed.",
+                "This Hermit Agent has not enabled model changes by voice. Nothing was changed.",
             );
         if (action.type === "sessionWatch" && !action.enabled) {
             const watched = action.target;

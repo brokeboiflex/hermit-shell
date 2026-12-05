@@ -74,7 +74,7 @@ const FAILED: Phase = {
     view: {
         failedAt: "draining",
         kind: "failed",
-        message: "Happy Agent was still finishing 2 agents after 15 minutes.",
+        message: "Hermit Agent was still finishing 2 agents after 15 minutes.",
     },
 };
 
@@ -164,7 +164,7 @@ const PHASES: readonly Phase[] = [
         view: {
             failedAt: "starting",
             kind: "failed",
-            message: "The new Happy Agent was not ready after 5 minutes.",
+            message: "The new Hermit Agent was not ready after 5 minutes.",
             reason: "restart",
         },
     },
@@ -256,7 +256,7 @@ function UpdateWindow(props: { readonly sidebar: number; readonly phase: Phase }
                     mentions={[]}
                     onSend={noop}
                     onValueChange={noop}
-                    placeholder="Message Happy…"
+                    placeholder="Message Hermit…"
                     value="Keep the waveform quiet while I am reading another session."
                 />
             </div>
@@ -282,7 +282,7 @@ export function AgentUpdateCardPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="A Happy Agent update or restart, told on a card that stands on the sidebar footer while the window stays usable. Active phases keep a 128px-tall frame; failures grow to fit up to six lines of error text, then scroll. The card is as wide as the footer row, with a bare snail in a 56px square, a title naming the step, and four equal unlabelled tracks. While work is finishing, three fixed detail lines list what is still running first and Restart now, with what it costs, sits below them. Recovery actions remain below an error. The footer's update slot turns into a slowly spinning sync button while the update runs and toggles the card; once the update is cleared, the slot is empty again."
+            summary="A Hermit Agent update or restart, told on a card that stands on the sidebar footer while the window stays usable. Active phases keep a 128px-tall frame; failures grow to fit up to six lines of error text, then scroll. The card is as wide as the footer row, with a bare snail in a 56px square, a title naming the step, and four equal unlabelled tracks. While work is finishing, three fixed detail lines list what is still running first and Restart now, with what it costs, sits below them. Recovery actions remain below an error. The footer's update slot turns into a slowly spinning sync button while the update runs and toggles the card; once the update is cleared, the slot is empty again."
             title="Agent update card"
         >
             {CARD_WIDTHS.map((width, widthIndex) => (
@@ -338,7 +338,7 @@ export function AgentUpdateCardPage() {
                             view={{
                                 failedAt: "draining",
                                 kind: "failed",
-                                message: "Happy Agent refused to drain.",
+                                message: "Hermit Agent refused to drain.",
                             }}
                         />
                     </CardAt>
@@ -362,7 +362,7 @@ export function AgentUpdateCardPage() {
                             view={{
                                 failedAt: "reconnecting",
                                 kind: "failed",
-                                message: "Happy Agent did not answer after it started.",
+                                message: "Hermit Agent did not answer after it started.",
                             }}
                         />
                     </CardAt>

@@ -56,7 +56,7 @@ export function DevBuildMenuPage() {
                             }
                             onItemSelect={() => {}}
                             sections={[]}
-                            title="Happy"
+                            title="Hermit"
                         />
                     </div>
                     <DimensionRule label="sidebar footer · trigger 28 px · popup opens above the footer" />

@@ -92,7 +92,7 @@ const states: readonly {
     },
     {
         id: "08",
-        label: "Older Happy Agent",
+        label: "Older Hermit Agent",
         detail: "Direct answered 404; relay is unaffected",
         variant: { direct: direct.unsupported, relay: relayWaiting },
     },
@@ -108,17 +108,17 @@ const states: readonly {
         detail: "The relay's reason and Try again stay inside its slot",
         variant: {
             direct: direct.waiting,
-            relay: { kind: "failed", message: "Happy couldn't reach its server." },
+            relay: { kind: "failed", message: "Hermit couldn't reach its server." },
         },
     },
     {
         id: "11",
-        label: "Happy Agent unavailable",
+        label: "Hermit Agent unavailable",
         detail: "Reason beside the surface; every action disabled",
         variant: {
             direct: direct.waiting,
             relay: relayWaiting,
-            unavailable: "Happy Agent is reconnecting. Codes refresh when it is back.",
+            unavailable: "Hermit Agent is reconnecting. Codes refresh when it is back.",
         },
     },
     {
@@ -136,7 +136,7 @@ const states: readonly {
     {
         id: "14",
         label: "Direct only",
-        detail: "The Happy Agent reports its relay off: no Relay | Direct control, the direct code alone",
+        detail: "The Hermit Agent reports its relay off: no Relay | Direct control, the direct code alone",
         variant: {
             direct: direct.waiting,
             relay: relayWaiting,
@@ -147,7 +147,7 @@ const states: readonly {
     {
         id: "15",
         label: "Relay only",
-        detail: "The Happy Agent reports direct pairing off: no Relay | Direct control, the relay code alone",
+        detail: "The Hermit Agent reports direct pairing off: no Relay | Direct control, the relay code alone",
         variant: {
             direct: direct.waiting,
             relay: relayWaiting,

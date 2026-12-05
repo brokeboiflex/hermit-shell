@@ -102,7 +102,7 @@ async function resolve(url: string) {
     };
 }
 
-it("addresses a local session by its Happy Agent, its project, and then itself", async () => {
+it("addresses a local session by its Hermit Agent, its project, and then itself", async () => {
     const result = await resolve("/chats/local/prj_one/ses_one");
     expect(result.leaf).toBe("/_workspace/chats/$happyAgentId/$groupId/$chatId");
     expect(result.params).toEqual({ chatId: "ses_one", groupId: "prj_one", happyAgentId: "local" });
@@ -122,7 +122,7 @@ it("keeps the session list and one session under the same persistent workspace l
     expect((await resolve("/chats/local/prj_one/ses_one")).routeIds).toContain("/_workspace");
 });
 
-it("sends the root to the local Happy Agent session list", async () => {
+it("sends the root to the local Hermit Agent session list", async () => {
     const result = await resolve("/");
     expect(result.href).toBe("/chats/local");
     expect(result.leaf).toBe("/_workspace/chats/$happyAgentId");

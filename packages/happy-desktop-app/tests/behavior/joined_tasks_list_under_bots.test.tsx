@@ -453,7 +453,7 @@ it("offers a quiet Browse row when nothing is joined", () => {
     expect(actions.taskBrowseOpen).toHaveBeenCalledTimes(1);
 });
 
-it("leaves the Tasks section out entirely on a Happy Agent from before tasks", () => {
+it("leaves the Tasks section out entirely on a Hermit Agent from before tasks", () => {
     const { container } = view({
         entries: (actions) => [entry("local", actions, { tasks: [], version: "0.4.86" })],
     });
@@ -502,7 +502,7 @@ it("makes a task from the hover-revealed + on the Tasks heading", () => {
     expect(actions.taskBrowseOpen).not.toHaveBeenCalled();
 });
 
-it("offers a quiet New row in the empty Tasks section on a Happy Agent that makes them", () => {
+it("offers a quiet New row in the empty Tasks section on a Hermit Agent that makes them", () => {
     const onTaskCreateOpen = vi.fn();
     const { container } = view({
         onTaskCreateOpen,
@@ -538,7 +538,7 @@ it("drops the New row once the Tasks section has rows", () => {
     expect(container.querySelector(EMPTY_ROW)).toBeNull();
 });
 
-it("renames a task from its context menu on a Happy Agent that renames them", () => {
+it("renames a task from its context menu on a Hermit Agent that renames them", () => {
     const { container, actions } = view({
         entries: (actions) => [entry("local", actions, { version: CREATES })],
     });
@@ -591,7 +591,7 @@ it("opens New task on the machine on screen with Command-N, and shows the chord 
     field.remove();
 });
 
-it("leaves Command-N alone on a Happy Agent that cannot make tasks", () => {
+it("leaves Command-N alone on a Hermit Agent that cannot make tasks", () => {
     const onTaskCreateOpen = vi.fn();
     const { container } = view({
         onTaskCreateOpen,

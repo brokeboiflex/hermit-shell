@@ -191,7 +191,7 @@ export function happyMobileOnboardingStoreCreate(
                 () => options.client.getHappyIntegration({ signal: abort.signal }),
                 (error) =>
                     publish({
-                        message: `Happy could not read Happy Mobile setup. ${happyAgentUserError(error).message}`,
+                        message: `Hermit could not read Happy Mobile setup. ${happyAgentUserError(error).message}`,
                         pending: false,
                         status: "failed",
                     }),
@@ -217,7 +217,7 @@ export function happyMobileOnboardingStoreCreate(
                     if (input.kind === "bootstrap") version = undefined;
                     if (!integration) {
                         publish({
-                            message: "This Happy Agent does not support Happy Mobile pairing.",
+                            message: "This Hermit Agent does not support Happy Mobile pairing.",
                             pending: false,
                             status: "failed",
                         });
@@ -235,7 +235,7 @@ export function happyMobileOnboardingStoreCreate(
             } catch (error) {
                 if (!abort.signal.aborted)
                     publish({
-                        message: `Happy could not read Happy Mobile setup. ${happyAgentUserError(error).message}`,
+                        message: `Hermit could not read Happy Mobile setup. ${happyAgentUserError(error).message}`,
                         pending: false,
                         status: "failed",
                     });
@@ -250,7 +250,7 @@ export function happyMobileOnboardingStoreCreate(
             .catch((error: unknown) => {
                 if (abort.signal.aborted) return;
                 publish({
-                    message: `Happy could not read Happy Mobile setup. ${happyAgentUserError(error).message}`,
+                    message: `Hermit could not read Happy Mobile setup. ${happyAgentUserError(error).message}`,
                     pending: false,
                     status: "failed",
                 });

@@ -83,7 +83,7 @@ export function happyAgentComposerAttachmentCreate(
 function attachmentSizeAssert(name: string, size: number): void {
     if (size > HAPPY_AGENT_COMPOSER_FILE_MAX_BYTES)
         throw new Error(
-            `${name} is too large to attach. Happy Agent currently accepts files up to 50 MiB.`,
+            `${name} is too large to attach. Hermit Agent currently accepts files up to 50 MiB.`,
         );
 }
 
@@ -106,7 +106,7 @@ export function happyAgentComposerAttachmentsValidate(
         .reduce((total, attachment) => total + attachment.size, 0);
     if (inlineBytes > INLINE_IMAGES_MAX_BYTES)
         throw new Error(
-            "These images are too large to attach together. Happy Agent currently accepts up to 29 MiB of inline images per message.",
+            "These images are too large to attach together. Hermit Agent currently accepts up to 29 MiB of inline images per message.",
         );
 }
 

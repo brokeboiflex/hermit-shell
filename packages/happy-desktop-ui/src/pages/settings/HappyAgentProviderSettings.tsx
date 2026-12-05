@@ -119,7 +119,7 @@ const STATUS_VARIANTS: Record<HappyAgentProviderStatus, BadgeVariant> = {
 
 /** What has to happen in Happy Agent itself before the provider's models become usable. */
 const STATUS_HINTS: Partial<Record<HappyAgentProviderStatus, string>> = {
-    not_authenticated: "Sign it in from Happy Agent to use its models.",
+    not_authenticated: "Sign it in from Hermit Agent to use its models.",
     not_enabled: "No agent on this machine may use it.",
 };
 
@@ -146,7 +146,7 @@ export function HappyAgentProviderSettings(props: HappyAgentProviderSettingsProp
     if (props.providers.length === 0)
         return (
             <EmptyState
-                description="This Happy Agent daemon reports no model providers yet."
+                description="This Hermit Agent daemon reports no model providers yet."
                 icon="globe"
                 title="No providers"
             />
@@ -154,7 +154,7 @@ export function HappyAgentProviderSettings(props: HappyAgentProviderSettingsProp
     return (
         <>
             {props.unavailable ? (
-                <Banner tone="neutral" title="Happy Agent reconnecting">
+                <Banner tone="neutral" title="Hermit Agent reconnecting">
                     {props.unavailable}
                 </Banner>
             ) : null}

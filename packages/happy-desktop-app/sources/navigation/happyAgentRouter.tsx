@@ -246,7 +246,7 @@ function HappyAgentRootContent({ context }: { readonly context: HappyAgentRouter
             <Outlet />
         ) : (
             <SplashScreen
-                note={entry?.message ?? `Connecting to ${entry?.label ?? "Happy Agent"}…`}
+                note={entry?.message ?? `Connecting to ${entry?.label ?? "Hermit Agent"}…`}
             />
         );
     if (!setup || signInEmpty) return content;

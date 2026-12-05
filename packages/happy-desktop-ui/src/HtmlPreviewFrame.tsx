@@ -91,7 +91,7 @@ export function HtmlPreviewFrame(props: HtmlPreviewFrameProps) {
                 <HtmlPreviewError failure={{ kind: "unsupported" }} />
             ) : local.source === undefined ? (
                 <EmptyState
-                    description="Happy is resolving where this document is served from."
+                    description="Hermit is resolving where this document is served from."
                     icon="globe"
                     size="panel"
                     title="Preparing the page…"

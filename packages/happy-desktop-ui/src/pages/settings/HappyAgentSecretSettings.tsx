@@ -102,7 +102,7 @@ export function HappyAgentSecretSettings(props: HappyAgentSecretSettingsProps) {
     return (
         <>
             {props.unavailable ? (
-                <Banner tone="neutral" title="Happy Agent reconnecting">
+                <Banner tone="neutral" title="Hermit Agent reconnecting">
                     {props.unavailable}
                 </Banner>
             ) : null}
@@ -196,7 +196,7 @@ export function HappyAgentSecretSettings(props: HappyAgentSecretSettingsProps) {
                     </Box>
                 ) : props.secrets.length === 0 ? (
                     <EmptyState
-                        description="Create a write-only environment bundle for agents on this Happy Agent."
+                        description="Create a write-only environment bundle for agents on this Hermit Agent."
                         icon="lock"
                         size="inline"
                         title="No secrets yet"

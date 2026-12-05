@@ -114,7 +114,7 @@ export function HappyAgentInboxPage(props: HappyAgentInboxPageProps) {
                         </Banner>
                     ) : null}
                     {props.unavailable ? (
-                        <Banner tone="neutral" title="Happy Agent reconnecting">
+                        <Banner tone="neutral" title="Hermit Agent reconnecting">
                             {props.unavailable}
                         </Banner>
                     ) : null}
@@ -129,7 +129,7 @@ export function HappyAgentInboxPage(props: HappyAgentInboxPageProps) {
                             animation={props.loading ? "snail" : "sparkles"}
                             description={
                                 props.loading
-                                    ? "Reading what this Happy Agent's agents are waiting on."
+                                    ? "Reading what this Hermit Agent's agents are waiting on."
                                     : "When an agent needs a decision, it waits for you here."
                             }
                             icon={props.loading ? "clock" : "check-circle"}

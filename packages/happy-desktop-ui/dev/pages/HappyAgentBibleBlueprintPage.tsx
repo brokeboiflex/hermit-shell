@@ -118,7 +118,7 @@ const screens: readonly Screen[] = [
     {
         name: "loading",
         label: "Reading",
-        detail: "Before the Happy Agent has said where the Bible stands",
+        detail: "Before the Hermit Agent has said where the Bible stands",
         bible: { kind: "loading" },
     },
     {
@@ -126,7 +126,7 @@ const screens: readonly Screen[] = [
         label: "Unreachable before it answered",
         detail: "Nothing is known yet, so the page says only where the connection stands",
         bible: { kind: "loading" },
-        unavailable: "This Happy Agent is still connecting.",
+        unavailable: "This Hermit Agent is still connecting.",
         narrow: true,
     },
     {
@@ -138,7 +138,7 @@ const screens: readonly Screen[] = [
     },
     {
         name: "unsupported",
-        label: "Happy Agent without a Bible",
+        label: "Hermit Agent without a Bible",
         detail: "Reached by its address; the sidebar has no row then",
         bible: { kind: "unsupported" },
     },
@@ -305,7 +305,7 @@ const screens: readonly Screen[] = [
     {
         name: "failed",
         label: "Sync failed",
-        detail: "The Happy Agent’s sentence in the foot, See why in the header; the files stay browsable",
+        detail: "The Hermit Agent’s sentence in the foot, See why in the header; the files stay browsable",
         bible: {
             kind: "connected",
             state: "failed",
@@ -323,12 +323,12 @@ const screens: readonly Screen[] = [
     },
     {
         name: "unavailable",
-        label: "Happy Agent unreachable",
+        label: "Hermit Agent unreachable",
         detail: "The foot says why; adding, writing and saving wait for the connection",
         bible: synced,
         nodes: tree,
         file: noteOpen,
-        unavailable: "This Happy Agent is reconnecting.",
+        unavailable: "This Hermit Agent is reconnecting.",
         narrow: true,
     },
 ];

@@ -58,7 +58,7 @@ export interface HappyAgentGenUiActions {
 }
 
 const DAEMON_TOO_OLD =
-    "This machine's Happy Agent can't save this form yet. Update Happy Agent and try again.";
+    "This machine's Hermit Agent can't save this form yet. Update Hermit Agent and try again.";
 
 /**
  * Gen UI actions on a Happy Agent. A secret form is saved in one request

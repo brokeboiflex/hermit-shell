@@ -87,7 +87,7 @@ function agentReply(body: string, streaming = false) {
     return (
         <Message
             agent
-            author="Happy"
+            author="Hermit"
             brandAvatar
             body={body}
             {...(streaming ? { generationStatus: "streaming" as const } : {})}
@@ -118,7 +118,7 @@ export function MessageReferencesPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Happy references an agent writes as ordinary Markdown links to happy:// URLs, read as underlined links titled with the live name of what they point at. A busy target carries the shimmer band; anything that cannot be opened is plain words; a link still arriving never shows. Legacy <happy-KIND id/> tags in older history read the same way."
+            summary="Hermit references an agent writes as ordinary Markdown links to happy:// URLs, read as underlined links titled with the live name of what they point at. A busy target carries the shimmer band; anything that cannot be opened is plain words; a link still arriving never shows. Legacy <happy-KIND id/> tags in older history read the same way."
             title="Message references"
         >
             <Specimen

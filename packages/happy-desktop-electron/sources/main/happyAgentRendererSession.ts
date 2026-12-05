@@ -191,7 +191,7 @@ export async function happyAgentRendererSessionCreate(
     };
     const gateTiming = (started: number, name: string) => {
         const elapsed = performance.now() - started;
-        if (elapsed >= 20) debug?.(`Happy Agent main ${name} gate=${elapsed.toFixed(0)}ms`);
+        if (elapsed >= 20) debug?.(`Hermit Agent main ${name} gate=${elapsed.toFixed(0)}ms`);
     };
     session.webRequest.onBeforeRequest(filter, (details, callback) => {
         const started = performance.now();
@@ -231,7 +231,7 @@ export async function happyAgentRendererSessionCreate(
         setInterval(() => {
             const maximumMs = eventLoop.max / 1e6;
             if (maximumMs >= 100)
-                debug?.(`Happy Agent main event-loop stall max=${maximumMs.toFixed(0)}ms`);
+                debug?.(`Hermit Agent main event-loop stall max=${maximumMs.toFixed(0)}ms`);
             eventLoop.reset();
         }, 10_000);
     interval?.unref();
@@ -239,7 +239,7 @@ export async function happyAgentRendererSessionCreate(
         proxy,
         windowRegister(contents, document, development, mediaOnly = false, liveWindowId) {
             if (contents.session !== session)
-                throw new Error("Happy Agent renderer session mismatch.");
+                throw new Error("Hermit Agent renderer session mismatch.");
             const id = contents.id;
             const window = {
                 contents,

@@ -66,7 +66,7 @@ const signIn = [
                 {
                     id: "custom",
                     label: "My setup is custom",
-                    text: "Set up Happy Agent with my custom model access.",
+                    text: "Set up Hermit Agent with my custom model access.",
                 },
             ],
         },
@@ -95,7 +95,7 @@ export function SetupAssistantsPage() {
             </Specimen>
 
             <Specimen
-                detail="Under Happy Agent's refusal: a found command becomes the one instruction on the screen"
+                detail="Under Hermit Agent's refusal: a found command becomes the one instruction on the screen"
                 label="Nothing signed in"
                 number="02"
                 stage="surface"

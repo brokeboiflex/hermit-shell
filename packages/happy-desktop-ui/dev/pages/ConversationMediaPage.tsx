@@ -114,7 +114,7 @@ const specimens: readonly {
     },
     {
         label: "Two columns in a narrow column",
-        detail: "the same grid at Happy's minimum window",
+        detail: "the same grid at Hermit's minimum window",
         items: [readWide, readFlat, readNarrow, readWideSecond],
         layout: { type: "columns", columns: 2 },
         measure: NARROW_MEASURE,

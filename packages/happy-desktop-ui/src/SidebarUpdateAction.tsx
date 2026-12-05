@@ -126,7 +126,7 @@ export function SidebarUpdateAction(props: SidebarUpdateActionProps) {
     // a corner of the window does not say what is being installed. Happy's own
     // update is the exception: the window it is named after is the thing the
     // reader is looking at.
-    const subject = props.subject === "happyAgent" ? `Happy Agent ${version}` : version;
+    const subject = props.subject === "happyAgent" ? `Hermit Agent ${version}` : version;
     const actionLabel =
         props.action === "refresh" ? "Refresh" : props.action === "install" ? "Install" : "Restart";
     const ready = props.status === "downloaded" && props.onAction !== undefined;
@@ -426,7 +426,9 @@ function NotesContributors(props: {
                         />
                     ))}
                 </span>
-                <span className="happy-sidebar-update__contributors-label">Happy contributors</span>
+                <span className="happy-sidebar-update__contributors-label">
+                    Hermit contributors
+                </span>
                 <span className="happy-sidebar-update__tab-count">{contributors.total}</span>
                 <span aria-hidden className="happy-sidebar-update__contributors-chevron">
                     <Icon name={open ? "chevron-down" : "chevron-right"} size={12} />

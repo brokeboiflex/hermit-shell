@@ -75,7 +75,7 @@ export class HappyAgentDownloadError extends Error {
  * not a failed lookup, so a machine already running a Happy Agent stays quiet.
  */
 export class HappyAgentNoReleasesError extends HappyAgentDownloadError {
-    constructor(message = "No Happy Agent releases are published yet.", options?: ErrorOptions) {
+    constructor(message = "No Hermit Agent releases are published yet.", options?: ErrorOptions) {
         super(message, "release_unavailable", undefined, options);
         this.name = "HappyAgentNoReleasesError";
     }
@@ -140,7 +140,7 @@ export async function happyAgentReleaseVersion(
 ): Promise<HappyAgentRelease> {
     if (!new RegExp(SEMANTIC_VERSION_PATTERN, "u").test(version)) {
         throw new HappyAgentDownloadError(
-            `The requested Happy Agent version is invalid: ${version}`,
+            `The requested Hermit Agent version is invalid: ${version}`,
             "release_unavailable",
         );
     }
@@ -155,7 +155,7 @@ export async function happyAgentReleaseVersion(
     const resolved = releaseResolve(release, target, options.channel ?? "stable");
     if (resolved.version !== version) {
         throw new HappyAgentDownloadError(
-            `GitHub returned Happy Agent ${resolved.version} for ${version}.`,
+            `GitHub returned Hermit Agent ${resolved.version} for ${version}.`,
             "release_unavailable",
         );
     }
@@ -198,7 +198,7 @@ export async function happyAgentReleasesList(
             // Published, but not for this machine or channel: still no update.
             if (releaseMissing(error))
                 throw new HappyAgentNoReleasesError(
-                    "No supported Happy Agent releases are available for this machine.",
+                    "No supported Hermit Agent releases are available for this machine.",
                     { cause: error },
                 );
             throw error;
@@ -230,7 +230,7 @@ export async function happyAgentReleasesList(
         throw releases.length === 0
             ? new HappyAgentNoReleasesError()
             : new HappyAgentNoReleasesError(
-                  "No supported Happy Agent releases are available for this machine.",
+                  "No supported Hermit Agent releases are available for this machine.",
               );
     }
     return [...candidates.values()].sort((left, right) =>
@@ -300,7 +300,7 @@ export async function happyAgentReleaseDownload(
         try {
             const finalPath = happyAgentBinaryPath(paths, release.version);
             if (!(await executableFile(finalPath))) {
-                options.onStatus?.(`Downloading Happy Agent ${release.version}.`);
+                options.onStatus?.(`Downloading Hermit Agent ${release.version}.`);
                 await happyAgentFileLockRetry(() =>
                     rm(join(paths.versionsDirectory, release.version), {
                         force: true,
@@ -359,7 +359,7 @@ export async function happyAgentFileLockRetry<T>(
 function releaseTarget(platform: NodeJS.Platform, arch: NodeJS.Architecture): string {
     if (arch !== "arm64" && arch !== "x64") {
         throw new HappyAgentDownloadError(
-            `Happy Agent does not publish a binary for ${platform}-${arch}.`,
+            `Hermit Agent does not publish a binary for ${platform}-${arch}.`,
             "release_unavailable",
         );
     }
@@ -368,7 +368,7 @@ function releaseTarget(platform: NodeJS.Platform, arch: NodeJS.Architecture): st
     if (platform === "win32") return "win32-x64";
     if (platform !== "darwin" && platform !== "linux") {
         throw new HappyAgentDownloadError(
-            `Happy Agent does not publish a binary for ${platform}-${arch}.`,
+            `Hermit Agent does not publish a binary for ${platform}-${arch}.`,
             "release_unavailable",
         );
     }
@@ -387,13 +387,13 @@ function releaseResolve(
         !happyAgentVersionAllowed(version, channel) ||
         release.prerelease !== (happyAgentVersionKind(version) === "preview")
     )
-        throw unavailable(`Happy Agent ${version} is not available on this update channel.`);
+        throw unavailable(`Hermit Agent ${version} is not available on this update channel.`);
     const assetName = `happy-agent-${version}-${target}.tar.gz`;
     const asset = release.assets.find((candidate) => candidate.name === assetName);
     if (asset === undefined)
-        throw unavailable(`Happy Agent ${version} has no release for ${target}.`);
+        throw unavailable(`Hermit Agent ${version} has no release for ${target}.`);
     if (asset.digest === null) {
-        throw unavailable(`Happy Agent ${version} does not publish a checksum for ${target}.`);
+        throw unavailable(`Hermit Agent ${version} does not publish a checksum for ${target}.`);
     }
     // Bun's compiler appends `.exe` to a Windows-target binary, and the release
     // pipeline keeps that name inside the archive.
@@ -411,7 +411,7 @@ function releaseFetch(
     return releaseLookup(fetch_, async (observed) => {
         const value = await githubReleaseJsonFetch(url, observed, signal);
         if (!releaseValid(value) || value.draft) {
-            throw new Error("GitHub returned an invalid Happy Agent release.");
+            throw new Error("GitHub returned an invalid Hermit Agent release.");
         }
         releaseAssetUrlsRequireHttps(value);
         return value;
@@ -426,7 +426,7 @@ function releasesFetch(fetch_: typeof globalThis.fetch, signal: AbortSignal): Pr
             signal,
         );
         if (!Array.isArray(value) || value.length > RELEASE_PAGE_SIZE)
-            throw new Error("GitHub returned an invalid Happy Agent release list.");
+            throw new Error("GitHub returned an invalid Hermit Agent release list.");
         const releases: Release[] = [];
         for (const entry of value) {
             if (!releaseValid(entry) || entry.draft) continue;
@@ -485,10 +485,10 @@ function releaseAssetUrlsRequireHttps(release: Release): void {
         try {
             url = new URL(asset.browser_download_url);
         } catch {
-            throw new Error("GitHub returned an invalid Happy Agent release URL.");
+            throw new Error("GitHub returned an invalid Hermit Agent release URL.");
         }
         if (url.protocol !== "https:") {
-            throw new Error("GitHub returned an insecure Happy Agent release URL.");
+            throw new Error("GitHub returned an insecure Hermit Agent release URL.");
         }
     }
 }
@@ -497,7 +497,7 @@ function releaseVersion(release: Release): string {
     const version = release.tag_name.startsWith("v") ? release.tag_name.slice(1) : "";
     if (!new RegExp(SEMANTIC_VERSION_PATTERN, "u").test(version)) {
         throw new HappyAgentDownloadError(
-            `A Happy Agent release tag is invalid: ${release.tag_name}`,
+            `A Hermit Agent release tag is invalid: ${release.tag_name}`,
             "release_unavailable",
         );
     }
@@ -542,7 +542,7 @@ async function releaseInstall(options: {
             const extracted = await lstat(stagedBinaryPath);
             if (!extracted.isFile() || extracted.size < 1 || extracted.size > MAXIMUM_BINARY_BYTES)
                 throw new HappyAgentDownloadError(
-                    "The Happy Agent release did not contain a binary.",
+                    "The Hermit Agent release did not contain a binary.",
                     "extract_failed",
                     arrived,
                 );
@@ -613,7 +613,7 @@ async function archiveDownload(
     const expectedDigest = asset.digest?.slice("sha256:".length).toLowerCase();
     if (expectedDigest === undefined)
         throw new HappyAgentDownloadError(
-            "The Happy Agent checksum is missing.",
+            "The Hermit Agent checksum is missing.",
             "release_unavailable",
         );
     let attempts = 0;
@@ -663,7 +663,7 @@ async function archiveDownload(
                     throw interrupted(error);
                 }
                 try {
-                    responseHttpsRequire(response, "Happy Agent release download");
+                    responseHttpsRequire(response, "Hermit Agent release download");
                 } catch (error) {
                     throw downloadFailure(error, "transfer_http_error", progress());
                 }
@@ -674,7 +674,7 @@ async function archiveDownload(
                         received;
                 if (!response.ok || response.body === null) {
                     await response.body?.cancel().catch(() => undefined);
-                    const message = `GitHub returned HTTP ${String(response.status)} while downloading Happy Agent.`;
+                    const message = `GitHub returned HTTP ${String(response.status)} while downloading Hermit Agent.`;
                     // A busy or briefly failing host is worth asking again; a
                     // refusal or a missing file will say the same next time.
                     if (
@@ -695,7 +695,7 @@ async function archiveDownload(
                         hash = createHash("sha256");
                         await file.truncate(0);
                         throw new ArchiveAttemptFailure(
-                            "The Happy Agent release host answered with the wrong range.",
+                            "The Hermit Agent release host answered with the wrong range.",
                             "transfer_interrupted",
                         );
                     }
@@ -721,7 +721,7 @@ async function archiveDownload(
                             received + bytes.byteLength > asset.size
                         )
                             throw new HappyAgentDownloadError(
-                                "The Happy Agent release archive is larger than declared.",
+                                "The Hermit Agent release archive is larger than declared.",
                                 "integrity_mismatch",
                                 progress(),
                             );
@@ -753,7 +753,7 @@ async function archiveDownload(
                 // connection all the same, and the rest can still be asked for.
                 if (received < asset.size)
                     throw new ArchiveAttemptFailure(
-                        "The Happy Agent release archive size does not match its manifest.",
+                        "The Hermit Agent release archive size does not match its manifest.",
                         "transfer_interrupted",
                     );
                 break;
@@ -775,7 +775,7 @@ async function archiveDownload(
     }
     if (hash.digest("hex") !== expectedDigest) {
         throw new HappyAgentDownloadError(
-            "The Happy Agent release archive checksum does not match.",
+            "The Hermit Agent release archive checksum does not match.",
             "integrity_mismatch",
             progress(),
         );
@@ -815,7 +815,7 @@ async function archiveExtract(
     const listing = await fileRun(tar, ["-tzf", archivePath]);
     const entries = listing.trim().split("\n");
     if (entries.length !== 1 || entries[0] !== archivedBinaryName) {
-        throw new Error("The Happy Agent release archive has unexpected contents.");
+        throw new Error("The Hermit Agent release archive has unexpected contents.");
     }
     await fileRun(tar, ["-xzf", archivePath, "-C", destination, archivedBinaryName]);
 }

@@ -206,7 +206,7 @@ function TranscriptWindow(props: { readonly restarting: boolean }) {
                 dock={
                     <ConversationDock
                         composer={composer({ text: LONG_DRAFT })}
-                        composerPlaceholder="Message Happy…"
+                        composerPlaceholder="Message Hermit…"
                         submitDisabled={props.restarting}
                         onComposerSend={noop}
                         onComposerValueChange={noop}
@@ -271,7 +271,7 @@ function dock(
                     }
                 />
             }
-            composerPlaceholder="Message Happy…"
+            composerPlaceholder="Message Hermit…"
             onComposerAttachmentRemove={onAttachmentRemove}
             onComposerAttachmentsSelect={noop}
             onComposerSend={noop}
@@ -419,7 +419,7 @@ export function FloatingConversationDockPage() {
             </FullScreenSpecimen>
             <Specimen
                 detail="the global band carries connectivity · the draft remains editable while submission is unavailable"
-                label="Happy Agent offline"
+                label="Hermit Agent offline"
                 number="04"
                 stage="surface"
             >
@@ -432,7 +432,7 @@ export function FloatingConversationDockPage() {
                         justifyContent: "flex-end",
                     }}
                 >
-                    {dock("Keep this draft here until the Happy Agent reconnects.", true)}
+                    {dock("Keep this draft here until the Hermit Agent reconnects.", true)}
                 </Box>
             </Specimen>
             <Specimen

@@ -38,7 +38,7 @@ export function MobileAccessConfirmationPage() {
             title="MobileAccessConfirmation"
         >
             <Specimen
-                detail="480px · Happy Agent before 0.4.84 · removes only this Happy Agent's pairing · phones stay"
+                detail="480px · Hermit Agent before 0.4.84 · removes only this Hermit Agent's pairing · phones stay"
                 label="Disconnect"
                 number="01"
                 stage="app"
@@ -79,7 +79,7 @@ export function MobileAccessConfirmationPage() {
                         confirmation={{
                             kind: "disconnect",
                             pending: false,
-                            error: "Happy Agent did not answer within 10 seconds.",
+                            error: "Hermit Agent did not answer within 10 seconds.",
                         }}
                     />,
                     640,
@@ -87,7 +87,7 @@ export function MobileAccessConfirmationPage() {
             </Specimen>
 
             <Specimen
-                detail="480px · Happy Agent 0.4.84+ · removes this computer and its published chats"
+                detail="480px · Hermit Agent 0.4.84+ · removes this computer and its published chats"
                 label="Remove this computer"
                 number="03a"
                 stage="app"
@@ -119,7 +119,7 @@ export function MobileAccessConfirmationPage() {
             </Specimen>
 
             <Specimen
-                detail="480px · Happy could not confirm the removal · confirm retries"
+                detail="480px · Hermit could not confirm the removal · confirm retries"
                 label="Removal refused"
                 number="03c"
                 stage="app"
@@ -130,7 +130,7 @@ export function MobileAccessConfirmationPage() {
                         confirmation={{
                             kind: "disconnect",
                             pending: false,
-                            error: "Happy Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed.",
+                            error: "Hermit Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed.",
                         }}
                         removesComputer
                     />,

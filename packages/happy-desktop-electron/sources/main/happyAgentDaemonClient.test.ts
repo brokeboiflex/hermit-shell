@@ -13,7 +13,7 @@ import {
 } from "./happyAgentDaemonClient";
 
 describe("happyAgentDaemonPathsResolve", () => {
-    it("matches Happy Agent's default and environment-overridden daemon paths", () => {
+    it("matches Hermit Agent's default and environment-overridden daemon paths", () => {
         const homeDirectory =
             process.platform === "win32" ? join("C:\\Users", "steve") : "/Users/steve";
         expect(happyAgentDaemonPathsResolve({}, homeDirectory)).toEqual({

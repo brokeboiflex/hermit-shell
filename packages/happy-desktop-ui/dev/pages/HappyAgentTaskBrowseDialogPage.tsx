@@ -68,7 +68,7 @@ export function HappyAgentTaskBrowseDialogPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="Every active task on one Happy Agent, each wearing its owner's face: join one, or open one already joined."
+            summary="Every active task on one Hermit Agent, each wearing its owner's face: join one, or open one already joined."
             title="HappyAgentTaskBrowseDialog"
         >
             <Specimen
@@ -107,7 +107,7 @@ export function HappyAgentTaskBrowseDialogPage() {
             </Specimen>
 
             <Specimen
-                detail="480px · Happy Agent offline · Join unavailable"
+                detail="480px · Hermit Agent offline · Join unavailable"
                 label="Unavailable"
                 number="04"
                 stage="app"
@@ -115,14 +115,14 @@ export function HappyAgentTaskBrowseDialogPage() {
                 {frame(
                     <HappyAgentTaskBrowseDialog
                         {...handlers}
-                        joinDisabledReason="This Happy Agent is reconnecting. Try again when it is online."
+                        joinDisabledReason="This Hermit Agent is reconnecting. Try again when it is online."
                         tasks={TASKS}
                     />,
                 )}
             </Specimen>
 
             <Specimen
-                detail="480px · standalone Happy Agent · no owner face or name"
+                detail="480px · standalone Hermit Agent · no owner face or name"
                 label="Standalone"
                 number="05"
                 stage="app"

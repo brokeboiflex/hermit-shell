@@ -340,28 +340,28 @@ function connectionStatusRead(
     if (connection.connection === "connecting")
         return {
             status: "connecting",
-            message: "Connecting to this Happy Agent.",
+            message: "Connecting to this Hermit Agent.",
             version: connection.version ?? happyAgent.entry.version,
             drain,
         };
     if (connection.connection === "disconnected")
         return {
             status: "disconnected",
-            message: connection.message ?? "This Happy Agent is disconnected.",
+            message: connection.message ?? "This Hermit Agent is disconnected.",
             version: connection.version ?? happyAgent.entry.version,
             drain,
         };
     if (connection.daemon === "starting")
         return {
             status: "connecting",
-            message: "This Happy Agent is starting.",
+            message: "This Hermit Agent is starting.",
             version: connection.version ?? happyAgent.entry.version,
             drain,
         };
     if (connection.daemon === "error")
         return {
             status: "error",
-            message: connection.message ?? "This Happy Agent reported an error.",
+            message: connection.message ?? "This Hermit Agent reported an error.",
             version: connection.version ?? happyAgent.entry.version,
             drain,
         };
@@ -370,7 +370,7 @@ function connectionStatusRead(
         message:
             connection.daemon === "ready"
                 ? happyAgent.protocolMismatch?.message
-                : "Waiting for this Happy Agent to become ready.",
+                : "Waiting for this Hermit Agent to become ready.",
         version: connection.version ?? happyAgent.entry.version,
         drain,
     };
@@ -507,7 +507,7 @@ export function happyAgentDirectoryStoreCreate(
                     remote.entry = {
                         ...entry,
                         status: "connecting",
-                        message: "Connecting to this Happy Agent.",
+                        message: "Connecting to this Hermit Agent.",
                     };
                     publish();
                     return undefined;
@@ -583,7 +583,7 @@ export function happyAgentDirectoryStoreCreate(
             const { signIn: _signIn, ...entry } = remote.entry;
             remote.entry = entry.session
                 ? { ...entry, ...connectionRead(remote, entry.session.connection.get()) }
-                : { ...entry, status: "connecting", message: "Connecting to this Happy Agent." };
+                : { ...entry, status: "connecting", message: "Connecting to this Hermit Agent." };
             publish();
         }
     };
@@ -736,7 +736,7 @@ export function happyAgentDirectoryStoreCreate(
                         happyAgent.entry = {
                             ...happyAgent.entry,
                             status: "connecting",
-                            message: "Happy Agent is starting.",
+                            message: "Hermit Agent is starting.",
                             projectsStatus: "loading",
                         };
                         publish();
@@ -757,7 +757,7 @@ export function happyAgentDirectoryStoreCreate(
                         happyAgent.entry = {
                             ...happyAgent.entry,
                             status: "connecting",
-                            message: "Connecting to this Happy Agent.",
+                            message: "Connecting to this Hermit Agent.",
                             projectsStatus: "loading",
                         };
                         publish();
@@ -857,7 +857,7 @@ export function happyAgentDirectoryStoreCreate(
                 value?.phase === "off"
                     ? {
                           status: "disconnected" as const,
-                          message: "Happy Agent isn't set up on this computer.",
+                          message: "Hermit Agent isn't set up on this computer.",
                       }
                     : value?.phase === "starting"
                       ? { status: "connecting" as const, message: value.message }
@@ -868,8 +868,8 @@ export function happyAgentDirectoryStoreCreate(
                                   ? ("disconnected" as const)
                                   : ("connecting" as const),
                               message: happyAgent.entry.session
-                                  ? "The local Happy Agent is disconnected."
-                                  : "Connecting to the local Happy Agent.",
+                                  ? "The local Hermit Agent is disconnected."
+                                  : "Connecting to the local Hermit Agent.",
                           };
             happyAgent.entry = { ...happyAgent.entry, ...unavailable };
             publish();
@@ -882,12 +882,12 @@ export function happyAgentDirectoryStoreCreate(
             ...(failure
                 ? { status: "error" as const, message: failure }
                 : starting
-                  ? { status: "connecting" as const, message: "Happy Agent is starting." }
+                  ? { status: "connecting" as const, message: "Hermit Agent is starting." }
                   : happyAgent.entry.session
                     ? connectionRead(happyAgent, happyAgent.entry.session.connection.get())
                     : {
                           status: "connecting" as const,
-                          message: "Connecting to this Happy Agent.",
+                          message: "Connecting to this Hermit Agent.",
                       }),
             // The version the daemon itself last reported over this window's
             // connection wins: a daemon restarted behind the same endpoint is

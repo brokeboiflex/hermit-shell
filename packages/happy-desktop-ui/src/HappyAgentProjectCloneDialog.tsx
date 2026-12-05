@@ -76,7 +76,7 @@ export function HappyAgentProjectCloneDialog(props: HappyAgentProjectCloneDialog
                     data-happy-desktop-ui="happy-agent-project-clone-dialog"
                 >
                     {props.submitDisabledReason ? (
-                        <Banner tone="neutral" title="Happy Agent unavailable">
+                        <Banner tone="neutral" title="Hermit Agent unavailable">
                             {props.submitDisabledReason}
                         </Banner>
                     ) : null}

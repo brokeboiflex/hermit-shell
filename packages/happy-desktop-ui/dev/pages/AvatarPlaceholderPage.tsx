@@ -46,7 +46,7 @@ const BOT_ITEMS: SidebarItem[] = [
     {
         id: "chief",
         kind: "project",
-        label: "Happy",
+        label: "Hermit",
         icon: "home",
         initials: "H",
     },

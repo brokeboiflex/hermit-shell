@@ -395,7 +395,7 @@ function ChatStabilityPlayer() {
                     dock={
                         <ConversationDock
                             composer={composer(step.draft ?? "")}
-                            composerPlaceholder="Message Happy…"
+                            composerPlaceholder="Message Hermit…"
                             onComposerSend={noop}
                             onComposerValueChange={noop}
                             running={step.running}

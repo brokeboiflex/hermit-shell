@@ -469,7 +469,7 @@ export class LocalOnboarding implements Disposable {
 
     /** Finishes the desktop decisions without discovering or registering a project. */
     async chiefOfStaffComplete(): Promise<void> {
-        await this.durable("Happy could not finish setup", ["project"], async (working) => {
+        await this.durable("Hermit could not finish setup", ["project"], async (working) => {
             await this.recordWrite({ ...this.record, chiefOfStaffSetup: true }, working.current);
         });
     }
@@ -488,7 +488,7 @@ export class LocalOnboarding implements Disposable {
      * on Happy's initiative.
      */
     async projectChoose(): Promise<void> {
-        await this.durable("Happy could not open that project", ["project"], async (working) => {
+        await this.durable("Hermit could not open that project", ["project"], async (working) => {
             // Which Happy Agent said it was unused. Every conclusion below belongs to
             // this connection alone: a Happy Agent that has since been replaced answered
             // a different question, and its successor's answer is not this one's
@@ -506,7 +506,7 @@ export class LocalOnboarding implements Disposable {
             // asked for, so nothing is said about it.
             if (!picked || !mine()) return;
             if (connection === undefined || this.freshness !== "fresh") {
-                this.message = "Happy Agent is not ready for a first project yet.";
+                this.message = "Hermit Agent is not ready for a first project yet.";
                 return;
             }
             // Last look before the one thing here that changes someone else's
@@ -539,8 +539,8 @@ export class LocalOnboarding implements Disposable {
                 const rereading = reread();
                 if (!mine()) return;
                 this.message = rereading
-                    ? `Happy could not confirm whether that project was registered: ${displayError(error)} Nothing has been repeated; Happy is asking Happy Agent what actually happened.`
-                    : `Happy could not confirm whether that project was registered: ${displayError(error)} Nothing has been repeated.`;
+                    ? `Hermit could not confirm whether that project was registered: ${displayError(error)} Nothing has been repeated; Hermit is asking Hermit Agent what actually happened.`
+                    : `Hermit could not confirm whether that project was registered: ${displayError(error)} Nothing has been repeated.`;
                 this.messageAwaitsFreshness = rereading;
                 return;
             }
@@ -681,7 +681,7 @@ export class LocalOnboarding implements Disposable {
                 // dropped rather than shown as if they were current.
                 this.probed = undefined;
                 this.retryRequestedFor = undefined;
-                this.probeMessage = `Happy could not examine this machine: ${displayError(error)}`;
+                this.probeMessage = `Hermit could not examine this machine: ${displayError(error)}`;
                 this.probeRetrySchedule();
             } finally {
                 if (this.probeRunId === runId) this.probing = undefined;
@@ -1426,13 +1426,13 @@ function registrationRefusal(error: unknown): string | undefined {
         case "path_missing":
             return "That folder no longer exists. Choose one that does.";
         case "path_inaccessible":
-            return "Happy Agent cannot read that folder. Choose one you have access to.";
+            return "Hermit Agent cannot read that folder. Choose one you have access to.";
         case "managed_workspace_unavailable":
-            return "Happy Agent cannot prepare workspaces for that repository yet. Choose another project to start with.";
+            return "Hermit Agent cannot prepare workspaces for that repository yet. Choose another project to start with.";
         case "invalid_request":
-            return "Happy Agent did not accept how Happy asked for that project, so nothing was registered. Try choosing the folder again.";
+            return "Hermit Agent did not accept how Hermit asked for that project, so nothing was registered. Try choosing the folder again.";
         case "project_id_conflict":
-            return "Happy Agent is already using the identity Happy chose for that project, so nothing was registered. Try choosing the folder again.";
+            return "Hermit Agent is already using the identity Hermit chose for that project, so nothing was registered. Try choosing the folder again.";
     }
 }
 

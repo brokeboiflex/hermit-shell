@@ -142,7 +142,7 @@ it("opens a larger picture for cropping than the daemon would store, within a de
     // A file with the right signature that the engine still cannot decode.
     expect(
         happyAgentProfilePhotoSourceError(new DOMException("bad", "InvalidStateError")).message,
-    ).toBe("Happy could not read this picture. Try a different PNG, JPEG, or WebP file.");
+    ).toBe("Hermit could not read this picture. Try a different PNG, JPEG, or WebP file.");
     const own = new UserError("Already displayable.");
     expect(happyAgentProfilePhotoSourceError(own)).toBe(own);
 });
@@ -157,13 +157,13 @@ it("explains each refusal in words the reader can act on", () => {
         "The profile photo must be no larger than 8 MiB.",
     );
     expect(happyAgentProfilePhotoError(refused(401), "upload").message).toBe(
-        "Happy Agent has no saved profile for you yet. Save your name first.",
+        "Hermit Agent has no saved profile for you yet. Save your name first.",
     );
     expect(happyAgentProfilePhotoError(refused(500), "upload").message).toBe(
-        "Happy Agent could not read this image. Try a different PNG, JPEG, or WebP file.",
+        "Hermit Agent could not read this image. Try a different PNG, JPEG, or WebP file.",
     );
     expect(happyAgentProfilePhotoError(refused(500), "removal").message).toBe(
-        "Happy Agent could not remove the photo.",
+        "Hermit Agent could not remove the photo.",
     );
     // The daemon's own words already say what was wrong with the request.
     expect(
@@ -173,7 +173,7 @@ it("explains each refusal in words the reader can act on", () => {
         ).message,
     ).toBe("The profile photo must be a PNG, JPEG, or WebP image.");
     expect(happyAgentProfilePhotoError(new TypeError("Failed to fetch"), "removal").message).toBe(
-        "Happy Agent is unreachable. Try again once it is back.",
+        "Hermit Agent is unreachable. Try again once it is back.",
     );
     const own = new UserError("Already displayable.");
     expect(happyAgentProfilePhotoError(own, "upload")).toBe(own);

@@ -40,7 +40,7 @@ const windows = [
 const pitch: readonly WelcomeSlide[] = [
     {
         art: { kind: "logo" },
-        copy: "Happy is open source, so anyone can check what it does. Run it on hardware you trust, and reach it from your phone with end-to-end encryption.",
+        copy: "Hermit is open source, so anyone can check what it does. Run it on hardware you trust, and reach it from your phone with end-to-end encryption.",
         id: "happy",
         title: "Work with AI as a team. Safely.",
     },
@@ -274,7 +274,7 @@ const screens: readonly {
     },
     {
         id: "setup-downloading",
-        label: "Setup · downloading Happy Agent",
+        label: "Setup · downloading Hermit Agent",
         render: () =>
             onboarding({
                 kind: "agent-setup",
@@ -286,7 +286,7 @@ const screens: readonly {
     },
     {
         id: "setup-starting",
-        label: "Setup · starting Happy Agent",
+        label: "Setup · starting Hermit Agent",
         render: () => onboarding({ kind: "agent-setup", phase: { kind: "starting" } }),
     },
     {
@@ -584,7 +584,7 @@ export function OnboardingFlowPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="First run as one happy path, every screen at the window Happy opens at and at its minimum window. Each viewport is named for `pnpm blueprint:screens`."
+            summary="First run as one happy path, every screen at the window Hermit opens at and at its minimum window. Each viewport is named for `pnpm blueprint:screens`."
             title="Onboarding flow"
         >
             {windows.flatMap((window) =>

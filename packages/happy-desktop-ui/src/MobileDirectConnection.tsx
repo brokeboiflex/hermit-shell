@@ -200,8 +200,8 @@ function DirectPairingBody(props: MobileDirectPairingPanelProps & { readonly blo
     if (connector.kind === "unsupported")
         return (
             <PairingNote
-                detail="Update Happy Agent on this computer to connect a phone directly."
-                title="Needs a newer Happy Agent"
+                detail="Update Hermit Agent on this computer to connect a phone directly."
+                title="Needs a newer Hermit Agent"
             />
         );
     if (connector.kind === "read-failed")
@@ -218,7 +218,7 @@ function DirectPairingBody(props: MobileDirectPairingPanelProps & { readonly blo
     if (status === "disabled")
         return (
             <PairingNote
-                detail="It is turned off in this Happy Agent's happy.toml."
+                detail="It is turned off in this Hermit Agent's happy.toml."
                 title="Direct connection is off"
             />
         );
@@ -240,7 +240,7 @@ function DirectPairingBody(props: MobileDirectPairingPanelProps & { readonly blo
             );
         return (
             <PairingNote
-                detail="Show a code to scan with Happy on your phone."
+                detail="Show a code to scan with Hermit on your phone."
                 title="Connect a phone"
             >
                 <Button
@@ -668,7 +668,7 @@ const SOCKET_STATES: Record<
     disabled: {
         label: "Off",
         variant: "neutral",
-        description: "Turned off in this Happy Agent's happy.toml.",
+        description: "Turned off in this Hermit Agent's happy.toml.",
     },
     closed: {
         label: "Not in use",
@@ -723,7 +723,7 @@ export function MobileDirectConnectionSection(props: MobileDirectConnectionSecti
                       label: "Unavailable",
                       variant: "neutral" as const,
                       description:
-                          "This Happy Agent is too old for direct connection. Update it to connect phones directly.",
+                          "This Hermit Agent is too old for direct connection. Update it to connect phones directly.",
                   }
                 : {
                       label: "Unavailable",

@@ -212,7 +212,7 @@ export function HappyAgentDevicesPanelPage() {
             </Specimen>
 
             <Specimen
-                detail="before Happy Agent and this Mac have answered"
+                detail="before Hermit Agent and this Mac have answered"
                 label="Checking"
                 number="03"
                 stage="surface"
@@ -239,7 +239,7 @@ export function HappyAgentDevicesPanelPage() {
             </Specimen>
 
             <Specimen
-                detail="the workspace's Happy Agent predates bridges"
+                detail="the workspace's Hermit Agent predates bridges"
                 label="Unsupported"
                 number="06"
                 stage="surface"

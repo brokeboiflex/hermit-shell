@@ -68,7 +68,7 @@ function TranscriptWindow(props: { readonly theme: (typeof themes)[number] }) {
                     dock={
                         <ConversationDock
                             composer={COMPOSER}
-                            composerPlaceholder="Message Happy…"
+                            composerPlaceholder="Message Hermit…"
                             onComposerSend={noop}
                             onComposerValueChange={noop}
                             running={false}

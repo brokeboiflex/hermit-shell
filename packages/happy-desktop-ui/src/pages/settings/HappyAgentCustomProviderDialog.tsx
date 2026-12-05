@@ -337,7 +337,7 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
                     fullWidth
                     hint={
                         OFFERED.has(draft.protocol)
-                            ? "How Happy talks to the endpoint."
+                            ? "How Hermit talks to the endpoint."
                             : "This server doesn’t serve this protocol yet, so the provider offers no models."
                     }
                     label="Protocol"

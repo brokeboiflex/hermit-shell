@@ -354,7 +354,7 @@ export function HappyAgentFeedBlueprintPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="What happened on a Happy Agent, for one reader: new tasks, bots, Surfaces, and artifacts, and changes to them, newest change first. Unseen changes fold into one entry per subject; an artifact with a cover or a summary is a post, its long summary opened in place; Highlights keeps the artifacts and tasks; the places activity gathers from can be muted, followed, or peeked into."
+            summary="What happened on a Hermit Agent, for one reader: new tasks, bots, Surfaces, and artifacts, and changes to them, newest change first. Unseen changes fold into one entry per subject; an artifact with a cover or a summary is a post, its long summary opened in place; Highlights keeps the artifacts and tasks; the places activity gathers from can be muted, followed, or peeked into."
             title="HappyAgentFeed"
         >
             <FullScreenSpecimen
@@ -512,7 +512,7 @@ export function HappyAgentFeedBlueprintPage() {
                     {...base}
                     feed={{
                         ...ready(lead),
-                        error: "The Happy Agent did not answer. It will be asked again.",
+                        error: "The Hermit Agent did not answer. It will be asked again.",
                         hasMore: true,
                         loadingMore: true,
                     }}

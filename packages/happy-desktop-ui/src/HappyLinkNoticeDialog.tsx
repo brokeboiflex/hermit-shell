@@ -51,7 +51,7 @@ function present(props: HappyLinkNoticeDialogProps): {
         case "unknownServer":
             return {
                 title: "Server not connected",
-                body: "This link belongs to a Happy server you’re not connected to.",
+                body: "This link belongs to a Hermit server you’re not connected to.",
             };
         case "unreachable":
             return {
@@ -61,7 +61,7 @@ function present(props: HappyLinkNoticeDialogProps): {
         case "unsupported":
             return {
                 title: "Couldn’t open the link",
-                body: "This link can’t be opened in Happy for desktop.",
+                body: "This link can’t be opened in Hermit for desktop.",
             };
     }
 }

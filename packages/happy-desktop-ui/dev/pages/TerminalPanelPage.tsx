@@ -77,11 +77,11 @@ export function TerminalPanelPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Resizable interactive terminal dock rendering the Happy Agent binary-protocol grid."
+            summary="Resizable interactive terminal dock rendering the Hermit Agent binary-protocol grid."
             title="Terminal panel"
         >
             <Specimen
-                detail="connected · 80 × 24 · styled Happy Agent grid cells with cursor · no chrome above the grid"
+                detail="connected · 80 × 24 · styled Hermit Agent grid cells with cursor · no chrome above the grid"
                 label="Connected"
                 number="01"
                 stage="app"
@@ -91,8 +91,8 @@ export function TerminalPanelPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="Happy Agent reconnecting · PTY status retained · grid mounted read-only"
-                label="Happy Agent reconnecting"
+                detail="Hermit Agent reconnecting · PTY status retained · grid mounted read-only"
+                label="Hermit Agent reconnecting"
                 number="02"
                 stage="app"
             >
@@ -108,8 +108,8 @@ export function TerminalPanelPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="Happy Agent unavailable · reason in context · selection, copy, scroll, and links retained"
-                label="Happy Agent unavailable"
+                detail="Hermit Agent unavailable · reason in context · selection, copy, scroll, and links retained"
+                label="Hermit Agent unavailable"
                 number="03"
                 stage="app"
             >

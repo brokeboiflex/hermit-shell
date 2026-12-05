@@ -54,7 +54,7 @@ export function HappyAgentProfilerSettings(props: HappyAgentProfilerSettingsProp
             ) : null}
             {unavailable ? (
                 <Banner tone="neutral" title="Electron desktop only">
-                    Native tracing and process metrics are available in Happy’s Electron desktop
+                    Native tracing and process metrics are available in Hermit’s Electron desktop
                     window.
                 </Banner>
             ) : null}

@@ -64,7 +64,7 @@ const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za
 
 function versionParse(version: string): { core: bigint[]; prerelease: string[] } {
     const match = VERSION_PATTERN.exec(version);
-    if (!match) throw new Error(`Happy Agent version is invalid: ${version}`);
+    if (!match) throw new Error(`Hermit Agent version is invalid: ${version}`);
     return {
         core: [BigInt(match[1]!), BigInt(match[2]!), BigInt(match[3]!)],
         prerelease: match[4]?.split(".") ?? [],

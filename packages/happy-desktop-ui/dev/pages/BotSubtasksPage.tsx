@@ -51,7 +51,7 @@ const items: SidebarItem[] = [
         depth: 1,
         kind: "workspace",
         label: "Research the new API",
-        contextAvatars: [{ id: "happy", label: "Project: Happy", initials: "H" }],
+        contextAvatars: [{ id: "happy", label: "Project: Hermit", initials: "H" }],
         changeStats: { added: 3, deleted: 0 },
     },
 ];
@@ -74,7 +74,7 @@ export function BotSubtasksPage() {
                 <div style={{ display: "flex", width: 320, height: 600 }}>
                     <Sidebar
                         style={{ width: "100%" }}
-                        title="Happy"
+                        title="Hermit"
                         activeItemId={selected}
                         onItemSelect={setSelected}
                         onItemCollapseToggle={(id) =>
@@ -111,7 +111,7 @@ export function BotSubtasksPage() {
                                     {
                                         id: "happy",
                                         kind: "project",
-                                        label: "Happy",
+                                        label: "Hermit",
                                         initials: "H",
                                         changeStats: { added: 99, deleted: 0 },
                                     },

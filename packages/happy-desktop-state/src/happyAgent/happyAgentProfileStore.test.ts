@@ -217,7 +217,7 @@ it("keeps the crop open with the reason when the photo is refused, and tries aga
     expect(h.store.get()).toMatchObject({
         photoCrop: { imageUrl: "blob:picked-1" },
         photoError:
-            "Happy Agent could not read this image. Try a different PNG, JPEG, or WebP file.",
+            "Hermit Agent could not read this image. Try a different PNG, JPEG, or WebP file.",
     });
     expect(h.store.get().photoActivity).toBeUndefined();
     expect(h.codec.opened[0]!.closed).toBe(false);
@@ -261,7 +261,7 @@ it("refuses a picture it cannot open before any crop is shown", async () => {
     h.codec.refuse(new DOMException("The source image could not be decoded.", "InvalidStateError"));
     await h.store.photoChoose(picked());
     expect(h.store.get()).toMatchObject({
-        photoError: "Happy could not read this picture. Try a different PNG, JPEG, or WebP file.",
+        photoError: "Hermit could not read this picture. Try a different PNG, JPEG, or WebP file.",
     });
     expect(h.store.get().photoCrop).toBeUndefined();
     expect(h.store.get().photoActivity).toBeUndefined();

@@ -96,18 +96,18 @@ function availabilityProject(
     link?: HappyAgentAvailabilityLink,
 ): HappyAgentAvailabilitySnapshot {
     if (link?.status === "error") {
-        const detail = link.message ?? "This Happy Agent reported an error.";
+        const detail = link.message ?? "This Hermit Agent reported an error.";
         return {
             message: materialized ? `${detail} Showing the last confirmed state.` : detail,
             online: false,
-            refusal: `This Happy Agent is unavailable. ${detail}`,
+            refusal: `This Hermit Agent is unavailable. ${detail}`,
             stale: materialized,
             state: "error",
         };
     }
 
     if (link?.status === "disconnected") {
-        const detail = link.message ?? "This Happy Agent is offline.";
+        const detail = link.message ?? "This Hermit Agent is offline.";
         return {
             message: materialized
                 ? `${detail} Showing the last confirmed state while reconnecting automatically.`
@@ -120,13 +120,13 @@ function availabilityProject(
     }
 
     if (link?.status === "connecting") {
-        const detail = link.message ?? "Connecting to this Happy Agent.";
+        const detail = link.message ?? "Connecting to this Hermit Agent.";
         return {
             message: materialized ? `${detail} Showing the last confirmed state.` : detail,
             online: false,
             refusal: materialized
-                ? "This Happy Agent is reconnecting."
-                : "This Happy Agent is still connecting.",
+                ? "This Hermit Agent is reconnecting."
+                : "This Hermit Agent is still connecting.",
             stale: materialized,
             state: materialized ? "reconnecting" : "connecting",
         };
@@ -135,19 +135,19 @@ function availabilityProject(
     if (snapshot.connection === "connected" && snapshot.daemon === "ready")
         return {
             message: snapshot.version
-                ? `Happy Agent ${snapshot.version} is online.`
-                : "Happy Agent is online.",
+                ? `Hermit Agent ${snapshot.version} is online.`
+                : "Hermit Agent is online.",
             online: true,
             stale: false,
             state: "online",
         };
 
     if (snapshot.connection === "connected" && snapshot.daemon === "error") {
-        const detail = snapshot.message ?? "The Happy Agent daemon reported an error.";
+        const detail = snapshot.message ?? "The Hermit Agent daemon reported an error.";
         return {
             message: detail,
             online: false,
-            refusal: `This Happy Agent is unavailable. ${detail}`,
+            refusal: `This Hermit Agent is unavailable. ${detail}`,
             stale: materialized,
             state: "error",
         };
@@ -167,19 +167,19 @@ function availabilityProject(
         return {
             message:
                 snapshot.connection === "disconnected"
-                    ? "Waiting for this Happy Agent to become reachable."
-                    : "Connecting to this Happy Agent…",
+                    ? "Waiting for this Hermit Agent to become reachable."
+                    : "Connecting to this Hermit Agent…",
             online: false,
-            refusal: "This Happy Agent is still connecting.",
+            refusal: "This Hermit Agent is still connecting.",
             stale: false,
             state: "connecting",
         };
 
     if (snapshot.connection === "connecting" || snapshot.daemon === "starting")
         return {
-            message: "Reconnecting to this Happy Agent. Showing the last confirmed state.",
+            message: "Reconnecting to this Hermit Agent. Showing the last confirmed state.",
             online: false,
-            refusal: "This Happy Agent is reconnecting.",
+            refusal: "This Hermit Agent is reconnecting.",
             stale: true,
             state: "reconnecting",
         };
@@ -187,10 +187,10 @@ function availabilityProject(
     return {
         message:
             snapshot.attempt > 1
-                ? `This Happy Agent is offline. Reconnect attempt ${snapshot.attempt} is automatic.`
-                : "This Happy Agent is offline. Reconnecting automatically.",
+                ? `This Hermit Agent is offline. Reconnect attempt ${snapshot.attempt} is automatic.`
+                : "This Hermit Agent is offline. Reconnecting automatically.",
         online: false,
-        refusal: "This Happy Agent is offline. Reconnecting automatically.",
+        refusal: "This Hermit Agent is offline. Reconnecting automatically.",
         stale: true,
         state: "offline",
     };

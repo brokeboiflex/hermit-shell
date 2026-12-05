@@ -21,7 +21,7 @@ const LONG_NAME =
 
 /** A reason no build knows yet: the Happy Agent's own sentence is all there is. */
 const UNKNOWN_REASON =
-    "The other device answered with a pairing step this version does not know, at 100.72.10.5:24780, 192.168.1.20:24780 and fd7a:115c:a1e0::5:24780. Update both devices to the same version of Happy Agent, create a new code on the device that invites, and try again from the device that joins.";
+    "The other device answered with a pairing step this version does not know, at 100.72.10.5:24780, 192.168.1.20:24780 and fd7a:115c:a1e0::5:24780. Update both devices to the same version of Hermit Agent, create a new code on the device that invites, and try again from the device that joins.";
 
 function show(shown: HappyAgentDeviceCodeShown): HappyAgentDeviceAdding {
     return { side: "show", shown, code: "", entered: { status: "idle" } };
@@ -53,7 +53,7 @@ const screens: readonly Screen[] = [
     {
         name: "show-idle",
         label: "Show a code, before one is asked for",
-        detail: "Opening the dialog asks nothing of the Happy Agent; the system prompt is announced first",
+        detail: "Opening the dialog asks nothing of the Hermit Agent; the system prompt is announced first",
         adding: show({ status: "idle" }),
     },
     {
@@ -96,7 +96,10 @@ const screens: readonly Screen[] = [
         name: "show-code-cancel-failed",
         label: "The code could not be cancelled",
         detail: "It stays on show, with why",
-        adding: show({ ...open, cancelError: "The Happy Agent did not answer within 10 seconds." }),
+        adding: show({
+            ...open,
+            cancelError: "The Hermit Agent did not answer within 10 seconds.",
+        }),
     },
     {
         name: "show-joined",
@@ -119,7 +122,7 @@ const screens: readonly Screen[] = [
     {
         name: "show-closed",
         label: "The code stopped working",
-        detail: "The Happy Agent no longer holds it",
+        detail: "The Hermit Agent no longer holds it",
         adding: show({ status: "ended", cause: "closed" }),
     },
     {
@@ -138,15 +141,15 @@ const screens: readonly Screen[] = [
     {
         name: "show-failed-unknown",
         label: "No code, for a reason this build does not know",
-        detail: "The Happy Agent's own sentence, cut at four lines",
+        detail: "The Hermit Agent's own sentence, cut at four lines",
         adding: show({ status: "failed", failure: { reason: "other", message: UNKNOWN_REASON } }),
     },
     {
         name: "show-unavailable",
-        label: "Happy Agent unreachable",
+        label: "Hermit Agent unreachable",
         detail: "The action waits for the connection, and says why",
         adding: show({ status: "idle" }),
-        unavailable: "This computer’s Happy Agent is reconnecting.",
+        unavailable: "This computer’s Hermit Agent is reconnecting.",
     },
     {
         name: "enter-idle",
@@ -215,7 +218,7 @@ const screens: readonly Screen[] = [
     {
         name: "enter-failed-unknown",
         label: "Refused for a reason this build does not know",
-        detail: "The Happy Agent's own sentence, cut at four lines",
+        detail: "The Hermit Agent's own sentence, cut at four lines",
         adding: enter(deviceCodeFixture(139), {
             status: "failed",
             failure: { reason: "other", message: UNKNOWN_REASON },
@@ -234,7 +237,7 @@ const screens: readonly Screen[] = [
     {
         name: "enter-joined",
         label: "Linked",
-        detail: "The computer the Happy Agent answered with, already online",
+        detail: "The computer the Hermit Agent answered with, already online",
         adding: enter("", { status: "joined", name: "Steve’s Mac", online: true }),
     },
     {

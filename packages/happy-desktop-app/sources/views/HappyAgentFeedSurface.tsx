@@ -424,7 +424,7 @@ export function HappyAgentFeedSurface(props: {
     if (page.availability === "unsupported")
         return (
             <EmptyState
-                description="This Happy Agent does not track activity yet. Update it to see activity here."
+                description="This Hermit Agent does not track activity yet. Update it to see activity here."
                 icon="feed"
                 size="panel"
                 title="No activity here"

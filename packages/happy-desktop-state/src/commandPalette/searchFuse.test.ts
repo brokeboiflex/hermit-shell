@@ -57,7 +57,7 @@ it("passes the client's fusion cases", () => {
         expect(searchOrder(fusion.remote, fusion.local), fusion.name).toEqual(fusion.expected);
 });
 
-it("shows the local answer as it ranked itself until the Happy Agent answers", () => {
+it("shows the local answer as it ranked itself until the Hermit Agent answers", () => {
     const shown = searchFuse({
         local: [local("agent:a"), local("document:b"), local("todo:c")],
         held: [],

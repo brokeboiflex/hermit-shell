@@ -95,7 +95,7 @@ export function happyAgentGlobalSkillsStoreCreate(
                     skills.push(...page.skills);
                     const next = page.nextPageCursor ?? undefined;
                     if (next !== undefined && next === cursor)
-                        throw new Error("Happy Agent returned a repeating skills cursor.");
+                        throw new Error("Hermit Agent returned a repeating skills cursor.");
                     cursor = next;
                 } while (cursor !== undefined);
                 return skills;

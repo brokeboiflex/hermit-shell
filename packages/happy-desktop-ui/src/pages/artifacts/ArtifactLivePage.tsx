@@ -78,7 +78,7 @@ export function ArtifactLivePage(props: ArtifactLivePageProps) {
             ) : (
                 <>
                     <EmptyState
-                        description="It runs on the network of the agent that made it, which only the Happy desktop app can reach. Open it there to see it."
+                        description="It runs on the network of the agent that made it, which only the Hermit desktop app can reach. Open it there to see it."
                         icon="globe"
                         size="inline"
                         title="This live page can’t be shown here"

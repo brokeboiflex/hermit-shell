@@ -51,7 +51,7 @@ function VideoWindow(props: { readonly id: string; readonly mode: "light" | "dar
                     dock={
                         <ConversationDock
                             composer={COMPOSER}
-                            composerPlaceholder="Message Happy…"
+                            composerPlaceholder="Message Hermit…"
                             onComposerSend={noop}
                             onComposerValueChange={noop}
                             running={false}

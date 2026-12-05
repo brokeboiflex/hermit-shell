@@ -64,7 +64,7 @@ const screens: readonly Screen[] = [
     {
         name: "failed-unknown",
         label: "Refused for a reason this build does not know",
-        detail: "The Happy Agent's own sentence, cut at four lines",
+        detail: "The Hermit Agent's own sentence, cut at four lines",
         removal: {
             name: "Gaming PC",
             state: {
@@ -72,7 +72,7 @@ const screens: readonly Screen[] = [
                 failure: {
                     reason: "other",
                     message:
-                        "Only the owner of this Happy Agent may remove a computer. Ask them to do it, or to make you an owner. Until then the computer stays linked with this one, shares its work and files with it, and can still be woken from this page by anyone who is allowed to.",
+                        "Only the owner of this Hermit Agent may remove a computer. Ask them to do it, or to make you an owner. Until then the computer stays linked with this one, shares its work and files with it, and can still be woken from this page by anyone who is allowed to.",
                 },
             },
         },
@@ -92,10 +92,10 @@ const screens: readonly Screen[] = [
     },
     {
         name: "unavailable",
-        label: "Happy Agent unreachable",
+        label: "Hermit Agent unreachable",
         detail: "Remove waits for the connection",
         removal: { name: "Gaming PC", state: { status: "confirming" } },
-        unavailable: "This computer’s Happy Agent is reconnecting.",
+        unavailable: "This computer’s Hermit Agent is reconnecting.",
     },
     {
         name: "untold-unreachable",

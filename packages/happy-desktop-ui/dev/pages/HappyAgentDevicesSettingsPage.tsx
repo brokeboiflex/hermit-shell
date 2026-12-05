@@ -207,7 +207,7 @@ const everyState: readonly HappyAgentLinkedDevice[] = [
         wake: {
             status: "failed",
             message:
-                "Only the owner of this Happy Agent may wake a computer. Ask them to do it, or to make you an owner.",
+                "Only the owner of this Hermit Agent may wake a computer. Ask them to do it, or to make you an owner.",
         },
     },
     { ...pcOffline, id: "unwakeable", wakeable: false },
@@ -344,7 +344,7 @@ const longTransfer = transfer("long", {
     destination:
         "/Users/steve/Downloads/final-delivery-2026-11-28-client-review-round-three-with-every-alternate-crop-and-colour-grade.zip",
     status: "failed",
-    reason: "The other computer closed the connection while sending part 7 of 12, after it had waited for the disk to catch up for longer than the Happy Agent is willing to wait.",
+    reason: "The other computer closed the connection while sending part 7 of 12, after it had waited for the disk to catch up for longer than the Hermit Agent is willing to wait.",
     filesDone: 1,
     filesFailed: 1,
     filesTotal: 1,
@@ -419,7 +419,7 @@ const screens: readonly Screen[] = [
     },
     {
         name: "unsupported",
-        label: "Happy Agent without devices",
+        label: "Hermit Agent without devices",
         detail: "Its health does not report the capability",
         devices: { kind: "unsupported" },
     },
@@ -427,7 +427,7 @@ const screens: readonly Screen[] = [
         name: "read-failed",
         label: "Read failed",
         detail: "The list could not be read; it is asked for again by itself",
-        devices: { kind: "read-failed", message: "The Happy Agent did not answer. Trying again." },
+        devices: { kind: "read-failed", message: "The Hermit Agent did not answer. Trying again." },
     },
     {
         name: "empty",
@@ -453,7 +453,7 @@ const screens: readonly Screen[] = [
     {
         name: "mixed",
         label: "Online and offline",
-        detail: "Remove where the Happy Agent can; a lock on the two from the settings file",
+        detail: "Remove where the Hermit Agent can; a lock on the two from the settings file",
         devices: {
             kind: "ready",
             self,
@@ -511,10 +511,10 @@ const screens: readonly Screen[] = [
     },
     {
         name: "unavailable",
-        label: "Happy Agent unreachable",
+        label: "Hermit Agent unreachable",
         detail: "What is known stays; adding, removing and waking wait for the connection",
         devices: { kind: "ready", self, linked: [nasOnline, pcOffline], linkable: true },
-        unavailable: "This computer’s Happy Agent is reconnecting.",
+        unavailable: "This computer’s Hermit Agent is reconnecting.",
         height: 900,
     },
     {
@@ -535,7 +535,7 @@ const screens: readonly Screen[] = [
     },
     {
         name: "without-linking",
-        label: "Happy Agent that cannot link",
+        label: "Hermit Agent that cannot link",
         detail: "It lists and wakes; Add device and Remove are left out, not shown broken",
         devices: { kind: "ready", self, linked: [nasOnline, pcOffline] },
         narrow: true,
@@ -565,7 +565,7 @@ const screens: readonly Screen[] = [
     {
         name: "transfers-loading",
         label: "Transfers, reading",
-        detail: "The group is there as soon as the Happy Agent says it keeps transfers",
+        detail: "The group is there as soon as the Hermit Agent says it keeps transfers",
         devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
         transfers: { kind: "loading" },
         height: 900,
@@ -577,7 +577,7 @@ const screens: readonly Screen[] = [
         devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
         transfers: {
             kind: "read-failed",
-            message: "The Happy Agent did not answer. Trying again.",
+            message: "The Hermit Agent did not answer. Trying again.",
         },
         height: 900,
     },
@@ -592,7 +592,7 @@ const screens: readonly Screen[] = [
     },
     {
         name: "transfers-unsupported",
-        label: "Happy Agent without transfers",
+        label: "Hermit Agent without transfers",
         detail: "No capability, no group: the page is as it was",
         devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
         height: 900,
@@ -626,14 +626,14 @@ const screens: readonly Screen[] = [
     {
         name: "transfers-cancel-failed",
         label: "Cancel refused",
-        detail: "The reason in the Happy Agent’s words; Cancel can be tried again",
+        detail: "The reason in the Hermit Agent’s words; Cancel can be tried again",
         devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
         transfers: ready([
             {
                 ...moving,
                 cancel: {
                     status: "failed",
-                    message: "Only the owner of this Happy Agent may cancel a transfer.",
+                    message: "Only the owner of this Hermit Agent may cancel a transfer.",
                 },
             },
             done,
@@ -661,17 +661,17 @@ const screens: readonly Screen[] = [
     },
     {
         name: "transfers-unavailable",
-        label: "Transfers, Happy Agent unreachable",
+        label: "Transfers, Hermit Agent unreachable",
         detail: "Cancel waits for the connection",
         devices: { kind: "ready", self, linked: [pcOnline], linkable: true },
         transfers: ready([moving, done]),
-        unavailable: "This computer’s Happy Agent is reconnecting.",
+        unavailable: "This computer’s Hermit Agent is reconnecting.",
         height: 900,
     },
     {
         name: "add-show",
         label: "Add device, before a code",
-        detail: "The dialog over the page; nothing is asked of the Happy Agent yet",
+        detail: "The dialog over the page; nothing is asked of the Hermit Agent yet",
         devices: { kind: "ready", self, linked: [], linkable: true },
         adding: { side: "show", shown: { status: "idle" }, code: "", entered: { status: "idle" } },
         narrow: true,

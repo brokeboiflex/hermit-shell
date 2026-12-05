@@ -91,10 +91,10 @@ export function serverCompatibility(
 export function describeServerCompatibility(compatibility: ServerCompatibility): string {
     if (compatibility.status === "server_outdated") {
         if (compatibility.serverProtocolVersion < compatibility.minimumSupportedProtocolVersion)
-            return `Happy Agent on this machine is version ${compatibility.serverVersion}, but this build of Happy requires a more recent version.`;
-        return `Happy Agent on this machine is version ${compatibility.serverVersion}, but this build of Happy needs at least version ${compatibility.minimumSupportedVersion}.`;
+            return `Hermit Agent on this machine is version ${compatibility.serverVersion}, but this build of Hermit requires a more recent version.`;
+        return `Hermit Agent on this machine is version ${compatibility.serverVersion}, but this build of Hermit needs at least version ${compatibility.minimumSupportedVersion}.`;
     }
     return compatibility.status === "compatible"
-        ? "The Happy Agent server is compatible."
-        : "The Happy Agent server compatibility check is still in progress.";
+        ? "The Hermit Agent server is compatible."
+        : "The Hermit Agent server compatibility check is still in progress.";
 }

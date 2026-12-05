@@ -280,7 +280,7 @@ export function happyAgentProfileSourceCreate(
                 const projected = profileProject(updated.profile);
                 if (projected === undefined)
                     throw new UserError(
-                        "Happy Agent saved an empty profile. Add a name and email, then try again.",
+                        "Hermit Agent saved an empty profile. Add a name and email, then try again.",
                     );
                 onSaved();
                 return projected;

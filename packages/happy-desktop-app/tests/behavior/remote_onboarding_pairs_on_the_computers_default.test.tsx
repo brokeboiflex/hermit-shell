@@ -142,7 +142,7 @@ it.each([
     ["mac", "direct"],
     ["win", "relay"],
     ["linux", "relay"],
-] as const)("opens a remote Happy Agent's pairing page on %s's default, %s", (os, method) => {
+] as const)("opens a remote Hermit Agent's pairing page on %s's default, %s", (os, method) => {
     const { view, shown, pressed } = boundary(os);
     expect(shown()).toEqual([method]);
     expect(pressed()).toBe(method);

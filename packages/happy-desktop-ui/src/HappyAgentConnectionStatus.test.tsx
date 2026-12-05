@@ -33,7 +33,7 @@ it("shows the probe loader while the transport is still connecting", async () =>
     ).toBe("connecting");
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-label"]').element.textContent,
-    ).toBe("Connecting to Happy Agent");
+    ).toBe("Connecting to Hermit Agent");
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-progress"]').element
             .textContent,
@@ -71,7 +71,7 @@ it("reports daemon boot as a loading state distinct from transport connection", 
     ).toBe("starting");
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-label"]').element.textContent,
-    ).toBe("Starting Happy Agent");
+    ).toBe("Starting Hermit Agent");
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-progress"]').element
             .textContent,
@@ -98,7 +98,7 @@ it("counts reconnect attempts and retries on demand while disconnected", async (
 
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-label"]').element.textContent,
-    ).toBe("Reconnecting to Happy Agent");
+    ).toBe("Reconnecting to Hermit Agent");
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-progress"]').element
             .textContent,
@@ -132,7 +132,7 @@ it("uses singular reconnect copy on the first attempt", async () => {
 
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-label"]').element.textContent,
-    ).toBe("Reconnecting to Happy Agent");
+    ).toBe("Reconnecting to Hermit Agent");
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-progress"]').element
             .textContent,
@@ -161,7 +161,7 @@ it("offers an explicit retry control when a reachable daemon reports an error", 
 
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-label"]').element.textContent,
-    ).toBe("Happy Agent needs attention");
+    ).toBe("Hermit Agent needs attention");
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-progress"]').element
             .textContent,
@@ -195,7 +195,7 @@ it("confirms the connected daemon version without offering a retry", async () =>
 
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-label"]').element.textContent,
-    ).toBe("Happy Agent is ready");
+    ).toBe("Hermit Agent is ready");
     expect(
         view.$('[data-happy-desktop-ui="happy-agent-connection-status-progress"]').element
             .textContent,

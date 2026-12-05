@@ -6,7 +6,7 @@ import { ComponentPage, DimensionRule, Specimen } from "../kit";
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-171";
 
-const readme = `# Happy file viewer
+const readme = `# Hermit file viewer
 
 Opening a file shows the file. A Markdown document reads as a document — on a
 reading measure, in the document type ramp — rather than as a wall of source.
@@ -55,7 +55,7 @@ const short = `## Release notes
 Two paragraphs and a list is the ordinary case, and it should look composed at
 any width the panel is dragged to.
 
-1. Files open inside Happy
+1. Files open inside Hermit
 2. Markdown renders
 3. Chat links reuse the same viewer
 `;

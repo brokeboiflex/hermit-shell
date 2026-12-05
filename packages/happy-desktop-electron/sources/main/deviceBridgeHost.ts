@@ -123,11 +123,11 @@ function failureOf(error: unknown): BridgeFailure {
     }
     const code = (error as { readonly code?: unknown } | undefined)?.code;
     if (code === "ECONNREFUSED" || code === "ENOENT")
-        return new BridgeFailure("Happy Agent is not running.", false);
+        return new BridgeFailure("Hermit Agent is not running.", false);
     return new BridgeFailure(
         error instanceof Error && error.message.length > 0
             ? error.message
-            : "The connection to Happy Agent failed.",
+            : "The connection to Hermit Agent failed.",
         false,
     );
 }
@@ -168,7 +168,7 @@ function usbEndingOf(code: number, reason: string, closing: boolean): Ending {
         case CLOSE_NORMAL:
             return { kind: "ended" };
         case CLOSE_SHUTDOWN:
-            return { kind: "dropped", message: "Happy Agent is restarting." };
+            return { kind: "dropped", message: "Hermit Agent is restarting." };
         case CLOSE_PROTOCOL:
             return {
                 kind: "refused",
@@ -201,7 +201,7 @@ function usbEndingOf(code: number, reason: string, closing: boolean): Ending {
 
 function portEndingOf(code: number, reason: string, closing: boolean): Ending {
     if (closing || code === CLOSE_NORMAL) return { kind: "ended" };
-    if (code === CLOSE_SHUTDOWN) return { kind: "dropped", message: "Happy Agent is restarting." };
+    if (code === CLOSE_SHUTDOWN) return { kind: "dropped", message: "Hermit Agent is restarting." };
     if (code === CLOSE_PROTOCOL)
         return { kind: "refused", message: reason || "The workspace broke off the bridge." };
     return { kind: "dropped", message: "The connection to the workspace was lost." };
@@ -333,7 +333,7 @@ export function deviceBridgeHostCreate(
     let closed = false;
 
     const clientFor = (connectionId: string | undefined): DeviceBridgeClient => {
-        if (!root) throw new BridgeFailure("Happy Agent is not connected yet.", false);
+        if (!root) throw new BridgeFailure("Hermit Agent is not connected yet.", false);
         return connectionId === undefined ? root : root.connection(connectionId);
     };
 
@@ -355,7 +355,7 @@ export function deviceBridgeHostCreate(
     };
 
     const assertOpen = (): void => {
-        if (closed) throw new Error("Happy is quitting.");
+        if (closed) throw new Error("Hermit is quitting.");
     };
 
     const usbAttach = async (
@@ -462,7 +462,7 @@ export function deviceBridgeHostCreate(
                         finish({
                             kind: "refused",
                             message:
-                                "Happy Agent sent the device's connection something unexpected.",
+                                "Hermit Agent sent the device's connection something unexpected.",
                         });
                         return;
                     }
@@ -680,7 +680,7 @@ export function deviceBridgeHostCreate(
         });
         if (closed) {
             listener.close();
-            throw new Error("Happy is quitting.");
+            throw new Error("Hermit is quitting.");
         }
         held.set(id, {
             id,

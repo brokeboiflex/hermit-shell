@@ -610,7 +610,7 @@ export class HappyAgentDaemonClient {
         const { version } = await this.health(signal);
         if (version.protocol < BROWSER_NETWORK_PROTOCOL)
             throw new Error(
-                `Happy Agent ${version.daemon} (protocol ${String(version.protocol)}) cannot open a workspace browser; it needs protocol ${String(BROWSER_NETWORK_PROTOCOL)}.`,
+                `Hermit Agent ${version.daemon} (protocol ${String(version.protocol)}) cannot open a workspace browser; it needs protocol ${String(BROWSER_NETWORK_PROTOCOL)}.`,
             );
         const response: unknown = await this.#client.getWorkspaceAgentNetwork(
             workspaceId as Cuid2,
@@ -618,7 +618,7 @@ export class HappyAgentDaemonClient {
             signal ? { signal } : undefined,
         );
         if (!Value.Check(workspaceAgentNetworkResponseSchema, response))
-            throw new Error("Happy Agent described an invalid browser network.");
+            throw new Error("Hermit Agent described an invalid browser network.");
         return response.networkId;
     }
 
@@ -715,7 +715,7 @@ export class HappyAgentDaemonClient {
                     signal?.aborted
                         ? error
                         : new Error(
-                              `Happy Agent closed the proxy tunnel without answering (${error.message}).`,
+                              `Hermit Agent closed the proxy tunnel without answering (${error.message}).`,
                               { cause: error },
                           ),
                 );
@@ -869,7 +869,7 @@ export class HappyAgentDaemonClient {
                             ? new HappyAgentRemoteSignInRequiredError()
                             : new HappyAgentDaemonHttpError(
                                   response.statusCode ?? 500,
-                                  "The Happy Agent terminal attachment was refused.",
+                                  "The Hermit Agent terminal attachment was refused.",
                               ),
                     ),
                 );
@@ -998,7 +998,7 @@ export class HappyAgentBridgeRefusedError extends HappyAgentDaemonHttpError {
 
 function happyAgentBridgeRefusal(statusCode: number, body: string): HappyAgentBridgeRefusedError {
     let code: string | undefined;
-    let message = `Happy Agent refused the bridge (${String(statusCode)}).`;
+    let message = `Hermit Agent refused the bridge (${String(statusCode)}).`;
     try {
         const value = JSON.parse(body) as {
             readonly code?: unknown;
@@ -1081,7 +1081,7 @@ function happyAgentProxyRefusal(statusCode: number, body: string): HappyAgentDae
         .slice(0, 300);
     return new HappyAgentDaemonHttpError(
         statusCode,
-        `Happy Agent refused the proxy tunnel (${String(statusCode)})${detail ? `: ${detail}` : "."}`,
+        `Hermit Agent refused the proxy tunnel (${String(statusCode)})${detail ? `: ${detail}` : "."}`,
     );
 }
 
@@ -1115,18 +1115,18 @@ function happyAgentPath(path: string): string {
     try {
         parsed = new URL(path, "http://happy");
     } catch {
-        throw new Error("The Happy Agent request path is invalid.");
+        throw new Error("The Hermit Agent request path is invalid.");
     }
     if (
         parsed.origin !== "http://happy" ||
         (parsed.pathname !== "/v0" && !parsed.pathname.startsWith("/v0/"))
     )
-        throw new Error("Only Happy Agent /v0 routes may cross the desktop bridge.");
+        throw new Error("Only Hermit Agent /v0 routes may cross the desktop bridge.");
     return `${parsed.pathname}${parsed.search}`;
 }
 
 function abortedError(): Error {
-    return new Error("The Happy Agent request was aborted.");
+    return new Error("The Hermit Agent request was aborted.");
 }
 
 async function unixSocketFetch(

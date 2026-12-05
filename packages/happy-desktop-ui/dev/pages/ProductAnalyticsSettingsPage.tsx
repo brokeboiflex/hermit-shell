@@ -44,7 +44,7 @@ export function ProductAnalyticsSettingsPage() {
             title="Product analytics settings"
         >
             <FullScreenSpecimen
-                detail="On, the default, at the window Happy opens at"
+                detail="On, the default, at the window Hermit opens at"
                 label="Privacy — on"
                 number="01"
                 screen="01-on-1100x760"

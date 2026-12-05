@@ -206,7 +206,7 @@ function failureMessage(error: MediaError | null): string {
         case 3:
             return "The video is damaged, or its data could not be decoded.";
         case 4:
-            return "Happy cannot play this video: its format is one this build cannot decode, or the file did not arrive.";
+            return "Hermit cannot play this video: its format is one this build cannot decode, or the file did not arrive.";
         default:
             return "The video could not be played.";
     }
@@ -830,7 +830,7 @@ function VideoViewerStage(props: {
     if (content.type === "unavailable")
         return (
             <VideoViewerNotice
-                detail="This file is not a video Happy can play."
+                detail="This file is not a video Hermit can play."
                 name={name}
                 title={`${name} has no preview`}
             />

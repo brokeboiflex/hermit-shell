@@ -92,7 +92,7 @@ function DisconnectBody() {
     return (
         <>
             <p className="happy-mobile-access-confirmation__lead">
-                This removes this Happy Agent&apos;s saved pairing with Happy Mobile. Phones can no
+                This removes this Hermit Agent&apos;s saved pairing with Happy Mobile. Phones can no
                 longer start or steer its sessions until you connect again.
             </p>
             <Group title="Stays as it is">

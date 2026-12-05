@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import { happyAgentRequestTimingCreate } from "./happyAgentRequestTiming";
 
-describe("Happy Agent request timing diagnostics", () => {
+describe("Hermit Agent request timing diagnostics", () => {
     it("stays silent on normal requests and emits only stage timings on slow ones", () => {
         let time = 0;
         const debug = vi.fn();

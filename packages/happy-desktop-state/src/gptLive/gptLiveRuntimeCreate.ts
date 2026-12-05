@@ -78,12 +78,12 @@ export function gptLiveRuntimeCreate(options: GptLiveRuntimeCreateOptions): GptL
     }> {
         try {
             const client = options.client();
-            if (!client) return unsupported("Connect to Happy Agent to use GPT-Live.");
+            if (!client) return unsupported("Connect to Hermit Agent to use GPT-Live.");
             const health = await client.getHealth({ signal });
             if (!health.ready || health.draining || health.shuttingDown)
-                return unsupported("Happy Agent is not ready for a voice call.");
+                return unsupported("Hermit Agent is not ready for a voice call.");
             if (health.capabilities?.desktopLiveControl !== true)
-                return unsupported("This Happy Agent does not support GPT-Live desktop control.");
+                return unsupported("This Hermit Agent does not support GPT-Live desktop control.");
             const offered = health.capabilities.desktopLiveCapabilities;
             const capabilities = offered
                 ? GPT_LIVE_DESKTOP_CAPABILITIES.filter((item) => offered.includes(item))
@@ -328,10 +328,10 @@ export function gptLiveRuntimeCreate(options: GptLiveRuntimeCreateOptions): GptL
                                 )
                                     terminalReceive(result.session.status, result.session.error);
                             },
-                            () => fail("The voice close command could not reach Happy Agent."),
+                            () => fail("The voice close command could not reach Hermit Agent."),
                         );
                 } catch {
-                    fail("The voice close command could not reach Happy Agent.");
+                    fail("The voice close command could not reach Hermit Agent.");
                 }
                 return closed;
             };
@@ -362,7 +362,7 @@ export function gptLiveRuntimeCreate(options: GptLiveRuntimeCreateOptions): GptL
                     value = JSON.parse(text);
                     if (!Value.Check(liveControlServerMessageSchema, value)) throw new Error();
                 } catch {
-                    fail("Happy Agent sent an invalid voice control message.");
+                    fail("Hermit Agent sent an invalid voice control message.");
                     return;
                 }
                 const frame: LiveControlServerMessage = value;
@@ -473,7 +473,7 @@ export function gptLiveRuntimeCreate(options: GptLiveRuntimeCreateOptions): GptL
                     );
                 client = options.client();
                 if (!client)
-                    throw new UserError("Happy Agent disconnected before the voice call started.");
+                    throw new UserError("Hermit Agent disconnected before the voice call started.");
                 permissionRequested = true;
                 await wait(
                     Promise.resolve()
@@ -589,7 +589,7 @@ export function gptLiveRuntimeCreate(options: GptLiveRuntimeCreateOptions): GptL
                 else if (url.protocol === "https:") url.protocol = "wss:";
                 else
                     throw new UserError(
-                        "Happy Agent provided an unsupported voice control address.",
+                        "Hermit Agent provided an unsupported voice control address.",
                     );
                 socket = options.socket(url.toString(), {
                     opened: () => {

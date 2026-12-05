@@ -212,7 +212,7 @@ async function handleRequest(
             value: {
                 activeTarget: {
                     authentication: "happyAgent",
-                    detail: "Normal local Happy Agent daemon",
+                    detail: "Normal local Hermit Agent daemon",
                     id: "browser-local",
                     kind: "local",
                     label: "Local browser",

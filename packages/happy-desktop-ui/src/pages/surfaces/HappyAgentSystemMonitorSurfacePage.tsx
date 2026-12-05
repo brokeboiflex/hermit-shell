@@ -104,7 +104,7 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
         ready: "Live",
         reconnecting: "Reconnecting · showing last sample",
         missing: "This System Monitor is no longer available.",
-        unsupported: "This Happy Agent does not support System Monitor yet.",
+        unsupported: "This Hermit Agent does not support System Monitor yet.",
     };
     return (
         <div

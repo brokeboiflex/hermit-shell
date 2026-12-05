@@ -798,7 +798,7 @@ it("rechecks blocked admission when a ready daemon reconnects without a replacem
     const { connection, daemon, groups, chat, sessionId } = await liveHarness();
     daemon.failOnce(
         "sendMessage",
-        new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+        new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
     );
     const refused = connection.sendMessage(sessionId, "Before reconnecting");
     await expect(connection.sendAcceptanceWait(refused)).rejects.toBeInstanceOf(
@@ -833,7 +833,7 @@ it("keeps admission blocked when a reconnected daemon still reports draining", a
     }));
     daemon.failOnce(
         "sendMessage",
-        new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+        new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
     );
     const refused = connection.sendMessage(sessionId, "While draining");
     await expect(connection.sendAcceptanceWait(refused)).rejects.toBeInstanceOf(
@@ -853,7 +853,7 @@ it("saves a held draft once after the forwarding connection returns to a ready d
     const { connection, daemon, groups, chat, sessionId } = await liveHarness();
     daemon.failOnce(
         "saveAgentDraft",
-        new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+        new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
     );
     const mutationId = connection.setDraft(sessionId, "Keep this draft");
     await vi.waitFor(() => expect(groups.state.admitting).toBe(false));
@@ -879,7 +879,7 @@ it("still adopts a same-process refusal after a newer health check", async () =>
     const releaseSend = daemon.pause("sendMessage");
     daemon.failOnce(
         "sendMessage",
-        new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+        new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
     );
     const refused = connection.sendMessage(sessionId, "Before the health check");
     await vi.waitFor(() => expect(daemon.callCount("sendMessage")).toBe(1));
@@ -900,7 +900,7 @@ it("does not adopt reconnect health that finishes after the connection closes", 
     const { connection, daemon, groups, sessionId } = await liveHarness();
     daemon.failOnce(
         "sendMessage",
-        new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+        new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
     );
     const refused = connection.sendMessage(sessionId, "Before closing");
     await expect(connection.sendAcceptanceWait(refused)).rejects.toBeInstanceOf(
@@ -1430,7 +1430,7 @@ it("fails a send a draining daemon refuses at once, and says the daemon takes no
     expect(groups.state.admitting).toBeUndefined();
     daemon.failOnce(
         "sendMessage",
-        new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+        new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
     );
     const mutationId = connection.sendMessage(sessionId, "Racing the start of a drain");
     expect(userMessages(chat.elements)).toHaveLength(1);

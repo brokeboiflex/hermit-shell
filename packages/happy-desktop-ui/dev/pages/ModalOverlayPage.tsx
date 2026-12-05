@@ -60,14 +60,14 @@ function TopPalette() {
             autoFocus={false}
             onClose={() => {}}
             onQueryChange={() => {}}
-            placeholder="Search Happy Place…"
+            placeholder="Search Hermit…"
             query=""
         >
             <EmptyState
                 description="Find channels, people, messages, and files across your workspace."
                 icon="search"
                 size="inline"
-                title="Search Happy Place"
+                title="Search Hermit"
             />
         </CommandPalette>
     );

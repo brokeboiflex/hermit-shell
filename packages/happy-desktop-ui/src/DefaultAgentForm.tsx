@@ -8,7 +8,7 @@ import { TextField } from "./TextField";
  * host to fill the fields from a predefined client-side identity list; the
  * component itself owns neither the list nor the randomness.
  */
-export const DEFAULT_AGENT_LUCKY_LABEL = "Happy, I’m feeling lucky";
+export const DEFAULT_AGENT_LUCKY_LABEL = "Hermit, I’m feeling lucky";
 
 export type DefaultAgentFormProps = {
     className?: string;
@@ -111,7 +111,7 @@ export function DefaultAgentForm(props: DefaultAgentFormProps) {
                 label={local.nameLabel ?? "Display name"}
                 name="default-agent-name"
                 onValueChange={local.onNameChange}
-                placeholder={local.namePlaceholder ?? "Happy"}
+                placeholder={local.namePlaceholder ?? "Hermit"}
                 required
                 value={local.name}
             />

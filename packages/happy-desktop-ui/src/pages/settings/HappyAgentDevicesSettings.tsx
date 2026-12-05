@@ -194,7 +194,7 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
     return (
         <>
             {props.unavailable ? (
-                <Banner tone="neutral" title="Happy Agent unavailable">
+                <Banner tone="neutral" title="Hermit Agent unavailable">
                     {props.unavailable}
                 </Banner>
             ) : null}
@@ -280,10 +280,10 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
                         </Box>
                     ) : devices.kind === "unsupported" ? (
                         <EmptyState
-                            description="The Happy Agent on this computer can’t link devices yet. Update it to see your computers here and wake one that is asleep."
+                            description="The Hermit Agent on this computer can’t link devices yet. Update it to see your computers here and wake one that is asleep."
                             icon="link"
                             size="inline"
-                            title="Devices need a newer Happy Agent"
+                            title="Devices need a newer Hermit Agent"
                         />
                     ) : (
                         <Banner tone="danger" title="Devices unavailable">

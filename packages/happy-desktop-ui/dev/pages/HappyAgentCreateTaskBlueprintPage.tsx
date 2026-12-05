@@ -22,9 +22,9 @@ const noop = () => {};
 const WORK =
     "The invoice totals are off by a cent on multi-currency orders. Find where the rounding happens and fix it with a test.";
 
-const BUG_REPORT_DRAFT = `Report a Happy bug using ~/.happy/docs/recipe/report-bug.md.
+const BUG_REPORT_DRAFT = `Report a Hermit bug using ~/.happy/docs/recipe/report-bug.md.
 
-Context: Happy Desktop 2026.11.2 · macOS 15.6.0 · Happy Agent Studio Mac 0.4.12
+Context: Hermit Desktop 2026.11.2 · macOS 15.6.0 · Hermit Agent Studio Mac 0.4.12
 Started from: happy://agents/u2tp3p56k2z8jnnvebn25mm2
 
 What happened:
@@ -160,14 +160,14 @@ export function HappyAgentCreateTaskBlueprintPage() {
                 )}
             </Specimen>
             <Specimen
-                detail="known Happy Agent offline · the composer stays editable · only sending is unavailable, and the panel says why under the lede"
-                label="Happy Agent offline"
+                detail="known Hermit Agent offline · the composer stays editable · only sending is unavailable, and the panel says why under the lede"
+                label="Hermit Agent offline"
                 number="04"
                 stage="app"
             >
                 {region(
                     taskCreationSpecimen(
-                        <HappyAgentCreateTaskPage submitDisabledReason="Happy Agent is offline. The draft is preserved." />,
+                        <HappyAgentCreateTaskPage submitDisabledReason="Hermit Agent is offline. The draft is preserved." />,
                         WORK,
                         true,
                     ),

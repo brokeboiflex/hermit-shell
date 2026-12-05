@@ -42,10 +42,10 @@ export function DesktopStartupScreen(props: DesktopStartupScreenProps) {
                 {...(props.onRetry
                     ? { action: { label: "Try again", onSelect: props.onRetry } }
                     : {})}
-                copy={props.error ?? "Happy could not start."}
+                copy={props.error ?? "Hermit could not start."}
                 data-testid="desktop-startup-screen"
                 scene="owl"
-                title="Happy couldn't start"
+                title="Hermit couldn't start"
             />
         );
 
@@ -60,10 +60,10 @@ export function DesktopStartupScreen(props: DesktopStartupScreenProps) {
     return (
         <SetupPage
             action={{ label: "Start locally", onSelect: props.onSubmit }}
-            copy="Happy runs on this machine, and can connect to others you own."
+            copy="Hermit runs on this machine, and can connect to others you own."
             data-testid="desktop-startup-screen"
             scene="sparkles"
-            title="Happy runs on this machine"
+            title="Hermit runs on this machine"
         />
     );
 }

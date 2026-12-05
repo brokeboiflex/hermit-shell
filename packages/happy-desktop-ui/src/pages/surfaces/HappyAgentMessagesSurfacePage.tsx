@@ -245,7 +245,7 @@ export function HappyAgentMessagesSurfacePage(props: HappyAgentMessagesSurfacePa
             return (
                 <div className="happy-agent-messages-surface__empty">
                     <EmptyState
-                        description="It may belong to a Happy Agent this one can’t reach."
+                        description="It may belong to a Hermit Agent this one can’t reach."
                         icon="users"
                         size="panel"
                         title="This chat isn’t here"

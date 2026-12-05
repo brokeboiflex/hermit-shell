@@ -12,7 +12,7 @@ export const componentNumber = "C-310";
  * session beside it, and a top-level row only among top-level rows.
  */
 const ROWS: SidebarItem[] = [
-    { emoji: "🙂", id: "happy", kind: "view", label: "Happy" },
+    { emoji: "🙂", id: "happy", kind: "view", label: "Hermit" },
     { collapsed: false, id: "releases", kind: "section", label: "Releases" },
     {
         collapsed: false,

@@ -14,7 +14,7 @@ export const componentNumber = "C-276";
 const brand: WelcomeSlide = {
     id: "happy",
     art: { kind: "logo" },
-    title: "Happy",
+    title: "Hermit",
     copy: "The desktop where your agents work beside you.",
 };
 const agents: WelcomeSlide = {
@@ -40,7 +40,7 @@ const long: WelcomeSlide = {
     id: "long",
     art: { kind: "scene", name: "owl" },
     title: "Everything you left running",
-    copy: "Sessions on this machine and on every machine your Happy Agent is peered with come back to the same window, in the same order you left them, whether they finished while you were watching or overnight.",
+    copy: "Sessions on this machine and on every machine your Hermit Agent is peered with come back to the same window, in the same order you left them, whether they finished while you were watching or overnight.",
 };
 
 /** The measured column both hosts give the deck, so every specimen wraps the same way. */

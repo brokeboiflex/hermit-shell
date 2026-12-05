@@ -176,7 +176,7 @@ export function WelcomeScreen(props: WelcomeScreenProps) {
                             onClick={local.onAction}
                             size="large"
                         >
-                            {local.actionLabel ?? "Go Happy"}
+                            {local.actionLabel ?? "Go Hermit"}
                         </Button>
                         {local.secondaryAction ? (
                             <Button

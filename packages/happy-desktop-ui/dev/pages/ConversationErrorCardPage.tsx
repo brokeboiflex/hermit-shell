@@ -32,7 +32,7 @@ export function ConversationErrorCardPage() {
                         }
                         assistance={{
                             status: "unavailable",
-                            reason: "Chief of Staff is not available on this Happy Agent.",
+                            reason: "Chief of Staff is not available on this Hermit Agent.",
                         }}
                         error={{
                             code: "authentication_failed",
@@ -116,7 +116,7 @@ export function ConversationErrorCardPage() {
                     <ConversationErrorCard
                         assistance={{
                             status: "unavailable",
-                            reason: "Chief of Staff is not available on this Happy Agent.",
+                            reason: "Chief of Staff is not available on this Hermit Agent.",
                         }}
                         reason="The provider connection closed."
                         title="Failure"
@@ -124,7 +124,7 @@ export function ConversationErrorCardPage() {
                     <ConversationErrorCard
                         assistance={{
                             status: "failed",
-                            reason: "Could not reach this Happy Agent. Your error and manual recovery options are unchanged.",
+                            reason: "Could not reach this Hermit Agent. Your error and manual recovery options are unchanged.",
                         }}
                         onAssistanceRequest={() => {}}
                         reason="The provider connection closed."

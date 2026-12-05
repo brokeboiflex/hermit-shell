@@ -178,13 +178,13 @@ describe("happy-agent reload status", { timeout: 30_000 }, () => {
         await write({
             failedAt: "starting",
             finishedAt: Date.now(),
-            message: "The new Happy Agent was not ready after 5 minutes.",
+            message: "The new Hermit Agent was not ready after 5 minutes.",
             phase: "failed",
         });
         await settle();
         expect(controller.get().install).toMatchObject({
             failedAt: "starting",
-            message: "The new Happy Agent was not ready after 5 minutes.",
+            message: "The new Hermit Agent was not ready after 5 minutes.",
             phase: "error",
             reason: "reload",
         });

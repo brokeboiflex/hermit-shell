@@ -140,7 +140,7 @@ it("renders the controlled form with a stable external-submit link and calibrate
     expect(lucky.element.querySelector('[data-happy-desktop-ui="button-label"]')?.textContent).toBe(
         DEFAULT_AGENT_LUCKY_LABEL,
     );
-    expect(DEFAULT_AGENT_LUCKY_LABEL).toBe("Happy, I’m feeling lucky");
+    expect(DEFAULT_AGENT_LUCKY_LABEL).toBe("Hermit, I’m feeling lucky");
     expect(lucky.bounds().height).toBe(36);
     /* The icon font centers the glyph inside its own square box, so the leading
        glyph only has to paint real ink. */

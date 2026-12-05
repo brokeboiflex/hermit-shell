@@ -144,7 +144,7 @@ it.each([404, 405, 500])(
             expect(debug.map((entry) => entry.message)).toContain(
                 status === 500
                     ? "Device environment report failed"
-                    : "Happy Agent does not take a device environment",
+                    : "Hermit Agent does not take a device environment",
             ),
         );
         expect(reports.mock.calls[0]![0]).toMatchObject({

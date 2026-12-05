@@ -206,7 +206,7 @@ export function MobilePairingOptions(props: MobilePairingOptionsProps) {
                 </Box>
             ) : null}
             {props.layout !== "setup" && props.unavailable ? (
-                <Banner tone="warning" title="Happy Agent unavailable">
+                <Banner tone="warning" title="Hermit Agent unavailable">
                     {props.unavailable}
                 </Banner>
             ) : null}
@@ -320,14 +320,14 @@ function RelaySlot(
         case "disabled":
             return (
                 <PairingNote
-                    detail="Happy Mobile integration is turned off for this Happy Agent."
+                    detail="Happy Mobile integration is turned off for this Hermit Agent."
                     title="Happy relay is off"
                 />
             );
         case "unavailable":
             return (
                 <PairingNote
-                    detail="This Happy Agent doesn't report a Happy relay connection."
+                    detail="This Hermit Agent doesn't report a Happy relay connection."
                     title="Not available"
                 />
             );

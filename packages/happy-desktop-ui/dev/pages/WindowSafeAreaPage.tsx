@@ -36,7 +36,7 @@ const sections: SidebarSection[] = [
         id: "projects",
         label: "Projects",
         items: [
-            "Happy Desktop",
+            "Hermit Desktop",
             "Website",
             "Docs",
             "Mobile",
@@ -155,7 +155,7 @@ function Settings(props: { readonly rail: boolean; readonly width: number }) {
             activeCategoryId="mobile-access"
             categories={categories}
             connectionRail={props.rail}
-            description="This Happy Agent's connection to Happy Mobile"
+            description="This Hermit Agent's connection to your phones"
             onCategorySelect={noop}
             onClose={noop}
             sidebarWidth={props.width}

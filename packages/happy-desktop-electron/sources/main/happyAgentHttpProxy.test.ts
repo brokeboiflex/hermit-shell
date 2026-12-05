@@ -8,7 +8,7 @@ import {
     HAPPY_AGENT_TERMINAL_PROTOCOL,
 } from "./happyAgentTerminalBridge";
 
-describe("authenticated Happy Agent loopback proxy", () => {
+describe("authenticated Hermit Agent loopback proxy", () => {
     let proxy: HappyAgentHttpProxyHandle | undefined;
 
     afterEach(() => proxy?.close());

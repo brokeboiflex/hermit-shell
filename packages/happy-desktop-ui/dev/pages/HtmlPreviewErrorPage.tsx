@@ -43,7 +43,7 @@ export function HtmlPreviewErrorPage() {
             title="HTML preview error"
         >
             <Specimen
-                detail="Happy asked where to publish the file and got no answer — the file is fine, its page has nowhere to load from"
+                detail="Hermit asked where to publish the file and got no answer — the file is fine, its page has nowhere to load from"
                 label="No address"
                 number="01"
                 stage="surface"
@@ -86,7 +86,7 @@ export function HtmlPreviewErrorPage() {
             </Specimen>
 
             <Specimen
-                detail="Any other status from the server Happy publishes the document through"
+                detail="Any other status from the server Hermit publishes the document through"
                 label="Server error"
                 number="05"
                 stage="surface"

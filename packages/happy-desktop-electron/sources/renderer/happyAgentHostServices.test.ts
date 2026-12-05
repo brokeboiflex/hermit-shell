@@ -93,7 +93,7 @@ describe("device bridges", () => {
         return { events, stop };
     }
 
-    it("offers bridges only to a Happy Agent on another machine", () => {
+    it("offers bridges only to a Hermit Agent on another machine", () => {
         vi.stubGlobal("window", { happyDesktop: {} });
         expect(happyAgentHostServicesCreate("http://127.0.0.1:9/capability").deviceBridges).toBe(
             undefined,

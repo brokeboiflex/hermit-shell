@@ -321,7 +321,7 @@ function streamConnectionStoreCreate(connection: HappyAgentConnection): {
                 // is unreachable, and naming the transport that is retrying
                 // tells a reader nothing they can act on.
                 ...(state.connection === "closed"
-                    ? { message: "This Happy Agent connection is closed." }
+                    ? { message: "This Hermit Agent connection is closed." }
                     : {}),
             });
         },
@@ -405,7 +405,7 @@ export function happyAgentConnectionOpen(input: {
     debugEntry({
         detail: JSON.stringify({ happyAgentHttpUrl: input.happyAgentHttpUrl }, null, 2),
         level: "info",
-        message: "Opening local Happy Agent connection",
+        message: "Opening local Hermit Agent connection",
         source: "connection",
     });
     const directClient =
@@ -505,7 +505,7 @@ export function happyAgentConnectionOpen(input: {
         dailyUsageRead: async (days: number, tz: string) => {
             const health = agentConnection.sync.health();
             if (health !== undefined && health.capabilities?.dailyUsage !== true)
-                throw new UserError("This Happy Agent keeps no daily usage.", "not_found");
+                throw new UserError("This Hermit Agent keeps no daily usage.", "not_found");
             try {
                 return await directClient.getDailyUsage({ days, tz });
             } catch (error) {
@@ -661,7 +661,7 @@ export function happyAgentConnectionOpen(input: {
                 };
                 debugEntry({
                     level: "info",
-                    message: "Happy Agent product stores materialized",
+                    message: "Hermit Agent product stores materialized",
                     source: "sync",
                 });
                 catalogFailure = undefined;
@@ -683,7 +683,7 @@ export function happyAgentConnectionOpen(input: {
                     detail: error instanceof Error ? (error.stack ?? error.message) : String(error),
                     level: starting ? "info" : "error",
                     message: starting
-                        ? `Happy Agent is still starting; asking again in ${RETRY_MS} ms`
+                        ? `Hermit Agent is still starting; asking again in ${RETRY_MS} ms`
                         : `Model catalog failed; retrying in ${RETRY_MS} ms`,
                     source: "catalog",
                 });
@@ -692,7 +692,7 @@ export function happyAgentConnectionOpen(input: {
                     ? undefined
                     : error instanceof Error && error.message
                       ? error.message
-                      : "Happy could not read this Happy Agent's model catalog.";
+                      : "Hermit could not read this Hermit Agent's model catalog.";
                 if (!starting) input.deps.unavailable?.(error);
                 input.deps.changed();
                 retry = setTimeout(modelsLoad, RETRY_MS);
@@ -719,7 +719,7 @@ export function happyAgentConnectionOpen(input: {
             if (disposed) return;
             debugEntry({
                 level: "info",
-                message: "Disposing local Happy Agent connection",
+                message: "Disposing local Hermit Agent connection",
                 source: "connection",
             });
             disposed = true;

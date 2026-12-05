@@ -440,7 +440,7 @@ export const happyAgentSurfaceCatalogStoreNoop: HappyAgentSurfaceCatalogStore = 
     referenceAdd: () => undefined,
     chatOpen: () =>
         Promise.reject(
-            new UserError("This Happy Agent has no shared documents, todo lists or calendars."),
+            new UserError("This Hermit Agent has no shared documents, todo lists or calendars."),
         ),
     chatOpenCancel: () => undefined,
     surfaceWidthUpdate: () => undefined,
@@ -500,8 +500,8 @@ function createRefusal(
     if (error.status === 400 && kind !== "todo" && !image)
         return new UserError(
             referenceKindIs(kind)
-                ? `This Happy Agent can’t add ${CREATE_NOUNS[kind]} to the sidebar yet.`
-                : `This Happy Agent can’t make ${CREATE_NOUNS[kind]} yet.`,
+                ? `This Hermit Agent can’t add ${CREATE_NOUNS[kind]} to the sidebar yet.`
+                : `This Hermit Agent can’t make ${CREATE_NOUNS[kind]} yet.`,
             undefined,
             error,
         );
@@ -547,7 +547,7 @@ function chatRefusal(
 ): UserError {
     // A daemon from before Surface chats has no such route at all.
     if (error.status === 404 || error.status === 405)
-        return new UserError("This Happy Agent can’t keep shared chats yet.", undefined, error);
+        return new UserError("This Hermit Agent can’t keep shared chats yet.", undefined, error);
     if (error.status === 409)
         return new UserError(
             type === undefined || type.kind === "unsupported"

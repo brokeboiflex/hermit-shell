@@ -607,7 +607,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
     reportDebug({
         detail: debugDetail({ endpoint }),
         level: "info",
-        message: "Happy Agent connection created",
+        message: "Hermit Agent connection created",
         source: "connection",
     });
 
@@ -1249,8 +1249,8 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             detail: debugDetail({ admitting: next, ...(nextDrain ? { drain: nextDrain } : {}) }),
             level: "info",
             message: next
-                ? "Happy Agent admits new work"
-                : "Happy Agent stopped admitting new work",
+                ? "Hermit Agent admits new work"
+                : "Hermit Agent stopped admitting new work",
             source: "connection",
         });
         publishGroups([{ type: "groups_state_changed", state: groupState() }]);
@@ -3768,7 +3768,9 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         reportDebug({
             detail: debugDetail(health),
             level: health.ready ? "info" : "warning",
-            message: health.ready ? "Happy Agent health check passed" : "Happy Agent is not ready",
+            message: health.ready
+                ? "Hermit Agent health check passed"
+                : "Hermit Agent is not ready",
             source: "connection",
         });
         sync.writer.healthReceived(health);
@@ -3902,7 +3904,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 reportDebug({
                     detail: errorDetail(read.error),
                     level: "warning",
-                    message: "Desktop bootstrap failed; asking Happy Agent health why",
+                    message: "Desktop bootstrap failed; asking Hermit Agent health why",
                     source: "sync",
                 });
                 feedClose();
@@ -4025,7 +4027,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 if (feedFloor === undefined && (config === undefined || daemonVerify)) {
                     reportDebug({
                         level: "info",
-                        message: "Checking Happy Agent health before managed updates",
+                        message: "Checking Hermit Agent health before managed updates",
                         source: "connection",
                     });
                     const issuedEpoch = drainEpoch;
@@ -4207,8 +4209,8 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                             }),
                             level: replaced ? "warning" : "info",
                             message: replaced
-                                ? "A different Happy Agent process is answering; reconciling"
-                                : "Managed update feed named its Happy Agent process",
+                                ? "A different Hermit Agent process is answering; reconciling"
+                                : "Managed update feed named its Hermit Agent process",
                             source: "sse",
                         });
                         // Nothing from a replacement is used until its own
@@ -4232,7 +4234,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                                 daemonId: update.daemonId ?? null,
                             }),
                             level: "info",
-                            message: "Happy Agent stopped admitting new work",
+                            message: "Hermit Agent stopped admitting new work",
                             source: "sse",
                         });
                     } else if (update.kind === "disconnected") {
@@ -4397,7 +4399,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                     result.outcome === "reported"
                         ? "Device environment reported"
                         : result.outcome === "unsupported"
-                          ? "Happy Agent does not take a device environment"
+                          ? "Hermit Agent does not take a device environment"
                           : "Device environment report failed",
                 source: "connection",
             });
@@ -4620,7 +4622,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             if (save.confirmation) {
                 save.confirmation.finish(
                     new Error(
-                        "This Happy Agent is offline or updating. Try again when it is available.",
+                        "This Hermit Agent is offline or updating. Try again when it is available.",
                     ),
                 );
                 return save.mutationId;
@@ -4922,7 +4924,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         retry: retryUpdates,
         environmentCheck: environmentReport,
         connectGroups(subscription) {
-            if (closed) throw new Error("This Happy Agent connection is closed.");
+            if (closed) throw new Error("This Hermit Agent connection is closed.");
             // Whatever waits to be published reaches the subscribers already
             // here first, so the newcomer starts from the same projection.
             groupsFlush();
@@ -4987,7 +4989,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             background(preloadRecentSessions());
         },
         connectSession(subscription) {
-            if (closed) throw new Error("This Happy Agent connection is closed.");
+            if (closed) throw new Error("This Hermit Agent connection is closed.");
             prefetchedSessions.delete(subscription.sessionId);
             preloadedSessions.delete(subscription.sessionId);
             releasedSessions.delete(subscription.sessionId);
@@ -5851,7 +5853,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         async draftAppendConfirmed(sessionId, text, updatedAt) {
             if (writesHeld())
                 throw new Error(
-                    "This Happy Agent is offline or updating. Try again when it is available.",
+                    "This Hermit Agent is offline or updating. Try again when it is available.",
                 );
             if (draftRevisions.has(sessionId))
                 throw new Error("The Chief of Staff draft is still saving. Try again.");
@@ -5859,7 +5861,8 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             const bootstrap = await client.getAgentBootstrap(sessionId, {
                 signal: deadlineSignal(),
             });
-            if (closed || writesHeld()) throw new Error("This Happy Agent is no longer available.");
+            if (closed || writesHeld())
+                throw new Error("This Hermit Agent is no longer available.");
             if (bootstrap.agent.archivedAt !== null) throw new Error("Chief of Staff is archived.");
             // A local edit during the read must never be replaced by its answer.
             if (draftRevisions.has(sessionId) || agentDrafts.get(sessionId) !== previous)
@@ -6365,7 +6368,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             closed = true;
             reportDebug({
                 level: "info",
-                message: "Happy Agent connection closed",
+                message: "Hermit Agent connection closed",
                 source: "connection",
             });
             rootController.abort();

@@ -539,7 +539,7 @@ const REMOTE: readonly HappyAgentSearchHit[] = [
     },
 ];
 
-it("fuses the Happy Agent's answer into the found rows, best match first, keeping every local row's identity", () => {
+it("fuses the Hermit Agent's answer into the found rows, best match first, keeping every local row's identity", () => {
     const base = input({
         query: "search",
         surfaces: { ...SOURCES, surfaces: [...SOURCES.surfaces, VAULT] },
@@ -594,7 +594,7 @@ it("fuses the Happy Agent's answer into the found rows, best match first, keepin
     expect(ids(after).filter((id) => id === "task:search_old")).toHaveLength(1);
 });
 
-it("keeps the rows the reader has passed where they were when the Happy Agent answers", () => {
+it("keeps the rows the reader has passed where they were when the Hermit Agent answers", () => {
     const base = input({ query: "search", surfaces: SOURCES, artifacts: ARTIFACTS });
     const before = commandPaletteResults(base);
     // The reader arrowed down to the third row before the answer arrived.
@@ -688,7 +688,7 @@ const HIDE_REMOTE: readonly HappyAgentSearchHit[] = [
     },
 ];
 
-it("puts the results first when the Happy Agent answers before the reader moves the highlight", () => {
+it("puts the results first when the Hermit Agent answers before the reader moves the highlight", () => {
     // "Hide sidebar" outranks the task that only contains the word, until the answer arrives.
     expect(commandPaletteResults(input(HIDE)).sections.map((section) => section.id)).toEqual([
         "actions",
@@ -706,7 +706,7 @@ it("puts the results first when the Happy Agent answers before the reader moves 
     expect(answered.found.start).toBe(0);
 });
 
-it("keeps the sections where they were when the Happy Agent answers after the reader moved the highlight", () => {
+it("keeps the sections where they were when the Hermit Agent answers after the reader moved the highlight", () => {
     const before = commandPaletteResults(input(HIDE));
     // The reader arrowed onto the action above the results: no found row is passed.
     const held = commandPaletteHeld(before, 0);

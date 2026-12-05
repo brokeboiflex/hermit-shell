@@ -70,7 +70,7 @@ function profilerEntryPlugin(enabled: boolean): Plugin {
                 if (!enabled) return html;
                 const normalEntry = /\/sources\/renderer\/renderer\.tsx(?:\?[^"]*)?/u;
                 if (!normalEntry.test(html))
-                    throw new Error("Happy renderer entry was not found in index.html.");
+                    throw new Error("Hermit renderer entry was not found in index.html.");
                 return html.replace(normalEntry, "/sources/renderer/profileEntry.ts");
             },
         },

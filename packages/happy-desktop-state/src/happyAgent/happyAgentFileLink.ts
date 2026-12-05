@@ -61,7 +61,7 @@ export function happyAgentFileLinkParse(url: string): HappyAgentFileLink | undef
 export const HAPPY_AGENT_FILE_LINK_READ_ONLY_REFUSAL =
     "This file belongs to another workspace, so it opens read-only.";
 
-const FILE_LINK_OFFLINE = "Happy Agent is offline, so the file could not be read.";
+const FILE_LINK_OFFLINE = "Hermit Agent is offline, so the file could not be read.";
 
 /**
  * A failed request restated as the reader's reason. `missing` is what a `404`
@@ -99,7 +99,7 @@ export async function happyAgentFileLinkWorkspaceResolve(
         try {
             agent = (await client.getAgent(target.agentId)).agent;
         } catch (error) {
-            throw fileLinkFailure(error, "That agent does not exist on this Happy Agent.");
+            throw fileLinkFailure(error, "That agent does not exist on this Hermit Agent.");
         }
         if (agent.archivedAt !== null) throw new UserError("That agent has been archived.");
         workspaceId = agent.workspaceId;
@@ -110,7 +110,7 @@ export async function happyAgentFileLinkWorkspaceResolve(
     try {
         workspace = (await client.getWorkspace(workspaceId)).workspace;
     } catch (error) {
-        throw fileLinkFailure(error, "That workspace does not exist on this Happy Agent.");
+        throw fileLinkFailure(error, "That workspace does not exist on this Hermit Agent.");
     }
     if (workspace.status !== "active") throw new UserError("That workspace has been archived.");
     if (workspace.initialization.status === "initializing")

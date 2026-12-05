@@ -111,7 +111,7 @@ export function HappyAgentDocumentSurfacePage(props: HappyAgentDocumentSurfacePa
                 return (
                     <div className="happy-agent-document-surface__missing">
                         <EmptyState
-                            description="It may belong to a Happy Agent this one can’t reach."
+                            description="It may belong to a Hermit Agent this one can’t reach."
                             icon="doc"
                             size="panel"
                             title="This document isn’t here"
@@ -159,7 +159,7 @@ export function HappyAgentDocumentSurfacePage(props: HappyAgentDocumentSurfacePa
                             data-testid="happy-agent-document-read-only"
                             role="status"
                         >
-                            Editing this document here needs a newer Happy Agent.
+                            Editing this document here needs a newer Hermit Agent.
                         </div>
                         {content.text.trim().length === 0 ? null : (
                             <div

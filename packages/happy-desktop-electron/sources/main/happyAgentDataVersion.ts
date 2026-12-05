@@ -9,7 +9,7 @@ import {
 
 /** The exit status `happy-agent start` and `reload` use when the data is newer than they are. */
 export const HAPPY_AGENT_DATA_NEWER_EXIT_CODE = 65;
-const DATA_NEWER_MESSAGE = "This data was written by a newer Happy Agent; update to continue.";
+const DATA_NEWER_MESSAGE = "This data was written by a newer Hermit Agent; update to continue.";
 const MAXIMUM_STAMP_BYTES = 64 * 1024;
 
 /**
@@ -96,10 +96,10 @@ export function happyAgentDataDowngradeError(
     kept?: string,
 ): HappyAgentDataNewerError {
     return new HappyAgentDataNewerError(
-        `Happy Agent ${version} is older than your data, which a newer Happy Agent already updated. ` +
-            `It needs Happy Agent ${minimum} or newer.` +
+        `Hermit Agent ${version} is older than your data, which a newer Hermit Agent already updated. ` +
+            `It needs Hermit Agent ${minimum} or newer.` +
             (kept !== undefined && kept !== version
-                ? ` Happy is keeping Happy Agent ${kept}.`
+                ? ` Hermit is keeping Hermit Agent ${kept}.`
                 : ""),
     );
 }

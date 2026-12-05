@@ -11,7 +11,7 @@ import {
 } from "./happyAgentIntegrationStore.js";
 
 const REMOVAL_REFUSED =
-    "Happy Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed.";
+    "Hermit Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed.";
 
 const connected: HappyIntegration = {
     authorization: null,

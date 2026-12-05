@@ -30,7 +30,7 @@ afterEach(async () => {
     }
 });
 
-describe("Happy Agent release installation on the real filesystem", () => {
+describe("Hermit Agent release installation on the real filesystem", () => {
     it("flushes, installs, and selects a verified executable", async () => {
         const fixture = await createRelease();
         const binary = await happyAgentReleaseInstall(fixture.release, fixture.paths, {
@@ -69,7 +69,7 @@ describe("Happy Agent release installation on the real filesystem", () => {
     });
 });
 
-describe("Happy Agent archive downloads that are interrupted", () => {
+describe("Hermit Agent archive downloads that are interrupted", () => {
     it("resumes from the byte it stopped at and installs the verified whole", async () => {
         const fixture = await createRelease();
         const half = Math.floor(fixture.bytes.length / 2);
@@ -189,7 +189,7 @@ describe("Happy Agent archive downloads that are interrupted", () => {
             }),
         ).rejects.toMatchObject({
             code: "integrity_mismatch",
-            message: "The Happy Agent release archive checksum does not match.",
+            message: "The Hermit Agent release archive checksum does not match.",
         });
         expect(await happyAgentBinarySelected(fixture.paths)).toBeUndefined();
     });
@@ -223,7 +223,7 @@ describe("Happy Agent archive downloads that are interrupted", () => {
             }),
         ).rejects.toMatchObject({
             code: "transfer_http_error",
-            message: "GitHub returned HTTP 404 while downloading Happy Agent.",
+            message: "GitHub returned HTTP 404 while downloading Hermit Agent.",
         });
         expect(sent).toBe(1);
     });
@@ -276,7 +276,7 @@ describe("Windows file locks", () => {
     });
 });
 
-describe("Happy Agent release lookup failure codes", () => {
+describe("Hermit Agent release lookup failure codes", () => {
     const latestUrl = "https://api.github.com/repos/brokeboiflex/happy-agent/releases/latest";
     const lookup = (fetch: typeof globalThis.fetch) =>
         happyAgentReleaseLatest({ arch: "arm64", fetch, platform: "darwin" }).catch(
@@ -325,7 +325,7 @@ describe("Happy Agent release lookup failure codes", () => {
     it("codes a release with nothing for this machine as unavailable", async () => {
         expect(await lookup(async () => release([]))).toMatchObject({
             code: "release_unavailable",
-            message: "Happy Agent 0.4.85 has no release for darwin-arm64.",
+            message: "Hermit Agent 0.4.85 has no release for darwin-arm64.",
         });
         expect(
             await lookup(async () =>

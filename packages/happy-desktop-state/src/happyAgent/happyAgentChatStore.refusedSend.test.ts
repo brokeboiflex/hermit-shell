@@ -104,7 +104,7 @@ it("removes a send a draining daemon refused, hands it back, and keeps a resend 
     const { daemon, store } = await chatOpen();
     daemon.failOnce(
         "sendMessage",
-        new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+        new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
     );
     const refused = vi.fn<(error: UserError) => void>();
     await store.messageSend("Racing the drain", [], refused);

@@ -14,7 +14,7 @@ export function desktopStartRequestValidate(request: unknown): DesktopStartReque
         Object.keys(request).every((key) => key === "mode")
     )
         return { mode: "local" };
-    throw new Error("Happy Desktop supports local Happy Agent mode only.");
+    throw new Error("Hermit Desktop supports local Hermit Agent mode only.");
 }
 
 export function desktopTopologyFromRequest(
@@ -31,7 +31,7 @@ export function desktopTopologyRequest(_topology: DesktopTopology): DesktopStart
 
 export function desktopTopologyTarget(topology: DesktopTopology): DesktopTopologyTarget {
     return {
-        detail: `System Happy Agent · ${topology.id.slice(-6)}`,
+        detail: `System Hermit Agent · ${topology.id.slice(-6)}`,
         id: topology.id,
         kind: "local",
         label: "This Mac",
@@ -44,8 +44,8 @@ export function desktopActiveTarget(
     happyAgentVersion?: string,
     happyAgentHttpUrl?: string,
 ): DesktopActiveTarget {
-    if (!happyAgentVersion) throw new Error("The local Happy Agent version is unavailable.");
-    if (!happyAgentHttpUrl) throw new Error("The local Happy Agent HTTP proxy is unavailable.");
+    if (!happyAgentVersion) throw new Error("The local Hermit Agent version is unavailable.");
+    if (!happyAgentHttpUrl) throw new Error("The local Hermit Agent HTTP proxy is unavailable.");
     return {
         ...desktopTopologyTarget(topology),
         authentication: "happyAgent",
@@ -66,7 +66,7 @@ export function desktopDaemonVersionValidate(value: unknown): string {
         /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(value)
     )
         return value;
-    throw new Error("The requested Happy Agent version is invalid.");
+    throw new Error("The requested Hermit Agent version is invalid.");
 }
 
 export function desktopTopologyIdValidate(value: unknown): string {

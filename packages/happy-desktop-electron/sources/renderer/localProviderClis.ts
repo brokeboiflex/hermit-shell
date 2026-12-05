@@ -154,7 +154,7 @@ export function localProviderClisApiCreate(input: {
         const json = recordOf(await response.json().catch(() => undefined));
         if (response.status === 404 || response.status === 501)
             throw new LocalProviderClisUnavailable(
-                "This Happy Agent can't connect assistants for you yet.",
+                "This Hermit Agent can't connect assistants for you yet.",
             );
         if (!response.ok) {
             const error = recordOf(json?.error) ?? json;
@@ -163,7 +163,7 @@ export function localProviderClisApiCreate(input: {
                 typeof error?.code === "string" ? error.code : "failed",
                 typeof error?.message === "string"
                     ? error.message
-                    : "Happy Agent could not do that.",
+                    : "Hermit Agent could not do that.",
                 cli,
             );
         }

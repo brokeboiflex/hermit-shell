@@ -45,7 +45,7 @@ const COMPOSER: ComposerSnapshot = {
 
 const labels: HappyAgentArtifactLabels = {
     source: () => "Paddle game",
-    author: () => "Happy",
+    author: () => "Hermit",
     time: () => "Nov 5, 2026, 10:12",
 };
 
@@ -265,7 +265,7 @@ export function ArtifactAppModeDesktopPage() {
                         dock={
                             <ConversationDock
                                 composer={COMPOSER}
-                                composerPlaceholder="Message Happy…"
+                                composerPlaceholder="Message Hermit…"
                                 onComposerSend={noop}
                                 onComposerValueChange={noop}
                                 running={false}

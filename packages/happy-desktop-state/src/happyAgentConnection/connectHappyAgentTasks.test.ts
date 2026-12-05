@@ -797,7 +797,7 @@ it("holds a pre-bootstrap draft save past the 300ms debounce window while loadin
     // save is held (never dropped or sent twice) and flushed once with the same mutationId.
     daemon.failOnce(
         "saveAgentDraft",
-        new HappyAgentApiError(503, "Happy Agent is draining.", "draining", null),
+        new HappyAgentApiError(503, "Hermit Agent is draining.", "draining", null),
     );
 
     // Release bootstrap: the held draft save is reconciled to Antigravity Flash and attempted.

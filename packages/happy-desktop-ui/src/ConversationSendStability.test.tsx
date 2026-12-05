@@ -147,7 +147,7 @@ function renderConversation(
         return (
             <ConversationDock
                 composer={{ ...composer, text }}
-                composerPlaceholder="Message Happy…"
+                composerPlaceholder="Message Hermit…"
                 onComposerSend={() => undefined}
                 onComposerValueChange={setText}
             />

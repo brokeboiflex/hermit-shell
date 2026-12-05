@@ -1339,7 +1339,7 @@ function updateRow(context: CommandPaletteContext): CommandPaletteCommandRow | u
     return {
         kind: "command",
         id: "action:update",
-        title: "Update Happy",
+        title: "Update Hermit",
         meta: update.version
             ? `Version ${update.version}`
             : update.action === "restart"

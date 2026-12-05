@@ -29,7 +29,7 @@ function server(answers: Answer[]) {
     return { client, sent };
 }
 
-describe("global instructions on a local Happy Agent", () => {
+describe("global instructions on a local Hermit Agent", () => {
     it("edits without asking for permissions", async () => {
         const fake = server([{ status: 200, instructions: "Be kind." }]);
         const store = happyAgentInstructionsStoreCreate({ client: fake.client as never });

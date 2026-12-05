@@ -95,7 +95,7 @@ const headerStrip = svg(
     `<rect width="1400" height="200" fill="#ffffff"/>
      <rect y="198" width="1400" height="2" fill="#e5e7eb"/>
      <circle cx="80" cy="100" r="34" fill="#2baccc"/>
-     <text x="134" y="114" ${TEXT} font-size="40" font-weight="700" fill="#111827">Happy</text>
+     <text x="134" y="114" ${TEXT} font-size="40" font-weight="700" fill="#111827">Hermit</text>
      <text x="420" y="112" ${TEXT} font-size="26" fill="#374151">Chats</text>
      <text x="540" y="112" ${TEXT} font-size="26" fill="#374151">Agents</text>
      <text x="670" y="112" ${TEXT} font-size="26" fill="#374151">Files</text>
@@ -138,7 +138,7 @@ function onboarding(width: number, height: number, title: string, action: string
          <rect width="${String(width)}" height="${String(height)}" fill="url(#sky)"/>
          ${clouds}
          <text x="${String(cx)}" y="${String(height * 0.43)}" text-anchor="middle" ${TEXT} font-size="${String(height * 0.045)}" font-weight="700" fill="#ffffff">${title}</text>
-         <text x="${String(cx)}" y="${String(height * 0.49)}" text-anchor="middle" ${TEXT} font-size="${String(height * 0.018)}" fill="#e5edff">Happy Agent uses this for your work and shared messages.</text>
+         <text x="${String(cx)}" y="${String(height * 0.49)}" text-anchor="middle" ${TEXT} font-size="${String(height * 0.018)}" fill="#e5edff">Hermit Agent uses this for your work and shared messages.</text>
          <rect x="${String(cx - width * 0.12)}" y="${String(height * 0.6)}" width="${String(width * 0.24)}" height="${String(height * 0.05)}" rx="${String(height * 0.025)}" fill="#ffffff"/>
          <text x="${String(cx)}" y="${String(height * 0.633)}" text-anchor="middle" ${TEXT} font-size="${String(height * 0.02)}" font-weight="700" fill="#111827">${action}</text>`,
     );

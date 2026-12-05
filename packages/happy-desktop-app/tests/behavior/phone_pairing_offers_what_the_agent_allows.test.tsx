@@ -81,7 +81,7 @@ function shown(
     return { method: options.method, slots, control };
 }
 
-it("offers both ways, with the control, while the Happy Agent allows both", () => {
+it("offers both ways, with the control, while the Hermit Agent allows both", () => {
     const both = shown("direct", relayWaiting, directWaiting);
     expect(both.slots).toEqual(["direct"]);
     expect(both.control).not.toBeNull();
@@ -122,7 +122,7 @@ it("leaves Connect a phone and the relay's status out when no way is left", () =
     expect(off.queryByRole("button", { name: "Connect phone" })).toBeNull();
     expect(off.queryByText("Happy server")).toBeNull();
     expect(off.getByTestId("happy-mobile-settings-pairing-off").textContent).toBe(
-        "Phone pairing is turned off on this Happy Agent.",
+        "Phone pairing is turned off on this Hermit Agent.",
     );
     off.unmount();
 });

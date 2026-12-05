@@ -147,7 +147,7 @@ const inline: HappyAgentInlineArtifactsSnapshot = new Map([
 
 const labels: HappyAgentArtifactLabels = {
     source: () => "Trip planning",
-    author: () => "Happy",
+    author: () => "Hermit",
     time: () => "Nov 12, 2026, 10:12",
 };
 
@@ -301,7 +301,7 @@ function ReleaseChat() {
             dock={
                 <ConversationDock
                     composer={{ ...COMPOSER, text: draft }}
-                    composerPlaceholder="Message Happy…"
+                    composerPlaceholder="Message Hermit…"
                     onComposerSend={noop}
                     onComposerValueChange={setDraft}
                     running={false}
@@ -366,8 +366,8 @@ export function GenUiArtifactDesktopPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="On a Happy Agent a secret button opens the Settings secret form with the agent's name, description and variable names; the values are typed here. A name that is already stored opens that secret instead: its variables keep their values unless retyped, and one removed is deleted."
-                label="Viewer · Secret request on a Happy Agent"
+                detail="On a Hermit Agent a secret button opens the Settings secret form with the agent's name, description and variable names; the values are typed here. A name that is already stored opens that secret instead: its variables keep their values unless retyped, and one removed is deleted."
+                label="Viewer · Secret request on a Hermit Agent"
                 number="04"
                 screen="04-genui-agent-secret-request-1440x1000"
                 window={WINDOW}

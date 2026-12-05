@@ -130,7 +130,7 @@ export const direct = {
     unsupported: { kind: "unsupported" },
     readFailed: {
         kind: "read-failed",
-        message: "Happy Agent didn't answer within 10 seconds.",
+        message: "Hermit Agent didn't answer within 10 seconds.",
     },
     disabled: connector({ status: "disabled" }),
     closed: connector({ status: "closed" }),

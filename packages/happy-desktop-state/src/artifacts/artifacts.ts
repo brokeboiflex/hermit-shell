@@ -229,7 +229,7 @@ export function happyAgentArtifactsCreate(deps: HappyAgentArtifactsDeps): HappyA
             }
         },
         async artifactCreate(agentId) {
-            if (disposed) throw new UserError("This Happy Agent is no longer connected.");
+            if (disposed) throw new UserError("This Hermit Agent is no longer connected.");
             try {
                 const response = await deps.client.createArtifact({
                     files: [{ path: "index.md", text: "" }],

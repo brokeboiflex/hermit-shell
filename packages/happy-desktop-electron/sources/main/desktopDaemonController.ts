@@ -197,7 +197,7 @@ export class DesktopDaemonController {
             this.publish({
                 ...installationProject(this.snapshotValue, selected),
                 error: undefined,
-                message: "Checking for Happy Agent updates…",
+                message: "Checking for Hermit Agent updates…",
                 operation: "checking",
             });
             try {
@@ -230,12 +230,12 @@ export class DesktopDaemonController {
                     availableVersion: release.version,
                     error: undefined,
                     message: updateAvailable
-                        ? `Happy Agent ${release.version} is available.`
+                        ? `Hermit Agent ${release.version} is available.`
                         : newer && refusal
                           ? refusal.message
                           : installedVersion
-                            ? "Happy Agent is up to date."
-                            : "Happy Agent is ready to download.",
+                            ? "Hermit Agent is up to date."
+                            : "Hermit Agent is ready to download.",
                     operation: "idle" as const,
                     updateAvailable,
                     versions: await this.versionsProject(),
@@ -273,7 +273,7 @@ export class DesktopDaemonController {
                         ...this.snapshotValue,
                         availableVersion: undefined,
                         error: undefined,
-                        message: "Happy Agent is up to date.",
+                        message: "Hermit Agent is up to date.",
                         operation: "idle",
                         updateAvailable: false,
                         versions: await this.versionsProject(),
@@ -311,7 +311,7 @@ export class DesktopDaemonController {
         // taking it again here would make this wait on the work calling it.
         if (!happyAgentVersionAllowed(release.version, this.channel))
             throw new HappyAgentDownloadError(
-                "This Happy Agent version is not available on this update channel.",
+                "This Hermit Agent version is not available on this update channel.",
                 "release_unavailable",
             );
         if ((await happyAgentBinaryDownloaded(this.paths)).includes(release.version)) {
@@ -322,7 +322,7 @@ export class DesktopDaemonController {
             ...this.snapshotValue,
             download: undefined,
             error: undefined,
-            message: `Downloading Happy Agent ${release.version}…`,
+            message: `Downloading Hermit Agent ${release.version}…`,
             operation: "downloading",
         });
         try {
@@ -341,8 +341,8 @@ export class DesktopDaemonController {
             message: !happyAgentVersionAllowed(release.version, this.channel)
                 ? undefined
                 : this.snapshotValue.installation === "missing"
-                  ? `Happy Agent ${release.version} is ready to start.`
-                  : `Happy Agent ${release.version} is ready to install.`,
+                  ? `Hermit Agent ${release.version} is ready to start.`
+                  : `Hermit Agent ${release.version} is ready to install.`,
             operation: "idle",
             versions: await this.versionsProject(),
             ...(await this.readyVersionRead()),
@@ -358,7 +358,7 @@ export class DesktopDaemonController {
         if (!happyAgentVersionAllowed(version, this.channel)) {
             const selected = await happyAgentBinarySelected(this.paths);
             if (selected?.version === version) return;
-            throw new Error("This Happy Agent version is not available on this update channel.");
+            throw new Error("This Hermit Agent version is not available on this update channel.");
         }
         if ((await happyAgentBinaryDownloaded(this.paths)).includes(version)) return;
         await this.stage(
@@ -438,11 +438,11 @@ export class DesktopDaemonController {
         version: string | undefined,
     ): Promise<void> {
         return (async () => {
-            if (!this.managed) throw new Error("This Happy Agent is managed outside Happy.");
+            if (!this.managed) throw new Error("This Hermit Agent is managed outside Hermit.");
             if (reason === "install" && version === undefined)
-                throw new Error("No Happy Agent update has been downloaded.");
+                throw new Error("No Hermit Agent update has been downloaded.");
             const selected = version ?? (await happyAgentBinarySelected(this.paths))?.version;
-            if (selected === undefined) throw new Error("Happy Agent is not installed.");
+            if (selected === undefined) throw new Error("Hermit Agent is not installed.");
             // Refused before anything is drained: a release older than the data
             // would only stop the daemon that can read it and fail to replace it.
             const refusal = await this.dataRefusal(selected);
@@ -458,7 +458,7 @@ export class DesktopDaemonController {
                 const current = await happyAgentBinarySelected(this.paths);
                 if (current?.version !== selected)
                     throw new Error(
-                        "This Happy Agent version is not available on this update channel.",
+                        "This Hermit Agent version is not available on this update channel.",
                     );
             }
             // The step the sequence is on, kept because a failure has to say
@@ -531,8 +531,8 @@ export class DesktopDaemonController {
                     installation: "installed",
                     installedVersion: selected,
                     message: updateAvailable
-                        ? `Happy Agent ${availableVersion} is available.`
-                        : "Happy Agent is up to date.",
+                        ? `Hermit Agent ${availableVersion} is available.`
+                        : "Hermit Agent is up to date.",
                     operation: "idle",
                     runtime: "ready",
                     updateAvailable,
@@ -793,9 +793,9 @@ export class DesktopDaemonController {
     /** Downloads the first Happy Agent release without selecting or starting it. */
     download(): Promise<void> {
         return this.serial(async () => {
-            if (!this.managed) throw new Error("This Happy Agent is managed outside Happy.");
+            if (!this.managed) throw new Error("This Hermit Agent is managed outside Hermit.");
             if (this.snapshotValue.installation !== "missing")
-                throw new Error("Happy Agent is already installed.");
+                throw new Error("Hermit Agent is already installed.");
             const release = await this.stageOrFail(async () => {
                 const found =
                     (this.latestRelease &&
@@ -815,7 +815,7 @@ export class DesktopDaemonController {
                 ...this.snapshotValue,
                 availableVersion: release.version,
                 error: undefined,
-                message: `Happy Agent ${release.version} is ready to start.`,
+                message: `Hermit Agent ${release.version} is ready to start.`,
                 operation: "idle",
                 readyVersion: release.version,
                 updateAvailable: false,
@@ -832,15 +832,15 @@ export class DesktopDaemonController {
      */
     start(): Promise<void> {
         return this.serial(async () => {
-            if (!this.managed) throw new Error("This Happy Agent is managed outside Happy.");
+            if (!this.managed) throw new Error("This Hermit Agent is managed outside Hermit.");
             if (this.snapshotValue.installation !== "missing")
-                throw new Error("Happy Agent is already installed.");
+                throw new Error("Hermit Agent is already installed.");
             const version = this.snapshotValue.readyVersion;
-            if (version === undefined) throw new Error("Happy Agent is still downloading.");
+            if (version === undefined) throw new Error("Hermit Agent is still downloading.");
             this.publish({
                 ...this.snapshotValue,
                 error: undefined,
-                message: `Starting Happy Agent ${version}…`,
+                message: `Starting Hermit Agent ${version}…`,
                 operation: "installing",
                 runtime: "starting",
             });
@@ -862,7 +862,7 @@ export class DesktopDaemonController {
                 this.publish({
                     ...this.snapshotValue,
                     error: undefined,
-                    message: "Happy Agent is up to date.",
+                    message: "Hermit Agent is up to date.",
                     operation: "idle",
                     runtime: "ready",
                     versions: await this.versionsProject(),
@@ -932,7 +932,7 @@ export class DesktopDaemonController {
         return this.serial(async () => {
             // Ahead of the download rather than inside the restart: an agent
             // Happy does not manage is not one to fetch bytes for either.
-            if (!this.managed) throw new Error("This Happy Agent is managed outside Happy.");
+            if (!this.managed) throw new Error("This Hermit Agent is managed outside Hermit.");
             const release = await this.stageOrFail(async () => {
                 const found =
                     (this.latestRelease &&
@@ -961,7 +961,7 @@ export class DesktopDaemonController {
      */
     versionSelect(version: string): Promise<void> {
         return this.serial(async () => {
-            if (!this.managed) throw new Error("This Happy Agent is managed outside Happy.");
+            if (!this.managed) throw new Error("This Hermit Agent is managed outside Hermit.");
             await this.stageOrFail(async () => {
                 // Before any bytes: a version this data refuses is not worth fetching.
                 await this.dataVersionRequire(version);

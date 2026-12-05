@@ -5,7 +5,7 @@ import {
 } from "../shared/happyAgentRendererUtilityContract";
 
 const port = process.parentPort;
-if (!port) throw new Error("Happy Agent transport requires an Electron utility parent.");
+if (!port) throw new Error("Hermit Agent transport requires an Electron utility parent.");
 const parent = port;
 const debug = process.argv.includes("--happy-agent-transport-debug");
 const origin = process.argv

@@ -42,7 +42,7 @@ const SPECIMENS: readonly {
     },
     {
         label: "Unsupported",
-        detail: "a link with no server, or one Happy for desktop does not open",
+        detail: "a link with no server, or one Hermit for desktop does not open",
         view: { kind: "unsupported" },
     },
 ];
@@ -52,7 +52,7 @@ export function HappyLinkNoticeDialogPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="Why a Happy link from a browser or another app was not opened. A link opens only on the server it names, so the notice never offers another one."
+            summary="Why a Hermit link from a browser or another app was not opened. A link opens only on the server it names, so the notice never offers another one."
             title="HappyLinkNoticeDialog"
         >
             {SPECIMENS.map((specimen, index) => {

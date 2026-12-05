@@ -21,7 +21,7 @@ import {
 import { happyAgentRestartRun } from "./happyAgentRestart";
 
 const REFUSAL =
-    "This data was written by a newer Happy Agent (version 0.4.106); update to continue.";
+    "This data was written by a newer Hermit Agent (version 0.4.106); update to continue.";
 
 const temporaryRoots: string[] = [];
 afterEach(async () => {
@@ -177,7 +177,7 @@ describe("exit 65", () => {
                 ?.message,
         ).toBe(REFUSAL);
         expect(happyAgentDataRefusal(exited, "")?.message).toBe(
-            "This data was written by a newer Happy Agent; update to continue.",
+            "This data was written by a newer Hermit Agent; update to continue.",
         );
     });
 
@@ -252,7 +252,7 @@ describe("the downgrade guard", () => {
         const before = await readFile(paths.binaryConfigPath, "utf8");
 
         await expect(happyAgentBinarySelect(paths, "0.4.104")).rejects.toThrow(
-            "Happy Agent 0.4.104 is older than your data, which a newer Happy Agent already updated. It needs Happy Agent 0.4.106 or newer. Happy is keeping Happy Agent 0.4.106.",
+            "Hermit Agent 0.4.104 is older than your data, which a newer Hermit Agent already updated. It needs Hermit Agent 0.4.106 or newer. Hermit is keeping Hermit Agent 0.4.106.",
         );
         expect(await readFile(paths.binaryConfigPath, "utf8")).toBe(before);
         expect((await happyAgentBinarySelected(paths))?.version).toBe("0.4.106");
@@ -294,7 +294,7 @@ describe("the downgrade guard", () => {
             install: { phase: "idle" },
             operation: "idle",
         });
-        expect(controller.get().error).toContain("Happy is keeping Happy Agent 0.4.106.");
+        expect(controller.get().error).toContain("Hermit is keeping Hermit Agent 0.4.106.");
     });
 
     it("refuses to restart a selected release the data has outgrown", async () => {
@@ -329,7 +329,7 @@ describe("the downgrade guard", () => {
         });
         expect(controller.get().readyVersion).toBeUndefined();
         expect(controller.get().error).toBe(
-            "Happy Agent 0.4.105 is older than your data, which a newer Happy Agent already updated. It needs Happy Agent 0.4.106-preview.2 or newer. Turn on Preview updates to get it.",
+            "Hermit Agent 0.4.105 is older than your data, which a newer Hermit Agent already updated. It needs Hermit Agent 0.4.106-preview.2 or newer. Turn on Preview updates to get it.",
         );
         await expect(controller.download()).rejects.toBeInstanceOf(HappyAgentDataNewerError);
         expect(requested).toEqual([LATEST_URL]);
@@ -347,7 +347,7 @@ describe("the downgrade guard", () => {
 
         expect(requested.filter((url) => !url.startsWith(RELEASES_URL))).toEqual([]);
         expect(controller.get()).toMatchObject({ updateAvailable: false });
-        expect(controller.get().message).toContain("It needs Happy Agent 0.4.106 or newer.");
+        expect(controller.get().message).toContain("It needs Hermit Agent 0.4.106 or newer.");
     });
 
     it("does not start a downloaded first release the data has outgrown", async () => {

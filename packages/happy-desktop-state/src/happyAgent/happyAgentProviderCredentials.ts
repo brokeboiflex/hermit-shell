@@ -286,7 +286,7 @@ export function happyAgentServerRequestCreate(options: {
                     : { body: body instanceof Blob ? body : JSON.stringify(body) }),
             });
         } catch (error) {
-            throw new UserError("Happy couldn't reach the server.", "offline", error);
+            throw new UserError("Hermit couldn't reach the server.", "offline", error);
         }
         // A caller asking for anything but JSON is fetching a file's bytes.
         if (response.ok && headers?.accept !== undefined && headers.accept !== "application/json")

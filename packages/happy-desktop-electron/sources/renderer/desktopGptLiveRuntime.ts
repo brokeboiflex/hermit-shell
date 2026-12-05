@@ -116,7 +116,7 @@ export function desktopGptLiveRuntimeCreate(options: {
             Promise.resolve({
                 supported: false,
                 accounts: [],
-                reason: "GPT-Live needs a connected Happy Agent and the native voice-enabled Desktop window.",
+                reason: "GPT-Live needs a connected Hermit Agent and the native voice-enabled Desktop window.",
             }),
         callOpen(input, receive, signal) {
             const runtime = current();

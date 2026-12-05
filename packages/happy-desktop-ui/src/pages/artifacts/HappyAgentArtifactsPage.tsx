@@ -150,7 +150,7 @@ export function HappyAgentArtifactsPage(props: HappyAgentArtifactsPageProps) {
                             animation={catalog.loading || filtered ? undefined : "tickets"}
                             description={
                                 catalog.loading
-                                    ? "Reading what this Happy Agent has published."
+                                    ? "Reading what this Hermit Agent has published."
                                     : filtered
                                       ? "Nothing published matches these filters."
                                       : "When an agent publishes finished work, it is kept here with every version."

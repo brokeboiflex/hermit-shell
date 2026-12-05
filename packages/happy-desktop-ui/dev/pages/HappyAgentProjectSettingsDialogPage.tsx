@@ -84,7 +84,7 @@ export function HappyAgentProjectSettingsDialogPage() {
                 {frame(
                     <HappyAgentProjectSettingsDialog
                         {...happy}
-                        draft="Happy Desktop"
+                        draft="Hermit Desktop"
                         onClose={() => {}}
                         onDraftChange={() => {}}
                         onSubmit={() => {}}
@@ -100,7 +100,7 @@ export function HappyAgentProjectSettingsDialogPage() {
                 {frame(
                     <HappyAgentProjectSettingsDialog
                         {...happy}
-                        draft="Happy Desktop"
+                        draft="Hermit Desktop"
                         onClose={() => {}}
                         onDraftChange={() => {}}
                         onSubmit={() => {}}
@@ -439,7 +439,7 @@ export function HappyAgentProjectSettingsDialogPage() {
                             status: "error",
                             mode: "default",
                             image: "",
-                            readError: "The Happy Agent on this machine could not be reached.",
+                            readError: "The Hermit Agent on this machine could not be reached.",
                         }}
                         draft="happy"
                         onClose={() => {}}
@@ -509,8 +509,8 @@ export function HappyAgentProjectSettingsDialogPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="known Happy Agent offline · local drafts remain editable · rename, compute and archive commits wait for reconnect"
-                label="Happy Agent offline"
+                detail="known Hermit Agent offline · local drafts remain editable · rename, compute and archive commits wait for reconnect"
+                label="Hermit Agent offline"
                 number="21"
                 stage="app"
             >
@@ -524,7 +524,7 @@ export function HappyAgentProjectSettingsDialogPage() {
                             mode: "docker",
                             image: "node:22-bookworm",
                         }}
-                        draft="Happy Desktop"
+                        draft="Hermit Desktop"
                         onArchiveRequest={() => {}}
                         onClose={() => {}}
                         onComputeImageChange={() => {}}
@@ -532,7 +532,7 @@ export function HappyAgentProjectSettingsDialogPage() {
                         onComputeSubmit={() => {}}
                         onDraftChange={() => {}}
                         onSubmit={() => {}}
-                        submitDisabledReason="Happy Agent is offline. Drafts are preserved."
+                        submitDisabledReason="Hermit Agent is offline. Drafts are preserved."
                     />,
                     880,
                 )}
@@ -707,7 +707,7 @@ export function HappyAgentProjectSettingsDialogPage() {
                             status: "error",
                             setupCommands: [],
                             initialPromptDraft: "",
-                            readError: "The Happy Agent on this machine could not be reached.",
+                            readError: "The Hermit Agent on this machine could not be reached.",
                         }}
                     />,
                     940,

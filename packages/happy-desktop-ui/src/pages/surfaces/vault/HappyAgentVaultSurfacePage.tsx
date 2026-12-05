@@ -541,7 +541,7 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
             />
             {vault.status === "missing" ? (
                 <EmptyState
-                    description="This vault is no longer on this Happy Agent."
+                    description="This vault is no longer on this Hermit Agent."
                     icon="vault"
                     size="panel"
                     title="Vault not found"

@@ -60,7 +60,7 @@ export function happyAgentBrowserProxyCreate(
     };
     const openHttpProxy = async (signal: AbortSignal) => {
         const openingGeneration = generation;
-        if (closed) throw new Error("The Happy Agent browser proxy is closed.");
+        if (closed) throw new Error("The Hermit Agent browser proxy is closed.");
         const controller = new AbortController();
         operations.add(controller);
         try {
@@ -74,7 +74,7 @@ export function happyAgentBrowserProxyCreate(
             if (closed || openingGeneration !== generation || openingSignal.aborted) {
                 tunnel.destroy();
                 throw new Error(
-                    "The Happy Agent connection changed while opening the browser tunnel.",
+                    "The Hermit Agent connection changed while opening the browser tunnel.",
                 );
             }
             return tunnel;
@@ -192,7 +192,7 @@ async function proxyRequest(
     } catch (error) {
         tunnel?.destroy();
         if (!response.headersSent) response.writeHead(502);
-        response.end(error instanceof Error ? error.message : "Happy Agent proxy unavailable.");
+        response.end(error instanceof Error ? error.message : "Hermit Agent proxy unavailable.");
     }
 }
 
@@ -267,7 +267,7 @@ async function proxyConnect(
         tunnel?.destroy();
         refuse(
             502,
-            error instanceof Error ? error.message : "The Happy Agent browser tunnel failed.",
+            error instanceof Error ? error.message : "The Hermit Agent browser tunnel failed.",
         );
     }
 }

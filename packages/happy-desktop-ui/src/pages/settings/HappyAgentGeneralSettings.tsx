@@ -211,7 +211,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                 </Banner>
             ) : null}
             {props.unavailable ? (
-                <Banner tone="neutral" title="Happy Agent reconnecting">
+                <Banner tone="neutral" title="Hermit Agent reconnecting">
                     {props.unavailable}
                 </Banner>
             ) : null}
@@ -462,7 +462,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                 />
             </HappyAgentSettingsSection>
             {props.agent || props.onPreviewUpdatesChange || props.desktopUpdate ? (
-                <HappyAgentSettingsSection title="Happy Agent">
+                <HappyAgentSettingsSection title="Hermit Agent">
                     {props.agent ? (
                         <FormRow
                             control={
@@ -485,7 +485,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                                     {props.agent.managed && props.onAgentVersionSelect ? (
                                         <Box width={220}>
                                             <Select
-                                                aria-label="Happy Agent version"
+                                                aria-label="Hermit Agent version"
                                                 disabled={
                                                     props.agent.operation !== "idle" ||
                                                     props.agent.versions.length === 0
@@ -609,7 +609,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                                     size="small"
                                 />
                             }
-                            description="Offer preview Desktop and Happy Agent releases. Turning this off never downgrades."
+                            description="Offer preview Desktop and Hermit Agent releases. Turning this off never downgrades."
                             htmlFor="happy-agent-settings-preview-updates"
                             label="Preview updates"
                         />
@@ -653,7 +653,7 @@ function agentVersionOptions(
 function agentDescription(agent: NonNullable<HappyAgentGeneralSettingsProps["agent"]>): string {
     if (!agent.managed) return "This daemon is supplied by an external development environment.";
     if (agent.error)
-        return `Happy Agent reported: ${agent.error} Update checks continue automatically.`;
+        return `Hermit Agent reported: ${agent.error} Update checks continue automatically.`;
     return (
         agent.message ??
         (agent.updateAvailable ? "A newer verified release is ready." : "Up to date.")

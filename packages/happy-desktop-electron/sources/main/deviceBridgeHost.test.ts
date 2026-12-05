@@ -351,7 +351,7 @@ describe("deviceBridgeHost", () => {
         });
     });
 
-    it("says why Happy Agent refused a bridge and keeps nothing", async () => {
+    it("says why Hermit Agent refused a bridge and keeps nothing", async () => {
         const daemon = await daemonCreate();
         daemon.refuse("/v0/workspaces/w1/bridges/port", 409, {
             error: "Port 5432 is in use on the workspace's machine.",
@@ -496,7 +496,7 @@ describe("deviceBridgeHost", () => {
         ).rejects.toThrow(`Port ${String(localPort)} on this computer is already in use.`);
     });
 
-    it("keeps each Happy Agent connection's bridges to itself", async () => {
+    it("keeps each Hermit Agent connection's bridges to itself", async () => {
         const daemon = await daemonCreate();
         const workspacePort = await echoServer();
         const host: DeviceBridgeHost = deviceBridgeHostCreate({ usb: usbDevicesFake().devices });

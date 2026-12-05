@@ -10,14 +10,14 @@ const PRODUCT_ANALYTICS_DISCLOSURE: readonly DataDisclosureGroup[] = [
         kind: "shared",
         title: "Examples of what we send",
         items: [
-            "Happy opened, and how many Happy Agents it is connected to (up to 3 or more)",
+            "Hermit opened, and how many Hermit Agents it is connected to (up to 3 or more)",
             "Which setup step you reached, roughly how long setup took, and which step failed if it did (a fixed code such as download failed or timed out, never the error message)",
             "Which subscriptions are signed in when you continue past them",
             "How you paired a phone, and whether pairing finished, failed (a fixed reason), or was cancelled",
             "A conversation, project, workspace, bot, or task was created, and whether that worked",
             "A message was sent, with its model family (such as Claude Opus or GPT, never the exact model), the kind of provider, the effort level, whether it went to a bot or a subtask, and whether it had an attachment",
-            "Errors you saw: a failed reply's kind (such as usage limit), which button you pressed on it (Retry, Switch, New chat, or Ask Chief of Staff), a lost connection to Happy Agent and how long it lasted, and a conversation, file, or update that failed to load (a fixed code only)",
-            "App and Happy Agent version numbers, the operating system and its version number, and the chip type (Apple silicon/ARM or Intel/AMD)",
+            "Errors you saw: a failed reply's kind (such as usage limit), which button you pressed on it (Retry, Switch, New chat, or Ask Chief of Staff), a lost connection to Hermit Agent and how long it lasted, and a conversation, file, or update that failed to load (a fixed code only)",
+            "App and Hermit Agent version numbers, the operating system and its version number, and the chip type (Apple silicon/ARM or Intel/AMD)",
         ],
     },
     {
@@ -72,8 +72,8 @@ export function HappyAgentProductAnalyticsSettings(props: HappyAgentProductAnaly
             {props.saveFailed ? (
                 <Banner tone="danger" title="Choice not saved">
                     {props.enabled
-                        ? "Analytics is on in this window, but Happy could not save that, so it may be off after a restart."
-                        : "Analytics is off in this window, but Happy could not save that, so it may be back on after a restart. Try switching it again."}
+                        ? "Analytics is on in this window, but Hermit could not save that, so it may be off after a restart."
+                        : "Analytics is off in this window, but Hermit could not save that, so it may be back on after a restart. Try switching it again."}
                 </Banner>
             ) : null}
         </HappyAgentSettingsSection>

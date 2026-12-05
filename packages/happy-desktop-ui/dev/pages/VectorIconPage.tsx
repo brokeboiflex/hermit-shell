@@ -160,7 +160,7 @@ export function VectorIconPage() {
         <ComponentPage
             number={componentNumber}
             title="Vector icons"
-            summary="Font-based Ionicons and Octicons ported verbatim from Happy's @expo/vector-icons usage. Addressed by the upstream glyph names so a name renders the same glyph Happy renders."
+            summary="Font-based Ionicons and Octicons ported verbatim from Hermit's @expo/vector-icons usage. Addressed by the upstream glyph names so a name renders the same glyph Hermit renders."
         >
             <Specimen
                 number="01"
@@ -195,7 +195,7 @@ export function VectorIconPage() {
             <Specimen
                 number="02"
                 label="Octicons"
-                detail="The Octicons Happy uses for code, diff, and repository affordances · 331-glyph set"
+                detail="The Octicons Hermit uses for code, diff, and repository affordances · 331-glyph set"
                 stage="app"
             >
                 <div style={{ width: "820px" }}>

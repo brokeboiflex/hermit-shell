@@ -75,7 +75,7 @@ function usbLoad(): { readonly usb: Usb } | { readonly reason: string } {
                 ? { reason: "USB could not be started on this computer." }
                 : { usb };
     } catch {
-        loaded = { reason: "USB is not available in this version of Happy." };
+        loaded = { reason: "USB is not available in this version of Hermit." };
     }
     return loaded;
 }
@@ -417,8 +417,8 @@ function deviceOpen(
         throw new LocalUsbError(
             errno === bindings.LIBUSB_ERROR_ACCESS
                 ? process.platform === "darwin"
-                    ? "macOS did not let Happy open this device."
-                    : "This computer's permissions do not let Happy open this device."
+                    ? "macOS did not let Hermit open this device."
+                    : "This computer's permissions do not let Hermit open this device."
                 : errno === bindings.LIBUSB_ERROR_NO_DEVICE
                   ? "The device is no longer plugged in."
                   : "The device could not be opened.",

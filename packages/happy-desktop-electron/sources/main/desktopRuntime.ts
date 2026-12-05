@@ -146,7 +146,7 @@ export class DesktopRuntime implements AsyncDisposable {
         this.activeTopology = active;
         this.snapshotValue = {
             phase: "starting",
-            message: "Connecting to your local Happy Agent daemon…",
+            message: "Connecting to your local Hermit Agent daemon…",
             request: desktopTopologyRequest(active),
             targets: this.targets(),
             update: idleUpdate,
@@ -207,14 +207,14 @@ export class DesktopRuntime implements AsyncDisposable {
     ): Promise<LocalHappyAgentOnboardingState> {
         const connection = this.localConnectionRequire(expectedConnectionId);
         const client = this.localHappyAgentClient();
-        if (!client) throw new Error("The local Happy Agent daemon is unavailable.");
+        if (!client) throw new Error("The local Hermit Agent daemon is unavailable.");
         const state = await connectedHappyAgentOnboardingResolve(client);
         if (
             this.snapshotValue.phase !== "ready" ||
             this.snapshotValue.connectionId !== expectedConnectionId ||
             this.happyAgentConnection !== connection
         )
-            throw new Error("The local Happy Agent changed while Happy was examining it.");
+            throw new Error("The local Hermit Agent changed while Hermit was examining it.");
         return state;
     }
 
@@ -222,7 +222,7 @@ export class DesktopRuntime implements AsyncDisposable {
         return this.serial(async () => {
             this.localConnectionRequire(expectedConnectionId);
             const client = this.localHappyAgentClient();
-            if (!client) throw new Error("The local Happy Agent daemon is unavailable.");
+            if (!client) throw new Error("The local Hermit Agent daemon is unavailable.");
             const catalog = await client.listProjects();
             this.localConnectionRequire(expectedConnectionId);
             return catalog.projects.length > 0 ? "used" : "fresh";
@@ -236,7 +236,7 @@ export class DesktopRuntime implements AsyncDisposable {
         return this.serial(async () => {
             this.localConnectionRequire(expectedConnectionId);
             const client = this.localHappyAgentClient();
-            if (!client) throw new Error("The local Happy Agent daemon is unavailable.");
+            if (!client) throw new Error("The local Hermit Agent daemon is unavailable.");
             await client.registerProject({ path });
             return { path };
         });
@@ -249,7 +249,7 @@ export class DesktopRuntime implements AsyncDisposable {
             this.snapshotValue.connectionId !== expectedConnectionId ||
             !this.happyAgentConnection
         )
-            throw new Error("The local Happy Agent changed before Happy could finish.");
+            throw new Error("The local Hermit Agent changed before Hermit could finish.");
         return this.happyAgentConnection;
     }
 
@@ -314,14 +314,14 @@ export class DesktopRuntime implements AsyncDisposable {
             ]);
             const detail =
                 client === host
-                    ? local && ` Happy Agent ${local}.`
+                    ? local && ` Hermit Agent ${local}.`
                     : (local || remote) &&
-                      ` Forwarding Happy Agent ${local ?? "unknown"}; target Happy Agent ${remote ?? "unknown"}.`;
+                      ` Forwarding Hermit Agent ${local ?? "unknown"}; target Hermit Agent ${remote ?? "unknown"}.`;
             if (refused)
                 throw detail
                     ? new HappyAgentDaemonHttpError(error.statusCode, `${error.message}${detail}`)
                     : error;
-            throw new Error(`Happy Agent did not open the tunnel in time.${detail || ""}`, {
+            throw new Error(`Hermit Agent did not open the tunnel in time.${detail || ""}`, {
                 cause: error,
             });
         }
@@ -346,7 +346,7 @@ export class DesktopRuntime implements AsyncDisposable {
             this.snapshotValue.mode !== "local" ||
             !this.happyAgentConnection
         )
-            throw new Error("The local Happy Agent daemon is unavailable.");
+            throw new Error("The local Hermit Agent daemon is unavailable.");
         return this.happyAgentConnection.client;
     }
 
@@ -475,7 +475,7 @@ export class DesktopRuntime implements AsyncDisposable {
             )
                 return;
             const topology = this.settings?.topologies.find(({ id }) => id === topologyId);
-            if (!topology) throw new Error("The selected Happy topology does not exist.");
+            if (!topology) throw new Error("The selected Hermit topology does not exist.");
             await this.startValidated(topology, true);
         });
     }
@@ -540,7 +540,7 @@ export class DesktopRuntime implements AsyncDisposable {
         if (!inPlace)
             this.publish({
                 phase: "starting",
-                message: "Connecting to your local Happy Agent daemon…",
+                message: "Connecting to your local Hermit Agent daemon…",
                 request,
                 targets: this.targets(),
                 update: this.snapshotValue.update,
@@ -685,7 +685,7 @@ async function connectedHappyAgentOnboardingResolve(
 
 function happyAgentUnreachableState(error: unknown): LocalHappyAgentOnboardingState {
     return {
-        message: displayError(error).slice(0, 2_048) || "Happy Agent could not be reached.",
+        message: displayError(error).slice(0, 2_048) || "Hermit Agent could not be reached.",
         state: "happy_agent_unreachable",
     };
 }

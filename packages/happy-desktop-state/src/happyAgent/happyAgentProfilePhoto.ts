@@ -20,7 +20,7 @@ const PIXELS_MESSAGE = "The profile photo must be no larger than 25 megapixels."
 const SOURCE_SIZE_MESSAGE = "Choose a picture no larger than 50 MiB.";
 const SOURCE_PIXELS_MESSAGE = "Choose a picture no larger than 50 megapixels.";
 const UNREADABLE_MESSAGE =
-    "Happy could not read this picture. Try a different PNG, JPEG, or WebP file.";
+    "Hermit could not read this picture. Try a different PNG, JPEG, or WebP file.";
 
 /** The square to cut out of a picked picture, in its own oriented pixels. */
 export interface HappyAgentProfilePhotoCropRegion {
@@ -116,15 +116,15 @@ export function happyAgentProfilePhotoError(
         if (error.status === 413) return new UserError(SIZE_MESSAGE, undefined, error);
         if (error.status === 401)
             return new UserError(
-                "Happy Agent has no saved profile for you yet. Save your name first.",
+                "Hermit Agent has no saved profile for you yet. Save your name first.",
                 undefined,
                 error,
             );
         if (error.status === 500)
             return new UserError(
                 change === "upload"
-                    ? "Happy Agent could not read this image. Try a different PNG, JPEG, or WebP file."
-                    : "Happy Agent could not remove the photo.",
+                    ? "Hermit Agent could not read this image. Try a different PNG, JPEG, or WebP file."
+                    : "Hermit Agent could not remove the photo.",
                 undefined,
                 error,
             );
@@ -133,7 +133,7 @@ export function happyAgentProfilePhotoError(
     const failure = happyAgentActionFailed(error);
     if (!failure.ok && failure.failure === "offline")
         return new UserError(
-            "Happy Agent is unreachable. Try again once it is back.",
+            "Hermit Agent is unreachable. Try again once it is back.",
             undefined,
             error,
         );

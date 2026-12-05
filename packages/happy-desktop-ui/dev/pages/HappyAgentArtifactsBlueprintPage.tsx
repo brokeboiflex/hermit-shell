@@ -355,7 +355,7 @@ const launchViewer = viewerOf(
         type: "markdown",
         entryPath: "index.md",
         text: [
-            "# Happy, now with artifacts",
+            "# Hermit, now with artifacts",
             "",
             "Every agent can publish **finished work** — a page, a picture, a report — and keep every version of it.",
             "",
@@ -385,7 +385,7 @@ const launchDiffViewer: HappyAgentArtifactViewerSnapshot =
                   before: {
                       number: 2,
                       text: [
-                          "# Happy, with artifacts",
+                          "# Hermit, with artifacts",
                           "",
                           "Every agent can publish a page or a picture.",
                           "",
@@ -637,7 +637,7 @@ export function HappyAgentArtifactsBlueprintPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="A Happy Agent's published artifacts: the catalog page from the sidebar, the list beside a chat narrowed to that chat, and the viewer with its version history, per-type body, and confirmed deletion."
+            summary="A Hermit Agent's published artifacts: the catalog page from the sidebar, the list beside a chat narrowed to that chat, and the viewer with its version history, per-type body, and confirmed deletion."
             title="HappyAgentArtifacts"
         >
             <FullScreenSpecimen

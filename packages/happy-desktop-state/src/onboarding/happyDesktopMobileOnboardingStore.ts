@@ -238,7 +238,7 @@ export function happyDesktopMobileOnboardingStoreCreate(
                 if (input.kind === "error") throw input.error;
                 if (input.kind === "bootstrap") {
                     if (!input.bootstrap.happyIntegration)
-                        throw new Error("This Happy Agent does not support Happy Mobile pairing.");
+                        throw new Error("This Hermit Agent does not support Happy Mobile pairing.");
                     transportOnline = true;
                     // A fresh daemon bootstrap establishes a new version baseline.
                     adopt(input.bootstrap.happyIntegration, true);
@@ -253,7 +253,7 @@ export function happyDesktopMobileOnboardingStoreCreate(
                 ) {
                     transportOnline = false;
                     networkError =
-                        "Happy cannot reach the local Happy Agent. Reconnect and try again.";
+                        "Hermit cannot reach the local Hermit Agent. Reconnect and try again.";
                     publish();
                 } else if (
                     input.kind === "update" &&

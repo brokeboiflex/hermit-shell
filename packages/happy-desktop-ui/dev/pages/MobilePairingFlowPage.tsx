@@ -54,7 +54,7 @@ function settings(props: {
         <HappyAgentSettingsShell
             activeCategoryId="mobile-access"
             categories={categories}
-            description="This Happy Agent's connection to Happy Mobile"
+            description="This Hermit Agent's connection to your phones"
             onCategorySelect={noop}
             onClose={noop}
             title="Mobile access"
@@ -204,11 +204,11 @@ const settingsScreens: readonly {
                 categories,
                 step: {
                     kind: "link",
-                    phase: { kind: "failed", message: "Happy couldn't reach its server." },
+                    phase: { kind: "failed", message: "Hermit couldn't reach its server." },
                 },
                 pairing: {
                     direct: direct.closed,
-                    relay: { kind: "failed", message: "Happy couldn't reach its server." },
+                    relay: { kind: "failed", message: "Hermit couldn't reach its server." },
                     method: "relay",
                 },
             }),
@@ -345,7 +345,7 @@ const settingsScreens: readonly {
                 direct: direct.waiting,
                 pairing: {
                     direct: direct.waiting,
-                    relay: { kind: "failed", message: "Happy couldn't reach its server." },
+                    relay: { kind: "failed", message: "Hermit couldn't reach its server." },
                 },
             }),
     },
@@ -402,7 +402,7 @@ const settingsScreens: readonly {
     },
     {
         id: "older-agent",
-        label: "Older Happy Agent (404)",
+        label: "Older Hermit Agent (404)",
         render: () =>
             settings({
                 direct: direct.unsupported,
@@ -411,11 +411,11 @@ const settingsScreens: readonly {
     },
     {
         id: "unavailable",
-        label: "Happy Agent reconnecting",
+        label: "Hermit Agent reconnecting",
         render: () =>
             settings({
                 direct: direct.paired,
-                unavailable: "Happy Agent is reconnecting. Actions return when it is back.",
+                unavailable: "Hermit Agent is reconnecting. Actions return when it is back.",
             }),
     },
 ];
@@ -451,12 +451,12 @@ const setupScreens: readonly {
         render: () =>
             setup({
                 direct: direct.waiting,
-                relay: { kind: "failed", message: "Happy couldn't reach its server." },
+                relay: { kind: "failed", message: "Hermit couldn't reach its server." },
             }),
     },
     {
         id: "setup-older-agent",
-        label: "Onboarding · older Happy Agent",
+        label: "Onboarding · older Hermit Agent",
         render: () => setup({ direct: direct.unsupported, relay: relayWaiting }),
     },
     {

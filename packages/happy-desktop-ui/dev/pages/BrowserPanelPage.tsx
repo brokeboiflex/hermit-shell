@@ -14,7 +14,7 @@ function BrowserPreview(_props: BrowserContentProps) {
     return (
         <div style={preview}>
             <div style={previewMark}>H</div>
-            <div style={previewTitle}>Happy Browser</div>
+            <div style={previewTitle}>Hermit Browser</div>
             <div style={previewCopy}>
                 A real Chromium guest occupies this region in the Electron desktop app.
             </div>
@@ -176,8 +176,8 @@ export function BrowserPanelPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="known Happy Agent offline · retained guest stays mounted · navigation and retry are unavailable"
-                label="Happy Agent offline"
+                detail="known Hermit Agent offline · retained guest stays mounted · navigation and retry are unavailable"
+                label="Hermit Agent offline"
                 number="05"
                 stage="app"
             >
@@ -186,7 +186,7 @@ export function BrowserPanelPage() {
                         active
                         initialUrl="https://happy.engineering/"
                         renderContent={BrowserPreview}
-                        unavailable="Happy Agent is offline. Showing the last loaded page."
+                        unavailable="Hermit Agent is offline. Showing the last loaded page."
                     />
                 </div>
             </Specimen>

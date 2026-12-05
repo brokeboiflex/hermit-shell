@@ -831,7 +831,7 @@ export function happyAgentWorkspaceClientCreate(
             return { path, content: happyAgentTextDecodeBase64(file.content), hash: file.hash };
         },
         workspaceFilesSubscribe(listener) {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             const connection = deps.connection.connectGroups({
                 onChange: () => undefined,
                 onDelta: (delta) => {
@@ -896,7 +896,7 @@ export function happyAgentWorkspaceClientCreate(
         openIn: (groupId, target, path) => deps.hostServices.openIn(groupId, target, path),
         fileReveal: (groupId, path) => deps.hostServices.fileReveal(groupId, path),
         sessionList() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             if (!sessionListStore) {
                 sessionListStore = happyAgentSessionListStoreCreate({
                     client: deps.client,
@@ -910,7 +910,7 @@ export function happyAgentWorkspaceClientCreate(
             return sessionListStore;
         },
         artifacts() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             artifacts ??= happyAgentArtifactsCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -930,12 +930,12 @@ export function happyAgentWorkspaceClientCreate(
             return artifacts;
         },
         feed() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             return feedOf();
         },
         teammates: () => deps.connection.teammates(),
         surfaces() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             surfaces ??= happyAgentSurfacesCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -955,7 +955,7 @@ export function happyAgentWorkspaceClientCreate(
             return surfaces;
         },
         search() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             return (search ??= happyAgentSearchStoreCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -963,7 +963,7 @@ export function happyAgentWorkspaceClientCreate(
             }));
         },
         toolMediaDocument() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             toolMediaDocument ??= happyAgentToolMediaDocumentStoreCreate({
                 client: deps.client,
                 ...(deps.artifactDocumentInline
@@ -973,7 +973,7 @@ export function happyAgentWorkspaceClientCreate(
             return toolMediaDocument;
         },
         deviceBridges(groupId) {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             const host = deps.hostServices.deviceBridges;
             if (!host) return undefined;
             let store = deviceBridgeStores.get(groupId);
@@ -989,7 +989,7 @@ export function happyAgentWorkspaceClientCreate(
             return store;
         },
         deviceBridgeSupport() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             if (!deps.hostServices.deviceBridges) return undefined;
             deviceBridgeSupport ??= happyAgentDeviceBridgeSupportStoreCreate({
                 client: deps.client,
@@ -998,7 +998,7 @@ export function happyAgentWorkspaceClientCreate(
             return deviceBridgeSupport;
         },
         inbox() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             const source = deps.inboxSource;
             if (!source) return undefined;
             inboxStore ??= happyAgentInboxStoreCreate({
@@ -1015,14 +1015,14 @@ export function happyAgentWorkspaceClientCreate(
             return inboxStore;
         },
         providerUsage() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             const source = deps.providerUsageSource;
             if (!source) return undefined;
             providerUsageStore ??= happyAgentProviderUsageStoreCreate({ source });
             return providerUsageStore;
         },
         happyIntegration() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             happyIntegrationStore ??= happyAgentIntegrationStoreCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -1032,11 +1032,11 @@ export function happyAgentWorkspaceClientCreate(
             return happyIntegrationStore;
         },
         mobileConnector() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             return mobileConnectorStore();
         },
         mesh() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             meshStore ??= happyAgentMeshStoreCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -1044,7 +1044,7 @@ export function happyAgentWorkspaceClientCreate(
             return meshStore;
         },
         meshTransfers() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             meshTransferStore ??= happyAgentMeshTransferStoreCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -1052,11 +1052,11 @@ export function happyAgentWorkspaceClientCreate(
             return meshTransferStore;
         },
         bible() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             return bibleOf();
         },
         bibleFiles() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             const bible = bibleOf();
             if (bible === undefined) return undefined;
             bibleFilesStore ??= happyAgentBibleFilesStoreCreate({
@@ -1067,7 +1067,7 @@ export function happyAgentWorkspaceClientCreate(
             return bibleFilesStore;
         },
         profile() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             if (!deps.profileSource || !deps.profileActions || !deps.profilePhotoCodec)
                 return undefined;
             profileStore ??= happyAgentProfileStoreCreate({
@@ -1078,7 +1078,7 @@ export function happyAgentWorkspaceClientCreate(
             return profileStore;
         },
         providers() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             providersStore ??= happyAgentProvidersStoreCreate({
                 client: deps.client,
                 catalogChanged: (catalog) => models.catalogChanged(catalog),
@@ -1087,7 +1087,7 @@ export function happyAgentWorkspaceClientCreate(
             return providersStore;
         },
         plugins() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             if (!happyAgentHealthCapability(deps.connection.sync.health(), "plugins"))
                 return undefined;
             pluginsStore ??= happyAgentDaemonPluginsStoreCreate({
@@ -1097,21 +1097,21 @@ export function happyAgentWorkspaceClientCreate(
             return pluginsStore;
         },
         genUiActions() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             if (!happyAgentHealthCapability(deps.connection.sync.health(), "artifactSecretActions"))
                 return undefined;
             genUiActions ??= happyAgentGenUiDaemonActionsCreate({ client: deps.client });
             return genUiActions;
         },
         dailyUsage() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             const read = deps.dailyUsageRead;
             if (!read) return undefined;
             dailyUsageStore ??= happyAgentDailyUsageStoreCreate({ read });
             return dailyUsageStore;
         },
         taskSettings() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             taskSettingsStore ??= happyAgentTaskSettingsStoreCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -1119,7 +1119,7 @@ export function happyAgentWorkspaceClientCreate(
             return taskSettingsStore;
         },
         surfaceSettings() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             surfaceSettingsStore ??= happyAgentSurfaceSettingsStoreCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -1127,22 +1127,22 @@ export function happyAgentWorkspaceClientCreate(
             return surfaceSettingsStore;
         },
         voiceSettings() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             voiceSettingsStore ??= happyAgentVoiceSettingsStoreCreate({ client: deps.client });
             return voiceSettingsStore;
         },
         instructions() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             instructionsStore ??= happyAgentInstructionsStoreCreate({ client: deps.client });
             return instructionsStore;
         },
         securityPolicy() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             securityPolicyStore ??= happyAgentSecurityPolicyStoreCreate({ client: deps.client });
             return securityPolicyStore;
         },
         secrets() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             secretsStore ??= happyAgentSecretsStoreCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -1150,7 +1150,7 @@ export function happyAgentWorkspaceClientCreate(
             return secretsStore;
         },
         globalSkills() {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             globalSkillsStore ??= happyAgentGlobalSkillsStoreCreate({
                 client: deps.client,
                 sync: deps.connection.sync,
@@ -1158,7 +1158,7 @@ export function happyAgentWorkspaceClientCreate(
             return globalSkillsStore;
         },
         async chat(sessionId) {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             let binding = chats.get(sessionId);
             admitChat(sessionId);
             if (!binding) {
@@ -1260,7 +1260,7 @@ export function happyAgentWorkspaceClientCreate(
             chatActivate(binding);
         },
         terminalOpen(workspaceId, command) {
-            if (disposed) throw new Error("The Happy Agent client is disposed.");
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
             return happyAgentTerminalOpen(
                 {
                     client: deps.client,

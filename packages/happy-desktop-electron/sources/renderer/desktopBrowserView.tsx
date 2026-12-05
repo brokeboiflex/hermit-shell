@@ -368,7 +368,7 @@ export class DesktopBrowserGuest extends Component<
         this.elementApply(undefined);
         if (this.state.partition) this.setState({ partition: undefined });
         if (!target || !desktop) {
-            this.props.browserFailed({ message: "The browser has no Happy Agent workspace." });
+            this.props.browserFailed({ message: "The browser has no Hermit Agent workspace." });
             return;
         }
         // A host without network profiles would put the page on some other
@@ -380,7 +380,7 @@ export class DesktopBrowserGuest extends Component<
             !desktop.browserNetworkPopupSubscribe
         ) {
             this.props.browserFailed({
-                message: "Update Happy to use the workspace browser.",
+                message: "Update Hermit to use the workspace browser.",
             });
             return;
         }
@@ -390,7 +390,7 @@ export class DesktopBrowserGuest extends Component<
                 message:
                     error instanceof Error
                         ? error.message
-                        : "The Happy Agent browser proxy could not be opened.",
+                        : "The Hermit Agent browser proxy could not be opened.",
             });
         };
         // A live artifact's network is fixed when the artifact is made.

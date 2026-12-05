@@ -98,7 +98,7 @@ export function HappyAgentOnboardingBoundary(props: {
                 : happyAgentMobileConnectorStoreUnfollowed,
         clock: props.clock,
         online: () => online,
-        ...(online ? {} : { unavailable: "Happy can't reach this Happy Agent right now." }),
+        ...(online ? {} : { unavailable: "Hermit can't reach this Hermit Agent right now." }),
     });
     if (!snapshot.state || snapshot.state.completed) return props.children;
     if (!welcome.welcomeAcknowledged)

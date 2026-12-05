@@ -289,7 +289,7 @@ describe("GPT-Live controller navigation", () => {
     });
 
     it.each(["taskCreate", "sessionModelChange"] as const)(
-        "refuses %s before acquiring or mutating when Happy Agent accepted no v2 capabilities",
+        "refuses %s before acquiring or mutating when Hermit Agent accepted no v2 capabilities",
         async (type) => {
             vi.useFakeTimers();
             const taskCreate = vi.fn(async (): Promise<never> => {
@@ -622,7 +622,7 @@ describe("GPT-Live controller navigation", () => {
 });
 
 describe("GPT-Live controller AppState delivery", () => {
-    it("sends AppState only to a Happy Agent that accepted it", async () => {
+    it("sends AppState only to a Hermit Agent that accepted it", async () => {
         vi.useFakeTimers();
         const f = fixture();
         f.controller.start([]);

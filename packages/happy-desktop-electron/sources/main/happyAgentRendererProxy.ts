@@ -225,7 +225,7 @@ export function happyAgentRendererProxyCreate(
             const maximumMs = eventLoop.max / 1e6;
             if (maximumMs >= 100)
                 debug?.(
-                    `Happy Agent ${eventLoopName} event-loop stall max=${maximumMs.toFixed(0)}ms`,
+                    `Hermit Agent ${eventLoopName} event-loop stall max=${maximumMs.toFixed(0)}ms`,
                 );
             eventLoop.reset();
         }, 10_000);

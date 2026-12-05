@@ -33,13 +33,13 @@ function statusModel(props: HappyAgentConnectionStatusProps): StatusModel {
     if (props.connection === "connecting")
         return {
             loading: true,
-            status: "Connecting to Happy Agent",
+            status: "Connecting to Hermit Agent",
             progress: "Checking the local service…",
         };
     if (props.connection === "disconnected")
         return {
             loading: true,
-            status: "Reconnecting to Happy Agent",
+            status: "Reconnecting to Hermit Agent",
             progress:
                 props.attempt > 1
                     ? `Waiting for the local service · attempt ${props.attempt}`
@@ -49,18 +49,18 @@ function statusModel(props: HappyAgentConnectionStatusProps): StatusModel {
     if (props.daemon === "starting")
         return {
             loading: true,
-            status: "Starting Happy Agent",
+            status: "Starting Hermit Agent",
             progress: "Waiting for the daemon to become ready…",
         };
     if (props.daemon === "error")
         return {
             loading: false,
-            status: "Happy Agent needs attention",
+            status: "Hermit Agent needs attention",
             progress: props.message ?? "The local daemon reported an error.",
         };
     return {
         loading: false,
-        status: "Happy Agent is ready",
+        status: "Hermit Agent is ready",
         progress: props.version ? `Local daemon ${props.version}` : "Local daemon connected",
     };
 }

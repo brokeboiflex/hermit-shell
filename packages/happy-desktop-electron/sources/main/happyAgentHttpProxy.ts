@@ -279,7 +279,7 @@ export function happyAgentHttpProxyCreate(
             const address = server.address() as AddressInfo | null;
             if (!address) {
                 server.close();
-                reject(new Error("The Happy Agent HTTP proxy did not bind a loopback port."));
+                reject(new Error("The Hermit Agent HTTP proxy did not bind a loopback port."));
                 return;
             }
             expectedHost = `127.0.0.1:${address.port}`;
@@ -301,7 +301,7 @@ export function happyAgentHttpProxyCreate(
                 onConnectionError: () => {
                     if (backing === selected)
                         options.onConnectionError?.(
-                            new Error("Happy Agent transport unavailable."),
+                            new Error("Hermit Agent transport unavailable."),
                         );
                 },
             });
@@ -312,14 +312,14 @@ export function happyAgentHttpProxyCreate(
                 resolvePromise({
                     url,
                     replace: async (next) => {
-                        if (closed) throw new Error("The Happy Agent HTTP proxy is closed.");
+                        if (closed) throw new Error("The Hermit Agent HTTP proxy is closed.");
                         const replacement = backingCreate(next);
                         const detach = await options.rendererProxy?.targetSet(
                             rendererTarget(replacement),
                         );
                         if (closed) {
                             detach?.();
-                            throw new Error("The Happy Agent HTTP proxy is closed.");
+                            throw new Error("The Hermit Agent HTTP proxy is closed.");
                         }
                         backing = replacement;
                         rendererDetach = detach;

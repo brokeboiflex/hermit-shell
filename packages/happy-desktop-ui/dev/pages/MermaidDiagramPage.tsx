@@ -10,7 +10,7 @@ const flowchart = `flowchart LR
     Validate -. rejected .-> Source`;
 
 const sequence = `sequenceDiagram
-    participant UI as Happy
+    participant UI as Hermit
     participant R as Beautiful Mermaid
     UI->>R: Mermaid source + theme roles
     R-->>UI: SVG + intrinsic dimensions
@@ -24,7 +24,7 @@ export function MermaidDiagramPage() {
             title="Mermaid diagram"
         >
             <Specimen
-                detail="Complete fence · intrinsic aspect ratio · live Happy theme roles · no iframe or string HTML injection"
+                detail="Complete fence · intrinsic aspect ratio · live Hermit theme roles · no iframe or string HTML injection"
                 label="Document diagram"
                 number="01"
                 stage="surface"

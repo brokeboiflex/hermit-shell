@@ -159,7 +159,7 @@ const figma = daemonPlugin(
     "figma-export",
     "Figma export",
     "Exports frames from a Figma file into a workspace.",
-    "Needs Happy Agent 0.0.170 or newer.",
+    "Needs Hermit Agent 0.0.170 or newer.",
 );
 const translations = daemonPlugin(
     "translations",
@@ -283,8 +283,8 @@ export function HappyAgentPluginsBlueprintPage() {
                 <HappyAgentPluginPage {...detailHandlers} pluginId="linear" plugins={member} />
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="A Happy Agent's own plugins. One installed, one whose install failed with the daemon's reason, and one this machine cannot install yet, which says why instead of offering Install. A plugin installed once is not offered again."
-                label="Catalog, Happy Agent"
+                detail="A Hermit Agent's own plugins. One installed, one whose install failed with the daemon's reason, and one this machine cannot install yet, which says why instead of offering Install. A plugin installed once is not offered again."
+                label="Catalog, Hermit Agent"
                 number="06"
                 screen="06-catalog-happy-agent-1100x760"
                 window={WINDOW}
@@ -296,8 +296,8 @@ export function HappyAgentPluginsBlueprintPage() {
                 />
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="A failed install on a Happy Agent: the reason under the installation, Remove to clear it. These plugins have no sign-in and no tool prefix."
-                label="Plugin, failed on a Happy Agent"
+                detail="A failed install on a Hermit Agent: the reason under the installation, Remove to clear it. These plugins have no sign-in and no tool prefix."
+                label="Plugin, failed on a Hermit Agent"
                 number="07"
                 screen="07-plugin-happy-agent-failed-1100x760"
                 window={WINDOW}

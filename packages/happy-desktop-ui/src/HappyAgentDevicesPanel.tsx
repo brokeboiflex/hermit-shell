@@ -316,14 +316,14 @@ export function HappyAgentDevicesPanel(props: HappyAgentDevicesPanelProps) {
         <div className="happy-agent-devices" data-happy-desktop-ui="happy-agent-devices-panel">
             {devices.support === "unsupported" ? (
                 <p className="happy-agent-devices__note">
-                    The Happy Agent this workspace runs on cannot bridge devices or ports. Updating
+                    The Hermit Agent this workspace runs on cannot bridge devices or ports. Updating
                     it adds them.
                 </p>
             ) : (
                 <>
                     {devices.host.status === "appOutdated" ? (
                         <p className="happy-agent-devices__banner" role="status">
-                            Update Happy to attach devices and forward ports.
+                            Update Hermit to attach devices and forward ports.
                         </p>
                     ) : devices.host.status === "error" ? (
                         <p className="happy-agent-devices__error" role="status">

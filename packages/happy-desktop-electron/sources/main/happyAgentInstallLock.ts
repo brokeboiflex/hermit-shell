@@ -58,7 +58,7 @@ export async function happyAgentInstallLockAcquire(
 
         if (!announcedWait) {
             announcedWait = true;
-            onStatus?.("Waiting for another process to finish downloading Happy Agent.");
+            onStatus?.("Waiting for another process to finish downloading Hermit Agent.");
         }
         const owner = await installLockRead(path);
         const age = await lockAge(path);
@@ -73,7 +73,7 @@ export async function happyAgentInstallLockAcquire(
         }
         if (Date.now() >= deadline) {
             throw new HappyAgentInstallLockTimeoutError(
-                "Timed out waiting for another process to install Happy Agent.",
+                "Timed out waiting for another process to install Hermit Agent.",
             );
         }
         await delay(LOCK_POLL_MS);

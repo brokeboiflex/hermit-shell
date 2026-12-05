@@ -65,7 +65,7 @@ export function HappyAgentUsagePanelPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Happy Agent session usage (`/usage`): where the context window has gone, session totals, per-model token/cost table, and provider rate-limit windows."
+            summary="Hermit Agent session usage (`/usage`): where the context window has gone, session totals, per-model token/cost table, and provider rate-limit windows."
             title="HappyAgentUsagePanel"
         >
             <Specimen

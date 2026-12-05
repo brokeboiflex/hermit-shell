@@ -16,7 +16,7 @@ export const componentNumber = "C-250";
 const brand: WelcomeSlide = {
     id: "happy",
     art: { kind: "logo" },
-    title: "Happy",
+    title: "Hermit",
     copy: "The desktop where your agents work beside you.",
 };
 const agents: WelcomeSlide = {
@@ -42,7 +42,7 @@ const long: WelcomeSlide = {
     id: "long",
     art: { kind: "scene", name: "owl" },
     title: "Everything you left running",
-    copy: "Sessions on this machine and on every machine your Happy Agent is peered with come back to the same window, in the same order you left them, whether they finished while you were watching or overnight.",
+    copy: "Sessions on this machine and on every machine your Hermit Agent is peered with come back to the same window, in the same order you left them, whether they finished while you were watching or overnight.",
 };
 
 const shortFirst = [clear, brand, agents, build] as const;
@@ -146,7 +146,7 @@ export function WelcomeScreenPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
                     <WindowFrame height={560}>
                         <WelcomeScreen
-                            actionLabel="Go Happy"
+                            actionLabel="Go Hermit"
                             appearance="system"
                             onAction={noop}
                             onAppearanceChange={noop}
@@ -155,7 +155,7 @@ export function WelcomeScreenPage() {
                     </WindowFrame>
                     <WindowFrame height={560}>
                         <WelcomeScreen
-                            actionLabel="Go Happy"
+                            actionLabel="Go Hermit"
                             appearance="system"
                             onAction={noop}
                             onAppearanceChange={noop}

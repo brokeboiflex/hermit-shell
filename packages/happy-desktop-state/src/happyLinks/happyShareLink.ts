@@ -505,5 +505,5 @@ function numberValid(value: number): boolean {
 }
 
 function invalid(): TypeError {
-    return new TypeError("The Happy share link is invalid.");
+    return new TypeError("The Hermit share link is invalid.");
 }

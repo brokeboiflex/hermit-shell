@@ -13,7 +13,7 @@ afterEach(async () => {
     );
 });
 
-describe("local Happy Agent connection", () => {
+describe("local Hermit Agent connection", () => {
     it("does not restart a stopped daemon during background reconnection", async () => {
         const root = await mkdtemp(join(tmpdir(), "happy-stopped-daemon-"));
         directories.push(root);
@@ -37,7 +37,7 @@ describe("local Happy Agent connection", () => {
         const root = await mkdtemp(join(tmpdir(), "happy-newer-data-"));
         directories.push(root);
         const refusal =
-            "This data was written by a newer Happy Agent (version 0.4.106); update to continue.";
+            "This data was written by a newer Hermit Agent (version 0.4.106); update to continue.";
         const host: HappyAgentProcessHost = {
             execFile: vi.fn(async () => {
                 throw Object.assign(new Error("Command failed"), {
@@ -90,13 +90,13 @@ describe("local Happy Agent connection", () => {
         });
 
         await expect(connector.connect()).rejects.toThrow(
-            "Happy Agent 0.4.104 is older than your data, which a newer Happy Agent already updated. It needs Happy Agent 0.4.106 or newer.",
+            "Hermit Agent 0.4.104 is older than your data, which a newer Hermit Agent already updated. It needs Hermit Agent 0.4.106 or newer.",
         );
         await expect(connector.connect()).rejects.toBeInstanceOf(HappyAgentDataNewerError);
         expect(host.execFile).not.toHaveBeenCalled();
     });
 
-    it("connects to an exact daemon named by HAPPY_AGENT_SERVER_SOCKET_PATH and HAPPY_AGENT_SERVER_TOKEN_PATH, never discovering or starting Happy Agent", async () => {
+    it("connects to an exact daemon named by HAPPY_AGENT_SERVER_SOCKET_PATH and HAPPY_AGENT_SERVER_TOKEN_PATH, never discovering or starting Hermit Agent", async () => {
         const root = await mkdtemp(join(tmpdir(), "happy-local-happy-agent-"));
         directories.push(root);
         const tokenPath = join(root, "token");

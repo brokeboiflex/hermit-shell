@@ -49,7 +49,7 @@ const PURPOSES = {
         motion: {},
         replayLabel: "Play the crow again",
         title: "Create a bug report",
-        lede: "Your report helps us reproduce what is different about your setup. Happy is young and changing fast, so bugs come before features.",
+        lede: "Your report helps us reproduce what is different about your setup. Hermit is young and changing fast, so bugs come before features.",
     },
 } as const;
 

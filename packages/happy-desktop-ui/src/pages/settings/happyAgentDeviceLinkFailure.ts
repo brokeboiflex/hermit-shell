@@ -41,7 +41,7 @@ const WORDS: Record<Known, string> = {
     invalid_code:
         "That isn’t a complete code. Check for a missing or mistyped character, or copy it again from the other computer.",
     unsupported_code:
-        "This code comes from a newer Happy Agent than the one on this computer. Update the Happy Agent here, then try again.",
+        "This code comes from a newer Hermit Agent than the one on this computer. Update the Hermit Agent here, then try again.",
     expired: "This code has expired. Show a new code on the other computer and enter that one.",
     closed: "The other computer is no longer waiting for this code: it was already used, was cancelled, or has expired. Show a new code there.",
     refused:
@@ -53,7 +53,7 @@ const WORDS: Record<Known, string> = {
     same_node:
         "This code was made on this computer, or on one that uses the same ID. A code is entered on the other computer, not on the one that shows it.",
     configured:
-        "These two computers are already set up to link in a settings file (happy.toml), which Happy doesn’t rewrite. Remove that entry from the file, then try again.",
+        "These two computers are already set up to link in a settings file (happy.toml), which Hermit doesn’t rewrite. Remove that entry from the file, then try again.",
     connected:
         "These two computers are already linked and connected. To link them afresh, first remove the link under Linked computers, here or on the other computer.",
     too_many_invitations:
@@ -76,7 +76,7 @@ const STEP_WORDS: Record<HappyAgentDeviceLinkStep, Partial<Record<Known, string>
     },
     remove: {
         configured:
-            "This computer was added in the settings file (happy.toml) on this computer, which Happy doesn’t rewrite. Remove it from that file instead.",
+            "This computer was added in the settings file (happy.toml) on this computer, which Hermit doesn’t rewrite. Remove it from that file instead.",
         not_found: "This computer is no longer linked, so there is nothing left to remove.",
         failed: "The removal couldn’t be saved, or hasn’t taken effect yet. Try again.",
     },

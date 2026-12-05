@@ -10,7 +10,7 @@ try {
 } catch (error) {
     // A profiler bootstrap failure must not prevent the app itself from opening.
     // The main process will truthfully keep React attribution unavailable.
-    console.error("Happy profiler bootstrap failed.", error);
+    console.error("Hermit profiler bootstrap failed.", error);
 }
 
 await import("./renderer");

@@ -405,7 +405,7 @@ it.each([360, 880])(
         const failed: ConversationRequestSubmission = {
             requestId: "question",
             status: "failed",
-            error: new UserError("Happy Agent is draining and no longer accepts mutations."),
+            error: new UserError("Hermit Agent is draining and no longer accepts mutations."),
             answers,
         };
         const pending: ConversationRequestSubmission = {
@@ -496,7 +496,7 @@ it.each([360, 880])(
 const MATRIX_ANSWERS = { permission: ["Allow once"] };
 const matrixSubmission = (
     status: "pending" | "failed",
-    message = "Happy Agent is draining and no longer accepts mutations.",
+    message = "Hermit Agent is draining and no longer accepts mutations.",
 ): ConversationRequestSubmission =>
     status === "pending"
         ? { requestId: "question", status, answers: MATRIX_ANSWERS }
@@ -514,7 +514,7 @@ it.each(
                         "failed with a long reason",
                         matrixSubmission(
                             "failed",
-                            "The connection to Happy Agent closed before the answer reached it. ".repeat(
+                            "The connection to Hermit Agent closed before the answer reached it. ".repeat(
                                 3,
                             ),
                         ),

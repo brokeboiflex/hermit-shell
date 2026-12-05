@@ -59,6 +59,6 @@ export function projectRegistrationError(error: unknown): Error {
     return new ProjectRegistrationProtocolError(
         "invalid_response",
         undefined,
-        "The Happy Agent server gave an answer the client could not read.",
+        "The Hermit Agent server gave an answer the client could not read.",
     );
 }

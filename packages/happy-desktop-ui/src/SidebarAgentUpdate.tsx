@@ -47,7 +47,7 @@ export function SidebarAgentUpdate(props: SidebarAgentUpdateProps) {
                 iconOnly
                 onClick={onToggle}
                 size="small"
-                title={running ? "Updating Happy Agent" : label}
+                title={running ? "Updating Hermit Agent" : label}
                 variant="ghost"
             >
                 <Ionicon

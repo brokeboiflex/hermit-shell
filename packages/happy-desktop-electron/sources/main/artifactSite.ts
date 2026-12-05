@@ -295,7 +295,7 @@ export function artifactSitesCreate(
                     throw new ArtifactSiteError(501, "Remote artifacts are unavailable here.");
                 const { version: read } = await reader.getArtifactVersion(artifactId, version);
                 if (read.artifactId !== artifactId || read.number !== version)
-                    throw new ArtifactSiteError(502, "Happy Agent answered for another version.");
+                    throw new ArtifactSiteError(502, "Hermit Agent answered for another version.");
                 if (read.files.length > ARTIFACT_SITE_MAX_FILES)
                     throw new ArtifactSiteError(
                         413,
@@ -326,7 +326,7 @@ export function artifactSitesCreate(
                     read.fileId !== fileId ||
                     read.number !== version
                 )
-                    throw new ArtifactSiteError(502, "Happy Agent answered for another version.");
+                    throw new ArtifactSiteError(502, "Hermit Agent answered for another version.");
                 if (read.artifact === null)
                     throw new ArtifactSiteError(400, "This vault file is not an artifact.");
                 const files = siteFiles(read.artifact.files, false, read.artifact.entry);

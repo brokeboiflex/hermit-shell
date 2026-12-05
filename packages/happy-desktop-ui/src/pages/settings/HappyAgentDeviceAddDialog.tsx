@@ -231,7 +231,7 @@ function ShowPanel(props: HappyAgentDeviceAddDialogProps) {
                     description={
                         shown.cause === "expired"
                             ? "No computer used it in time. Show a new code to try again."
-                            : "It was cancelled, or Happy restarted on this computer. Show a new code to try again."
+                            : "It was cancelled, or Hermit restarted on this computer. Show a new code to try again."
                     }
                     icon="clock"
                     size="inline"

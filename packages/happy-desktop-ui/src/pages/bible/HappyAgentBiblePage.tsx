@@ -297,10 +297,10 @@ function BibleAbsent(props: HappyAgentBiblePageProps) {
                 </div>
             ) : bible.kind === "unsupported" ? (
                 <EmptyState
-                    description="The Happy Agent on this computer can’t keep a Bible yet. Update it to sync your notes and files between your computers."
+                    description="The Hermit Agent on this computer can’t keep a Bible yet. Update it to sync your notes and files between your computers."
                     icon="repository"
                     size="panel"
-                    title="The Bible needs a newer Happy Agent"
+                    title="The Bible needs a newer Hermit Agent"
                 />
             ) : bible.kind === "read-failed" ? (
                 <Banner tone="danger" title="Bible unavailable">

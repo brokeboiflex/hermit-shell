@@ -271,7 +271,7 @@ export function serverSessionsCreate(deps: ServerSessionsDeps): ServerSessions {
                 } catch {
                     throw new HappyAgentOAuthError(
                         "network_error",
-                        "Happy Agent's connections couldn't be read.",
+                        "Hermit Agent's connections couldn't be read.",
                     );
                 }
                 if (sessions.get(connectionId) !== session) return undefined;
@@ -321,7 +321,7 @@ export function serverSessionsCreate(deps: ServerSessionsDeps): ServerSessions {
             });
         } catch {
             throw new ServerSessionError(
-                "Happy couldn't reach this server. Check the address and your network.",
+                "Hermit couldn't reach this server. Check the address and your network.",
                 "remote_unavailable",
             );
         }
@@ -337,7 +337,7 @@ export function serverSessionsCreate(deps: ServerSessionsDeps): ServerSessions {
                 : undefined;
         if (!Array.isArray(methods))
             throw new ServerSessionError(
-                "This address doesn't answer like a Happy server.",
+                "This address doesn't answer like a Hermit server.",
                 "not_a_happy_server",
             );
         const method = methods.find(
@@ -348,7 +348,7 @@ export function serverSessionsCreate(deps: ServerSessionsDeps): ServerSessions {
         );
         if (!method)
             throw new ServerSessionError(
-                "This server doesn't offer a way to sign in from Happy.",
+                "This server doesn't offer a way to sign in from Hermit.",
                 "sign_in_unavailable",
             );
         return method;
@@ -396,11 +396,11 @@ export function serverSessionsCreate(deps: ServerSessionsDeps): ServerSessions {
             sessionEnd(connectionId, "This server asked you to sign in again.");
         },
         async signInBegin(connectionId) {
-            if (closed) throw new ServerSessionError("Happy is closing.", "closed");
+            if (closed) throw new ServerSessionError("Hermit is closing.", "closed");
             const url = (await rosterRead()).get(connectionId);
             if (url === undefined)
                 throw new ServerSessionError(
-                    "This server isn't one you sign in to from Happy.",
+                    "This server isn't one you sign in to from Hermit.",
                     "not_found",
                 );
             const method = await discoveryRead(url);
@@ -524,9 +524,9 @@ export function serverSessionsCreate(deps: ServerSessionsDeps): ServerSessions {
                 await deps.browserOpen(signIn.url);
             } catch {
                 attempt.fail(
-                    new ServerSessionError("Happy couldn't open your browser.", "browser"),
+                    new ServerSessionError("Hermit couldn't open your browser.", "browser"),
                 );
-                throw new ServerSessionError("Happy couldn't open your browser.", "browser");
+                throw new ServerSessionError("Hermit couldn't open your browser.", "browser");
             }
             return { attemptId: id, host: signIn.host };
         },
@@ -571,7 +571,7 @@ export function serverSessionsCreate(deps: ServerSessionsDeps): ServerSessions {
             if (rosterTimer) clearTimeout(rosterTimer);
             rosterTimer = undefined;
             for (const attempt of attempts.values())
-                attempt.fail(new ServerSessionError("Happy is closing.", "closed"));
+                attempt.fail(new ServerSessionError("Hermit is closing.", "closed"));
             for (const session of sessions.values()) if (session.timer) clearTimeout(session.timer);
             for (const id of settled.keys()) settledTake(id);
             sessions.clear();

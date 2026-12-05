@@ -11,8 +11,8 @@ export function HappyAgentConnectionStatusPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Minimal desktop status surface for the local Happy Agent daemon: one muted ASCII loader, a neutral status, and concise progress."
-            title="Happy Agent connection status"
+            summary="Minimal desktop status surface for the local Hermit Agent daemon: one muted ASCII loader, a neutral status, and concise progress."
+            title="Hermit Agent connection status"
         >
             <Specimen
                 detail="Centered muted ASCII loader · neutral status and progress"
