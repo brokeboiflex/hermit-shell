@@ -1036,6 +1036,22 @@ export {
     type HappyAgentLinkedDevice,
 } from "./pages/settings/HappyAgentDevicesSettings";
 export {
+    HappyAgentBibleSettings,
+    type HappyAgentBibleSettingsProps,
+    type HappyAgentBibleSettingsState,
+    type HappyAgentBibleSkippedFile,
+    type HappyAgentBibleStatusView,
+    type HappyAgentBibleSyncState,
+} from "./pages/settings/HappyAgentBibleSettings";
+export {
+    HappyAgentBiblePage,
+    type HappyAgentBibleAdditionView,
+    type HappyAgentBibleFileView,
+    type HappyAgentBibleNoteView,
+    type HappyAgentBiblePageProps,
+    type HappyAgentBiblePageState,
+} from "./pages/bible/HappyAgentBiblePage";
+export {
     HappyAgentTransfers,
     type HappyAgentTransfer,
     type HappyAgentTransferCancel,

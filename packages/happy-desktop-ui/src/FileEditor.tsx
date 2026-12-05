@@ -42,6 +42,11 @@ export type FileEditorProps = {
     dirty?: boolean;
     /** A save is in flight. */
     saving?: boolean;
+    /**
+     * Shows a Save button beside Revert while there are edits, for a surface
+     * with no tab to carry the unsaved dot. Command-S saves either way.
+     */
+    saveShown?: boolean;
     /** Keeps source editing available while disabling persistence. */
     saveDisabled?: boolean;
     readOnly?: boolean;
@@ -112,6 +117,7 @@ export function FileEditor(props: FileEditorProps) {
         "files",
         "dirty",
         "saving",
+        "saveShown",
         "saveDisabled",
         "readOnly",
         "banner",
@@ -252,6 +258,19 @@ export function FileEditor(props: FileEditorProps) {
                             variant="ghost"
                         >
                             {local.revertLabel ?? "Revert"}
+                        </Button>
+                    ) : null}
+                    {local.saveShown && local.dirty && !local.readOnly ? (
+                        <Button
+                            disabled={local.saveDisabled}
+                            loading={local.saving}
+                            onClick={() => {
+                                if (canSave()) local.onSave?.();
+                            }}
+                            size="small"
+                            variant="primary"
+                        >
+                            Save
                         </Button>
                     ) : null}
                     <FileActionsMenu

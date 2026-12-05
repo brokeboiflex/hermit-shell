@@ -1,0 +1,210 @@
+/*
+ * C-355 HappyAgentBibleSettings and C-356 HappyAgentBiblePage — the Bible.
+ *
+ * Settings reads down the settings column as every category does. The page
+ * takes the whole lane, because it is two-dimensional: the Bible's folders in
+ * a column on the left and the open file filling the rest. Layout is flexbox
+ * throughout; colors, radii and type come only from theme roles.
+ */
+
+/* Settings › Bible */
+
+.happy-agent-bible-settings__connect {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+}
+
+.happy-agent-bible-settings__field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Open task leads the status, so the status keeps the row's trailing edge. */
+.happy-agent-bible-settings__state {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+}
+
+.happy-agent-bible-skipped {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.happy-agent-bible-skipped__row {
+    box-sizing: border-box;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--divider);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+/* A path is the person's own text: it ends in an ellipsis; the size stays whole. */
+.happy-agent-bible-skipped__path {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-family: var(--happy-font-mono);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.happy-agent-bible-skipped__size {
+    flex: none;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The Bible page */
+
+.happy-agent-bible {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--happy-font-ui);
+    font-synthesis: none;
+}
+
+/* Files carried over the page: an outline inside its own box, so nothing moves. */
+.happy-agent-bible[data-dropping] {
+    outline: 2px solid var(--radio-active);
+    outline-offset: -2px;
+}
+
+.happy-agent-bible__header {
+    padding-inline: var(--happy-content-gutter);
+}
+
+/* "Bible" is a fixed word: the line about syncing beside it gives way first. */
+.happy-agent-bible__header .happy-agent-artifact-header__title {
+    flex: none;
+}
+
+.happy-agent-bible__body {
+    display: flex;
+    flex: 1 1 0%;
+    min-width: 0;
+    min-height: 0;
+}
+
+.happy-agent-bible__files {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: clamp(220px, 28%, 320px);
+    min-height: 0;
+    border-right: 1px solid var(--divider);
+}
+
+.happy-agent-bible__tree {
+    flex: 1 1 0%;
+    min-height: 0;
+}
+
+.happy-agent-bible__tree-notice {
+    flex: 1 1 0%;
+    padding: 12px 16px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+/* Always one row tall, whatever it says, so nothing above it ever resizes. */
+.happy-agent-bible__additions {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding-inline: var(--happy-content-gutter) 8px;
+    border-top: 1px solid var(--divider);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.happy-agent-bible__additions[data-tone="problem"] {
+    color: var(--text-destructive);
+}
+
+/* The spinner's box is held while nothing is being added. */
+.happy-agent-bible__additions-mark {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+}
+
+.happy-agent-bible__additions-text {
+    display: -webkit-box;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+/* Dismiss keeps its place while there is nothing to dismiss. */
+.happy-agent-bible__additions-dismiss[data-shown="false"] {
+    visibility: hidden;
+}
+
+.happy-agent-bible__file {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.happy-agent-bible__absent {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 24px;
+}
+
+.happy-agent-bible__pending {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.happy-agent-bible__dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.happy-agent-bible__dialog-note {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+}
