@@ -1065,7 +1065,11 @@ function stable(before: ReturnType<typeof snapshot>, harness: Harness) {
 function geometryCheck(harness: Harness) {
     const viewport = harness.viewport();
     if (viewport.classList.contains("happy-conversation__empty-viewport")) {
-        expect(viewport.textContent).toContain("Nothing here yet");
+        // An empty conversation greets the reader with one line picked at
+        // random, so the greeting is what is checked, not its words.
+        expect(
+            viewport.querySelector('[data-happy-desktop-ui="conversation-empty-greeting"]'),
+        ).not.toBeNull();
         return;
     }
     const rows = painted(viewport);
