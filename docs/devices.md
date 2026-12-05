@@ -297,6 +297,49 @@ How the phone reaches the computer depends on the agent's settings:
     Turn on MagicDNS and HTTPS certificates in the Tailscale admin console
     first, then restart the agent and pair again.
 
+## 8. The Bible: one knowledge base for every agent
+
+The Bible is one git repository that Hermit Agent on every computer clones
+into `~/Happy/Bible` (`%USERPROFILE%\happy\Bible` on Windows) and keeps in
+sync. Every agent is told where it is and reads its `RULES.md` before writing
+there, so a note saved on one computer, or from the phone, reaches every agent
+on every computer.
+
+### Set it up
+
+1. The repository: <https://github.com/brokeboiflex/hermit-bible> (private).
+   It starts with a `RULES.md` that says how notes are named and sorted.
+   Change that file to change how every agent keeps the Bible.
+2. On each computer, make sure git can reach it: `git clone` of that URL in
+   a terminal must work without asking for a password. Hermit uses the same
+   sign-in and never stores one. On the Mac this is already set up through
+   `gh`.
+3. In Hermit Desktop on each computer: **Settings › Bible**, paste
+   `https://github.com/brokeboiflex/hermit-bible.git`, **Connect**. Or put it
+   in `happy.toml` and restart the agent:
+
+    ```toml
+    [bible]
+    remote = "https://github.com/brokeboiflex/hermit-bible.git"
+    ```
+
+### How it behaves
+
+- A change is committed and pushed about two seconds after it is written:
+  by an agent, from the app, or from the phone. The other computers fetch at
+  once when they are linked (section 3), otherwise within a minute.
+- Files over 50 MB are not synced. They stay where they are, and
+  **Settings › Bible** lists them; agents leave a note saying where they are.
+- When two computers change the same lines before syncing, a task named
+  **Merge Bible changes** appears on the computer that found the conflict.
+  Its agent merges both sides and pushes. Open the task to follow or steer it.
+- In Hermit Desktop, **Bible** in the sidebar shows the files and reads a
+  note as a document; **New note** starts one in `inbox/`, and files dropped
+  on the page or picked with **Add files** are copied there. It stays current
+  by itself, also with changes made on other computers.
+- On the phone, the computer's **Bible** screen shows its files, adds a note,
+  and adds a photo or file to `inbox/`.
+
 ## What has not been tested
 
 - On Windows: linking, file transfer, ComfyUI and wake. The executable itself
@@ -310,8 +353,17 @@ How the phone reaches the computer depends on the agent's settings:
   server with no model installed, so no image was ever sampled.
 - A real iPhone and real Tailscale. Pairing, chat and Devices ran in the
   simulator through a local stand-in for `tailscale serve`.
-- The phone's own agent against a real model. It ran against a scripted one.
-- Hermit Desktop's window itself. The Devices page was checked as rendered
-  screens and against real agents, never in the running app. The installed
+- The Bible on Windows, and between two physical machines. Syncing, the
+  50 MB limit, the hint between linked agents, and a conflict merged by an
+  agent (driven by a scripted model, not a real one) ran between two agents
+  on one Mac sharing a local repository; cloning
+  and pushing to the private GitHub repository ran from the Mac.
+- Hermit Desktop's window itself, apart from the Bible. The Devices page was
+  checked as rendered screens and against real agents, never in the running
+  app. The Bible page and **Settings › Bible** ran in the app, in a hidden
+  window, against an agent built from source and a local repository:
+  connecting, a new note and a dropped file reaching the repository, a change
+  pushed from elsewhere appearing on the page, a failed sync, and the agent
+  going away. A real sign-in failure was not tried. The installed
   `Hermit.app` was built, verified and installed, but its first launch was not
   observed.
