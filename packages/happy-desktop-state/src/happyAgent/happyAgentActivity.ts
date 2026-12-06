@@ -68,6 +68,11 @@ export type HappyAgentActivity =
           readonly failure?: ConversationFailureKind;
       }
     | {
+          /** The reader opened a conversation that was not already on screen. */
+          readonly kind: "conversationOpened";
+          readonly conversationId: string;
+      }
+    | {
           readonly kind: "conversationEntriesSeen";
           readonly conversationId: string;
           /** Whether the view that saw them is still on screen. */

@@ -107,6 +107,7 @@ import {
 } from "../shared/desktopContract";
 import { desktopStartRequestFromValues, desktopStartupValues } from "./desktopStartupModel";
 import { dockUnreadPublish, happyAgentEntryUnreadCount } from "./dockUnread";
+import { appHooksPublish, type AppHooksPublisher } from "./appHooks";
 import { happyAgentListedConversations } from "./happyAgentListed";
 import { completionChimePlay, completionChimeWanted } from "./completionChime";
 import { desktopAttentionPersistence } from "./desktopAttention";
@@ -1532,6 +1533,8 @@ if (mediaPreviewBridge) {
                   }
                 : undefined;
         if (serverHost) appDisposers.push(() => serverHost.sessions[Symbol.dispose]());
+        // Made once the directory exists, below; the directory's own events reach it from then.
+        let appHooks: AppHooksPublisher | undefined;
         const happyAgents = happyAgentDirectoryStoreCreate(desktopBridge, runtimeStore, {
             // Asked for only after the window is up, by when the inbox is.
             happyLinkReceive: (url) => happyLinkInbox.linkReceive(url),
@@ -1567,7 +1570,10 @@ if (mediaPreviewBridge) {
                     happyAgentId,
                     groupId,
                 ),
-            activity: (happyAgentId, activity) => analytics.activity(happyAgentId, activity),
+            activity: (happyAgentId, activity) => {
+                analytics.activity(happyAgentId, activity);
+                appHooks?.activity(happyAgentId, activity);
+            },
             // Reported through `analytics`, which is made once the directory exists.
             mobilePairingObserve: (happyAgentId) =>
                 analytics.mobilePairingObserve(happyAgentId, mobilePairingMethod),
@@ -1588,7 +1594,12 @@ if (mediaPreviewBridge) {
             // never hears about it again, so every terminal takes the appearance
             // showing at the moment it is opened and keeps it.
             terminalColorScheme: () => appearance.get().appearance,
-            sessionFinished: (happyAgentId, sessionId, stillCurrent) => {
+            sessionStarted: (happyAgentId, sessionId) =>
+                appHooks?.sessionStarted(happyAgentId, sessionId),
+            questionAsked: (happyAgentId, question) =>
+                appHooks?.questionAsked(happyAgentId, question),
+            sessionFinished: (happyAgentId, sessionId, stillCurrent, outcome) => {
+                appHooks?.sessionFinished(happyAgentId, sessionId, outcome);
                 completionChimePlay(
                     () =>
                         stillCurrent() &&
@@ -1820,6 +1831,19 @@ if (mediaPreviewBridge) {
                 desktopBridge.dockUnreadSet(count),
             ),
         );
+        // The person's app hooks hear about the same conversations the Dock counts; the
+        // shell, not this window, decides from its own file whether any command runs.
+        const appHooksPublisher = appHooksPublish({
+            directory: happyAgents,
+            projectsVisibility,
+            attention,
+            fire: (event) => desktopBridge.appHookFire(event),
+        });
+        appHooks = appHooksPublisher;
+        appDisposers.push(() => {
+            appHooks = undefined;
+            appHooksPublisher.dispose();
+        });
         // Whether this computer is held out of sleep is likewise a fact about
         // the whole window: the choice is the window's, and what the agents are
         // doing is read from the same directory. The choice is remembered in the

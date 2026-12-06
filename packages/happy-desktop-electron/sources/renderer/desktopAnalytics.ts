@@ -1215,6 +1215,9 @@ export function desktopAnalyticsCreate(options: {
                     };
                     followed?.check();
                     return;
+                case "conversationOpened":
+                    // Drives app hooks only; opening a conversation is not reported.
+                    return;
             }
         },
         onboardingObserve(store, welcome) {

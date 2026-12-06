@@ -68,6 +68,62 @@ export interface DesktopConfig {
     readonly version: 1;
 }
 
+/**
+ * What the window tells the shell happened, so the shell can run the person's app hooks
+ * (`~/.happy/desktop/hooks.json`). The window only reports; which commands run, if any, is
+ * read by the shell from a file the window cannot write.
+ */
+export type DesktopAppHookEventName =
+    | "ChatOpened"
+    | "AgentStarted"
+    | "AgentAsked"
+    | "AgentFinished"
+    | "AttentionChanged";
+
+/**
+ * The one state a status light shows for everything this window lists, the most urgent first:
+ * an agent waits for an answer, an agent works, a finished agent's work is unseen, nothing.
+ */
+export type DesktopAttentionState = "asking" | "unread" | "working" | "idle";
+
+/** The conversation an app hook event is about. */
+export interface DesktopAppHookConversation {
+    readonly happyAgentId: string;
+    /** The computer's name as the window shows it. */
+    readonly computer: string;
+    readonly sessionId: string;
+    readonly title?: string;
+    readonly cwd?: string;
+}
+
+export type DesktopAppHookEvent =
+    | {
+          readonly event: "ChatOpened" | "AgentStarted";
+          readonly conversation: DesktopAppHookConversation;
+      }
+    | {
+          readonly event: "AgentAsked";
+          readonly conversation: DesktopAppHookConversation;
+          /** `permission` when something outside the agent asks to be allowed. */
+          readonly ask: "question" | "permission";
+          readonly askingAgentId: string;
+          readonly question: string;
+          readonly header?: string;
+      }
+    | {
+          readonly event: "AgentFinished";
+          readonly conversation: DesktopAppHookConversation;
+          readonly outcome: "completed" | "failed" | "stopped";
+      }
+    | {
+          readonly event: "AttentionChanged";
+          readonly state: DesktopAttentionState;
+          /** How many listed conversations are in each state right now. */
+          readonly asking: number;
+          readonly unread: number;
+          readonly working: number;
+      };
+
 export type DesktopStartRequest = { mode: "local" };
 
 export type DesktopTopology = {
@@ -973,6 +1029,11 @@ export interface HappyDesktopBridge {
      */
     keepAwakeSet(active: boolean): void;
     /**
+     * Reports something the person's app hooks may react to. One-way and fire-and-forget: the
+     * shell decides from its own hooks file whether anything runs, and nothing waits for it.
+     */
+    appHookFire(event: DesktopAppHookEvent): void;
+    /**
      * Fires every time zoom is asked for, with the whole-number percentage the
      * window is now at — including when the answer is the one it was already
      * showing, because ⌘0 at 100% and ⌘− against the floor are exactly the
@@ -1136,6 +1197,7 @@ export const desktopIpc = {
     dockUnreadSet: "happy:dock:unread-set",
     /** Renderer → main only: whether the computer should be held out of sleep. */
     keepAwakeSet: "happy:keep-awake:set",
+    appHookFire: "happy:app-hook:fire",
     /** Main → renderer only: the window's zoom, every time the View menu is used. */
     zoomChanged: "happy:zoom:changed",
     powerSavingGet: "happy:power-saving:get",

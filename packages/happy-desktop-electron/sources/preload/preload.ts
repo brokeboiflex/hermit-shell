@@ -6,6 +6,7 @@ import {
     desktopIpc,
     mediaPreviewArgument,
     liveWindowArgument,
+    type DesktopAppHookEvent,
     type DesktopBrowserNetworkMissing,
     type DesktopBrowserPopup,
     type DesktopBrowserStatus,
@@ -174,6 +175,7 @@ const bridge: HappyDesktopBridge = {
     // made the window await the operating system would be a worse badge.
     dockUnreadSet: (count: number) => ipcRenderer.send(desktopIpc.dockUnreadSet, count),
     keepAwakeSet: (active: boolean) => ipcRenderer.send(desktopIpc.keepAwakeSet, active),
+    appHookFire: (event: DesktopAppHookEvent) => ipcRenderer.send(desktopIpc.appHookFire, event),
     /* The View menu does the zooming and says so; this side only relays. Reading
        it back from `webFrame` on a viewport change cannot see ⌘0 at 100% or a
        ⌘− that the floor refused, which are the two answers worth showing. */

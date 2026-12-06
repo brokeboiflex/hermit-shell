@@ -47,6 +47,8 @@ import {
     type HappyAgentFeedFilterPersistence,
     type HappyAgentWorkspaceMemoryPersistence,
     type HappyAgentWorkspaceStore,
+    type HappyAgentQuestionCreated,
+    type HappyAgentRunOutcome,
     type ServerCompatibility,
     type TerminalColorScheme,
     UserError,
@@ -192,7 +194,15 @@ export interface HappyAgentSessionDeps {
      * subagent runs never arrive here; whether the window says anything about
      * it is the owner's to decide.
      */
-    readonly sessionFinished?: (sessionId: string, stillCurrent: () => boolean) => void;
+    readonly sessionFinished?: (
+        sessionId: string,
+        stillCurrent: () => boolean,
+        outcome: HappyAgentRunOutcome,
+    ) => void;
+    /** A top-level session on this connection began a run. */
+    readonly sessionStarted?: (sessionId: string) => void;
+    /** An agent on this connection paused to ask the person something. */
+    readonly questionAsked?: (question: HappyAgentQuestionCreated) => void;
     /** Announces that this connection's session is ready or has been replaced. */
     readonly changed: () => void;
     readonly unavailable?: (error: unknown) => void;
@@ -445,8 +455,14 @@ export function happyAgentConnectionOpen(input: {
             input.deps.compatibility?.(mismatch);
             input.deps.changed();
         },
-        onTopLevelSessionFinished: (sessionId, stillCurrent) => {
-            if (!disposed) input.deps.sessionFinished?.(sessionId, stillCurrent);
+        onTopLevelSessionFinished: (sessionId, stillCurrent, outcome) => {
+            if (!disposed) input.deps.sessionFinished?.(sessionId, stillCurrent, outcome);
+        },
+        onTopLevelSessionStarted: (sessionId) => {
+            if (!disposed) input.deps.sessionStarted?.(sessionId);
+        },
+        onQuestionCreated: (question) => {
+            if (!disposed) input.deps.questionAsked?.(question);
         },
     });
     const environmentUnwatch = desktopEnvironmentWatch(window, agentConnection.environmentCheck);

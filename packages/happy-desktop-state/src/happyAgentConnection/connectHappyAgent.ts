@@ -1287,6 +1287,17 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         return at === undefined ? undefined : index.catalog.tasks[at];
     };
 
+    /** The top-level conversation an agent belongs to, walking its known parents. */
+    const topLevelSessionOf = (agentId: string): string => {
+        let current = agentId;
+        for (let depth = 0; depth < 64; depth += 1) {
+            const parent = agentOf(current)?.parentAgentId;
+            if (parent === null || parent === undefined) return current;
+            current = parent;
+        }
+        return current;
+    };
+
     const agentOf = (agentId: string): Agent | undefined => {
         const held = agentIndexCurrent().found.get(agentId);
         if (held !== undefined) return held.agent;
@@ -4267,11 +4278,29 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                                 update.event.payload.agentId,
                                 update.event.payload.run.id,
                             );
+                            if (agentOf(update.event.payload.agentId)?.parentAgentId === null)
+                                options.onTopLevelSessionStarted?.(update.event.payload.agentId);
                         } else if (update.event.type === "run.boundary") {
                             currentRuns.set(
                                 update.event.payload.agentId,
                                 update.event.payload.startedRun.id,
                             );
+                            if (agentOf(update.event.payload.agentId)?.parentAgentId === null)
+                                options.onTopLevelSessionStarted?.(update.event.payload.agentId);
+                        } else if (update.event.type === "question.created") {
+                            const question = update.event.payload.question;
+                            if (question.status === "pending") {
+                                const prompt = question.questions[0];
+                                options.onQuestionCreated?.({
+                                    sessionId: topLevelSessionOf(question.agentId),
+                                    agentId: question.agentId,
+                                    question: prompt?.question ?? "",
+                                    ...(prompt?.header === undefined
+                                        ? {}
+                                        : { header: prompt.header }),
+                                    permission: question.permissionRequest !== undefined,
+                                });
+                            }
                         } else if (update.event.type === "agent.removed") {
                             currentRuns.delete(update.event.payload.agentId);
                         }
@@ -4289,6 +4318,11 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                                 options.onTopLevelSessionFinished?.(
                                     agentId,
                                     () => !closed && currentRuns.get(agentId) === run.id,
+                                    run.reason === "error"
+                                        ? "failed"
+                                        : run.reason === "abort"
+                                          ? "stopped"
+                                          : "completed",
                                 );
                             }
                         }

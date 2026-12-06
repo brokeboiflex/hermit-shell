@@ -11,6 +11,8 @@ import {
     type HappyAgentConnectionsStore,
     type HappyAgentNodeIdentity,
     type HappyAgentNodeStore,
+    type HappyAgentQuestionCreated,
+    type HappyAgentRunOutcome,
     type ServerSessionsStore,
     type ServerSource,
 } from "happy-desktop-state";
@@ -198,7 +200,12 @@ export interface HappyAgentDirectoryDeps {
         happyAgentId: string,
         sessionId: string,
         stillCurrent: () => boolean,
+        outcome: HappyAgentRunOutcome,
     ) => void;
+    /** A top-level session on one Happy Agent began a run. */
+    readonly sessionStarted?: (happyAgentId: string, sessionId: string) => void;
+    /** An agent on one Happy Agent paused to ask the person something. */
+    readonly questionAsked?: (happyAgentId: string, question: HappyAgentQuestionCreated) => void;
     /** Desktop-wide model memory for this window's Happy Agent connection. */
     readonly modelPreferencePersistence: (id: string) => HappyAgentModelPreferencePersistence;
     /**
@@ -663,8 +670,11 @@ export function happyAgentDirectoryStoreCreate(
                 ...(deps.mobilePairingObserve
                     ? { mobilePairingObserve: deps.mobilePairingObserve(happyAgent.entry.id) }
                     : {}),
-                sessionFinished: (sessionId, stillCurrent) =>
-                    deps.sessionFinished?.(happyAgent.entry.id, sessionId, stillCurrent),
+                sessionFinished: (sessionId, stillCurrent, outcome) =>
+                    deps.sessionFinished?.(happyAgent.entry.id, sessionId, stillCurrent, outcome),
+                sessionStarted: (sessionId) =>
+                    deps.sessionStarted?.(happyAgent.entry.id, sessionId),
+                questionAsked: (question) => deps.questionAsked?.(happyAgent.entry.id, question),
                 compatibility: (mismatch) => {
                     if (happyAgent.protocolMismatch?.message === mismatch?.message) return;
                     happyAgent.protocolMismatch = mismatch;

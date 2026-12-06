@@ -1042,7 +1042,18 @@ export interface ConnectHappyAgentOptions {
     /** Receives bounded, display-ready diagnostics without exposing credentials. */
     onDebugEntry?: (entry: HappyAgentDebugLogInput) => void;
     /** Live completion only. `stillCurrent` expires on the next run or reconciliation. */
-    onTopLevelSessionFinished?: (sessionId: string, stillCurrent: () => boolean) => void;
+    onTopLevelSessionFinished?: (
+        sessionId: string,
+        stillCurrent: () => boolean,
+        outcome: HappyAgentRunOutcome,
+    ) => void;
+    /** Live only: a top-level session began a run, from idle or by a person's steering. */
+    onTopLevelSessionStarted?: (sessionId: string) => void;
+    /**
+     * Live only: an agent paused to ask the person something. `sessionId` is the top-level
+     * conversation the question shows in, which is the asking agent's own for a top-level one.
+     */
+    onQuestionCreated?: (question: HappyAgentQuestionCreated) => void;
     /**
      * Whether bootstrap and the event stream wait for the member's profile.
      * A team Happy Agent refuses both to a member who has none yet; the
@@ -1315,3 +1326,17 @@ export interface ChatStoreSnapshot {
     agent: Agent;
     mode: MessageMode;
 }
+
+/** A question one agent put to the person, as live completion signals report it. */
+export interface HappyAgentQuestionCreated {
+    readonly sessionId: string;
+    readonly agentId: string;
+    /** The first prompt's text. */
+    readonly question: string;
+    readonly header?: string;
+    /** Something outside the agent asks for permission, rather than the agent asking. */
+    readonly permission: boolean;
+}
+
+/** How a finished run ended: it did its work, it failed, or someone stopped it. */
+export type HappyAgentRunOutcome = "completed" | "failed" | "stopped";

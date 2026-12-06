@@ -7436,6 +7436,10 @@ export function happyAgentWorkspaceStoreCreate(
                 groupTabRemember(groupId, conversationId);
             }
             list.sessionRead(conversationId, conversationSummaryFind(conversationId)?.unread);
+            // Only a conversation coming onto the screen counts; re-addressing the one
+            // already open is a retry, not the reader opening it again.
+            if (conversationId !== openId)
+                activityRecord({ kind: "conversationOpened", conversationId });
             openConversation(conversationId);
         },
         groupOpen: (groupId) => {

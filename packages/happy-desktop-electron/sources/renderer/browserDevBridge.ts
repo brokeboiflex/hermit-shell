@@ -75,6 +75,8 @@ export function browserDevBridgeCreate(): HappyDesktopBridge {
         // the application tree itself is already controlled by ThemeScope.
         appearanceSet: () => undefined,
         keepAwakeSet: () => undefined,
+        // App hooks run commands on the computer, which only the desktop shell may do.
+        appHookFire: () => undefined,
         // A browser tab is told nothing about where a dropped file came from,
         // so every attachment here travels by value.
         attachmentSourcePath: () => undefined,

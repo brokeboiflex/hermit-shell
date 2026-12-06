@@ -37,6 +37,7 @@ import {
 } from "./navigation";
 import { desktopFlavor } from "./desktopFlavor";
 import { dockBadgeApply, dockBadgeClear, dockUnreadCountRead } from "./dockBadge";
+import { AppHooksRunner, appHookEventRead, appHooksPath } from "./appHooks";
 import { desktopUpdaterCreate, type DesktopUpdater } from "./updater";
 import { DesktopWindowLifecycle, type DesktopWindowBounds } from "./windowLifecycle";
 import {
@@ -429,6 +430,8 @@ if (desktopDebugEnabled) {
 let runtime: DesktopRuntime;
 let daemonController: DesktopDaemonController;
 let desktopConfigStore: DesktopConfigStore;
+/** The person's app hooks, run with the login shell's environment once it is known. */
+let appHooksRunner: AppHooksRunner | undefined;
 let desktopDebugController: DesktopDebugController | undefined;
 let desktopDebugDaemonAttemptedConnectionId: number | undefined;
 let desktopProfilerController: DesktopProfilerController;
@@ -1728,6 +1731,13 @@ void app
             (probe) => probe.environment,
             () => process.env,
         );
+        // Hooks run like a command the person typed: with their shell's PATH, not the bare
+        // one an app opened from the Dock or Start menu inherits.
+        appHooksRunner = new AppHooksRunner({
+            path: appHooksPath(),
+            environment: () => launchEnvironment,
+            report: (message) => desktopDebugError(message),
+        });
         const managedDaemon = !(
             launchEnvironment.HAPPY_AGENT_SERVER_SOCKET_PATH?.trim() &&
             launchEnvironment.HAPPY_AGENT_SERVER_TOKEN_PATH?.trim()
@@ -2141,6 +2151,15 @@ void app
         // letting the display sleep, which is what "keep the computer awake"
         // means on every platform Electron runs on; the assertion dies with the
         // process, so quitting never leaves a machine that cannot sleep.
+        // One-way: the window reports what happened and the shell runs whatever the person's
+        // own hooks file says. Only the presented window may report, and anything that is not
+        // exactly an event is dropped; nothing the window sends chooses a command.
+        ipcMain.on(desktopIpc.appHookFire, (event, raw: unknown) => {
+            const presenting = windowLifecycle.get();
+            if (!presenting || presenting.webContents !== event.sender) return;
+            const hookEvent = appHookEventRead(raw);
+            if (hookEvent !== undefined) appHooksRunner?.fire(hookEvent);
+        });
         let keepAwakeBlocker: number | undefined;
         ipcMain.on(desktopIpc.keepAwakeSet, (event, raw: unknown) => {
             const presenting = windowLifecycle.get();
@@ -2290,7 +2309,10 @@ app.on("before-quit", (event) => {
         desktopProfilerController?.close(),
         // Closing a bridge's WebSocket is what detaches its device and stops its listener.
         deviceBridges.close(),
+        // A light the hooks set must not stay on "asking" after the app is gone.
+        appHooksRunner?.closing().catch(() => undefined),
     ]).finally(() => {
+        appHooksRunner?.close();
         for (const proxy of browserProxies.values()) proxy.close();
         browserProxies.clear();
         htmlPreviewProxy?.close();
