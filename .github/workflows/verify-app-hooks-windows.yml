@@ -1,0 +1,27 @@
+name: Verify app hooks on Windows
+
+# Runs Hermit Desktop's app hook runner for real on Windows: cmd.exe, commandWindows,
+# HAPPY_ATTENTION in cmd syntax, a quoted Program Files executable, ordering, and AppClosing.
+on:
+    workflow_dispatch:
+    push:
+        branches: [main]
+        paths:
+            - "packages/happy-desktop-electron/sources/main/appHooks.ts"
+            - "scripts/verify-app-hooks-windows.mts"
+            - ".github/workflows/verify-app-hooks-windows.yml"
+
+permissions:
+    contents: read
+
+jobs:
+    windows:
+        runs-on: windows-2025
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+            - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+              with:
+                  node-version: 24
+            - name: App hooks run through cmd.exe
+              run: node scripts/verify-app-hooks-windows.mts
