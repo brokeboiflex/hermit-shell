@@ -165,7 +165,13 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
     const picker = useRef<HTMLInputElement>(null);
     const { bible } = props;
     const connected = bible.kind === "connected";
-    const blocked = props.unavailable !== undefined;
+    // Nothing can be written before the first copy exists on this computer.
+    const blockedReason =
+        props.unavailable ??
+        (connected && bible.state === "cloning"
+            ? "The Bible is still being copied to this computer."
+            : undefined);
+    const blocked = blockedReason !== undefined;
     const subtitle = connected ? syncText(bible, props.now) : undefined;
     return (
         <div
@@ -223,7 +229,7 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
                                 icon="plus"
                                 onClick={() => picker.current?.click()}
                                 size="small"
-                                title={props.unavailable ?? "Copy files into the inbox"}
+                                title={blockedReason ?? "Copy files into the inbox"}
                                 variant="secondary"
                             >
                                 Add files
@@ -233,7 +239,7 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
                                 icon="compose"
                                 onClick={props.onNoteOpen}
                                 size="small"
-                                title={props.unavailable}
+                                title={blockedReason}
                                 variant="primary"
                             >
                                 New note
@@ -321,6 +327,7 @@ function BibleAbsent(props: HappyAgentBiblePageProps) {
 
 function BibleBrowser(props: HappyAgentBiblePageProps) {
     const file = props.file;
+    const cloning = props.bible.kind === "connected" && props.bible.state === "cloning";
     return (
         <div className="happy-agent-bible__body">
             <aside aria-label="Bible files" className="happy-agent-bible__files">
@@ -347,7 +354,11 @@ function BibleBrowser(props: HappyAgentBiblePageProps) {
             <section aria-label="Open file" className="happy-agent-bible__file">
                 {file === undefined ? (
                     <EmptyState
-                        description="Pick a note or a file on the left to read it here. Drop files anywhere on this page to add them to the inbox."
+                        description={
+                            cloning
+                                ? "The Bible’s notes and files appear on the left once it has been copied to this computer."
+                                : "Pick a note or a file on the left to read it here. Drop files anywhere on this page to add them to the inbox."
+                        }
                         icon="doc"
                         size="panel"
                         title="Nothing open"
@@ -491,6 +502,12 @@ function footNotice(
                 skipped === 1
                     ? "1 file over 50 MB stays on this computer and is not synced. Settings › Bible lists it."
                     : `${String(skipped)} files over 50 MB stay on this computer and are not synced. Settings › Bible lists them.`,
+            tone: "quiet",
+            adding: false,
+        };
+    if (bible.state === "cloning")
+        return {
+            text: "Copying the Bible to this computer. Notes and files can be added once it is here.",
             tone: "quiet",
             adding: false,
         };
