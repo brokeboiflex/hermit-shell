@@ -95,11 +95,18 @@ export function commandShortcutMatches(event: KeyboardEvent, shortcut: CommandSh
     return shortcut.alt && shortcut.modifier === "Meta" && event.code === shortcut.code;
 }
 
+/**
+ * The surfaces that own the window while they are up: a dialog or an alert
+ * dialog. A stock Popover is a non-modal `dialog` too, but it hangs beside the
+ * control that opened it — the composer's `/` and `@` pickers, a question asked
+ * in place — so the window behind it keeps its commands and its typing.
+ */
+export const MODAL_SURFACE_SELECTOR =
+    '[role="dialog"]:not([data-slot="popover-content"]), [role="alertdialog"]';
+
 /** Global workspace commands never act through a modal or an open custom menu. */
 export function windowShortcutBlocked(): boolean {
     return [
-        ...document.querySelectorAll<HTMLElement>(
-            '[data-happy-desktop-ui="modal-overlay"], [role="dialog"], [role="menu"]',
-        ),
+        ...document.querySelectorAll<HTMLElement>(`${MODAL_SURFACE_SELECTOR}, [role="menu"]`),
     ].some((element) => element.getClientRects().length > 0);
 }

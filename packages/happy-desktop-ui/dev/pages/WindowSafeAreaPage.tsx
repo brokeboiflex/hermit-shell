@@ -109,7 +109,7 @@ function Corner(props: {
             data-screen={props.screen}
             style={{
                 ...props.crop,
-                border: "1px solid var(--divider)",
+                border: "1px solid var(--border)",
                 overflow: "hidden",
                 position: "relative",
             }}

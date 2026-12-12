@@ -17,7 +17,7 @@ export type MermaidDiagramRender = MermaidDiagramDimensions & {
 };
 
 const renderOptions = {
-    font: "happy Figtree",
+    font: "Geist Variable",
     layerSpacing: 40,
     nodeSpacing: 24,
     padding: 24,

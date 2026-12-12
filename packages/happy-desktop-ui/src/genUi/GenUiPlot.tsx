@@ -1,5 +1,6 @@
 import { useId, useState, type ReactElement } from "react";
 import type { GenUiPlot as GenUiPlotNode, GenUiPlotColor } from "./genUiRender";
+import { cn } from "../lib/utils";
 import { genUiChartAxis, genUiChartGrid, genUiPlotPaint as paint } from "./genUiTheme";
 
 /*
@@ -29,7 +30,10 @@ function useMeasuredWidth() {
 function Swatch(props: { color: GenUiPlotColor; mark: "line" | "box" }) {
     return (
         <span
-            className="gen-ui-plot__swatch"
+            className={cn(
+                "flex-none rounded-xs",
+                props.mark === "line" ? "h-[3px] w-3" : "size-2.5",
+            )}
             data-mark={props.mark}
             style={{ background: paint(props.color) }}
         />
@@ -164,7 +168,7 @@ function CartesianPlot(props: { plot: GenUiPlotNode; axis: Axis; width: number }
                         .join("");
                     marks.push(
                         <path
-                            className="gen-ui-plot__area"
+                            className={stacked ? "opacity-28" : undefined}
                             d={`${line}${floor}Z`}
                             data-stacked={stacked ? "" : undefined}
                             key={`area-${seriesIndex}-${runIndex}`}
@@ -174,8 +178,11 @@ function CartesianPlot(props: { plot: GenUiPlotNode; axis: Axis; width: number }
                 }
                 marks.push(
                     <path
-                        className="gen-ui-plot__line"
                         d={line}
+                        fill="none"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
                         key={`line-${seriesIndex}-${runIndex}`}
                         style={{ stroke: color }}
                     />,
@@ -185,11 +192,12 @@ function CartesianPlot(props: { plot: GenUiPlotNode; axis: Axis; width: number }
                     segment.forEach((point) =>
                         marks.push(
                             <circle
-                                className="gen-ui-plot__point"
+                                className="stroke-background"
                                 cx={point.x}
                                 cy={y(point.to)}
                                 key={`point-${seriesIndex}-${point.index}`}
                                 r={3.5}
+                                strokeWidth={2}
                                 style={{ fill: color }}
                             >
                                 {valueTitle(seriesIndex, point.index)}
@@ -203,7 +211,7 @@ function CartesianPlot(props: { plot: GenUiPlotNode; axis: Axis; width: number }
     return (
         <svg
             aria-hidden="true"
-            className="gen-ui-plot__svg"
+            className="block flex-none overflow-visible"
             height={height}
             viewBox={`0 0 ${width} ${height}`}
             width={width}
@@ -212,7 +220,8 @@ function CartesianPlot(props: { plot: GenUiPlotNode; axis: Axis; width: number }
             {axis.ticks.map((tick) => (
                 <g key={tick.value}>
                     <line
-                        className="gen-ui-plot__grid"
+                        shapeRendering="crispEdges"
+                        strokeWidth={1}
                         style={{ stroke: genUiChartGrid }}
                         x1={left}
                         x2={right}
@@ -220,7 +229,7 @@ function CartesianPlot(props: { plot: GenUiPlotNode; axis: Axis; width: number }
                         y2={rule(tick.value)}
                     />
                     <text
-                        className="gen-ui-plot__tick"
+                        className="text-xs tabular-nums"
                         dominantBaseline="central"
                         style={{ fill: genUiChartAxis }}
                         textAnchor="end"
@@ -234,7 +243,7 @@ function CartesianPlot(props: { plot: GenUiPlotNode; axis: Axis; width: number }
             {marks}
             {Array.from({ length: categories }, (_, index) => (
                 <text
-                    className="gen-ui-plot__tick"
+                    className="text-xs tabular-nums"
                     key={index}
                     style={{ fill: genUiChartAxis }}
                     textAnchor="middle"
@@ -265,12 +274,19 @@ function Donut(props: { plot: GenUiPlotNode }) {
     );
     const legend = plot.legend ?? [];
     return (
-        <div className="gen-ui-plot__donut" data-happy-desktop-ui="gen-ui-plot-donut">
-            <div className="gen-ui-plot__donut-figure" style={{ width: size, height: size }}>
+        <div
+            className="flex flex-col items-stretch gap-4 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:gap-10"
+            data-happy-desktop-ui="gen-ui-plot-donut"
+        >
+            <div
+                className="relative flex flex-none items-center justify-center self-center *:[svg]:absolute *:[svg]:inset-0"
+                style={{ width: size, height: size }}
+            >
                 <svg aria-hidden="true" height={size} viewBox={`0 0 ${size} ${size}`} width={size}>
                     <circle
-                        className="gen-ui-plot__donut-track"
+                        className="stroke-muted"
                         cx={outer}
+                        fill="none"
                         cy={outer}
                         r={radius}
                         strokeWidth={thickness}
@@ -294,23 +310,33 @@ function Donut(props: { plot: GenUiPlotNode }) {
                     })}
                 </svg>
                 {plot.center ? (
-                    <div className="gen-ui-plot__donut-total">
-                        <span className="gen-ui-plot__donut-value">{plot.center.value}</span>
-                        <span className="gen-ui-plot__donut-label">{plot.center.label}</span>
+                    <div className="relative flex flex-col items-center">
+                        <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                            {plot.center.value}
+                        </span>
+                        <span className="text-[13px]/[18px] text-muted-foreground">
+                            {plot.center.label}
+                        </span>
                     </div>
                 ) : null}
             </div>
             {legend.length > 0 ? (
-                <div className="gen-ui-plot__donut-legend" role="list">
+                <div className="flex flex-auto flex-col divide-y @min-[560px]:max-w-90" role="list">
                     {legend.map((row, index) => (
-                        <div className="gen-ui-plot__donut-row" key={index} role="listitem">
+                        <div
+                            className="flex items-center gap-2.5 py-2 tabular-nums"
+                            key={index}
+                            role="listitem"
+                        >
                             <Swatch color={row.color} mark="box" />
-                            <span className="gen-ui-plot__donut-name">{row.label}</span>
+                            <span className="min-w-0 flex-auto">{row.label}</span>
                             {row.value !== undefined ? (
-                                <span className="gen-ui-plot__donut-amount">{row.value}</span>
+                                <span className="flex-none text-end font-medium">{row.value}</span>
                             ) : null}
                             {row.share !== undefined ? (
-                                <span className="gen-ui-plot__donut-share">{row.share}</span>
+                                <span className="w-10 flex-none text-end text-[13px] text-muted-foreground">
+                                    {row.share}
+                                </span>
                             ) : null}
                         </div>
                     ))}
@@ -327,15 +353,18 @@ export function GenUiPlot(props: { plot: GenUiPlotNode }) {
     return (
         <figure
             aria-label={plot.summary}
-            className="gen-ui-plot"
+            className="@container flex min-w-0 flex-col gap-3"
             data-happy-desktop-ui="gen-ui-plot"
             data-kind={plot.kind}
             role="img"
         >
             {plot.kind !== "donut" && plot.legend && plot.legend.length > 0 ? (
-                <div className="gen-ui-plot__legend" data-happy-desktop-ui="gen-ui-plot-legend">
+                <div
+                    className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]/[18px] text-muted-foreground"
+                    data-happy-desktop-ui="gen-ui-plot-legend"
+                >
                     {plot.legend.map((row, index) => (
-                        <span className="gen-ui-plot__legend-item" key={index}>
+                        <span className="flex items-center gap-1.5" key={index}>
                             <Swatch color={row.color} mark={plot.kind === "bar" ? "box" : "line"} />
                             {row.label}
                         </span>
@@ -345,7 +374,10 @@ export function GenUiPlot(props: { plot: GenUiPlotNode }) {
             {plot.kind === "donut" ? (
                 <Donut plot={plot} />
             ) : axis ? (
-                <div className="gen-ui-plot__frame" ref={measure}>
+                <div
+                    className="flex aspect-[16/10] w-full min-w-0 @min-[560px]:aspect-[2/1]"
+                    ref={measure}
+                >
                     {width > 0 ? <CartesianPlot axis={axis} plot={plot} width={width} /> : null}
                 </div>
             ) : null}

@@ -36,15 +36,15 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useCallback, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { cn } from "./lib/utils";
 
 /**
- * The token palette, as CSS custom properties.
+ * The syntax palette, as CSS custom properties.
  *
- * These are the same names `code-editor.css` defines with `light-dark()`, and
- * the values behind them are Pierre's own theme — the one the file viewer and
- * the diff tokenize with. Editing a file therefore looks like reading it, and
- * the editor follows the product theme through `color-scheme` with nothing to
- * re-tokenize when it changes.
+ * These are the `--code-*` domain tokens in theme.css, whose values are
+ * Pierre's own theme — the one the file viewer and the diff tokenize with.
+ * Editing a file therefore looks like reading it, and the editor follows the
+ * appearance with nothing to re-tokenize when it changes.
  */
 const happyHighlightStyle = HighlightStyle.define([
     {
@@ -98,8 +98,66 @@ const happyHighlightStyle = HighlightStyle.define([
     { tag: [tags.heading, tags.strong], color: "var(--code-keyword)", fontWeight: "600" },
     { tag: [tags.emphasis], fontStyle: "italic" },
     { tag: [tags.link, tags.url], color: "var(--code-function)", textDecoration: "underline" },
-    { tag: [tags.invalid], color: "var(--text-destructive)" },
+    { tag: [tags.invalid], color: "var(--destructive)" },
 ]);
+
+/**
+ * The editor's chrome, through CodeMirror's own theme API, in the shadcn
+ * tokens: the text sits on the page's background in its foreground, the
+ * gutter is muted ink on the same background, and the caret is the text's own
+ * colour. Selection, the active line and the referenced band are the
+ * `--code-*` domain tokens, which have no shadcn counterpart.
+ */
+const happyEditorTheme = EditorView.theme({
+    "&": {
+        flex: "1 1 0%",
+        width: "100%",
+        minHeight: "0",
+        backgroundColor: "transparent",
+        color: "var(--foreground)",
+        fontFamily: "var(--font-mono)",
+        fontSize: "13px",
+        lineHeight: "20px",
+        tabSize: "4",
+    },
+    "&.cm-focused": { outline: "none" },
+    // The editor owns the scrollport: the file scrolls inside the pane it was
+    // given rather than growing the pane to the height of its text.
+    ".cm-scroller": { overflow: "auto", fontFamily: "inherit", lineHeight: "inherit" },
+    // The first line sits against the header above it, which already names
+    // the file; the room at the bottom is scroll-past-end.
+    ".cm-content": { padding: "0 0 32px", caretColor: "var(--foreground)" },
+    ".cm-line": { padding: "0 12px" },
+    // The gutter stays sticky while long lines scroll beneath it, so it paints
+    // the exact background: seamless at rest, opaque once a line slides under.
+    ".cm-gutters": {
+        border: "none",
+        backgroundColor: "var(--background)",
+        color: "var(--muted-foreground)",
+        fontFamily: "inherit",
+        userSelect: "none",
+    },
+    ".cm-gutters.cm-gutters-before": { borderRightWidth: "0" },
+    ".cm-lineNumbers .cm-gutterElement": { minWidth: "40px", padding: "0 10px 0 12px" },
+    ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--foreground)" },
+    ".cm-activeLine": { backgroundColor: "var(--code-active-line)" },
+    ".cm-cursor, .cm-dropCursor": { borderLeft: "2px solid var(--foreground)" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground":
+        { background: "var(--code-selection)" },
+    "&.cm-focused .cm-matchingBracket, .cm-matchingBracket": {
+        outline: "1px solid var(--border)",
+        backgroundColor: "transparent",
+        color: "inherit",
+    },
+    "&.cm-focused .cm-nonmatchingBracket, .cm-nonmatchingBracket": {
+        backgroundColor: "transparent",
+        color: "var(--destructive)",
+    },
+    ".cm-placeholder": { color: "var(--muted-foreground)" },
+    // The region a reference named, written over the active line: the caret
+    // has its own mark and this band answers a different question.
+    ".cm-line.happy-code-editor__reveal": { backgroundColor: "var(--code-reveal)" },
+});
 
 /**
  * The lines a reference named, marked in the text.
@@ -278,6 +336,9 @@ function editorEditableKey(props: CodeEditorProps): string {
 
 function editorEditableExtensions(props: CodeEditorProps): Extension[] {
     return [
+        // A file being read rather than written says so by going quiet: no
+        // active-line shading, the way the plain field it replaced did.
+        ...(props.readOnly === true ? [] : [highlightActiveLineGutter(), highlightActiveLine()]),
         EditorView.editable.of(props.readOnly !== true),
         EditorState.readOnly.of(props.readOnly === true),
         ...(props.wrap === true ? [EditorView.lineWrapping] : []),
@@ -294,13 +355,12 @@ function editorDocumentCreate(props: CodeEditorProps, cacheable = true): EditorD
         doc: props.value,
         extensions: [
             lineNumbers(),
-            highlightActiveLineGutter(),
-            highlightActiveLine(),
             highlightSpecialChars(),
             drawSelection(),
             undo.of(historyExtension()),
             bracketMatching(),
             indentUnit.of("    "),
+            happyEditorTheme,
             syntaxHighlighting(happyHighlightStyle),
             revealField,
             language.of([]),
@@ -662,14 +722,19 @@ export function CodeEditor(props: CodeEditorProps) {
         editor.document.state = editor.view.state;
     });
     return (
+        /* Writing happens on the page itself, not on a tinted code panel: the
+           text sits on the background like every other text. */
         <div
-            className={["happy-code-editor", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="code-editor"
             data-read-only={props.readOnly ? "" : undefined}
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            <div className="happy-code-editor__mount" ref={attach} />
+            <div className="flex min-h-0 w-full min-w-0 flex-1" ref={attach} />
         </div>
     );
 }

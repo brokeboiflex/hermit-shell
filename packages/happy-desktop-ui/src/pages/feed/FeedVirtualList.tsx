@@ -11,13 +11,13 @@ import {
     messageTextLayoutFontGenerationGet,
     messageTextLayoutFontGenerationSubscribe,
 } from "../../messageTextLayout";
+import { Spinner } from "../../components/ui/spinner";
 import { ScrollArea } from "../../Scrollbar";
-import { Spinner } from "../../Spinner";
 
 /**
- * The space above the first slot inside the scrolled content, which the
- * content wrapper's padding in `happy-agent-feed.css` makes. The virtualizer is
- * told of it so the slots it draws are the ones on screen.
+ * The space above the first slot inside the scrolled content: the content
+ * column's `pt-2`. The virtualizer is told of it so the slots it draws are
+ * the ones on screen; the two change together.
  */
 const LIST_INSET = 8;
 /** How close to the end of what is held the reader may scroll before older slots are read. */
@@ -239,9 +239,9 @@ export function FeedVirtualList<Slot extends { readonly id: string }>(
     const drawn = virtualizer.getVirtualItems();
     return (
         <ScrollArea
-            className="happy-agent-feed__scroll"
+            className="min-h-0 w-full flex-auto"
             data-happy-desktop-ui="happy-agent-feed-scroll"
-            viewportClassName="happy-agent-feed__scroll-viewport"
+            viewportClassName="flex flex-col overflow-y-auto"
             viewportProps={{
                 onScroll: (event) => {
                     const scrollTop = event.currentTarget.scrollTop;
@@ -251,13 +251,20 @@ export function FeedVirtualList<Slot extends { readonly id: string }>(
             }}
             viewportRef={scrollElement}
         >
-            <div className="happy-agent-feed__content">
+            {/* The feed reads down the lane's content column, the chat's
+                width, so moving between a chat and the feed does not move
+                what is being read. */}
+            <div className="box-border flex w-full max-w-(--happy-content-measure) flex-[1_0_auto] flex-col gap-3 self-center px-(--happy-content-gutter) pt-2 pb-12">
                 {count === 0 && !props.hasMore ? (
                     props.empty
                 ) : (
+                    // At the top of the list a row that moves glides to its new
+                    // slot, and the rows it passes glide aside. Scrolled into the
+                    // list, the reader is reading: the list holds what is on
+                    // screen still instead, so nothing glides.
                     <div
                         aria-label={props["aria-label"]}
-                        className="happy-agent-feed__list"
+                        className="relative w-full flex-none [&[data-glide]>*]:transition-transform [&[data-glide]>*]:duration-240 [&[data-glide]>*]:ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:[&[data-glide]>*]:transition-none"
                         data-glide={parked ? undefined : ""}
                         data-happy-desktop-ui="happy-agent-feed-list"
                         ref={listMeasure}
@@ -268,8 +275,12 @@ export function FeedVirtualList<Slot extends { readonly id: string }>(
                             const slot = props.slots[entry.index];
                             if (slot === undefined) return null;
                             return (
+                                // Positioned rather than flowed: a virtualized
+                                // slot sits at its own computed offset in a
+                                // column of thousands, and only the drawn
+                                // slots exist, so no flex flow can place them.
                                 <div
-                                    className="happy-agent-feed__slot"
+                                    className="absolute top-0 left-0 flex w-full min-w-0"
                                     data-index={entry.index}
                                     key={entry.key}
                                     role="listitem"
@@ -285,8 +296,8 @@ export function FeedVirtualList<Slot extends { readonly id: string }>(
                     </div>
                 )}
                 {props.loadingMore ? (
-                    <div className="happy-agent-feed__more">
-                        <Spinner label="Reading older entries" />
+                    <div className="flex justify-center">
+                        <Spinner aria-label="Reading older entries" />
                     </div>
                 ) : null}
             </div>

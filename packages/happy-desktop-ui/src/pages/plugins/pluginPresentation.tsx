@@ -1,13 +1,21 @@
 import { useState } from "react";
+import { PlugIcon } from "lucide-react";
 import type {
     HappyAgentPluginImage,
     HappyAgentPluginInstallation,
     HappyAgentPluginInstallationStatus,
 } from "happy-desktop-state";
-import { Icon } from "../../Icon";
+import { Badge } from "../../components/ui/badge";
+import { ItemMedia } from "../../components/ui/item";
+import { Spinner } from "../../components/ui/spinner";
+import { cn } from "../../lib/utils";
 import { thumbhashDataUrl } from "../../thumbhashDataUrl";
 
-/** A plugin's picture over its ThumbHash, or the plugin glyph when it has none. */
+/**
+ * A plugin's picture over its ThumbHash, or the plugin glyph when it has
+ * none, as the media of its Item: the stock image media in a row, a larger
+ * tile of the same look for the plugin's own page.
+ */
 export function PluginMark(props: {
     readonly image: HappyAgentPluginImage | null;
     readonly size: "row" | "hero";
@@ -15,10 +23,13 @@ export function PluginMark(props: {
     const placeholder = props.image?.thumbhash
         ? thumbhashDataUrl(props.image.thumbhash)
         : undefined;
-    return (
+    const mark = (
         <span
             aria-hidden="true"
-            className="happy-agent-plugin-mark"
+            className={cn(
+                "flex size-full items-center justify-center bg-muted bg-cover bg-center text-muted-foreground",
+                props.size === "hero" && "size-14 overflow-hidden rounded-xl border",
+            )}
             data-happy-desktop-ui="happy-agent-plugin-mark"
             data-size={props.size}
             {...(placeholder ? { style: { backgroundImage: `url("${placeholder}")` } } : {})}
@@ -26,14 +37,19 @@ export function PluginMark(props: {
             {props.image ? (
                 <img
                     alt=""
-                    className="happy-agent-plugin-mark__image"
+                    className="size-full object-cover"
                     draggable={false}
                     src={props.image.url}
                 />
             ) : (
-                <Icon name="plugin" size={props.size === "hero" ? 24 : 16} />
+                <PlugIcon className={props.size === "hero" ? "size-6" : "size-4"} />
             )}
         </span>
+    );
+    return props.size === "row" ? (
+        <ItemMedia variant="image">{mark}</ItemMedia>
+    ) : (
+        <ItemMedia>{mark}</ItemMedia>
     );
 }
 
@@ -45,25 +61,50 @@ const STATUS_LABEL: Record<HappyAgentPluginInstallationStatus, string> = {
     methodUnavailable: "Needs setup again",
 };
 
-/** An installation's state as a dot and a word. */
+/**
+ * An installation's state as a stock Badge: a failure is the destructive
+ * badge, an install under way carries the stock Spinner (badge-example "With
+ * Spinner"), and every other state is an outline badge led by a dot in its
+ * status colour (the domain's --success and --status-warning tokens).
+ */
 export function PluginInstallationStatus(props: {
     readonly installation: HappyAgentPluginInstallation;
 }) {
     const status = props.installation.status;
+    const label = props.installation.available ? STATUS_LABEL[status] : "Unavailable";
+    if (props.installation.available && status === "failed")
+        return (
+            <Badge data-tone="failed" variant="destructive">
+                {label}
+            </Badge>
+        );
+    if (props.installation.available && status === "installing")
+        return (
+            <Badge data-tone="muted" variant="secondary">
+                <Spinner data-icon="inline-start" />
+                {label}
+            </Badge>
+        );
     const tone = !props.installation.available
         ? "muted"
         : status === "active"
           ? "ready"
-          : status === "installing"
-            ? "muted"
-            : status === "failed"
-              ? "failed"
-              : "attention";
+          : "attention";
     return (
-        <span className="happy-agent-plugin-status" data-tone={tone}>
-            <span aria-hidden="true" className="happy-agent-plugin-status__dot" />
-            {props.installation.available ? STATUS_LABEL[props.installation.status] : "Unavailable"}
-        </span>
+        <Badge data-tone={tone} variant="outline">
+            <span
+                aria-hidden="true"
+                className={cn(
+                    "size-1.5 rounded-full",
+                    tone === "ready"
+                        ? "bg-(--success)"
+                        : tone === "attention"
+                          ? "bg-(--status-warning)"
+                          : "bg-muted-foreground",
+                )}
+            />
+            {label}
+        </Badge>
     );
 }
 

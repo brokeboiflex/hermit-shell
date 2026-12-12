@@ -1,30 +1,10 @@
 import { expect, it } from "vitest";
-import { server } from "vitest/browser";
 import { type ReactNode } from "react";
 import "./theme.css";
 import "./styles/scrollbar.css";
-import "./styles/icon.css";
-import "./styles/button.css";
-import "./styles/badge.css";
-import "./styles/toolbar.css";
-import "./styles/agent-trace-panel.css";
+import "./styles.css";
 import { AgentTracePanel, type AgentTracePanelEntry } from "./AgentTracePanel";
 import { createRenderer } from "./testing";
-
-type Engine = "chromium" | "firefox" | "webkit";
-type View = ReturnType<typeof createRenderer>;
-
-const engine = () => server.browser as Engine;
-
-const uiFamily = () =>
-    engine() === "webkit" && server.platform !== "darwin"
-        ? "happy Figtree, system-ui, sans-serif"
-        : '"happy Figtree", system-ui, sans-serif';
-
-const monoFamily = () =>
-    engine() === "webkit" && server.platform !== "darwin"
-        ? "happy Mono, ui-monospace, monospace"
-        : '"happy Mono", ui-monospace, monospace';
 
 /* Fixed UTC instants: the panel formats HH:MM:SS with plain UTC epoch math. */
 const T0 = Date.UTC(2026, 5, 12, 14, 3, 7);
@@ -106,16 +86,7 @@ function host(children: ReactNode, testid: string, height: number) {
     );
 }
 
-/* Alpha-weighted dot ink drift from its 16px first-line lane center. */
-async function dotDrift(view: View, entrySelector: string) {
-    const lane = view.$(`${entrySelector} .happy-agent-trace-panel__entry-dot-lane`);
-    const dot = view.$(`${entrySelector} [data-happy-desktop-ui="agent-trace-panel-entry-dot"]`);
-    const vis = await dot.visibleMetrics();
-    expect(vis.pixelCount, `${entrySelector} dot paints no pixels`).toBeGreaterThan(0);
-    return dot.bounds().y - lane.bounds().y + vis.center.y - lane.bounds().height / 2;
-}
-
-it("holds AgentTracePanel header, scrollport contract, entry rows, and timestamps", async () => {
+it("lays out the header, the scrollport, and one Trace line per entry with its time", async () => {
     let closed = 0;
     const view = createRenderer();
     view.render(
@@ -142,17 +113,12 @@ it("holds AgentTracePanel header, scrollport contract, entry rows, and timestamp
     expect(panel.element.tagName).toBe("SECTION");
     expect(panel.element.getAttribute("data-status")).toBe("running");
     expect(panel.bounds()).toMatchObject({ width: 288, height: 520 });
-    expect(
-        panel.computedStyles(["color", "display", "flex-direction", "font-family", "min-height"]),
-    ).toEqual({
-        color: "rgb(0, 0, 0)",
+    expect(panel.computedStyles(["display", "flex-direction"])).toEqual({
         display: "flex",
         "flex-direction": "column",
-        "font-family": uiFamily(),
-        "min-height": "0px",
     });
 
-    /* ---- Header: 56px surface header, title, step count, badge, close ---- */
+    /* ---- Header: title, step count, status Badge, and close -------------- */
 
     const header = view.$('[data-testid="tp-running"] [data-happy-desktop-ui="toolbar"]');
     expect(header.height()).toBe(56);
@@ -165,18 +131,14 @@ it("holds AgentTracePanel header, scrollport contract, entry rows, and timestamp
         view.$('[data-testid="tp-running"] [data-happy-desktop-ui="toolbar-subtitle"]').element
             .textContent,
     ).toBe("8 steps");
-    const badge = view.$('[data-testid="tp-running"] [data-happy-desktop-ui="badge"]');
-    expect(badge.element.getAttribute("data-variant")).toBe("accent");
     expect(
-        view.$('[data-testid="tp-running"] [data-happy-desktop-ui="badge-label"]').element
-            .textContent,
-    ).toBe("RUNNING");
-    const close = view.$('[data-testid="tp-running"] [data-happy-desktop-ui="button"]');
-    expect(close.element.getAttribute("aria-label")).toBe("Close trace");
+        view.$('[data-testid="tp-running"] [data-happy-desktop-ui="badge"]').element.textContent,
+    ).toBe("Running");
+    const close = view.$('[data-testid="tp-running"] button[aria-label="Close trace"]');
     (close.element as HTMLButtonElement).click();
     expect(closed).toBe(1);
 
-    /* ---- Scrollport: fills the region below the header, zero spacing ----- */
+    /* ---- Body: the scrollport fills the rest of the panel ----------------- */
 
     const body = view.$(
         '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-body"]',
@@ -185,58 +147,15 @@ it("holds AgentTracePanel header, scrollport contract, entry rows, and timestamp
     expect(body.bounds().height).toBe(464);
     expect(body.bounds().y - panel.bounds().y).toBe(56);
     /* The host frames the region; the viewport inside it owns the scrolling. */
-    const bodyViewport = view.$(
-        '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-body"] [data-scrollbar-viewport]',
-    );
     expect(
-        bodyViewport.computedStyles([
-            "margin-top",
-            "margin-right",
-            "margin-bottom",
-            "margin-left",
-            "padding-top",
-            "padding-right",
-            "padding-bottom",
-            "padding-left",
-            "overflow-y",
-        ]),
-    ).toEqual({
-        "margin-top": "0px",
-        "margin-right": "0px",
-        "margin-bottom": "0px",
-        "margin-left": "0px",
-        "padding-top": "0px",
-        "padding-right": "0px",
-        "padding-bottom": "0px",
-        "padding-left": "0px",
-        "overflow-y": "auto",
-    });
+        view
+            .$(
+                '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-body"] [data-scrollbar-viewport]',
+            )
+            .computedStyle("overflow-y"),
+    ).toBe("auto");
 
-    /* Spacing lives on the inner entries wrapper. */
-    const wrapper = view.$(
-        '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"]',
-    );
-    expect(
-        wrapper.computedStyles([
-            "display",
-            "flex-direction",
-            "gap",
-            "padding-top",
-            "padding-right",
-            "padding-bottom",
-            "padding-left",
-        ]),
-    ).toEqual({
-        display: "flex",
-        "flex-direction": "column",
-        gap: "12px",
-        "padding-top": "12px",
-        "padding-right": "12px",
-        "padding-bottom": "12px",
-        "padding-left": "12px",
-    });
-
-    /* ---- Entry rows: keyed order, kind/status data, 12px row gap --------- */
+    /* ---- Entries: one line each, in order, with its kind and status ------ */
 
     const rows = Array.from(
         panel.element.querySelectorAll('[data-happy-desktop-ui="agent-trace-panel-entry"]'),
@@ -252,7 +171,7 @@ it("holds AgentTracePanel header, scrollport contract, entry rows, and timestamp
         "response",
         "status",
     ]);
-    expect(rows.map((row) => row.getAttribute("data-status"))).toEqual([
+    expect(rows.map((row) => row.getAttribute("data-entry-status"))).toEqual([
         "complete",
         "complete",
         "complete",
@@ -262,13 +181,9 @@ it("holds AgentTracePanel header, scrollport contract, entry rows, and timestamp
         "running",
         "running",
     ]);
-    for (let index = 1; index < rows.length; index += 1) {
-        const above = rows[index - 1]!.getBoundingClientRect();
-        const below = rows[index]!.getBoundingClientRect();
-        expect(below.top - above.bottom, `entry gap ${index}`).toBeCloseTo(12, 1);
-    }
-
-    /* Kind glyphs map onto existing icons. */
+    /* A failed entry is drawn as an error; a running one spins in place of its glyph. */
+    expect(rows[4]!.getAttribute("data-status")).toBe("error");
+    expect(rows[6]!.getAttribute("data-status")).toBe("running");
     const iconOf = (row: HTMLElement) =>
         row.querySelector('[data-happy-desktop-ui="icon"]')?.getAttribute("data-name");
     expect(iconOf(rows[0]!)).toBe("check-circle");
@@ -276,110 +191,37 @@ it("holds AgentTracePanel header, scrollport contract, entry rows, and timestamp
     expect(iconOf(rows[2]!)).toBe("branch");
     expect(iconOf(rows[3]!)).toBe("terminal");
     expect(iconOf(rows[4]!)).toBe("terminal");
-    expect(iconOf(rows[6]!)).toBe("check-circle");
+    expect(iconOf(rows[6]!)).toBeUndefined();
+    expect(rows[6]!.querySelector('[data-slot="spinner"], [role="status"]')).not.toBeNull();
 
-    /* Per-entry status dots. */
-    const rowDot = (index: number) =>
-        view.$(
-            `[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(${index + 1}) [data-happy-desktop-ui="agent-trace-panel-entry-dot"]`,
+    /* Title, mono detail, and UTC time, on one line. */
+    const part = (row: HTMLElement, name: string) =>
+        row.querySelector<HTMLElement>(`[data-happy-desktop-ui="agent-trace-panel-entry-${name}"]`);
+    expect(part(rows[1]!, "title")?.textContent).toBe("Thinking");
+    expect(part(rows[1]!, "detail")?.textContent).toBe("planning the trace panel layout");
+    expect(part(rows[1]!, "time")?.textContent).toBe("14:03:11");
+    expect(part(rows[0]!, "time")?.textContent).toBe("14:03:07");
+    expect(part(rows[7]!, "time")?.textContent).toBe("09:05:00");
+    /* An entry without a detail renders no detail node. */
+    expect(part(rows[0]!, "detail")).toBeNull();
+    /* A long detail truncates rather than pushing the time out of the row. */
+    for (const row of rows) {
+        const time = part(row, "time")!.getBoundingClientRect();
+        expect(time.right, row.dataset.kind).toBeLessThanOrEqual(
+            body.element.getBoundingClientRect().right,
         );
-    expect(rowDot(0).computedStyle("background-color")).toBe("rgb(52, 199, 89)");
-    expect(rowDot(4).computedStyle("background-color")).toBe("rgb(244, 67, 54)");
-    expect(rowDot(6).computedStyle("background-color")).toBe("rgb(43, 172, 204)");
-    expect(rowDot(0).bounds()).toMatchObject({ width: 5, height: 5 });
-    const drift = await dotDrift(
-        view,
-        '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(1)',
-    );
-    expect(Math.abs(drift), `entry dot lane drift ${drift}`).toBeLessThanOrEqual(0.5);
-
-    /* ---- Entry typography: UI title, mono detail, mono UTC time ---------- */
-
-    const second =
-        '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(2)';
-    const title = view.$(`${second} [data-happy-desktop-ui="agent-trace-panel-entry-title"]`);
-    expect(title.element.textContent).toBe("Thinking");
-    expect(title.computedStyles(["color", "font-family", "font-size", "font-weight"])).toEqual({
-        color: "rgb(0, 0, 0)",
-        "font-family": uiFamily(),
-        "font-size": "12px",
-        "font-weight": "500",
-    });
-    const detail = view.$(`${second} [data-happy-desktop-ui="agent-trace-panel-entry-detail"]`);
-    expect(detail.element.textContent).toBe("planning the trace panel layout");
-    expect(
-        detail.computedStyles([
-            "color",
-            "font-family",
-            "font-size",
-            "overflow-x",
-            "text-overflow",
-            "white-space",
-        ]),
-    ).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-family": monoFamily(),
-        "font-size": "11px",
-        "overflow-x": "hidden",
-        "text-overflow": "ellipsis",
-        "white-space": "nowrap",
-    });
-    /* Title→detail vertical rhythm: the 4px column gap. */
-    expect(detail.bounds().y - (title.bounds().y + title.bounds().height)).toBeCloseTo(4, 1);
-
-    const time = view.$(`${second} [data-happy-desktop-ui="agent-trace-panel-entry-time"]`);
-    expect(time.element.textContent).toBe("14:03:11");
-    expect(
-        time.computedStyles(["color", "font-family", "font-size", "font-variant-numeric"]),
-    ).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-family": monoFamily(),
-        "font-size": "11px",
-        "font-variant-numeric": "lining-nums tabular-nums",
-    });
-    /* Deterministic UTC formatting: exact fixed strings, zero-padded. */
-    const timeText = (index: number) =>
-        view.$(
-            `[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(${index + 1}) [data-happy-desktop-ui="agent-trace-panel-entry-time"]`,
-        ).element.textContent;
-    expect(timeText(0)).toBe("14:03:07");
-    expect(timeText(7)).toBe("09:05:00");
-
-    /* First-line lane sharing: dot lane, icon lane, title, and time all sit
-     * on the 16px first line of the row. */
-    const firstRow = view.$(
-        '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(2)',
-    );
-    const lane = view.$(`${second} .happy-agent-trace-panel__entry-dot-lane`);
-    const icon = view.$(`${second} [data-happy-desktop-ui="agent-trace-panel-entry-icon"]`);
-    expect(lane.bounds().y).toBe(firstRow.bounds().y);
-    expect(lane.bounds().height).toBe(16);
-    expect(icon.bounds().height).toBe(16);
-    expect(time.bounds().y).toBe(firstRow.bounds().y);
-    /* Declared 8px gaps between the row's adjacent children. */
-    expect(icon.bounds().x - (lane.bounds().x + lane.bounds().width)).toBeCloseTo(8, 1);
-    const main = view.$(`${second} .happy-agent-trace-panel__entry-main`);
-    expect(main.bounds().x - (icon.bounds().x + icon.bounds().width)).toBeCloseTo(8, 1);
-    expect(time.bounds().x - (main.bounds().x + main.bounds().width)).toBeCloseTo(8, 1);
-    /* An entry without a detail renders no detail node and keeps one 16px line. */
-    const noDetail =
-        '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(1)';
-    expect(
-        view.container.querySelector(
-            `${noDetail} [data-happy-desktop-ui="agent-trace-panel-entry-detail"]`,
-        ),
-    ).toBeNull();
-    expect(view.$(`${noDetail} .happy-agent-trace-panel__entry-main`).bounds().height).toBe(16);
+    }
 
     /* First entry is fully visible and painted at the top of the scrollport. */
-    const firstEntry = view.$(
-        '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(1)',
+    expect(rows[0]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        body.element.getBoundingClientRect().top,
     );
-    expect(firstEntry.bounds().y - body.bounds().y).toBeCloseTo(12, 1);
     expect(
         (
             await view
-                .$(`${noDetail} [data-happy-desktop-ui="agent-trace-panel-entry-title"]`)
+                .$(
+                    '[data-testid="tp-running"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(1) [data-happy-desktop-ui="agent-trace-panel-entry-title"]',
+                )
                 .visibleMetrics()
         ).pixelCount,
     ).toBeGreaterThan(0);
@@ -387,7 +229,7 @@ it("holds AgentTracePanel header, scrollport contract, entry rows, and timestamp
     await view.screenshot("AgentTracePanel.test");
 }, 120_000);
 
-it("scrolls overflowing traces edge to edge and centers loading, error, and empty states", async () => {
+it("scrolls overflowing traces and fills the region with its loading, error, and empty states", async () => {
     const many: AgentTracePanelEntry[] = Array.from({ length: 20 }, (_, index) => ({
         id: `m-${index + 1}`,
         kind: index % 2 === 0 ? "tool" : "reasoning",
@@ -473,37 +315,30 @@ it("scrolls overflowing traces edge to edge and centers loading, error, and empt
         '[data-testid="tp-scroll"] [data-happy-desktop-ui="agent-trace-panel-body"] [data-scrollbar-viewport]',
     ).element;
     expect(bodyViewport.scrollHeight).toBeGreaterThan(bodyViewport.clientHeight);
-    /* Single-step badge grammar while we are here. */
     expect(
         view.$('[data-testid="tp-scroll"] [data-happy-desktop-ui="toolbar-subtitle"]').element
             .textContent,
     ).toBe("20 steps");
 
-    /* First entry visible and painted at the top… */
-    const first = view.$(
-        '[data-testid="tp-scroll"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(1)',
-    );
-    expect(first.bounds().y - body.bounds().y).toBeCloseTo(12, 1);
-    expect(
-        (
-            await view
-                .$(
-                    '[data-testid="tp-scroll"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(1) [data-happy-desktop-ui="agent-trace-panel-entry-title"]',
-                )
-                .visibleMetrics()
-        ).pixelCount,
-    ).toBeGreaterThan(0);
+    /* First entry visible at the top… */
+    const entry = (index: number) =>
+        view.$(
+            `[data-testid="tp-scroll"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(${index})`,
+        );
+    expect(entry(1).bounds().y).toBeGreaterThanOrEqual(body.bounds().y);
 
     /* …and after scrolling to the end, the last entry sits fully inside the
-     * scrollport with the wrapper's 12px bottom inset. */
+     * scrollport, while the header stays put. */
+    const headerTop = view
+        .$('[data-testid="tp-scroll"] [data-happy-desktop-ui="toolbar"]')
+        .bounds().y;
     bodyViewport.scrollTop = bodyViewport.scrollHeight;
-    const last = view.$(
-        '[data-testid="tp-scroll"] [data-happy-desktop-ui="agent-trace-panel-entries"] > :nth-child(20)',
-    );
-    const lastBottom = last.bounds().y + last.bounds().height;
-    const bodyBottom = body.bounds().y + body.bounds().height;
-    expect(bodyBottom - lastBottom).toBeCloseTo(12, 1);
+    expect(bodyViewport.scrollTop).toBeGreaterThan(0);
+    const last = entry(20);
     expect(last.bounds().y).toBeGreaterThanOrEqual(body.bounds().y);
+    expect(last.bounds().y + last.bounds().height).toBeLessThanOrEqual(
+        body.bounds().y + body.bounds().height,
+    );
     expect(
         (
             await view
@@ -513,63 +348,51 @@ it("scrolls overflowing traces edge to edge and centers loading, error, and empt
                 .visibleMetrics()
         ).pixelCount,
     ).toBeGreaterThan(0);
+    expect(view.$('[data-testid="tp-scroll"] [data-happy-desktop-ui="toolbar"]').bounds().y).toBe(
+        headerTop,
+    );
 
-    /* ---- Centered states: loading (muted), error (danger), empty (muted) -- */
+    /* ---- States: loading, error, and empty fill the region below the header */
 
     const stateOf = (testid: string) =>
         view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="agent-trace-panel-state"]`);
-    const loading = stateOf("tp-loading");
-    expect(loading.element.getAttribute("data-state")).toBe("loading");
-    expect(loading.element.textContent).toBe("Loading activity…");
-    expect(loading.computedStyles(["align-items", "color", "display", "justify-content"])).toEqual({
-        "align-items": "center",
-        color: "rgb(73, 69, 79)",
-        display: "flex",
-        "justify-content": "center",
-    });
-    /* The state fills the whole scrollport region below the header, beside
-       the native bar's lane. */
-    const loadingBody = view.$(
-        '[data-testid="tp-loading"] [data-happy-desktop-ui="agent-trace-panel-body"]',
-    );
-    expect(loading.bounds()).toMatchObject({
-        width: loadingBody.element.querySelector("[data-scrollbar-viewport]")!.clientWidth,
-        height: loadingBody.bounds().height,
-    });
-
-    const error = stateOf("tp-error");
-    expect(error.element.getAttribute("data-state")).toBe("error");
-    expect(error.element.textContent).toBe("Could not load activity for this turn.");
-    expect(error.computedStyle("color")).toBe("rgb(244, 67, 54)");
-
-    const empty = stateOf("tp-empty");
-    expect(empty.element.getAttribute("data-state")).toBe("empty");
-    expect(empty.element.textContent).toBe("No activity yet");
-    expect(empty.computedStyle("color")).toBe("rgb(73, 69, 79)");
+    for (const [testid, kind, text] of [
+        ["tp-loading", "loading", "Loading activity…"],
+        ["tp-error", "error", "Could not load activity for this turn."],
+        ["tp-empty", "empty", "No activity yet"],
+    ] as const) {
+        const state = stateOf(testid);
+        expect(state.element.getAttribute("data-state"), testid).toBe(kind);
+        expect(state.element.textContent, testid).toBe(text);
+        const stateBody = view.$(
+            `[data-testid="${testid}"] [data-happy-desktop-ui="agent-trace-panel-body"]`,
+        );
+        expect(state.bounds().height, testid).toBe(stateBody.bounds().height);
+        expect(
+            Math.abs(
+                state.bounds().x +
+                    state.bounds().width / 2 -
+                    (stateBody.bounds().x +
+                        stateBody.element.querySelector("[data-scrollbar-viewport]")!.clientWidth /
+                            2),
+            ),
+            testid,
+        ).toBeLessThanOrEqual(0.5);
+    }
 
     /* ---- Header badges track the turn status ------------------------------ */
 
-    const badgeOf = (testid: string) => {
-        const badge = view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="badge"]`);
-        return {
-            label: view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="badge-label"]`).element
-                .textContent,
-            variant: badge.element.getAttribute("data-variant"),
-        };
-    };
-    expect(badgeOf("tp-loading")).toEqual({ label: "PENDING", variant: "neutral" });
-    expect(badgeOf("tp-error")).toEqual({ label: "FAILED", variant: "danger" });
-    expect(badgeOf("tp-empty")).toEqual({ label: "COMPLETE", variant: "success" });
-    expect(badgeOf("tp-scroll")).toEqual({ label: "RUNNING", variant: "accent" });
+    const badgeOf = (testid: string) =>
+        view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="badge"]`).element.textContent;
+    expect(badgeOf("tp-loading")).toBe("Pending");
+    expect(badgeOf("tp-error")).toBe("Failed");
+    expect(badgeOf("tp-empty")).toBe("Complete");
+    expect(badgeOf("tp-scroll")).toBe("Running");
     expect(
-        view
-            .$('[data-testid="tp-error"] [data-happy-desktop-ui="button"]')
-            .element.getAttribute("aria-label"),
-    ).toBe("Dismiss trace");
+        view.container.querySelector('[data-testid="tp-error"] button[aria-label="Dismiss trace"]'),
+    ).not.toBeNull();
     /* No close button when the host passes no onClose. */
-    expect(
-        view.container.querySelector('[data-testid="tp-empty"] [data-happy-desktop-ui="button"]'),
-    ).toBeNull();
+    expect(view.container.querySelector('[data-testid="tp-empty"] button')).toBeNull();
 
     /* Zero-count subtitle uses the singular-aware grammar. */
     expect(

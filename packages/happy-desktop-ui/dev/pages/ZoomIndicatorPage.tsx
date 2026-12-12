@@ -23,7 +23,9 @@ const PERCENTS = [25, 50, 67, 80, 90, 100, 110, 125, 150, 175, 200, 300, 500];
 function Held(props: { percent: number }) {
     return (
         <div
-            className="blueprint-zoom-frame"
+            /* The pause is a utility: the stock exit animation's shorthand is
+               itself a utility and would outrank a workbench-sheet rule. */
+            className="blueprint-zoom-frame [&_[data-happy-desktop-ui=zoom-indicator]]:[animation-play-state:paused]"
             style={{
                 /* A transform gives the chip's `fixed` a containing block here
                    instead of the workbench viewport, so each specimen holds its
@@ -32,8 +34,8 @@ function Held(props: { percent: number }) {
                 display: "flex",
                 width: "120px",
                 height: "48px",
-                border: "1px solid var(--divider)",
-                borderRadius: "var(--happy-radius-sm)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-md)",
                 transform: "translateZ(0)",
             }}
         >
@@ -50,7 +52,7 @@ export function ZoomIndicatorPage() {
             title="Zoom indicator"
         >
             <Specimen
-                detail="Every percentage the View menu can reach, from the engine's floor to its ceiling. The chip is centred on the window's own axis and sized by its content, so a three-digit number widens it rather than crowding it; the type is the mono face at the same 10.8px the key caps use, which is where the resemblance ends — a cap holds key cells at fixed advances and a read-out holds a number."
+                detail="Every percentage the View menu can reach, from the engine's floor to its ceiling. The chip is centred on the window's own axis and sized by its content, so a three-digit number widens it rather than crowding it; it is a stock secondary Badge."
                 label="Every zoom the window reaches"
                 number="267.1"
                 stage="chrome"
@@ -62,7 +64,7 @@ export function ZoomIndicatorPage() {
                             style={{ display: "flex", flexDirection: "column", gap: "8px" }}
                         >
                             <Held percent={percent} />
-                            <DimensionRule label={`${percent}% · 22px tall · 10px each side`} />
+                            <DimensionRule label={`${percent}% · stock Badge, secondary`} />
                         </div>
                     ))}
                 </div>

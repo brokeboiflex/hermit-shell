@@ -1,9 +1,9 @@
 import { useId } from "react";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
+import { Spinner } from "../../components/ui/spinner";
 import { FormRow } from "../../FormRow";
-import { Spinner } from "../../Spinner";
 import { Switch } from "../../Switch";
+import { HappyAgentSettingsPendingInline } from "./HappyAgentSettingsPending";
 
 export interface HappyAgentAutoJoinSettingsProps {
     readonly connectionLabel: string;
@@ -33,7 +33,7 @@ export function HappyAgentAutoJoinSettings(
         // and says once when it is unreachable; `unavailable` only disables here.
         <>
             {props.error || props.saveError || props.status === "unsupported" ? (
-                <Box className="happy-agent-settings__notices">
+                <div className="flex flex-col gap-2">
                     {props.error ? (
                         <Banner tone="danger" title={`${Noun} settings unavailable`}>
                             {props.error}
@@ -50,20 +50,17 @@ export function HappyAgentAutoJoinSettings(
                                 "This connection does not provide user settings."}
                         </Banner>
                     ) : null}
-                </Box>
+                </div>
             ) : null}
             <FormRow
                 control={
                     props.status === "loading" ? (
-                        <Box className="happy-agent-settings__pending">
-                            <Spinner size={16} />
-                            <span>Reading preference…</span>
-                        </Box>
+                        <HappyAgentSettingsPendingInline label="Reading preference…" />
                     ) : (
-                        <Box className="happy-agent-settings__pending">
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
                             {props.saving ? (
                                 <>
-                                    <Spinner size={16} />
+                                    <Spinner />
                                     <span role="status">Saving…</span>
                                 </>
                             ) : null}
@@ -80,7 +77,7 @@ export function HappyAgentAutoJoinSettings(
                                 onChange={props.onAutoJoinChange}
                                 size="small"
                             />
-                        </Box>
+                        </div>
                     )
                 }
                 description={props.description}

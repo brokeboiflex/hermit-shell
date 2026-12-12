@@ -1,6 +1,14 @@
+import { MessageCircleIcon, XIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
-import { Button } from "../../Button";
-import { EmptyState } from "../../EmptyState";
+import { Button } from "../../components/ui/button";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
+import { Spinner } from "../../components/ui/spinner";
 import { PanelHeader } from "../../PanelHeader";
 
 /** Where a Surface's shared chat is, as the panel beside the Surface shows it. */
@@ -39,21 +47,27 @@ export function HappyAgentSurfaceChatPanel(props: HappyAgentSurfaceChatPanelProp
         switch (props.state.phase) {
             case "opening":
                 return (
-                    <EmptyState
-                        description="Everyone here shares one chat."
-                        icon="chat"
-                        size="panel"
-                        title="Opening the chat…"
-                    />
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <Spinner />
+                            </EmptyMedia>
+                            <EmptyTitle>Opening the chat…</EmptyTitle>
+                            <EmptyDescription>Everyone here shares one chat.</EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
                 );
             case "failed":
                 return (
-                    <EmptyState
-                        description={props.state.message}
-                        icon="chat"
-                        size="panel"
-                        title="The chat couldn’t be opened"
-                    />
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <MessageCircleIcon />
+                            </EmptyMedia>
+                            <EmptyTitle>The chat couldn’t be opened</EmptyTitle>
+                            <EmptyDescription>{props.state.message}</EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
                 );
             case "open":
                 return props.children;
@@ -62,29 +76,41 @@ export function HappyAgentSurfaceChatPanel(props: HappyAgentSurfaceChatPanelProp
     return (
         <section
             aria-label={`Chat in ${props.surfaceName}`}
-            className={["happy-agent-surface-chat", props.className].filter(Boolean).join(" ")}
+            className={[
+                "flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-surface-chat"
             data-phase={props.state.phase}
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            <PanelHeader className="happy-agent-surface-chat__header" edgeControl>
-                <div className="happy-agent-surface-chat__lead">
-                    <h2 className="happy-agent-surface-chat__title">Chat</h2>
-                    <span className="happy-agent-surface-chat__scope">
+            <PanelHeader edgeControl>
+                <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <h2 className="m-0 flex-none text-base font-semibold">Chat</h2>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">
                         Shared with everyone in {props.surfaceName}
                     </span>
                 </div>
                 <Button
                     aria-label="Close the chat"
-                    icon="close"
-                    iconOnly
                     onClick={props.onClose}
-                    size="small"
+                    size="icon-sm"
                     variant="ghost"
-                />
+                >
+                    <XIcon />
+                </Button>
             </PanelHeader>
-            <div className="happy-agent-surface-chat__body">{body()}</div>
+            <div
+                className={[
+                    "flex min-h-0 flex-auto flex-col items-stretch",
+                    props.state.phase === "open" ? "justify-start" : "justify-center",
+                ].join(" ")}
+            >
+                {body()}
+            </div>
         </section>
     );
 }

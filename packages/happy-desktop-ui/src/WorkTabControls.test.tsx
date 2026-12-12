@@ -2,12 +2,7 @@ import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
 import "./styles/scrollbar.css";
-import "./styles/button.css";
-import "./styles/icon.css";
-import "./styles/badge.css";
-import "./styles/menu.css";
-import "./styles/menu-button.css";
-import "./styles/work-story.css";
+import "./styles.css";
 import { CLOSE_SHORTCUT } from "./keyboardShortcut";
 import type { MenuItem } from "./Menu";
 import { createRenderer } from "./testing";
@@ -70,34 +65,38 @@ it("holds the chats menu beside the activity toggle, and lists open and closed c
     const view = controls();
     await view.ready();
 
-    const trigger = view.$('[data-happy-desktop-ui="menu-button"] > button');
-    const toggle = view.$(".happy-work-tab-controls__toggle");
-    // Two equal squares on the band's control gap, the menu first.
-    expect(trigger.bounds()).toMatchObject({ width: 28, height: 28 });
-    expect(toggle.bounds()).toMatchObject({ width: 28, height: 28 });
+    const trigger = view.$('[data-happy-desktop-ui="menu-button"] button');
+    const toggle = view.$('[data-happy-desktop-ui="work-tab-controls-toggle"]');
+    // Two controls on one row on the band's control gap, the menu first.
+    expect(toggle.bounds().height).toBe(trigger.bounds().height);
     expect(toggle.bounds().x - (trigger.bounds().x + trigger.bounds().width)).toBe(4);
     expect(toggle.bounds().y).toBe(trigger.bounds().y);
     expect(trigger.element.getAttribute("aria-label")).toBe("Show chats");
     expect(trigger.element.getAttribute("aria-haspopup")).toBe("menu");
     // Nothing is read, or drawn, until the menu is asked for.
-    expect(view.container.querySelector('[role="menu"]')).toBeNull();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
 
     await userEvent.click(trigger.element);
     await view.ready();
+    await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull();
 
-    const menu = view.$('[role="menu"]');
-    expect(menu.bounds().width).toBe(300);
+    // The stock menu is portalled to the document body.
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    await Promise.all(menu.getAnimations().map((animation) => animation.finished));
+    const menuBox = menu.getBoundingClientRect();
+    const triggerBox = trigger.element.getBoundingClientRect();
+    expect(menuBox.width).toBe(300);
     // The card ends on the trigger's own far edge, four pixels under it.
-    expect(menu.bounds().x + menu.bounds().width).toBe(trigger.bounds().x + trigger.bounds().width);
-    expect(menu.bounds().y).toBe(trigger.bounds().y + trigger.bounds().height + 4);
-    expect(view.$('[data-happy-desktop-ui="menu-header"]').element.textContent).toBe("Chats");
+    expect(Math.abs(menuBox.right - triggerBox.right)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(menuBox.top - (triggerBox.bottom + 4))).toBeLessThanOrEqual(0.5);
+    expect(menu.querySelector('[data-happy-desktop-ui="menu-header"]')!.textContent).toBe("Chats");
     expect(
-        [...view.container.querySelectorAll('[data-happy-desktop-ui="menu-label"]')].map(
+        [...menu.querySelectorAll('[data-happy-desktop-ui="menu-label"]')].map(
             (label) => label.textContent,
         ),
     ).toEqual(["Open", "Closed"]);
 
-    const rows = [...view.container.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const rows = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     expect(rows.map((row) => row.getAttribute("data-item-id"))).toEqual([
         "chat:one",
         "chat:two",
@@ -109,42 +108,47 @@ it("holds the chats menu beside the activity toggle, and lists open and closed c
     );
     expect(details.map((detail) => detail.textContent)).toEqual(["now", "12m", "3h", "10/19"]);
 
-    // When is a quiet word: the secondary ink of the row's own glyph, smaller
-    // than the name, in figures of one width.
-    const detailStyle = getComputedStyle(details[0]!);
-    const glyph = rows[0]!.querySelector('[data-happy-desktop-ui="menu-item-icon"]')!;
-    expect(detailStyle.color).toBe(getComputedStyle(glyph).color);
-    expect(detailStyle.fontSize).toBe("12px");
-    expect(detailStyle.lineHeight).toBe("16px");
-    expect(detailStyle.fontVariantNumeric).toBe("tabular-nums");
+    // When is a quiet word: muted, and smaller than the name.
+    const probe = document.createElement("span");
+    probe.style.color = "var(--muted-foreground)";
+    document.body.append(probe);
+    const muted = getComputedStyle(probe).color;
+    probe.remove();
+    const label = rows[0]!.querySelector<HTMLElement>('[data-happy-desktop-ui="menu-item-label"]')!;
+    expect(getComputedStyle(details[0]!).color).toBe(muted);
+    expect(parseFloat(getComputedStyle(details[0]!).fontSize)).toBeLessThan(
+        parseFloat(getComputedStyle(label).fontSize),
+    );
 
-    // Every detail is whole and ends on one edge, eight pixels inside its row.
+    // Every detail is whole and ends on one edge inside its row, on the row's
+    // middle line.
+    const detailRight = details[0]!.getBoundingClientRect().right;
     for (const [index, detail] of details.entries()) {
         const row = rows[index]!.getBoundingClientRect();
         const box = detail.getBoundingClientRect();
         expect(detail.scrollWidth, detail.textContent ?? "").toBeLessThanOrEqual(
             detail.clientWidth,
         );
-        expect(Math.round(row.right - box.right)).toBe(8);
-        // Centred on the 28px row.
-        expect(Math.round(box.top - row.top)).toBe(6);
-        expect(Math.round(box.height)).toBe(16);
+        expect(Math.abs(box.right - detailRight), detail.textContent ?? "").toBeLessThanOrEqual(
+            0.5,
+        );
+        expect(box.right).toBeLessThan(row.right);
+        expect(Math.abs(box.top + box.height / 2 - (row.top + row.height / 2))).toBeLessThanOrEqual(
+            0.5,
+        );
     }
 
-    // A long title gives way to it: it ends in an ellipsis eight pixels short
-    // of the time, and the row keeps the menu's width.
+    // A long title gives way to the time: it ends short of it, and the row
+    // keeps the menu's width and its single line.
     const long = rows[1]!.querySelector<HTMLElement>('[data-happy-desktop-ui="menu-item-label"]')!;
-    expect(long.scrollWidth).toBeGreaterThan(long.clientWidth);
-    expect(getComputedStyle(long).textOverflow).toBe("ellipsis");
-    expect(
-        Math.round(details[1]!.getBoundingClientRect().left - long.getBoundingClientRect().right),
-    ).toBe(8);
+    expect(long.getBoundingClientRect().right).toBeLessThanOrEqual(
+        details[1]!.getBoundingClientRect().left,
+    );
     expect(rows[1]!.getBoundingClientRect().width).toBe(rows[0]!.getBoundingClientRect().width);
-    const short = rows[0]!.querySelector<HTMLElement>('[data-happy-desktop-ui="menu-item-label"]')!;
-    expect(short.scrollWidth).toBeLessThanOrEqual(short.clientWidth);
+    expect(rows[1]!.getBoundingClientRect().height).toBe(rows[0]!.getBoundingClientRect().height);
 
     // A chat that cannot be reopened right now says so by being unavailable.
-    expect((rows[3] as HTMLButtonElement).disabled).toBe(true);
+    expect(rows[3]!.hasAttribute("data-disabled")).toBe(true);
 
     await view.screenshot("WorkTabControls.test");
 });
@@ -153,27 +157,35 @@ it("is worked from the keyboard, and closes on Escape or the close chord before 
     const selected: string[] = [];
     const view = controls(selected);
     await view.ready();
-    const trigger = view.$('[data-happy-desktop-ui="menu-button"] > button')
+    const trigger = view.$('[data-happy-desktop-ui="menu-button"] button')
         .element as HTMLButtonElement;
     const rowFocused = () => document.activeElement?.getAttribute("data-item-id") ?? null;
-    const menuOpen = () => view.container.querySelector('[role="menu"]') !== null;
+    // The stock menu is portalled to the document body, and leaves after its
+    // closing animation.
+    const menuOpen = () => document.querySelector('[role="menu"]:not([data-closed])') !== null;
 
     // Opening from the keyboard lands on the first chat.
     trigger.focus();
     await userEvent.keyboard("{Enter}");
     await view.ready();
-    expect(menuOpen()).toBe(true);
-    expect(rowFocused()).toBe("chat:one");
+    await expect.poll(menuOpen).toBe(true);
+    await expect.poll(rowFocused).toBe("chat:one");
 
-    // The arrows walk the chats and skip the one that is unavailable.
+    // The arrows walk the chats, wrapping at the end. The stock menu keeps an
+    // unavailable chat in the walk, announced as disabled.
     await userEvent.keyboard("{ArrowDown}");
-    expect(rowFocused()).toBe("chat:two");
+    await expect.poll(rowFocused).toBe("chat:two");
     await userEvent.keyboard("{ArrowDown}");
-    expect(rowFocused()).toBe("chat:three");
+    await expect.poll(rowFocused).toBe("chat:three");
     await userEvent.keyboard("{ArrowDown}");
-    expect(rowFocused()).toBe("chat:one");
+    await expect.poll(rowFocused).toBe("chat:four");
+    expect(document.activeElement?.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(rowFocused).toBe("chat:one");
     await userEvent.keyboard("{End}");
-    expect(rowFocused()).toBe("chat:three");
+    await expect.poll(rowFocused).toBe("chat:four");
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.poll(rowFocused).toBe("chat:three");
 
     // The close chord closes the menu. The window's own close command listens
     // behind it and must never hear the press, or it would close the chat too.
@@ -184,21 +196,22 @@ it("is worked from the keyboard, and closes on Escape or the close chord before 
     window.addEventListener("keydown", windowListener);
     closeChord(document.activeElement!);
     await view.ready();
-    expect(menuOpen()).toBe(false);
+    await expect.poll(menuOpen).toBe(false);
     expect(reached).toEqual([]);
-    expect(document.activeElement).toBe(trigger);
+    await expect.poll(() => document.activeElement).toBe(trigger);
     expect(selected).toEqual([]);
 
     // Escape does the same.
     await userEvent.keyboard("{Enter}");
     await view.ready();
-    expect(menuOpen()).toBe(true);
+    await expect.poll(menuOpen).toBe(true);
+    await expect.poll(rowFocused).toBe("chat:one");
     await userEvent.keyboard("{Escape}");
     await view.ready();
     window.removeEventListener("keydown", windowListener);
-    expect(menuOpen()).toBe(false);
+    await expect.poll(menuOpen).toBe(false);
     expect(reached).toEqual([]);
-    expect(document.activeElement).toBe(trigger);
+    await expect.poll(() => document.activeElement).toBe(trigger);
 
     // With the menu closed the chord is not the menu's: it goes on to the window.
     window.addEventListener("keydown", windowListener);
@@ -211,12 +224,17 @@ it("is worked from the keyboard, and closes on Escape or the close chord before 
     // the menu to have taken the keyboard, as a reader's next press does.
     await userEvent.keyboard("{Enter}");
     await expect.poll(rowFocused).toBe("chat:one");
+    // An unavailable chat answers nothing.
     await userEvent.keyboard("{End}");
+    await expect.poll(rowFocused).toBe("chat:four");
+    await userEvent.keyboard("{Enter}");
+    expect(selected).toEqual([]);
+    await userEvent.keyboard("{ArrowUp}");
     await expect.poll(rowFocused).toBe("chat:three");
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => selected).toEqual(["chat:three"]);
-    expect(menuOpen()).toBe(false);
-    expect(document.activeElement).toBe(trigger);
+    await expect.poll(menuOpen).toBe(false);
+    await expect.poll(() => document.activeElement).toBe(trigger);
 });
 
 it("offers no chats menu to a band that has none, and leaves the toggle where it was", async () => {
@@ -236,9 +254,10 @@ it("offers no chats menu to a band that has none, and leaves the toggle where it
 
     expect(view.container.querySelector('[data-happy-desktop-ui="menu-button"]')).toBeNull();
     const controlsBox = view.$('[data-happy-desktop-ui="work-tab-controls"]').bounds();
-    const toggle = view.$(".happy-work-tab-controls__toggle");
-    expect(controlsBox.width).toBe(28);
-    expect(toggle.bounds()).toMatchObject({ width: 28, height: 28 });
+    const toggle = view.$('[data-happy-desktop-ui="work-tab-controls-toggle"]');
+    // The band holds the toggle alone, at its trailing edge.
+    expect(controlsBox.width).toBe(toggle.bounds().width);
+    expect(toggle.bounds().x).toBe(controlsBox.x);
 
     await userEvent.click(toggle.element);
     expect(toggled).toEqual([true]);

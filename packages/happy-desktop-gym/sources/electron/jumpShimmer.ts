@@ -7,15 +7,18 @@ import { gymElectronVideoRecord } from "./launch.js";
 import type { GymHappyAgentClient } from "./happyAgentProtocol.js";
 
 /*
- * The transcript's jump-to-latest button shimmers while the agent works. The
- * person scrolls up through a long conversation during a slow turn: the button
- * that offers the way back sweeps the same shimmer as every other in-progress
- * label. Stop ends the turn and the plain arrow returns, on the same pixels.
+ * The transcript's jump-to-latest button pulses while the agent works. The
+ * person scrolls up through a long conversation during a slow turn: the arrow
+ * on the button that offers the way back pulses. Stop ends the turn and the
+ * still arrow returns, on the same pixels.
  */
 
 const STOP = 'button[aria-label="Stop the agent"]';
-const JUMP = '.happy-message-list__jump:not([hidden]) button[aria-label="Jump to latest"]';
-const VIEWPORT = ".happy-message-list__viewport";
+const JUMP = ':not([hidden]) > button[aria-label="Jump to latest"]';
+const VIEWPORT = '[data-happy-desktop-ui="message-list"] > [data-scrollbar-viewport]';
+/** The arrow, a lucide glyph; Tailwind's pulse animates it while the agent works. */
+const ARROW = "svg";
+const ARROW_WORKING = "svg.animate-pulse";
 
 export interface JumpShimmerState {
     readonly shimmer: boolean;
@@ -35,16 +38,19 @@ export interface JumpShimmerResult {
 }
 
 function jumpRead(page: Page): Promise<JumpShimmerState> {
-    return page.evaluate((selector) => {
-        const button = document.querySelector<HTMLElement>(selector);
-        const arrow = button?.querySelector<HTMLElement>(".happy-icon")?.getBoundingClientRect();
-        return {
-            shimmer: button?.querySelector(".happy-shimmer-text") != null,
-            arrow: arrow
-                ? { x: arrow.x, y: arrow.y, width: arrow.width, height: arrow.height }
-                : null,
-        };
-    }, JUMP);
+    return page.evaluate(
+        ({ arrowSelector, selector, workingSelector }) => {
+            const button = document.querySelector<HTMLElement>(selector);
+            const arrow = button?.querySelector(arrowSelector)?.getBoundingClientRect();
+            return {
+                shimmer: button?.querySelector(workingSelector) != null,
+                arrow: arrow
+                    ? { x: arrow.x, y: arrow.y, width: arrow.width, height: arrow.height }
+                    : null,
+            };
+        },
+        { arrowSelector: ARROW, selector: JUMP, workingSelector: ARROW_WORKING },
+    );
 }
 
 export async function jumpShimmerRun(
@@ -73,11 +79,11 @@ export async function jumpShimmerRun(
 
         await stop.click();
         await page.waitForFunction(
-            (selector) => {
+            ({ selector, workingSelector }) => {
                 const button = document.querySelector(selector);
-                return button !== null && button.querySelector(".happy-shimmer-text") === null;
+                return button !== null && button.querySelector(workingSelector) === null;
             },
-            JUMP,
+            { selector: JUMP, workingSelector: ARROW_WORKING },
             { timeout: 5_000 },
         );
         await page.waitForTimeout(2_500);

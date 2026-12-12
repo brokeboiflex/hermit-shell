@@ -1,6 +1,13 @@
 import type { CSSProperties } from "react";
 import type { HappyAgentSurfaceType } from "happy-desktop-state";
-import { EmptyState } from "../../EmptyState";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
+import { Icon } from "../../Icon";
 import { HappyAgentSurfaceHeader } from "./HappyAgentSurfaceHeader";
 import { surfaceTypeIcon } from "./surfacePresentation";
 
@@ -24,7 +31,12 @@ export interface HappyAgentSurfaceNotMadePageProps {
 export function HappyAgentSurfaceNotMadePage(props: HappyAgentSurfaceNotMadePageProps) {
     return (
         <div
-            className={["happy-agent-surface-not-made", props.className].filter(Boolean).join(" ")}
+            className={[
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-surface-not-made"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -32,14 +44,15 @@ export function HappyAgentSurfaceNotMadePage(props: HappyAgentSurfaceNotMadePage
             <HappyAgentSurfaceHeader
                 surface={{ name: props.name, type: props.type, members: [] }}
             />
-            <div className="happy-agent-surface-not-made__body">
-                <EmptyState
-                    description={props.reason}
-                    icon={surfaceTypeIcon(props.type)}
-                    size="panel"
-                    title={`“${props.name}” wasn’t made`}
-                />
-            </div>
+            <Empty>
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        <Icon name={surfaceTypeIcon(props.type)} />
+                    </EmptyMedia>
+                    <EmptyTitle>{`“${props.name}” wasn’t made`}</EmptyTitle>
+                    <EmptyDescription>{props.reason}</EmptyDescription>
+                </EmptyHeader>
+            </Empty>
         </div>
     );
 }

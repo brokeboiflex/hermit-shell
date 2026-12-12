@@ -1,10 +1,8 @@
 import { expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import type { HappyAgentMenusSnapshot, HappyAgentModelSelection } from "happy-desktop-state";
 import "./theme.css";
-import "./styles/icon.css";
-import "./styles/badge.css";
-import "./styles/menu.css";
-import "./styles/happy-agent-chat.css";
+import "./styles.css";
 import { HappyAgentSessionControls } from "./HappyAgentSessionControls";
 import { createRenderer } from "./testing";
 
@@ -92,64 +90,39 @@ it("opens a control menu, selects an option, and closes on outside pointer-down"
     const trigger = view.$(
         '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="happy-agent-control-trigger"]',
     ).element as HTMLButtonElement;
+    // The menu opens in the stock DropdownMenu's portal.
+    const menu = () =>
+        document.querySelector<HTMLElement>('[data-happy-desktop-ui="happy-agent-control-menu"]');
+    expect(menu()).toBeNull();
+
+    trigger.click();
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    // The current option carries the check in its leading slot; the others none.
     expect(
-        view.container.querySelector(
-            '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="menu"]',
-        ),
+        menu()!
+            .querySelector('[data-item-id="codex gpt-5.6-sol"] [data-happy-desktop-ui="icon"]')
+            ?.getAttribute("data-name"),
+    ).toBe("check");
+    expect(
+        menu()!.querySelector('[data-item-id="claude opus-4-8"] [data-happy-desktop-ui="icon"]'),
     ).toBeNull();
 
-    trigger.click();
-    await vi.waitFor(() =>
-        expect(
-            view.container.querySelector(
-                '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="menu"]',
-            ),
-        ).not.toBeNull(),
-    );
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    // Current option carries a check icon in its leading slot.
-    expect(
-        view.container.querySelector(
-            '[data-testid="happy-agent-control-model"] [data-item-id="codex gpt-5.6-sol"] [data-happy-desktop-ui="menu-item-icon"] [data-name="check"]',
-        ),
-    ).not.toBeNull();
-
     // Choose the non-current model → parsed provider/model reported, menu closes.
-    (
-        view.$('[data-testid="happy-agent-control-model"] [data-item-id="claude opus-4-8"]')
-            .element as HTMLButtonElement
-    ).click();
+    menu()!.querySelector<HTMLElement>('[data-item-id="claude opus-4-8"]')!.click();
     await vi.waitFor(() => expect(selections.length).toBe(1));
     expect(selections[0]).toEqual({ providerId: "claude", modelId: "opus-4-8" });
-    await vi.waitFor(() =>
-        expect(
-            view.container.querySelector(
-                '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="menu"]',
-            ),
-        ).toBeNull(),
-    );
+    await vi.waitFor(() => expect(menu()).toBeNull());
 
-    // Reopen, then dismiss by clicking the transparent backdrop.
+    // Reopen, then dismiss with a press outside it.
     trigger.click();
-    await vi.waitFor(() =>
-        expect(
-            view.container.querySelector(
-                '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="menu"]',
-            ),
-        ).not.toBeNull(),
-    );
-    (
-        view.$(
-            '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="happy-agent-control-backdrop"]',
-        ).element as HTMLButtonElement
-    ).click();
-    await vi.waitFor(() =>
-        expect(
-            view.container.querySelector(
-                '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="menu"]',
-            ),
-        ).toBeNull(),
-    );
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    await userEvent.click(view.container.firstElementChild!, {
+        force: true,
+        position: { x: 4, y: 4 },
+    });
+    await vi.waitFor(() => expect(menu()).toBeNull());
+    expect(selections).toHaveLength(1);
 
     await view.screenshot("HappyAgentSessionControls.test");
 }, 120_000);

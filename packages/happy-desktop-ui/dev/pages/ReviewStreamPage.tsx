@@ -4,6 +4,7 @@ import {
     type ReviewStreamComment,
     type ReviewStreamFile,
 } from "../../src/ReviewStream";
+import { ThemeScope, useThemeScheme } from "../../src/ThemeScope";
 import { ComponentPage, Specimen } from "../kit";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
@@ -63,20 +64,13 @@ const files: readonly ReviewStreamFile[] = [
     },
 ];
 
-function frame(children: React.ReactNode, height = 520, appearance: "dark" | "light" = "light") {
+/* The region a review is given, on the page's own background. Pierre draws its
+   syntax in the appearance it is told, so every specimen passes the page's. */
+function frame(children: React.ReactNode, height = 520) {
     return (
         <div
-            className={appearance === "dark" ? "happy-theme-dark" : "happy-theme-light"}
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                display: "flex",
-                flexDirection: "column",
-                height: `${height}px`,
-                overflow: "hidden",
-                width: "860px",
-            }}
+            className="flex flex-col overflow-hidden rounded-[10px] border bg-background"
+            style={{ height: `${String(height)}px`, width: "860px" }}
         >
             {children}
         </div>
@@ -105,9 +99,10 @@ function CommentedStream() {
         | undefined
     >(undefined);
 
+    const scheme = useThemeScheme();
     return (
         <ReviewStream
-            appearance="light"
+            appearance={scheme}
             commentDraft={draft}
             comments={comments}
             files={files}
@@ -144,9 +139,10 @@ function CommentedStream() {
  */
 function SingleFileStream() {
     const [at, atSet] = useState(1);
+    const scheme = useThemeScheme();
     return (
         <ReviewStream
-            appearance="light"
+            appearance={scheme}
             files={files.slice(at, at + 1)}
             singleFile={{
                 index: at + 1,
@@ -172,9 +168,10 @@ function ReviewedStream() {
         if (!next.delete(path)) next.add(path);
         return next;
     };
+    const scheme = useThemeScheme();
     return (
         <ReviewStream
-            appearance="light"
+            appearance={scheme}
             collapsed={collapsed}
             files={files}
             onFileCollapsedToggle={(path) => collapsedSet(toggle(collapsed, path))}
@@ -197,6 +194,7 @@ function ReviewedStream() {
 }
 
 export function ReviewStreamPage() {
+    const scheme = useThemeScheme();
     return (
         <ComponentPage
             number={componentNumber}
@@ -209,7 +207,7 @@ export function ReviewStreamPage() {
                 number="01"
                 stage="surface"
             >
-                {frame(<ReviewStream appearance="light" files={files} />)}
+                {frame(<ReviewStream appearance={scheme} files={files} />)}
             </Specimen>
 
             <Specimen
@@ -236,7 +234,9 @@ export function ReviewStreamPage() {
                 number="04"
                 stage="surface"
             >
-                {frame(<ReviewStream appearance="dark" files={files} />, 360, "dark")}
+                <ThemeScope mode="dark">
+                    {frame(<ReviewStream appearance="dark" files={files} />, 360)}
+                </ThemeScope>
             </Specimen>
 
             <Specimen
@@ -245,7 +245,7 @@ export function ReviewStreamPage() {
                 number="03"
                 stage="surface"
             >
-                {frame(<ReviewStream appearance="light" files={files.slice(0, 1)} />, 260)}
+                {frame(<ReviewStream appearance={scheme} files={files.slice(0, 1)} />, 260)}
             </Specimen>
 
             <Specimen
@@ -265,7 +265,7 @@ export function ReviewStreamPage() {
             >
                 {frame(
                     <ReviewStream
-                        appearance="light"
+                        appearance={scheme}
                         failures={["packages/happy-desktop-ui/src/Composer.tsx"]}
                         files={files.slice(1)}
                         onFailuresRetry={() => undefined}

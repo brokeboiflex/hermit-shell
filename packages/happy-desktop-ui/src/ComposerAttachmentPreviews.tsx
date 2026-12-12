@@ -1,9 +1,18 @@
 import { useRef, type CSSProperties } from "react";
+import { FileIcon, FileTextIcon, MessageSquareTextIcon } from "lucide-react";
+import {
+    Attachment,
+    AttachmentContent,
+    AttachmentDescription,
+    AttachmentGroup,
+    AttachmentMedia,
+    AttachmentTitle,
+    AttachmentTrigger,
+} from "./components/ui/attachment";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "./components/ui/hover-card";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "./components/ui/item";
 import { ComposerAttachmentRemoveButton } from "./ComposerAttachmentRemoveButton";
-import { FilePathLabel } from "./FilePathLabel";
-import { Icon } from "./Icon";
 import type { ImageViewerLoadedImage } from "./ImageViewer";
-import { Octicon } from "./vectorIcons/VectorIcon";
 
 export type ComposerAttachmentPreviewKind = "comments" | "file" | "image" | "video";
 
@@ -39,152 +48,154 @@ export type ComposerAttachmentPreviewsProps = {
     style?: CSSProperties;
 };
 
+const kindWord: Record<ComposerAttachmentPreviewKind, string> = {
+    comments: "Review notes",
+    file: "File",
+    image: "Image",
+    video: "Video",
+};
+
 /**
- * Compact draft attachments shown above the composer's text. Media owns the
- * square when a preview URL exists; other files use the same footprint with a
- * document glyph and a bounded name. Review notes have nothing to look at, so
- * they take a pill that says how many are going rather than a preview square.
+ * The draft's attachments above the composer's text, as shadcn's attachment
+ * example draws them: an AttachmentGroup of small Attachments, each with its
+ * picture, recording or file glyph (AttachmentMedia), its name and size
+ * (AttachmentContent), a remove AttachmentAction, and — for pictures and
+ * recordings — an AttachmentTrigger that opens it in the viewer. Review notes
+ * have nothing to look at, so their attachment says how many are going and
+ * shows them in a HoverCard under the pointer.
  */
 export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProps) {
     const images = useRef(new Map<string, HTMLImageElement>());
+    const open = (item: ComposerAttachmentPreview) => {
+        const image = images.current.get(item.id);
+        const loadedImage =
+            item.url && image?.complete && image.naturalWidth > 0 && image.naturalHeight > 0
+                ? { url: item.url, width: image.naturalWidth, height: image.naturalHeight }
+                : undefined;
+        props.onOpen?.(item.id, loadedImage);
+    };
     return (
-        <div
-            className={["happy-composer-attachments", props.className].filter(Boolean).join(" ")}
+        <AttachmentGroup
+            className={["w-full", props.className].filter(Boolean).join(" ")}
             data-happy-desktop-ui="composer-attachments"
             data-testid={props["data-testid"]}
             style={props.style}
         >
             {props.items.map((item) => (
-                <div
+                <Attachment
                     aria-label={item.detail ? `${item.name}, ${item.detail}` : item.name}
-                    className="happy-composer-attachments__item"
                     data-happy-desktop-ui="composer-attachment"
                     data-kind={item.kind}
                     key={item.id}
                     role="group"
-                    // A chip that shows its notes under the pointer has no use
-                    // for a native bubble arriving over them a moment later.
-                    title={
-                        item.kind === "comments"
-                            ? undefined
-                            : item.detail
-                              ? `${item.name} · ${item.detail}`
-                              : item.name
-                    }
+                    size="sm"
+                    title={item.kind === "comments" ? undefined : item.name}
                 >
-                    {item.kind === "comments" ? (
-                        <span
-                            className="happy-composer-attachments__comments"
-                            data-happy-desktop-ui="composer-attachment-comments"
-                        >
-                            <Octicon name="comment" size={14} />
-                            <span className="happy-composer-attachments__comments-label">
-                                {item.name}
-                            </span>
-                        </span>
-                    ) : item.kind === "image" && item.url ? (
-                        <img
-                            alt=""
-                            className="happy-composer-attachments__media"
-                            data-happy-desktop-ui="composer-attachment-image"
-                            draggable={false}
-                            ref={(element) => {
-                                if (!element) return;
-                                images.current.set(item.id, element);
-                                return () => {
-                                    images.current.delete(item.id);
-                                };
-                            }}
-                            src={item.url}
-                        />
+                    {item.kind === "image" && item.url ? (
+                        <AttachmentMedia variant="image">
+                            <img
+                                alt=""
+                                data-happy-desktop-ui="composer-attachment-image"
+                                draggable={false}
+                                ref={(element) => {
+                                    if (!element) return;
+                                    images.current.set(item.id, element);
+                                    return () => {
+                                        images.current.delete(item.id);
+                                    };
+                                }}
+                                src={item.url}
+                            />
+                        </AttachmentMedia>
                     ) : item.kind === "video" && item.url ? (
-                        <video
-                            aria-hidden="true"
-                            className="happy-composer-attachments__media"
-                            data-happy-desktop-ui="composer-attachment-video"
-                            muted
-                            playsInline
-                            preload="metadata"
-                            src={item.url}
-                        />
+                        <AttachmentMedia variant="image">
+                            <video
+                                aria-hidden="true"
+                                className="size-full object-cover"
+                                data-happy-desktop-ui="composer-attachment-video"
+                                muted
+                                playsInline
+                                preload="metadata"
+                                src={item.url}
+                            />
+                        </AttachmentMedia>
                     ) : (
-                        <span
-                            className="happy-composer-attachments__file"
-                            data-happy-desktop-ui="composer-attachment-file"
-                        >
-                            <Icon name="doc" size={20} />
-                            <span className="happy-composer-attachments__name">{item.name}</span>
-                        </span>
+                        <AttachmentMedia>
+                            {item.kind === "comments" ? (
+                                <MessageSquareTextIcon />
+                            ) : item.kind === "file" ? (
+                                <FileTextIcon />
+                            ) : (
+                                <FileIcon />
+                            )}
+                        </AttachmentMedia>
                     )}
-                    {item.kind === "comments" && item.notes && item.notes.length > 0 ? (
-                        <div
-                            className="happy-composer-attachments__notes"
-                            data-happy-desktop-ui="composer-attachment-notes"
-                            role="tooltip"
-                        >
-                            <div className="happy-composer-attachments__note-list">
-                                {item.notes.map((note) => (
-                                    <div className="happy-composer-attachments__note" key={note.id}>
-                                        <div className="happy-composer-attachments__note-where">
-                                            <Octicon name="file" size={12} />
-                                            <FilePathLabel
-                                                className="happy-composer-attachments__note-path"
-                                                path={note.path}
-                                            />
-                                            <span className="happy-composer-attachments__note-place">
-                                                {note.stale ? `${note.place} · moved` : note.place}
-                                            </span>
-                                        </div>
-                                        <div className="happy-composer-attachments__note-text">
-                                            {note.text}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    ) : null}
-                    {item.kind === "video" ? (
-                        <span
-                            aria-hidden="true"
-                            className="happy-composer-attachments__play"
-                            data-happy-desktop-ui="composer-attachment-play"
-                        >
-                            <Icon name="play" size={12} />
-                        </span>
-                    ) : null}
-                    {(item.kind === "image" || item.kind === "video") &&
-                    item.url &&
-                    props.onOpen ? (
-                        <button
-                            aria-label={`Preview ${item.name}`}
-                            className="happy-composer-attachments__open"
-                            data-happy-desktop-ui="composer-attachment-open"
-                            onClick={() => {
-                                const image = images.current.get(item.id);
-                                const loadedImage =
-                                    item.url &&
-                                    image?.complete &&
-                                    image.naturalWidth > 0 &&
-                                    image.naturalHeight > 0
-                                        ? {
-                                              url: item.url,
-                                              width: image.naturalWidth,
-                                              height: image.naturalHeight,
-                                          }
-                                        : undefined;
-                                props.onOpen?.(item.id, loadedImage);
-                            }}
-                            type="button"
-                        />
-                    ) : null}
+                    <AttachmentContent>
+                        <AttachmentTitle>{item.name}</AttachmentTitle>
+                        <AttachmentDescription>
+                            {item.detail
+                                ? `${kindWord[item.kind]} · ${item.detail}`
+                                : kindWord[item.kind]}
+                        </AttachmentDescription>
+                    </AttachmentContent>
                     {!props.readOnly && props.onRemove ? (
                         <ComposerAttachmentRemoveButton
                             name={item.name}
                             onRemove={() => props.onRemove?.(item.id)}
                         />
                     ) : null}
-                </div>
+                    {item.kind === "comments" && item.notes && item.notes.length > 0 ? (
+                        <HoverCard>
+                            <HoverCardTrigger
+                                delay={180}
+                                render={
+                                    <AttachmentTrigger
+                                        aria-label={`Show ${item.name}`}
+                                        data-happy-desktop-ui="composer-attachment-comments"
+                                    />
+                                }
+                            />
+                            <HoverCardContent
+                                align="start"
+                                className="w-96"
+                                data-happy-desktop-ui="composer-attachment-notes"
+                                side="top"
+                            >
+                                <div className="max-h-80 overflow-y-auto">
+                                    <ItemGroup>
+                                        {item.notes.map((note) => (
+                                            <Item key={note.id} size="xs">
+                                                <ItemContent>
+                                                    <ItemDescription>
+                                                        {note.path} ·{" "}
+                                                        {note.stale
+                                                            ? `${note.place} · moved`
+                                                            : note.place}
+                                                    </ItemDescription>
+                                                    <ItemTitle>
+                                                        <span className="whitespace-pre-wrap">
+                                                            {note.text}
+                                                        </span>
+                                                    </ItemTitle>
+                                                </ItemContent>
+                                            </Item>
+                                        ))}
+                                    </ItemGroup>
+                                </div>
+                            </HoverCardContent>
+                        </HoverCard>
+                    ) : null}
+                    {(item.kind === "image" || item.kind === "video") &&
+                    item.url &&
+                    props.onOpen ? (
+                        <AttachmentTrigger
+                            aria-label={`Preview ${item.name}`}
+                            data-happy-desktop-ui="composer-attachment-open"
+                            onClick={() => open(item)}
+                        />
+                    ) : null}
+                </Attachment>
             ))}
-        </div>
+        </AttachmentGroup>
     );
 }

@@ -64,7 +64,7 @@ function TranscriptStage(props: {
     return (
         <div
             style={{
-                border: "1px solid var(--divider)",
+                border: "1px solid var(--border)",
                 borderRadius: "8px",
                 display: "flex",
                 height: "320px",

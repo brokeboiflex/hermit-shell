@@ -22,10 +22,10 @@ const row = {
     flexDirection: "row" as const,
     alignItems: "center",
     gap: "10px",
-    fontFamily: "var(--happy-font-mono)",
+    fontFamily: "var(--font-mono)",
     fontSize: "16px",
     lineHeight: "24px",
-    color: "var(--text-secondary)",
+    color: "var(--muted-foreground)",
 };
 
 export function WaitRingPage() {

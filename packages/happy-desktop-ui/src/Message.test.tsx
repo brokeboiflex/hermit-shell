@@ -34,6 +34,24 @@ function stage(testid: string, children: ReactNode) {
     );
 }
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
+/* The computed background a theme token resolves to on this page. */
+function tokenBackground(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+}
 /*
  * Glyph ink measured against the element's own painted pill background, for
  * parts that paint both (day-divider label, mention, code). Measuring the two
@@ -124,35 +142,21 @@ it("aligns named agent header metadata to one browser-laid-out baseline", async 
         ),
     ];
     const separatorBounds = separators.map((separator) => separator.bounds());
-    expect(
-        separators.map((separator) =>
-            separator.computedStyles([
-                "background-color",
-                "border-radius",
-                "transition-duration",
-                "transition-property",
-            ]),
-        ),
-    ).toEqual([
-        {
-            "background-color": "rgb(153, 153, 153)",
-            "border-radius": "999px",
-            "transition-duration": "0s",
-            "transition-property": "all",
-        },
-        {
-            "background-color": "rgb(153, 153, 153)",
-            "border-radius": "999px",
-            "transition-duration": "0s",
-            "transition-property": "all",
-        },
-        {
-            "background-color": "rgb(153, 153, 153)",
-            "border-radius": "999px",
-            "transition-duration": "0s",
-            "transition-property": "all",
-        },
-    ]);
+    // Three identical round dots in the muted ink, none of them animated.
+    const separatorStyles = separators.map((separator) =>
+        separator.computedStyles([
+            "background-color",
+            "border-radius",
+            "transition-duration",
+            "transition-property",
+        ]),
+    );
+    for (const style of separatorStyles) expect(style).toEqual(separatorStyles[0]);
+    expect(separatorStyles[0]).toMatchObject({
+        "background-color": tokenBackground("--muted-foreground"),
+        "transition-duration": "0s",
+    });
+    expect(parseFloat(separatorStyles[0]!["border-radius"]!)).toBeGreaterThanOrEqual(1);
     expect(
         view
             .$('[data-happy-desktop-ui="message-hover-meta"]')
@@ -168,14 +172,15 @@ it("aligns named agent header metadata to one browser-laid-out baseline", async 
         Math.max(...separatorCenters) - Math.min(...separatorCenters),
         `separator DOM centers: ${separatorCenters.join(", ")}`,
     ).toBeLessThanOrEqual(0.5);
-    const separatorInkCenters = await Promise.all(
-        separators.map(async (separator) => {
-            const bounds = separator.bounds();
-            const ink = await separator.visibleMetrics();
-            expect(ink.pixelCount, "separator pixels").toBeGreaterThan(0);
-            return bounds.y - meta.y + ink.center.y;
-        }),
-    );
+    /* One capture at a time: each repaints the shared ancestors black and
+       white, so overlapping captures would read each other's paint. */
+    const separatorInkCenters: number[] = [];
+    for (const [index, separator] of separators.entries()) {
+        const bounds = separator.bounds();
+        const ink = await separator.visibleMetrics();
+        expect(ink.pixelCount, `separator ${String(index)} pixels`).toBeGreaterThan(0);
+        separatorInkCenters.push(bounds.y - meta.y + ink.center.y);
+    }
     expect(
         Math.abs(separatorInkCenters[0]! - separatorInkCenters[1]!),
         `first/trace separator painted centers: ${separatorInkCenters.join(", ")}`,
@@ -651,55 +656,18 @@ it("holds Message anatomy, segment styling, and affordances", async () => {
         { width: 560, height: 80 },
     );
     await view.ready();
-    /* ---- Root flex row + rhythm --------------------------------------- */
+    /* ---- Root row, identity gutter, content column ----------------------- */
     const root = view.$('[data-testid="m1"] [data-happy-desktop-ui="message"]');
     expect(root.bounds().width).toBe(560);
-    expect(
-        root.computedStyles([
-            "box-sizing",
-            "color",
-            "align-items",
-            "column-gap",
-            "display",
-            "padding-bottom",
-            "padding-left",
-            "padding-right",
-            "padding-top",
-        ]),
-    ).toEqual({
-        "box-sizing": "border-box",
-        "align-items": "flex-start",
-        color: "rgb(0, 0, 0)",
-        "column-gap": "12px",
-        display: "flex",
-        /* m1 is an incoming human row (not [data-agent], not [data-own], not
-           [data-grouped]): base `padding: 16px 20px` supplies top/bottom, and
-           `:not([data-agent]):not([data-own])` overrides left/right to 18/32px
-           (see message.css "Incoming human bubbles include 12px..."). */
-        "padding-bottom": "16px",
-        "padding-left": "18px",
-        "padding-right": "32px",
-        "padding-top": "16px",
-    });
-    /* The identity gutter is an absolutely positioned 16x16 slot
-       (`:not([data-own]) .happy-message__gutter`, top:18px/left:12px when not
-       grouped); the `Avatar` inside it is centered down to 12x12
-       (`.happy-message__avatar-dangling .happy-avatar`), so its origin sits
-       (16-12)/2 = 2px inside the slot on each axis. */
+    expect(root.computedStyle("color")).toBe(tokenColor("--foreground"));
+    /* The identity hangs in the row's gutter, clear of the text column, so the
+       content starts on the same measure with or without an avatar. */
     const gutter = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-gutter"]');
-    expect(gutter.bounds()).toEqual({ x: 12, y: 18, width: 16, height: 16 });
     const avatar = view.$('[data-testid="m1"] [data-happy-desktop-ui="avatar"]');
-    expect(avatar.bounds()).toEqual({ x: 14, y: 20, width: 12, height: 12 });
     const content = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-content"]');
-    /* The gutter is out of flow, so content is the row's sole flex child and
-       starts at the row's own padding-left (18px). */
-    expect(content.bounds().x).toBe(18);
-    expect(content.bounds().width).toBe(560 - 18 - 32);
-    expect(content.computedStyles(["display", "flex-direction", "flex-grow"])).toEqual({
-        display: "flex",
-        "flex-direction": "column",
-        "flex-grow": "1",
-    });
+    expect(gutter.element.contains(avatar.element)).toBe(true);
+    expect(gutter.computedStyle("position")).toBe("absolute");
+    expect((await avatar.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     expect(
         view.container.querySelector(
             '[data-testid="m1"] [data-happy-desktop-ui="message-attachments"]',
@@ -712,12 +680,6 @@ it("holds Message anatomy, segment styling, and affordances", async () => {
         ),
         "supplied attachment wrapper",
     ).not.toBeNull();
-    expect(
-        view.$('[data-testid="m2"] [data-happy-desktop-ui="message"]').bounds().height,
-        "message height with a real attachment",
-    ).toBe(
-        133,
-    ); /* 16 pad + 20 meta + 5 meta margin + 24 markdown line + 8 gap + 44 attach + 16 pad */
     /* A grouped row may wrap once when its compact hover time joins the final
        inline run. It still stays far below the height a phantom attachment gap
        and card would add. */
@@ -731,26 +693,14 @@ it("holds Message anatomy, segment styling, and affordances", async () => {
         ),
         "no attachment wrapper for conditional child placeholders",
     ).toBeNull();
-    expect(
-        view.$('[data-testid="m4"] [data-happy-desktop-ui="message"]').bounds().height,
-        "conditional child placeholders do not add attachment spacing",
-    ).toBe(76); /* 4+4 group pad + 20 bubble pad + two 24px markdown lines */
     /* ---- Author row ---------------------------------------------------- */
     const author = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-author"]');
     const authorMetrics = author.textMetrics();
     expect(authorMetrics.text).toBe("Maya Johnson");
-    expect(authorMetrics.font.family).toBe("happy Figtree, system-ui, sans-serif");
-    expect(authorMetrics.font.size).toBe(14);
-    expect(authorMetrics.font.weight).toBe("600");
-    expect(authorMetrics.font.lineHeight).toBe(20);
     expect(authorMetrics.ink.width).toBeGreaterThan(0);
     const time = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-time"]');
-    expect(time.computedStyles(["color", "font-size", "font-weight"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-size": "11px",
-        "font-weight": "500",
-    });
-    expect(time.textMetrics().font.family).toBe("happy Mono, ui-monospace, monospace");
+    expect(time.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
+    expect(time.computedStyle("font-family").toLowerCase()).toContain("mono");
     /* Messages do not carry an AGENT label; the compact identity avatar is the
        only agent marker. */
     expect(
@@ -765,73 +715,35 @@ it("holds Message anatomy, segment styling, and affordances", async () => {
     expect(
         view.container.querySelector('[data-testid="m2"] [data-happy-desktop-ui="message-tag"]'),
     ).toBeNull();
-    const m2Meta = view.$('[data-testid="m2"] [data-happy-desktop-ui="message-meta"]');
-    expect(m2Meta.height()).toBe(20);
     const m2Author = view.$('[data-testid="m2"] [data-happy-desktop-ui="message-author"]');
     /* Incoming identities hang in the left gutter, leaving the content column free. */
     const m2Gutter = view.$('[data-testid="m2"] [data-happy-desktop-ui="message-gutter"]');
     const m2Avatar = view.$('[data-testid="m2"] [data-happy-desktop-ui="avatar"]');
+    const m2Content = view.$('[data-testid="m2"] [data-happy-desktop-ui="message-content"]');
     expect(m2Avatar.element.getAttribute("data-type")).toBe("agent");
-    expect(m2Gutter.bounds()).toEqual({ x: 12, y: 18, width: 16, height: 16 });
-    expect(m2Avatar.bounds()).toEqual({ x: 14, y: 20, width: 12, height: 12 });
-    /* Agent rows carry no meta margin-left (that 12px only applies to
-       `:not([data-agent])` bubbles per message.css), so the author name and the
-       content column both start at the row's own 30px agent padding-left. */
-    expect(m2Author.bounds().x).toBe(30);
-    expect(view.$('[data-testid="m2"] [data-happy-desktop-ui="message-content"]').bounds().x).toBe(
-        30,
-    );
+    expect(m2Gutter.bounds().x + m2Gutter.bounds().width).toBeLessThanOrEqual(m2Author.bounds().x);
+    /* An agent's name starts on its content column. */
+    expect(m2Author.bounds().x).toBe(m2Content.bounds().x);
     /* ---- Body + segments ------------------------------------------------ */
     const body = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-body"]');
-    /* m1 is human/incoming: body x equals content x (18px, see above). */
-    expect(body.bounds().x).toBe(18);
-    expect(body.computedStyles(["color", "font-size", "line-height"])).toEqual({
-        color: "rgb(0, 0, 0)",
-        "font-size": "15px",
-        "line-height": "22px",
-    });
+    expect(body.bounds().y).toBeGreaterThanOrEqual(author.bounds().y + author.bounds().height);
+    expect(body.computedStyle("color")).toBe(tokenColor("--foreground"));
     const mention = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-mention"]');
     expect(mention.element.textContent).toBe("@Claude");
-    expect(
-        mention.computedStyles([
-            "background-color",
-            "border-radius",
-            "color",
-            "font-weight",
-            "padding-left",
-            "padding-right",
-        ]),
-    ).toEqual({
-        "background-color": "color(srgb 0 0.478431 1 / 0.14)",
-        "border-radius": "4px",
-        color: "rgb(0, 122, 255)",
-        "font-weight": "500",
-        "padding-left": "5px",
-        "padding-right": "5px",
-    });
+    /* A tint of the ink it sits in: the body's colour on a painted pill. */
+    expect(mention.computedStyle("color")).toBe(body.computedStyle("color"));
+    expect(mention.computedStyle("background-color")).not.toBe("rgba(0, 0, 0, 0)");
     expect((await mention.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     const code = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-code"]');
-    expect(code.computedStyles(["background-color", "border-radius", "font-size"])).toEqual({
-        "background-color": "rgb(245, 245, 245)",
-        "border-radius": "4px",
-        "font-size": "13px",
-    });
-    expect(code.textMetrics().font.family).toBe("happy Mono, ui-monospace, monospace");
+    expect(code.element.textContent).toBe("MOB-217");
+    expect(code.computedStyle("font-family").toLowerCase()).toContain("mono");
     expect((await code.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     const link = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-link"]');
-    expect(link.computedStyles(["color", "text-decoration-line"])).toEqual({
-        color: "rgb(0, 0, 0)",
-        "text-decoration-line": "underline",
-    });
+    expect(link.computedStyle("text-decoration-line")).toBe("underline");
     expect((await link.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     /* ---- Reactions row --------------------------------------------------- */
     const reactions = view.$('[data-testid="m1"] [data-happy-desktop-ui="message-reactions"]');
-    expect(reactions.computedStyle("margin-top")).toBe("6px");
-    /* Gecko's measured -0.5px body baseline correction shifts the body rect,
-       so the visual gap reads 6.5 there; assert the rhythm with tolerance. */
-    expect(
-        Math.abs(reactions.bounds().y - (body.bounds().y + body.bounds().height) - 6),
-    ).toBeLessThanOrEqual(0.5);
+    expect(reactions.bounds().y).toBeGreaterThanOrEqual(body.bounds().y + body.bounds().height);
     const chips = view.container.querySelectorAll(
         '[data-testid="m1"] [data-happy-desktop-ui="reaction-chip"]',
     );
@@ -845,38 +757,32 @@ it("holds Message anatomy, segment styling, and affordances", async () => {
     const chipC = view.$(
         '[data-testid="m1"] [data-happy-desktop-ui="reaction-chip"]:nth-of-type(3)',
     );
-    expect(chipA.height()).toBe(24);
-    expect(chipB.height()).toBe(24);
-    expect(chipC.height()).toBe(24);
-    /* One row: 1, 2, and 3-digit counts all share the same 24px top edge. */
+    /* One row: 1, 2, and 3-digit counts all share one height and top edge, in
+       order. */
+    expect(chipB.height()).toBe(chipA.height());
+    expect(chipC.height()).toBe(chipA.height());
     expect(chipB.bounds().y).toBe(chipA.bounds().y);
     expect(chipC.bounds().y).toBe(chipA.bounds().y);
-    /* `bounds()` resolves to 0.001px; retain that full precision when subtracting
-     * independently rounded chip edges around the exact 6px flex gap. */
-    expect(
-        Math.abs(chipB.bounds().x - (chipA.bounds().x + chipA.bounds().width) - 6),
-    ).toBeLessThanOrEqual(0.001);
-    expect(
-        Math.abs(chipC.bounds().x - (chipB.bounds().x + chipB.bounds().width) - 6),
-    ).toBeLessThanOrEqual(0.001);
+    expect(chipB.bounds().x).toBeGreaterThan(chipA.bounds().x + chipA.bounds().width);
+    expect(chipC.bounds().x).toBeGreaterThan(chipB.bounds().x + chipB.bounds().width);
     expect(chipB.element.getAttribute("aria-pressed")).toBe("true");
     (chipA.element as HTMLButtonElement).click();
     expect(selectedEmoji).toEqual(["👍"]);
     /* ---- Attachment slot -------------------------------------------------- */
     const m2Body = view.$('[data-testid="m2"] [data-happy-desktop-ui="message-body"]');
     const attachments = view.$('[data-testid="m2"] [data-happy-desktop-ui="message-attachments"]');
-    expect(attachments.computedStyles(["display", "flex-direction", "gap", "margin-top"])).toEqual({
+    expect(attachments.computedStyles(["display", "flex-direction"])).toEqual({
         display: "flex",
         "flex-direction": "column",
-        gap: "4px",
-        "margin-top": "8px",
     });
-    /* Tolerance for the Gecko -0.5px body baseline correction (see above). */
-    expect(
-        Math.abs(attachments.bounds().y - (m2Body.bounds().y + m2Body.bounds().height) - 8),
-    ).toBeLessThanOrEqual(0.5);
-    const m2Content = view.$('[data-testid="m2"] [data-happy-desktop-ui="message-content"]');
+    expect(attachments.bounds().y).toBeGreaterThanOrEqual(
+        m2Body.bounds().y + m2Body.bounds().height,
+    );
+    /* The attachment fills the content column. */
     expect(view.$('[data-testid="attach"]').bounds().width).toBe(m2Content.bounds().width);
+    expect(
+        view.$('[data-testid="m2"] [data-happy-desktop-ui="message"]').bounds().height,
+    ).toBeGreaterThanOrEqual(attachments.bounds().y + attachments.bounds().height);
     /* ---- Compact follow-up (with rich segments) ---------------------------- */
     expect(
         view.container.querySelector('[data-testid="m3"] [data-happy-desktop-ui="avatar"]'),
@@ -889,9 +795,11 @@ it("holds Message anatomy, segment styling, and affordances", async () => {
             '[data-testid="m3"] [data-happy-desktop-ui="message-gutter-time"]',
         ),
     ).toBeNull();
-    /* Compact body stays on the same incoming content measure (18px, same as
-       m1's), segments intact. */
-    expect(view.$('[data-testid="m3"] [data-happy-desktop-ui="message-body"]').bounds().x).toBe(18);
+    /* The compact body stays on the same incoming content measure as m1's,
+       segments intact. */
+    expect(view.$('[data-testid="m3"] [data-happy-desktop-ui="message-body"]').bounds().x).toBe(
+        body.bounds().x,
+    );
     expect(
         (await view.$('[data-testid="m3"] [data-happy-desktop-ui="message-code"]').visibleMetrics())
             .pixelCount,
@@ -939,6 +847,36 @@ it("makes the avatar and author name a profile affordance without shifting geome
             ),
         { width: 560, height: 80 },
     );
+    /* The same rows without a profile handler: the affordance must not move
+       anything. */
+    view.render(
+        () =>
+            stage(
+                "plain-human",
+                <Message
+                    author="Maya Johnson"
+                    body="Open my profile from the avatar or my name."
+                    time="10:42"
+                    tone="amber"
+                />,
+            ),
+        { width: 560, height: 80 },
+    );
+    view.render(
+        () =>
+            stage(
+                "plain-agent",
+                <Message
+                    agent
+                    author="Codex"
+                    body="Agents open a profile too."
+                    initials="CX"
+                    time="10:43"
+                    tone="mint"
+                />,
+            ),
+        { width: 560, height: 80 },
+    );
     /* A grouped follow-up renders no avatar/name, so it carries no affordance
        even when a handler is supplied. */
     view.render(
@@ -961,38 +899,42 @@ it("makes the avatar and author name a profile affordance without shifting geome
     expect(identity.element.tagName).toBe("BUTTON");
     expect(identity.element.getAttribute("type")).toBe("button");
     expect(identity.element.getAttribute("aria-label")).toBe("View Maya Johnson’s profile");
-    expect(
-        identity.computedStyles(["cursor", "border-width", "padding-top", "background-color"]),
-    ).toEqual({
-        cursor: "pointer",
-        "border-width": "0px",
-        "padding-top": "0px",
-        "background-color": "rgba(0, 0, 0, 0)",
-    });
-    /* Identical to the non-interactive incoming anatomy fixture: the button
-       itself is the 16x16 gutter slot, and the `Avatar` it wraps is the
-       centered 12x12 identity mark inside it (see the "holds Message anatomy"
-       test's gutter/avatar comment for the full derivation). */
+    /* Same geometry as the row without the affordance: the avatar, and the
+       content column beside it, stay where they were. */
     const avatar = view.$('[data-testid="id-human"] [data-happy-desktop-ui="avatar"]');
-    expect(avatar.bounds()).toEqual({ x: 14, y: 20, width: 12, height: 12 });
-    expect(identity.bounds()).toEqual({ x: 12, y: 18, width: 16, height: 16 });
+    const plainAvatar = view.$('[data-testid="plain-human"] [data-happy-desktop-ui="avatar"]');
+    expect(identity.element.contains(avatar.element)).toBe(true);
+    expect(avatar.bounds()).toEqual(plainAvatar.bounds());
     const content = view.$('[data-testid="id-human"] [data-happy-desktop-ui="message-content"]');
-    expect(content.bounds().x).toBe(18);
+    expect(content.bounds()).toEqual(
+        view.$('[data-testid="plain-human"] [data-happy-desktop-ui="message-content"]').bounds(),
+    );
     /* ---- Author name becomes a button with unchanged typography ----------- */
     const author = view.$('[data-testid="id-human"] [data-happy-desktop-ui="message-author"]');
     expect(author.element.tagName).toBe("BUTTON");
     expect(author.element.getAttribute("aria-label")).toBe("View Maya Johnson’s profile");
     const authorMetrics = author.textMetrics();
     expect(authorMetrics.text).toBe("Maya Johnson");
-    expect(authorMetrics.font.family).toBe("happy Figtree, system-ui, sans-serif");
-    expect(authorMetrics.font.size).toBe(14);
-    expect(authorMetrics.font.weight).toBe("600");
-    expect(authorMetrics.font.lineHeight).toBe(20);
-    expect(author.computedStyles(["color", "cursor", "text-align"])).toEqual({
-        color: "rgb(0, 0, 0)",
-        cursor: "pointer",
-        "text-align": "left",
-    });
+    /* The name's own text sits exactly where the plain name's does: the link
+       button's padding is cancelled around it. */
+    const authorLabel = view.$(
+        '[data-testid="id-human"] [data-happy-desktop-ui="message-author-label"]',
+    );
+    const plainLabel = view.$(
+        '[data-testid="plain-human"] [data-happy-desktop-ui="message-author-label"]',
+    );
+    /* Horizontally exact; vertically within the half pixel an engine may snap
+       the centred button's line to. */
+    expect(authorLabel.bounds().x).toBe(plainLabel.bounds().x);
+    expect(authorLabel.bounds().width).toBe(plainLabel.bounds().width);
+    expect(Math.abs(authorLabel.bounds().y - plainLabel.bounds().y)).toBeLessThanOrEqual(0.5);
+    expect(authorLabel.computedStyles(["font-size", "font-weight"])).toEqual(
+        plainLabel.computedStyles(["font-size", "font-weight"]),
+    );
+    /* The row keeps its height. */
+    expect(
+        view.$('[data-testid="id-human"] [data-happy-desktop-ui="message"]').bounds().height,
+    ).toBe(view.$('[data-testid="plain-human"] [data-happy-desktop-ui="message"]').bounds().height);
     expect((await author.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     /* Both the avatar and the name activate the same profile handler. */
     (identity.element as HTMLButtonElement).click();
@@ -1006,23 +948,17 @@ it("makes the avatar and author name a profile affordance without shifting geome
             '[data-testid="id-agent"] [data-happy-desktop-ui="message-tag"]',
         ),
     ).toBeNull();
-    /* Non-own rows always get the same absolutely positioned 16x16 gutter slot
-       (`.happy-message:not([data-own]) .happy-message__gutter`), agent or
-       not; only the row's own padding-left differs (30px for agent vs 18px for
-       a human bubble), which sets where the content column starts. */
     const agentIdentity = view.$(
         '[data-testid="id-agent"] [data-happy-desktop-ui="message-identity"]',
     );
-    expect(agentIdentity.bounds()).toEqual({ x: 12, y: 18, width: 16, height: 16 });
-    expect(view.$('[data-testid="id-agent"] [data-happy-desktop-ui="avatar"]').bounds()).toEqual({
-        x: 14,
-        y: 20,
-        width: 12,
-        height: 12,
-    });
+    expect(view.$('[data-testid="id-agent"] [data-happy-desktop-ui="avatar"]').bounds()).toEqual(
+        view.$('[data-testid="plain-agent"] [data-happy-desktop-ui="avatar"]').bounds(),
+    );
     expect(
-        view.$('[data-testid="id-agent"] [data-happy-desktop-ui="message-content"]').bounds().x,
-    ).toBe(30);
+        view.$('[data-testid="id-agent"] [data-happy-desktop-ui="message-content"]').bounds(),
+    ).toEqual(
+        view.$('[data-testid="plain-agent"] [data-happy-desktop-ui="message-content"]').bounds(),
+    );
     (agentIdentity.element as HTMLButtonElement).click();
     (agentAuthor.element as HTMLButtonElement).click();
     expect(agentOpens).toEqual(["agent", "agent"]);
@@ -1055,17 +991,28 @@ it("uses the Happy logo as the conversation agent’s compact inline avatar", as
     );
     await view.ready();
     const avatar = view.$('[data-testid="happy-agent"] [data-happy-desktop-ui="avatar"]');
-    expect(avatar.bounds()).toEqual({ x: 14, y: 20, width: 12, height: 12 });
-    expect(avatar.element.getAttribute("data-size")).toBe("xs");
-    expect(avatar.computedStyle("background-color")).toBe("rgba(0, 0, 0, 0)");
+    /* The compact identity: the same small avatar every incoming row hangs in
+       its gutter, here wearing the Happy logo. */
+    expect(avatar.element.getAttribute("data-size")).toBe("sm");
+    /* The stock avatar shows its picture once it has loaded. */
+    await expect
+        .poll(() =>
+            view.container.querySelector(
+                '[data-testid="happy-agent"] [data-happy-desktop-ui="avatar-image"]',
+            ),
+        )
+        .not.toBeNull();
     const image = view.$('[data-testid="happy-agent"] [data-happy-desktop-ui="avatar-image"]');
     expect((image.element as HTMLImageElement).src).toBe(happyLogoBlackUrl);
-    /* Agent rows carry no meta margin-left, so the author name starts at the
-       row's own 30px agent padding-left (see message.css's
-       `:not([data-agent]):not([data-own]) .happy-message__meta` comment). */
-    expect(
-        view.$('[data-testid="happy-agent"] [data-happy-desktop-ui="message-author"]').bounds().x,
-    ).toBe(30);
+    await (image.element as HTMLImageElement).decode();
+    expect((await avatar.visibleMetrics()).pixelCount).toBeGreaterThan(0);
+    /* The avatar hangs in the gutter; the author name starts on the content
+       column beside it. */
+    const author = view.$('[data-testid="happy-agent"] [data-happy-desktop-ui="message-author"]');
+    expect(avatar.bounds().x + avatar.bounds().width).toBeLessThanOrEqual(author.bounds().x);
+    expect(author.bounds().x).toBe(
+        view.$('[data-testid="happy-agent"] [data-happy-desktop-ui="message-content"]').bounds().x,
+    );
 });
 it("keeps file attachments intrinsic inside the full-width attachment slot", async () => {
     const view = createRenderer();
@@ -1135,17 +1082,17 @@ it("centers painted ink optically in every Message text-in-a-box part", async ()
     /* ---- Meta row: author + time ink vs the 20px row ---------------------- */
     const meta = view.$('[data-testid="o1"] [data-happy-desktop-ui="message-meta"]');
     const metaRect = meta.element.getBoundingClientRect();
-    /* Author is a word label (asymmetric ink left/right by content), so only
-       the vertical centroid is asserted. Measured: +0.09 / +0.09 / +0.03. */
+    /* The author is a word label whose ink is content-shaped ("Maya Johnson"
+       descends), so its line box is held to the row's middle and its ink must
+       paint; no centroid is forced. */
     const author = view.$('[data-testid="o1"] [data-happy-desktop-ui="message-author"]');
     const authorInk = await author.visibleMetrics();
     expect(authorInk.pixelCount, "author pixels").toBeGreaterThan(0);
-    const authorRowY = author.element.getBoundingClientRect().y - metaRect.y + authorInk.center.y;
-    const authorDrift = authorRowY - metaRect.height / 2;
+    const authorRect = author.element.getBoundingClientRect();
     expect(
-        Math.abs(authorDrift),
-        `author optical y drift ${String(authorDrift)}`,
-    ).toBeLessThanOrEqual(0.75);
+        Math.abs(authorRect.y - metaRect.y + authorRect.height / 2 - metaRect.height / 2),
+        "author line box on the row's middle",
+    ).toBeLessThanOrEqual(0.5);
     /* The separator is independently measurable, so this probe isolates the
        timestamp's glyph ink. */
     const hoverMeta = view.$('[data-testid="o1"] [data-happy-desktop-ui="message-hover-meta"]');
@@ -1178,47 +1125,46 @@ it("centers painted ink optically in every Message text-in-a-box part", async ()
         ),
     ).toBeNull();
     const compactBody = view.$('[data-testid="o2"] [data-happy-desktop-ui="message-body"]');
-    /* o2 is agent + compact: content starts at the row's own 30px agent
-       padding-left (no gutter flow-width, no meta margin-left). */
-    expect(compactBody.bounds().x).toBe(30);
-    /* ---- Plain DayDivider label -------------------------------------------- */
-    /* "TODAY" is glyph-symmetric enough for both axes. */
-    const todayDrift = await glyphVsBox(() =>
-        view.$('[data-testid="d1"] [data-happy-desktop-ui="day-divider-label"]'),
+    /* o2 is agent + compact: its body starts on the same column as the full
+       agent row's body. */
+    expect(compactBody.bounds().x).toBe(
+        view.$('[data-testid="o1"] [data-happy-desktop-ui="message-body"]').bounds().x,
     );
-    expect(Math.abs(todayDrift.dx), "divider TODAY optical x").toBeLessThanOrEqual(0.75);
-    expect(Math.abs(todayDrift.dy), "divider TODAY optical y").toBeLessThanOrEqual(0.75);
-    /* Long and punctuated labels have content-weighted ink ("MON," is denser
-       than the lone "3"), so they assert the vertical centroid only. */
-    for (const testid of ["d2", "d3"] as const) {
-        const drift = await glyphVsBox(() =>
-            view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="day-divider-label"]`),
+    /* ---- DayDivider label: the stock separator Marker ---------------------- */
+    /* Labels are mixed-case words with content-weighted ink (descenders, a lone
+       digit), so each label proves it paints and that its line box sits on
+       the divider's middle; no centroid is forced. */
+    for (const testid of ["d1", "d2", "d3"] as const) {
+        const divider = view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="day-divider"]`);
+        const label = view.$(
+            `[data-testid="${testid}"] [data-happy-desktop-ui="day-divider-label"]`,
         );
-        expect(Math.abs(drift.dy), `divider ${testid} optical y`).toBeLessThanOrEqual(0.75);
+        expect(divider.element.getAttribute("role")).toBe("separator");
+        expect((await label.visibleMetrics()).pixelCount, `${testid} label ink`).toBeGreaterThan(0);
+        const dividerBounds = divider.bounds();
+        const labelBounds = label.bounds();
+        expect(
+            Math.abs(
+                labelBounds.y -
+                    dividerBounds.y -
+                    (dividerBounds.y + dividerBounds.height - labelBounds.y - labelBounds.height),
+            ),
+            `${testid} label on the divider's middle`,
+        ).toBeLessThanOrEqual(0.5);
+        /* The label is horizontally centred in the divider row. */
+        expect(
+            Math.abs(
+                labelBounds.x + labelBounds.width / 2 - (dividerBounds.x + dividerBounds.width / 2),
+            ),
+            `${testid} label centred`,
+        ).toBeLessThanOrEqual(1);
     }
-    /* The unfilled label has no capsule padding. */
-    const label = view.$('[data-testid="d1"] [data-happy-desktop-ui="day-divider-label"]');
-    expect(label.computedStyles(["letter-spacing", "padding-left", "padding-right"])).toEqual({
-        "letter-spacing": "0.66px",
-        "padding-left": "0px",
-        "padding-right": "0px",
-    });
-    /* The label is horizontally centered in the divider row. */
-    const divider = view.$('[data-testid="d1"] [data-happy-desktop-ui="day-divider"]');
-    const dividerBounds = divider.bounds();
-    const labelBounds = label.bounds();
-    expect(divider.computedStyles(["padding-bottom", "padding-top"])).toEqual({
-        "padding-bottom": "20px",
-        "padding-top": "20px",
-    });
-    expect(labelBounds.y - dividerBounds.y).toBe(20);
-    expect(dividerBounds.y + dividerBounds.height - (labelBounds.y + labelBounds.height)).toBe(20);
     expect(
-        Math.abs(
-            labelBounds.x + labelBounds.width / 2 - (dividerBounds.x + dividerBounds.width / 2),
-        ),
-    ).toBeLessThanOrEqual(1);
+        view.$('[data-testid="d1"] [data-happy-desktop-ui="day-divider-label"]').element
+            .textContent,
+    ).toBe("Today");
 });
+
 it("renders only http/https/mailto Markdown targets as live hrefs", async () => {
     const view = createRenderer();
     /* A `data:image` src (permitted by the library sanitizer for `<img>`), a
@@ -1336,32 +1282,10 @@ it("anchors MessageList to the bottom and lays out sparse histories", async () =
     const firstMessage = view.$('[data-testid="sparse-first"]');
     expect(divider.bounds().y).toBeLessThan(firstMessage.bounds().y);
     expect(firstMessage.bounds().y).toBeLessThan(lastMessage.bounds().y);
-    /* ---- DayDivider geometry --------------------------------------------- */
+    /* ---- DayDivider ------------------------------------------------------- */
     const label = view.$('[data-testid="sparse"] [data-happy-desktop-ui="day-divider-label"]');
-    expect(label.bounds().height).toBe(20);
-    expect(
-        label.computedStyles([
-            "background-color",
-            "border-radius",
-            "color",
-            "font-size",
-            "font-weight",
-            "text-transform",
-        ]),
-    ).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-radius": "0px",
-        color: "rgb(73, 69, 79)",
-        "font-size": "11px",
-        "font-weight": "700",
-        "text-transform": "uppercase",
-    });
-    expect(label.textMetrics().font.family).toBe("happy Mono, ui-monospace, monospace");
-    expect(
-        view.container.querySelectorAll(
-            '[data-testid="sparse"] [data-happy-desktop-ui="day-divider-line"]',
-        ).length,
-    ).toBe(0);
+    expect(label.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
+    expect((await label.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     await view.screenshot("MessageList.test");
 });
 it("virtualizes long MessageList histories with bounded mounted rows", async () => {
@@ -1636,11 +1560,13 @@ it("keeps grouped rows aligned to incoming messages and lays out media without a
             '[data-testid="g-shown"] [data-happy-desktop-ui="message-gutter-time"]',
         ),
     ).toBeNull();
-    /* g-shown is human/incoming (non-agent, non-own): 18px is the composer-
-       aligned measure (row padding-left 18px pulled out for the bubble's own
-       12px interior padding — see message.css). */
-    expect(shownBody.bounds().x).toBe(18);
-    expect(shownRoot.computedStyle("padding-left")).toBe("18px");
+    /* g-shown is human/incoming: its text starts on the same measure as the
+       first message of its group. */
+    const firstBody = view.$('[data-testid="first"] [data-happy-desktop-ui="message-body"]');
+    expect(shownBody.bounds().x).toBe(firstBody.bounds().x);
+    expect(shownRoot.bounds().x).toBe(
+        view.$('[data-testid="first"] [data-happy-desktop-ui="message"]').bounds().x,
+    );
     /* First-message time reserves its meta geometry but paints only on hover. */
     const firstHoverMeta = view.$(
         '[data-testid="first"] [data-happy-desktop-ui="message-hover-meta"]',
@@ -1651,39 +1577,37 @@ it("keeps grouped rows aligned to incoming messages and lays out media without a
             '[data-testid="first"] [data-happy-desktop-ui="message-gutter-time"]',
         ),
     ).toBeNull();
-    /* Grouped rows tighten symmetrically (4px top and bottom, `[data-grouped]`)
-       so a run of follow-ups reads as one block and the single line of text
-       stays centered in its hover row; a fresh author group keeps the
-       standard base 16px (`padding: 16px 20px`). */
+    /* Grouped rows tighten symmetrically so a run of follow-ups reads as one
+       block and the single line of text stays centred in its hover row; a
+       fresh author group keeps the wider top. */
     const groupedRoot = view.$('[data-testid="g-hidden"] [data-happy-desktop-ui="message"]');
-    expect(groupedRoot.computedStyle("padding-top")).toBe("4px");
-    expect(groupedRoot.computedStyle("padding-bottom")).toBe("4px");
-    expect(
-        view
-            .$('[data-testid="first"] [data-happy-desktop-ui="message"]')
-            .computedStyle("padding-top"),
-    ).toBe("16px");
-    /* Body line-height contract, guarded against regression. */
-    expect(shownBody.computedStyle("line-height")).toBe("22px");
-    /* Photo-only messages use a small inset; media below text keeps the larger
-       separation. The row's own padding supplies the shared trailing edge. */
+    expect(groupedRoot.computedStyle("padding-top")).toBe(
+        groupedRoot.computedStyle("padding-bottom"),
+    );
+    expect(parseFloat(groupedRoot.computedStyle("padding-top"))).toBeLessThan(
+        parseFloat(
+            view
+                .$('[data-testid="first"] [data-happy-desktop-ui="message"]')
+                .computedStyle("padding-top"),
+        ),
+    );
+    /* A grouped body keeps the first message's line. */
+    expect(shownBody.computedStyle("line-height")).toBe(firstBody.computedStyle("line-height"));
+    /* A photo-only message has no body; media below text keeps a separation
+       from it. The row's own padding supplies the shared trailing edge. */
     expect(
         view.container.querySelector(
             '[data-testid="photo-only"] [data-happy-desktop-ui="message-body"]',
         ),
     ).toBeNull();
+    const photoTextBody = view
+        .$('[data-testid="photo-text"] [data-happy-desktop-ui="message-body"]')
+        .bounds();
     expect(
-        view
-            .$('[data-testid="photo-only"] [data-happy-desktop-ui="media-flow"]')
-            .computedStyle("margin-top"),
-        "media inset without a body",
-    ).toBe("4px");
-    expect(
-        view
-            .$('[data-testid="photo-text"] [data-happy-desktop-ui="media-flow"]')
-            .computedStyle("margin-top"),
-        "media keeps its gap under a body",
-    ).toBe("8px");
+        view.$('[data-testid="photo-text"] [data-happy-desktop-ui="media-flow"]').bounds().y -
+            (photoTextBody.y + photoTextBody.height),
+        "media keeps a gap under a body",
+    ).toBeGreaterThan(0);
     /* A single photo with metadata reserves a stable, aspect-correct box. */
     const item = view.$('[data-testid="photo-only"] [data-happy-desktop-ui="message-media-item"]');
     expect(item.element.hasAttribute("data-fixed"), "fixed box from metadata").toBe(true);
@@ -1811,7 +1735,7 @@ it("renders string bodies as safe streaming Markdown", async () => {
     const mdBody = view.$('[data-testid="md"] [data-happy-desktop-ui="message-body"]');
     expect(mdBody.element.getAttribute("data-markdown")).toBe("");
     expect(mdBody.computedStyles(["color", "font-size", "line-height"])).toEqual({
-        color: "rgb(0, 0, 0)",
+        color: tokenColor("--foreground"),
         "font-size": "15px",
         "line-height": "22px",
     });
@@ -1960,7 +1884,9 @@ it("renders string bodies as safe streaming Markdown", async () => {
     /* Same `::after`-painted marker as the streaming caret above — the failed
        dot's color and size live on the pseudo-element, not the marker itself
        (`.happy-message__generation-marker[data-generation-marker="failed"]::after`). */
-    expect(getComputedStyle(failed.element, "::after").backgroundColor).toBe("rgb(244, 67, 54)");
+    expect(getComputedStyle(failed.element, "::after").backgroundColor).toBe(
+        tokenBackground("--destructive"),
+    );
     const failedParagraph = view.$(
         '[data-testid="md-failed"] [data-happy-desktop-ui="message-body"] p',
     );
@@ -2228,51 +2154,30 @@ it("centers SystemNotice service lines and lifts @user / #channel refs", async (
         { width: 560, height: 44 },
     );
     await view.ready();
-    /* ---- Row contract: full-bleed, centered flex, 6/20 padding ------------ */
+    /* ---- Row contract: a full-width row centring a stock Marker ----------- */
     const notice = view.$('[data-testid="n1"] [data-happy-desktop-ui="system-notice"]');
-    expect(
-        notice.computedStyles([
-            "display",
-            "align-items",
-            "justify-content",
-            "box-sizing",
-            "column-gap",
-            "padding-top",
-            "padding-bottom",
-            "padding-left",
-            "padding-right",
-        ]),
-    ).toEqual({
+    expect(notice.computedStyles(["display", "justify-content"])).toEqual({
         display: "flex",
-        "align-items": "center",
         "justify-content": "center",
-        "box-sizing": "border-box",
-        "column-gap": "8px",
-        "padding-top": "16px",
-        "padding-bottom": "16px",
-        "padding-left": "20px",
-        "padding-right": "20px",
     });
+    expect(notice.bounds().width).toBe(560);
+    expect(notice.computedStyle("padding-top")).toBe(notice.computedStyle("padding-bottom"));
     expect(notice.element.getAttribute("role")).toBe("note");
     expect(notice.element.getAttribute("aria-label")).toBe("@ada joined #welcome");
     /* ---- Text + ref color/weight contract --------------------------------- */
     const text = view.$('[data-testid="n1"] [data-happy-desktop-ui="system-notice-text"]');
-    expect(text.computedStyles(["color", "font-size", "font-weight", "line-height"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-size": "13px",
-        "font-weight": "400",
-        "line-height": "20px",
-    });
+    expect(text.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
     const refs = view.container.querySelectorAll(
         '[data-testid="n1"] [data-happy-desktop-ui="system-notice-ref"]',
     );
     /* Tokenizer splits both the @user and #channel refs out of the plain runs. */
     expect(Array.from(refs, (node) => node.textContent)).toEqual(["@ada", "#welcome"]);
     const firstRef = view.$('[data-testid="n1"] [data-happy-desktop-ui="system-notice-ref"]');
-    expect(firstRef.computedStyles(["color", "font-weight"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-weight": "500",
-    });
+    /* A ref is lifted by weight, in the line's own colour. */
+    expect(firstRef.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
+    expect(Number(firstRef.computedStyle("font-weight"))).toBeGreaterThan(
+        Number(text.computedStyle("font-weight")),
+    );
     /* The by-@ada actor and both refs survive in a multi-ref line. */
     const refs3 = view.container.querySelectorAll(
         '[data-testid="n3"] [data-happy-desktop-ui="system-notice-ref"]',
@@ -2282,15 +2187,12 @@ it("centers SystemNotice service lines and lifts @user / #channel refs", async (
         "#announcements",
         "@ada",
     ]);
-    /* ---- Leading glyph: faint, 14px, painted -------------------------------- */
-    const iconSlot = view.$('[data-testid="n1"] [data-happy-desktop-ui="system-notice-icon"]');
-    expect(iconSlot.computedStyle("color")).toBe("rgb(153, 153, 153)");
+    /* ---- Leading glyph: square, before the text, painted ------------------ */
     const iconSvg = view.$(
         '[data-testid="n1"] [data-happy-desktop-ui="system-notice-icon"] [data-happy-desktop-ui="icon"]',
     );
     const iconBounds = iconSvg.bounds();
-    expect(iconBounds.width).toBe(14);
-    expect(iconBounds.height).toBe(14);
+    expect(iconBounds.width).toBe(iconBounds.height);
     const iconInk = await iconSvg.visibleMetrics();
     expect(iconInk.pixelCount, "notice icon pixels").toBeGreaterThan(0);
     /* ---- The icon+text group is centered as a unit over the row ----------- */

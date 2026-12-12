@@ -54,8 +54,10 @@ import { messagePlainTextNormalize } from "./messagePlainText";
  * out of the cascade needs a mounted element, which is the thing this module
  * exists to avoid — so a change to either must be made here too.
  */
-const UI_FAMILY = '"happy Figtree", system-ui, sans-serif';
-const MONO_FAMILY = '"happy Mono", ui-monospace, monospace';
+/* shadcn's stock sans (`--font-sans` in shadcn.css) and Tailwind's stock mono. */
+const UI_FAMILY = '"Geist Variable", sans-serif';
+const MONO_FAMILY =
+    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
 /** `.happy-message__body p` — the shape almost every chat line takes. */
 const PARAGRAPH_SIZE = 16;
 export const MESSAGE_PLAIN_LINE_HEIGHT = 24;
@@ -150,8 +152,8 @@ const WEBKIT_INLINE_SLICE =
     /AppleWebKit\//u.test(navigator.userAgent) &&
     !/(?:Chrome|Chromium|CriOS|Edg|OPR)\//u.test(navigator.userAgent);
 const GECKO_INLINE_SLICE = typeof navigator !== "undefined" && /Gecko\//u.test(navigator.userAgent);
-/** `.happy-system-notice__text` — 13px copy on a 20px line. */
-const NOTICE_SIZE = 13;
+/** A service line's text: the stock Marker's `text-sm`, 14px copy on a 20px line. */
+const NOTICE_SIZE = 14;
 const NOTICE_LINE = 20;
 let fontsWatched = false;
 let fontGeneration = 0;
@@ -479,6 +481,12 @@ type MarkdownInlineItem = RichInlineItem & {
     /** Inline code a table cell keeps on one line, which floors its column. */
     keepsLine?: true;
 };
+/**
+ * The 1/64px Blink rounding a text node's whole shaped run charged to its last
+ * word, kept so a run that ends its line box can give it back (see
+ * `markdownInlineRuns`).
+ */
+const blinkRunRounding = new WeakMap<MarkdownInlineItem, number>();
 /** Stand-in glyph for a formula item; its own advance is subtracted again. */
 const MATH_PLACEHOLDER = "x";
 function preparedRichItems(
@@ -700,7 +708,9 @@ function markdownInlineItemsAppend(
                 const width = measureNaturalWidth(
                     preparedTextSegments(run, font, cache, "pre-wrap"),
                 );
-                last.extraWidth = (last.extraWidth ?? 0) + Math.ceil(width * 64) / 64 - width;
+                const rounding = Math.ceil(width * 64) / 64 - width;
+                last.extraWidth = (last.extraWidth ?? 0) + rounding;
+                blinkRunRounding.set(last, (blinkRunRounding.get(last) ?? 0) + rounding);
             }
         }
         return;
@@ -871,6 +881,23 @@ function markdownInlineRuns(
     }
     for (const child of children)
         markdownInlineItemsAppend(child, style, runs, cache, footnotes, measure, false, tableCell);
+    /* The rounding above is the whole run's, which is right while the run sits
+       on one line. A run that wraps ends on a fragment of its own, and when
+       nothing follows it in its line box (the paragraph's end, or a hard
+       break) Blink fits that fragment when it fits one unit past the box,
+       which the line walk already allows. Charging the whole run's remainder
+       there instead put a 397.008px last line past a 397px box. Anything
+       appended after (a timestamp, a suffix) keeps the charge. */
+    for (const run of runs)
+        for (let index = run.length - 1; index >= 0; index -= 1) {
+            const item = run[index]!;
+            const rounding = blinkRunRounding.get(item);
+            if (rounding !== undefined) {
+                item.extraWidth = (item.extraWidth ?? 0) - rounding;
+                break;
+            }
+            if (item.text.trim().length > 0 || item.extraWidth !== undefined) break;
+        }
     if (children.length > 0) markdownTrailingInlineApply(runs, trailingExtraWidth, baseFont, cache);
     if (suffixText.length > 0) runs.at(-1)!.push({ font: baseFont, text: suffixText });
     return runs;
@@ -1606,11 +1633,12 @@ export type MarkdownTableLayout = {
     readonly width: number;
     readonly height: number;
 };
+/** A header cell is the typography page's `font-bold`. */
 const TABLE_HEADER_STYLE: MarkdownInlineStyle = {
     italic: false,
     line: PARAGRAPH_LINE,
     size: PARAGRAPH_SIZE,
-    weight: 600,
+    weight: 700,
 };
 const TABLE_BODY_STYLE: MarkdownInlineStyle = {
     italic: false,
@@ -2193,7 +2221,7 @@ function markdownTableLayoutIn(
     );
 }
 
-/** Painted height of a service line's 13px copy wrapped at `measure` px. */
+/** Painted height of a service line's 14px copy wrapped at `measure` px. */
 export function noticeTextHeight(
     text: string,
     measure: number,

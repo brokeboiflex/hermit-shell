@@ -4,8 +4,8 @@ import type {
     TerminalRowSnapshot,
 } from "happy-desktop-state";
 
-const DEFAULT_FOREGROUND = "var(--text)";
-const DEFAULT_BACKGROUND = "var(--surface)";
+const DEFAULT_FOREGROUND = "var(--foreground)";
+const DEFAULT_BACKGROUND = "var(--background)";
 
 /*
  * WTerm keeps the terminal grid outside React and updates its DOM rows in place.
@@ -117,8 +117,11 @@ function rowElementRender(element: HTMLDivElement, row: TerminalRowSnapshot): vo
         span.style.width = `${cell.width}ch`;
         const foreground = cell.inverse ? (cell.background ?? DEFAULT_BACKGROUND) : cell.foreground;
         const background = cell.inverse ? (cell.foreground ?? DEFAULT_FOREGROUND) : cell.background;
-        if (foreground) span.style.color = foreground;
-        if (background) span.style.background = background;
+        // Colours are handed to the stylesheet rather than set directly, so a
+        // terminal whose Hermit Agent is degraded can drop the ANSI emphasis
+        // there without the inline value outranking it.
+        if (foreground) span.style.setProperty("--happy-terminal-cell-foreground", foreground);
+        if (background) span.style.setProperty("--happy-terminal-cell-background", background);
         if (cell.bold) span.style.fontWeight = "600";
         if (cell.italic) span.style.fontStyle = "italic";
         if (cell.dim) span.style.opacity = "0.6";

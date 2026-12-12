@@ -620,7 +620,10 @@ export async function completeOnboarding(page: Page): Promise<void> {
     while (Date.now() < deadline) {
         if (!welcomeClicked) {
             const welcomeAction = page
-                .locator('[data-happy-desktop-ui="welcome-screen"] .happy-welcome-screen__action')
+                // The card's primary action, first in its stock CardFooter.
+                .locator(
+                    '[data-happy-desktop-ui="welcome-screen"] [data-slot="card-footer"] > button',
+                )
                 .first();
             if (
                 (await welcomeAction.count()) > 0 &&
@@ -649,7 +652,8 @@ export async function completeOnboarding(page: Page): Promise<void> {
         if (
             !onboardingVisible &&
             (await page
-                .locator(".happy-sidebar-footer")
+                .locator('[data-happy-desktop-ui="sidebar-footer"]')
+                .first()
                 .isVisible()
                 .catch(() => false))
         )
@@ -1565,18 +1569,13 @@ async function changedFileStatsBarrier(
                     ),
                 ].find((candidate) => candidate.dataset.path === expectedPath);
                 if (row === undefined) return false;
-                // The data attributes are the explicit contract when present. The
-                // class selectors keep this gym compatible with the currently
-                // shipped FileTree, which exposes the same two spans under the
-                // file-tree-stat marker.
-                const insertion =
-                    row.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="file-tree-insertions"]',
-                    ) ?? row.querySelector<HTMLElement>(".happy-file-tree__stat-added");
-                const deletion =
-                    row.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="file-tree-deletions"]',
-                    ) ?? row.querySelector<HTMLElement>(".happy-file-tree__stat-deleted");
+                // The FileTree's own hooks for the row's two counts are the contract.
+                const insertion = row.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="file-tree-insertions"]',
+                );
+                const deletion = row.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="file-tree-deletions"]',
+                );
                 return (
                     insertion?.textContent?.trim() === insertions &&
                     deletion?.textContent?.trim() === deletions
@@ -1593,14 +1592,12 @@ async function changedFileStatsBarrier(
                         '[data-happy-desktop-ui="file-tree-row"][data-path]',
                     ),
                 ].find((candidate) => candidate.dataset.path === expectedPath);
-                const insertion =
-                    row?.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="file-tree-insertions"]',
-                    ) ?? row?.querySelector<HTMLElement>(".happy-file-tree__stat-added");
-                const deletion =
-                    row?.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="file-tree-deletions"]',
-                    ) ?? row?.querySelector<HTMLElement>(".happy-file-tree__stat-deleted");
+                const insertion = row?.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="file-tree-insertions"]',
+                );
+                const deletion = row?.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="file-tree-deletions"]',
+                );
                 return {
                     rowText: row?.textContent?.trim(),
                     insertion: insertion?.textContent?.trim(),
@@ -1624,23 +1621,19 @@ async function changedFileStatsBarrier(
             ),
         ].find((candidate) => candidate.dataset.path === expectedPath);
         if (row === undefined) return undefined;
-        const insertion =
-            row.querySelector<HTMLElement>('[data-happy-desktop-ui="file-tree-insertions"]') ??
-            row.querySelector<HTMLElement>(".happy-file-tree__stat-added");
-        const deletion =
-            row.querySelector<HTMLElement>('[data-happy-desktop-ui="file-tree-deletions"]') ??
-            row.querySelector<HTMLElement>(".happy-file-tree__stat-deleted");
+        const insertion = row.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="file-tree-insertions"]',
+        );
+        const deletion = row.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="file-tree-deletions"]',
+        );
         if (insertion === null || deletion === null) return undefined;
         return {
             deletions: deletion.textContent?.trim() ?? "",
             insertions: insertion.textContent?.trim() ?? "",
             selectors: {
-                deletions:
-                    deletion.getAttribute("data-happy-desktop-ui") ??
-                    ".happy-file-tree__stat-deleted",
-                insertions:
-                    insertion.getAttribute("data-happy-desktop-ui") ??
-                    ".happy-file-tree__stat-added",
+                deletions: deletion.getAttribute("data-happy-desktop-ui") ?? "",
+                insertions: insertion.getAttribute("data-happy-desktop-ui") ?? "",
             },
         };
     }, path);
@@ -3546,8 +3539,9 @@ async function scrollStabilityCapture(
                         const trackedToolHeader = trackedToolCall?.querySelector<HTMLElement>(
                             '[data-happy-desktop-ui="agent-activity-header"]',
                         );
+                        // The one line holding the file's name and its counts.
                         const trackedToolFileSummary = trackedToolCall?.querySelector<HTMLElement>(
-                            '[data-happy-desktop-ui="agent-activity-file-summary"]',
+                            '[data-happy-desktop-ui="agent-activity-header"] [data-slot="trace-line"]',
                         );
                         const trackedToolText = trackedToolCall?.querySelector<HTMLElement>(
                             '[data-happy-desktop-ui="agent-activity-text"]',

@@ -23,6 +23,7 @@ import {
 import { HappyAgentSurfaceCreateDialog } from "../../src/pages/surfaces/HappyAgentSurfaceCreateDialog";
 import type { HappyAgentSurfaceView } from "../../src/pages/surfaces/surfacePresentation";
 import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogScreen, DialogTrigger } from "../specimenDialog";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "P-032";
@@ -532,7 +533,7 @@ const DEFAULT_VAULT_SETTINGS: HappyAgentVaultSettings = {
     defaultVault: true,
 };
 
-/** The page in a frame that holds its dialogs' fixed overlay, so each specimen keeps its own. */
+/** The page filling its window. */
 function Page(props: { vault: HappyAgentVaultSnapshot; surface?: HappyAgentSurfaceView }) {
     return (
         <div style={FRAME}>
@@ -543,6 +544,30 @@ function Page(props: { vault: HappyAgentVaultSnapshot; surface?: HappyAgentSurfa
                 vault={props.vault}
             />
         </div>
+    );
+}
+
+/**
+ * A screen whose vault has a dialog open. The stock dialog covers the whole
+ * window, so the screen shows with it closed and a trigger opens it over the
+ * window; closing it in any way closes it here.
+ */
+function DialogPage(props: { vault: HappyAgentVaultSnapshot; surface?: HappyAgentSurfaceView }) {
+    const { dialog, ...closed } = props.vault;
+    return (
+        <DialogScreen window={WINDOW}>
+            {(open, close) => (
+                <div style={FRAME}>
+                    <HappyAgentVaultSurfacePage
+                        {...handlers}
+                        now={NOW}
+                        onDialogClose={close}
+                        surface={props.surface ?? STUDIO}
+                        vault={open && dialog ? { ...closed, dialog } : closed}
+                    />
+                </div>
+            )}
+        </DialogScreen>
     );
 }
 
@@ -775,81 +800,75 @@ export function HappyAgentVaultBlueprintPage() {
                 />
             </FullScreenSpecimen>
 
-            <FullScreenSpecimen
+            <Specimen
                 detail="New folder, over the folder it is made in."
                 label="New folder"
                 number="14"
-                screen="14-folder-dialog-1100x760"
-                window={WINDOW}
+                stage="app"
             >
-                <Page
+                <DialogPage
                     vault={vaultOf("reports", { dialog: { kind: "folderCreate", role: null } })}
                 />
-            </FullScreenSpecimen>
+            </Specimen>
 
-            <FullScreenSpecimen
+            <Specimen
                 detail="Renaming a file, its current name filled in."
                 label="Rename"
                 number="15"
-                screen="15-rename-dialog-1100x760"
-                window={WINDOW}
+                stage="app"
             >
-                <Page
+                <DialogPage
                     vault={vaultOf(null, {
                         selectedId: id("roadmap"),
                         dialog: { kind: "rename", itemId: id("roadmap"), name: "roadmap.txt" },
                     })}
                 />
-            </FullScreenSpecimen>
+            </Specimen>
 
-            <FullScreenSpecimen
+            <Specimen
                 detail="Renaming an artifact without its .artifact suffix: the field says why, and Rename waits."
                 label="Rename artifact"
                 number="15b"
-                screen="15b-rename-artifact-dialog-1100x760"
-                window={WINDOW}
+                stage="app"
             >
-                <Page
+                <DialogPage
                     vault={vaultOf("sites", {
                         selectedId: id("launch"),
                         dialog: { kind: "rename", itemId: id("launch"), name: "launch" },
                     })}
                 />
-            </FullScreenSpecimen>
+            </Specimen>
 
-            <FullScreenSpecimen
+            <Specimen
                 detail="Moving a file from the context menu: every folder in the vault, indented under the root, with the one it is in now shown but not offered."
                 label="Move to"
                 number="15c"
-                screen="15c-move-dialog-1100x760"
-                window={WINDOW}
+                stage="app"
             >
-                <Page
+                <DialogPage
                     vault={vaultOf(null, {
                         selectedId: id("roadmap"),
                         dialog: { kind: "move", itemId: id("roadmap") },
                     })}
                 />
-            </FullScreenSpecimen>
+            </Specimen>
 
-            <FullScreenSpecimen
+            <Specimen
                 detail="The vault's settings on the default Time Machine policy. Choosing Custom opens the rules; the Trash keeps items for 30 days."
                 label="Settings"
                 number="16"
-                screen="16-settings-1100x760"
-                window={WINDOW}
+                stage="app"
             >
-                <Page vault={vaultOf(null, { dialog: { kind: "settings" } })} />
-            </FullScreenSpecimen>
+                <DialogPage vault={vaultOf(null, { dialog: { kind: "settings" } })} />
+            </Specimen>
 
-            <FullScreenSpecimen
+            <Specimen
                 detail="A custom policy: every version for 3 days, one a day after 3 days, one a week after 60, at most 50 versions; the Trash keeps items for 14 days."
                 label="Settings, custom"
                 number="17"
-                screen="17-settings-custom-1100x760"
-                window={WINDOW}
+                stage="app"
             >
-                <Page
+                <DialogPage
                     vault={vaultOf(null, {
                         dialog: { kind: "settings" },
                         settings: {
@@ -868,7 +887,7 @@ export function HappyAgentVaultBlueprintPage() {
                         },
                     })}
                 />
-            </FullScreenSpecimen>
+            </Specimen>
 
             <FullScreenSpecimen
                 detail="Before the tree has been read once."
@@ -925,22 +944,19 @@ export function HappyAgentVaultBlueprintPage() {
             </FullScreenSpecimen>
 
             <Specimen
-                detail="The + menu’s New vault: a name and, if wanted, a picture. Shown in a window-sized frame, which holds the dialog’s fixed overlay."
+                detail="The + menu’s New vault: a name and, if wanted, a picture. The stock dialog covers the whole window, so it opens from a trigger."
                 label="New vault"
                 number="22"
             >
-                <div
-                    style={{
-                        background: "var(--groupped-background)",
-                        height: "480px",
-                        overflow: "hidden",
-                        position: "relative",
-                        transform: "translateZ(0)",
-                        width: "720px",
-                    }}
-                >
-                    <HappyAgentSurfaceCreateDialog kind="vault" onClose={noop} onSubmit={noop} />
-                </div>
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentSurfaceCreateDialog
+                            kind="vault"
+                            onClose={close}
+                            onSubmit={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <FullScreenSpecimen
@@ -972,14 +988,13 @@ export function HappyAgentVaultBlueprintPage() {
                 />
             </FullScreenSpecimen>
 
-            <FullScreenSpecimen
+            <Specimen
                 detail="New Skills folder, offered where the server says what folders are for; the line under the name says what the folder does."
                 label="New Skills folder"
                 number="25"
-                screen="25-skills-folder-dialog-1100x760"
-                window={WINDOW}
+                stage="app"
             >
-                <Page
+                <DialogPage
                     surface={FILES}
                     vault={vaultOf(null, {
                         settings: DEFAULT_VAULT_SETTINGS,
@@ -987,7 +1002,7 @@ export function HappyAgentVaultBlueprintPage() {
                         dialog: { kind: "folderCreate", role: "skills" },
                     })}
                 />
-            </FullScreenSpecimen>
+            </Specimen>
         </ComponentPage>
     );
 }

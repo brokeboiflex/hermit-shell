@@ -4,13 +4,16 @@ import type {
     DesktopReactDevtoolsCommand,
     DesktopReactDevtoolsMessage,
 } from "./desktopProfiler";
-import type { CustomTheme } from "happy-desktop-state";
 import type { ServerSessionSnapshot } from "./serverRemoteAuthorization";
 
 export type DesktopMode = "local";
 
-/** Appearance source the Electron shell applies to every local renderer and guest. */
-export type DesktopAppearanceMode = "custom" | "dark" | "light" | "midnight" | "system";
+/**
+ * Appearance source the Electron shell applies to every local renderer and
+ * guest: the renderer's ThemeProvider mode (shadcn-theme-provider), which the
+ * renderer keeps and publishes; the shell does not store it.
+ */
+export type DesktopAppearanceMode = "dark" | "light" | "system";
 export type DesktopScrollbarVisibility = "always" | "automatic";
 /** When the shell holds this computer out of system sleep. Follows the agents when absent. */
 /** Where a plain click on a web link opens: the side panel's browser tab, or the machine's browser. */
@@ -45,14 +48,12 @@ export interface DesktopModelPreference extends DesktopModelIdentity {
 }
 
 /**
- * Machine-local desktop preferences. Theme, scrollbar behavior, and explicit
- * title motion belong here because they must survive every window and Happy
+ * Machine-local desktop preferences. Scrollbar behavior and explicit title
+ * motion belong here because they must survive every window and Happy
  * Agent lifetime. Model ids are provider-qualified because the same model can
  * be offered through more than one account/provider.
  */
 export interface DesktopConfig {
-    readonly appearance: DesktopAppearanceMode;
-    readonly customTheme?: CustomTheme;
     readonly defaultModel?: DesktopDefaultModel;
     readonly defaultEffort: string;
     readonly defaultPermissionMode: DesktopPermissionMode;

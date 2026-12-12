@@ -1,3 +1,5 @@
+import { Card, CardContent } from "../../src/components/ui/card";
+import { Item, ItemContent, ItemMedia, ItemTitle } from "../../src/components/ui/item";
 import { Icon, iconNames, type IconName } from "../../src/Icon";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 
@@ -18,10 +20,8 @@ const OPTICAL_ROW: IconName[] = [
     "send",
     "terminal",
 ];
-/* One glyph per keyline (DESIGN.md, "Icon slots and optical size"): framed
-   shapes (compose with its frame centred), a circle, the pencil, the plus and
-   cross, and two more Octicons the family scale brings into the Ionicons live
-   area. */
+/* Shapes whose ink sits differently in their box: framed (compose, archive), a
+   circle, the pencil, the plus and the cross, a branch and a clock face. */
 const KEYLINE_ROW: IconName[] = [
     "compose",
     "edit",
@@ -33,172 +33,110 @@ const KEYLINE_ROW: IconName[] = [
     "history",
 ];
 const KEYLINE_SIZES = [12, 14, 16, 20] as const;
+/* currentColor by default; a semantic tint is a token class, never a hex. */
+const TINTS = [
+    { className: "text-foreground", label: "foreground" },
+    { className: "text-muted-foreground", label: "muted-foreground" },
+    { className: "text-primary", label: "primary" },
+    { className: "text-destructive", label: "destructive" },
+    { className: "text-chart-1", label: "chart-1" },
+    { className: "text-chart-2", label: "chart-2" },
+] as const;
+
+/** One curated name at the three sizes it is drawn at most, as an outline Item. */
 function GlyphCell(props: { name: IconName }) {
     return (
-        <div
-            style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "8px",
-                padding: "12px 4px 10px",
-                border: "1px solid var(--divider)",
-                borderRadius: "8px",
-                background: "var(--surface)",
-            }}
-        >
-            <div
-                style={{
-                    display: "flex",
-                    alignItems: "flex-end",
-                    gap: "10px",
-                    color: "var(--text-secondary)",
-                }}
-            >
+        <Item size="sm" variant="outline">
+            <ItemMedia>
                 {SIZES.map((size) => (
                     <Icon key={size} name={props.name} size={size} />
                 ))}
-            </div>
-            <span
-                style={{
-                    fontFamily: "var(--happy-font-mono)",
-                    fontSize: "9px",
-                    lineHeight: "12px",
-                    letterSpacing: "0.04em",
-                    color: "var(--text-secondary)",
-                }}
-            >
-                {props.name}
-            </span>
+            </ItemMedia>
+            <ItemContent>
+                <ItemTitle>{props.name}</ItemTitle>
+            </ItemContent>
+        </Item>
+    );
+}
+
+/** The optical row, bare on the surface it sits on. */
+function OpticalRow() {
+    return (
+        <div className="flex gap-3">
+            {OPTICAL_ROW.map((name) => (
+                <Icon key={name} name={name} size={20} />
+            ))}
         </div>
     );
 }
+
 export function IconPage() {
     return (
         <ComponentPage
             number={componentNumber}
             title="Icon"
-            summary="Hand-drawn 20-unit-grid stroke glyphs — 1.7 stroke mass, round caps, optically centered. The visual backbone of every Relay component."
+            summary="The curated house icon names, each drawn by a lucide-react icon — the icon library shadcn uses — at the size the call site asks for, in currentColor."
         >
             <Specimen
                 number="01"
                 label="Glyph set"
-                detail="All 47 pinned names at 14 / 16 / 20 px · stroke 1.7 · round caps and joins"
+                detail={`All ${iconNames.length} curated names at 14 / 16 / 20 px`}
                 stage="app"
             >
-                <div style={{ width: "820px" }}>
-                    <div
-                        style={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(6, 1fr)",
-                            gap: "8px",
-                        }}
-                    >
+                <div className="flex w-full flex-col gap-3">
+                    <div className="grid grid-cols-4 gap-2">
                         {iconNames.map((name) => (
                             <GlyphCell key={name} name={name} />
                         ))}
                     </div>
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "center",
-                            marginTop: "12px",
-                        }}
-                    >
-                        <DimensionRule label="cell sizes 14 / 16 / 20 px" />
-                    </div>
+                    <DimensionRule label="cell sizes 14 / 16 / 20 px" />
                 </div>
             </Specimen>
 
             <Specimen
                 number="02"
                 label="Size ramp"
-                detail="12 / 14 / 16 (default) / 18 / 20 px — stroke scales with the box, mass stays even"
+                detail="12 / 14 / 16 (default) / 18 / 20 px — the stroke scales with the box"
                 stage="surface"
             >
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div
-                        style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "20px",
-                            color: "var(--text)",
-                        }}
-                    >
-                        {([12, 14, 16, 18, 20] as const).map((size) => (
-                            <div
-                                key={size}
-                                style={{
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    alignItems: "center",
-                                    gap: "6px",
-                                }}
-                            >
-                                <Icon name="inbox" size={size} />
-                                <span
-                                    style={{
-                                        fontFamily: "var(--happy-font-mono)",
-                                        fontSize: "9px",
-                                        color: "var(--text-secondary)",
-                                    }}
-                                >
-                                    {size}
-                                </span>
-                            </div>
-                        ))}
-                        <DimensionRule label="default 16" />
-                    </div>
+                <div className="flex items-end gap-5">
+                    {([12, 14, 16, 18, 20] as const).map((size) => (
+                        <div className="flex flex-col items-center gap-1.5" key={size}>
+                            <Icon name="inbox" size={size} />
+                            <span className="font-mono text-xs text-muted-foreground">{size}</span>
+                        </div>
+                    ))}
                 </div>
             </Specimen>
 
             <Specimen
                 number="03"
                 label="Color"
-                detail="currentColor by default · explicit color prop for semantic tints"
+                detail="currentColor by default · a token text class for a semantic tint"
                 stage="surface"
             >
-                <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                    <span style={{ color: "var(--text)" }}>
-                        <Icon name="check-circle" size={20} />
-                    </span>
-                    <span style={{ color: "var(--text-secondary)" }}>
-                        <Icon name="check-circle" size={20} />
-                    </span>
-                    <span style={{ color: "var(--text-secondary)" }}>
-                        <Icon name="check-circle" size={20} />
-                    </span>
-                    <Icon name="check-circle" size={20} color="#8b7cf7" />
-                    <Icon name="check-circle" size={20} color="#34d399" />
-                    <Icon name="check-circle" size={20} color="#fbbf24" />
-                    <Icon name="check-circle" size={20} color="#f87171" />
+                <div className="flex items-end gap-5">
+                    {TINTS.map((tint) => (
+                        <div className="flex flex-col items-center gap-1.5" key={tint.label}>
+                            <Icon className={tint.className} name="check-circle" size={20} />
+                            <span className="font-mono text-xs text-muted-foreground">
+                                {tint.label}
+                            </span>
+                        </div>
+                    ))}
                 </div>
             </Specimen>
 
             <Specimen
                 number="03b"
                 label="Keylines"
-                detail="Framed 13–14 (compose centres its frame) · pencil 13 · plus 10.5 · cross 9 px of ink at 16 · the plus and cross keep their 16 drawing in a 12 or 14 box"
+                detail="Framed, round, diagonal and cross shapes at 12 / 14 / 16 / 20 px"
                 stage="surface"
             >
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div className="flex flex-col gap-2.5">
                     {KEYLINE_SIZES.map((size) => (
-                        <div
-                            key={size}
-                            style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "16px",
-                                color: "var(--text-secondary)",
-                            }}
-                        >
-                            <span
-                                style={{
-                                    width: "20px",
-                                    fontFamily: "var(--happy-font-mono)",
-                                    fontSize: "9px",
-                                }}
-                            >
+                        <div className="flex items-center gap-4" key={size}>
+                            <span className="w-5 font-mono text-xs text-muted-foreground">
                                 {size}
                             </span>
                             {KEYLINE_ROW.map((name) => (
@@ -212,46 +150,16 @@ export function IconPage() {
 
             <Specimen
                 number="04"
-                label="Dark vs light optical row"
-                detail="Same glyphs over chrome-dark and paper-light — centering and stroke mass must hold on both"
+                label="Optical row on the chrome and on a card"
+                detail="The same glyphs on the sidebar surface and on a stock Card — switch Appearance to see both schemes"
                 stage="chrome"
             >
-                {/* Both appearances are pinned, so the pair proves the same two
-                    surfaces whichever appearance the workbench is showing. */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    <div
-                        className="happy-theme-dark"
-                        style={{
-                            display: "flex",
-                            gap: "12px",
-                            padding: "12px 16px",
-                            borderRadius: "8px",
-                            background: "var(--header-background)",
-                            border: "1px solid var(--divider)",
-                            color: "var(--text-secondary)",
-                        }}
-                    >
-                        {OPTICAL_ROW.map((name) => (
-                            <Icon key={name} name={name} size={20} />
-                        ))}
-                    </div>
-                    <div
-                        className="happy-theme-light"
-                        style={{
-                            display: "flex",
-                            gap: "12px",
-                            padding: "12px 16px",
-                            borderRadius: "8px",
-                            background: "var(--surface)",
-                            border: "1px solid var(--divider)",
-                            color: "var(--text-secondary)",
-                        }}
-                    >
-                        {OPTICAL_ROW.map((name) => (
-                            <Icon key={name} name={name} size={20} />
-                        ))}
-                    </div>
-                </div>
+                <OpticalRow />
+                <Card>
+                    <CardContent>
+                        <OpticalRow />
+                    </CardContent>
+                </Card>
             </Specimen>
         </ComponentPage>
     );

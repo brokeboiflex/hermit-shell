@@ -119,8 +119,8 @@ function Column(props: { children: ReactNode }) {
     return (
         <div
             style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--divider)",
+                background: "var(--muted)",
+                border: "1px solid var(--border)",
                 display: "flex",
                 flexDirection: "column",
                 height: "520px",

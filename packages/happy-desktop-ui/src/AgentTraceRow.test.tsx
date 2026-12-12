@@ -1,36 +1,10 @@
 import { expect, it } from "vitest";
-import { server } from "vitest/browser";
 import "./theme.css";
-import "./styles/icon.css";
-import "./styles/agent-trace-row.css";
+import "./styles.css";
 import { AgentTraceRow } from "./AgentTraceRow";
 import { createRenderer } from "./testing";
 
-type Engine = "chromium" | "firefox" | "webkit";
-type View = ReturnType<typeof createRenderer>;
-
-const engine = () => server.browser as Engine;
-
-const uiFamily = () =>
-    engine() === "webkit" && server.platform !== "darwin"
-        ? "happy Figtree, system-ui, sans-serif"
-        : '"happy Figtree", system-ui, sans-serif';
-
-const monoFamily = () =>
-    engine() === "webkit" && server.platform !== "darwin"
-        ? "happy Mono, ui-monospace, monospace"
-        : '"happy Mono", ui-monospace, monospace';
-
-/* Alpha-weighted dot ink drift from the 28px row lane center. */
-async function dotDrift(view: View, rowSelector: string) {
-    const row = view.$(rowSelector);
-    const dot = view.$(`${rowSelector} [data-happy-desktop-ui="agent-trace-row-dot"]`);
-    const vis = await dot.visibleMetrics();
-    expect(vis.pixelCount, `${rowSelector} dot paints no pixels`).toBeGreaterThan(0);
-    return dot.bounds().y - row.bounds().y + vis.center.y - row.bounds().height / 2;
-}
-
-it("holds AgentTraceRow geometry, states, icon mapping, and click behavior", async () => {
+it("shows the latest activity while running, the step count once settled, and opens on click", async () => {
     let opened = 0;
     let openedComplete = 0;
     const view = createRenderer();
@@ -110,7 +84,7 @@ it("holds AgentTraceRow geometry, states, icon mapping, and click behavior", asy
     );
     await view.ready();
 
-    /* ---- Root: full-width 28px button row -------------------------------- */
+    /* ---- Root: a full-width button row ------------------------------------ */
 
     const row = view.$('[data-testid="tr-running"]');
     expect(row.element.tagName).toBe("BUTTON");
@@ -118,54 +92,8 @@ it("holds AgentTraceRow geometry, states, icon mapping, and click behavior", asy
     expect(row.element.getAttribute("data-status")).toBe("running");
     expect(row.element.getAttribute("aria-label")).toBe("Agent activity");
     expect(row.element.getAttribute("aria-expanded")).toBe("false");
-    expect(row.height()).toBe(28);
-    /* Fills the 420px host minus its 16px padding. */
-    expect(row.width()).toBe(388);
-    expect(
-        row.computedStyles([
-            "align-items",
-            "background-color",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-            "cursor",
-            "display",
-            "font-family",
-            "gap",
-            "padding-left",
-            "padding-right",
-        ]),
-    ).toEqual({
-        "align-items": "center",
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-radius": "6px",
-        "border-top-color": "rgb(234, 234, 234)",
-        "border-top-width": "1px",
-        "box-sizing": "border-box",
-        cursor: "pointer",
-        display: "flex",
-        "font-family": uiFamily(),
-        gap: "8px",
-        "padding-left": "8px",
-        "padding-right": "8px",
-    });
 
-    /* ---- Status dot: 5px static circle, colored per status --------------- */
-
-    const dotOf = (testid: string) =>
-        view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="agent-trace-row-dot"]`);
-    expect(dotOf("tr-running").bounds()).toMatchObject({ width: 5, height: 5 });
-    expect(dotOf("tr-running").computedStyles(["background-color", "border-radius"])).toEqual({
-        "background-color": "rgb(43, 172, 204)",
-        "border-radius": "999px",
-    });
-    expect(dotOf("tr-complete").computedStyle("background-color")).toBe("rgb(52, 199, 89)");
-    expect(dotOf("tr-failed").computedStyle("background-color")).toBe("rgb(244, 67, 54)");
-    const drift = await dotDrift(view, '[data-testid="tr-running"]');
-    expect(Math.abs(drift), `dot lane drift ${drift}`).toBeLessThanOrEqual(0.5);
-
-    /* ---- Kind icons map onto existing glyphs ----------------------------- */
+    /* ---- Kind icons map onto existing glyphs; settled rows show their outcome */
 
     const iconName = (testid: string) =>
         view
@@ -175,44 +103,19 @@ it("holds AgentTraceRow geometry, states, icon mapping, and click behavior", asy
     expect(iconName("tr-tool")).toBe("terminal");
     expect(iconName("tr-subagent")).toBe("branch");
     expect(iconName("tr-narrow")).toBe("terminal");
-    /* Settled rows carry no kind glyph. */
-    expect(
-        view.container.querySelector('[data-testid="tr-complete"] [data-happy-desktop-ui="icon"]'),
-    ).toBeNull();
+    expect(iconName("tr-complete")).toBe("check-circle");
+    expect(iconName("tr-failed")).toBe("alert");
 
-    /* ---- Running content: title, mono detail, mono count ------------------ */
+    /* ---- Running content: title and detail, no counter --------------------- */
 
     const title = view.$(
         '[data-testid="tr-running"] [data-happy-desktop-ui="agent-trace-row-title"]',
     );
     expect(title.element.textContent).toBe("Thinking");
-    expect(title.computedStyles(["color", "font-family", "font-size", "font-weight"])).toEqual({
-        color: "rgb(0, 0, 0)",
-        "font-family": uiFamily(),
-        "font-size": "12px",
-        "font-weight": "500",
-    });
     const detail = view.$(
         '[data-testid="tr-running"] [data-happy-desktop-ui="agent-trace-row-detail"]',
     );
     expect(detail.element.textContent).toBe("evaluating layout constraints for the trace panel");
-    expect(
-        detail.computedStyles([
-            "color",
-            "font-family",
-            "font-size",
-            "overflow-x",
-            "text-overflow",
-            "white-space",
-        ]),
-    ).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-family": monoFamily(),
-        "font-size": "11px",
-        "overflow-x": "hidden",
-        "text-overflow": "ellipsis",
-        "white-space": "nowrap",
-    });
     /* Running rows carry no counter: the churning number was pure noise while
      * the turn streams; the step count appears once the row settles. */
     expect(
@@ -220,17 +123,20 @@ it("holds AgentTraceRow geometry, states, icon mapping, and click behavior", asy
             '[data-testid="tr-running"] [data-happy-desktop-ui="agent-trace-row-count"]',
         ),
     ).toBeNull();
-
-    /* ---- Declared 8px gaps between adjacent children ---------------------- */
-
-    const dot = dotOf("tr-running");
+    /* Glyph, title and detail read left to right on one line. */
     const icon = view.$(
         '[data-testid="tr-running"] [data-happy-desktop-ui="agent-trace-row-icon"]',
     );
-    expect(icon.bounds().x - (dot.bounds().x + dot.bounds().width)).toBeCloseTo(8, 1);
-    expect(title.bounds().x - (icon.bounds().x + icon.bounds().width)).toBeCloseTo(8, 1);
-    expect(detail.bounds().x - (title.bounds().x + title.bounds().width)).toBeCloseTo(8, 1);
-    /* A running row without a detail renders only dot, glyph, and title. */
+    expect(title.bounds().x).toBeGreaterThan(icon.bounds().x + icon.bounds().width - 0.5);
+    expect(detail.bounds().x).toBeGreaterThan(title.bounds().x + title.bounds().width - 0.5);
+    expect(
+        Math.abs(
+            title.bounds().y +
+                title.bounds().height / 2 -
+                (icon.bounds().y + icon.bounds().height / 2),
+        ),
+    ).toBeLessThanOrEqual(1);
+    /* A running row without a detail renders only its glyph and title. */
     expect(
         view.container.querySelector(
             '[data-testid="tr-subagent"] [data-happy-desktop-ui="agent-trace-row-detail"]',
@@ -242,13 +148,12 @@ it("holds AgentTraceRow geometry, states, icon mapping, and click behavior", asy
         ),
     ).toBeNull();
 
-    /* ---- Settled rows: View trace link with step count -------------------- */
+    /* ---- Settled rows: View traces with the step count --------------------- */
 
-    const completeTitle = view.$(
-        '[data-testid="tr-complete"] [data-happy-desktop-ui="agent-trace-row-title"]',
-    );
-    expect(completeTitle.element.textContent).toBe("View traces");
-    expect(completeTitle.computedStyle("color")).toBe("rgb(43, 172, 204)");
+    expect(
+        view.$('[data-testid="tr-complete"] [data-happy-desktop-ui="agent-trace-row-title"]')
+            .element.textContent,
+    ).toBe("View traces");
     expect(
         view.$('[data-testid="tr-complete"] [data-happy-desktop-ui="agent-trace-row-count"]')
             .element.textContent,
@@ -276,14 +181,16 @@ it("holds AgentTraceRow geometry, states, icon mapping, and click behavior", asy
     (view.$('[data-testid="tr-complete"]').element as HTMLButtonElement).click();
     expect(openedComplete).toBe(2);
 
-    /* ---- Narrow: the mono detail truncates through the flexible middle ---- */
+    /* ---- Narrow: the detail truncates through the flexible middle ---------- */
 
     const narrowDetail = view.$(
-        '[data-testid="tr-narrow"] [data-happy-desktop-ui="agent-trace-row-detail"]',
+        '[data-testid="tr-narrow"] [data-happy-desktop-ui="agent-trace-row-detail"] span',
     );
     expect(narrowDetail.element.scrollWidth, "narrow detail truncates").toBeGreaterThan(
         narrowDetail.element.clientWidth,
     );
+    const narrowRow = view.$('[data-testid="tr-narrow"]');
+    expect(narrowRow.bounds().x + narrowRow.bounds().width).toBeLessThanOrEqual(240);
     expect(
         view.container.querySelector(
             '[data-testid="tr-narrow"] [data-happy-desktop-ui="agent-trace-row-count"]',

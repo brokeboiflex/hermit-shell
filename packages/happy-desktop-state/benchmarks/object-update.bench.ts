@@ -100,14 +100,14 @@ const readOnlySelection: HappyAgentSelection = {
 const cases: readonly BenchmarkCase[] = [
     {
         module: "appearance/appearanceStore",
-        operation: "appearanceSelect",
+        operation: "scrollbarVisibilitySelect",
         minimumChangedReferences: 1,
         create: () => {
-            const store = appearanceStoreCreate({ mode: "light" });
+            const store = appearanceStoreCreate({ scrollbarVisibility: "automatic" });
             return {
                 snapshot: store.get,
-                change: () => store.appearanceSelect("dark"),
-                noChange: () => store.appearanceSelect("light"),
+                change: () => store.scrollbarVisibilitySelect("always"),
+                noChange: () => store.scrollbarVisibilitySelect("automatic"),
                 dispose: () => store[Symbol.dispose](),
             };
         },

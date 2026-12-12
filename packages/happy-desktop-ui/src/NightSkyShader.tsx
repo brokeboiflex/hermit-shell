@@ -349,7 +349,12 @@ export function NightSkyShader(props: NightSkyShaderProps) {
         <canvas
             ref={canvas}
             aria-hidden="true"
-            className={["happy-night-sky-shader", local.className].filter(Boolean).join(" ")}
+            className={[
+                "happy-night-sky-shader pointer-events-none block size-full",
+                local.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="night-sky-shader"
             data-motion={moving ? "full" : "still"}
             data-seed={seed}

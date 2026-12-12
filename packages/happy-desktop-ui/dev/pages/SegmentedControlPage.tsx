@@ -28,6 +28,12 @@ const SCOPE = [
     { value: "team", label: "Team" },
 ];
 
+const ENGINE = [
+    { value: "stable", label: "Stable" },
+    { value: "next", label: "Next", badge: "Experimental" },
+    { value: "legacy", label: "Legacy", disabled: true, title: "No longer offered" },
+];
+
 const CONNECTION = [
     { value: "direct", label: "Direct connection", tag: { label: "New" } },
     { value: "relay", label: "Relay connection", tag: { label: "Older clients" } },
@@ -37,36 +43,51 @@ export function SegmentedControlPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Inline exclusive choice group (2–5 segments): the group is transparent, inactive choices sit directly on the surface, and only the selected choice uses the shared selection fill."
+            summary="Exclusive choice group (2–5 segments): stock shadcn single, outline ToggleGroup, with the toggle's three sizes; the selected segment carries the stock pressed fill."
             title="Segmented control"
         >
             <div className="specimen-grid specimen-grid--sizes">
                 <Specimen
-                    detail="24px high · subheader radio"
+                    detail="size=compact · stock sm 28px toggle"
                     label="Compact"
                     number="SC-00"
                     stage="app"
                 >
                     <div style={{ display: "grid", gap: "8px" }}>
-                        <DimensionRule label="height 24" />
+                        <DimensionRule label="height 28" />
                         <SegmentedControl segments={RANGE} size="compact" value="week" />
                     </div>
                 </Specimen>
-                <Specimen detail="28px high · 12px label" label="Small" number="SC-01" stage="app">
+                <Specimen
+                    detail="size=small · stock sm 28px toggle"
+                    label="Small"
+                    number="SC-01"
+                    stage="app"
+                >
                     <div style={{ display: "grid", gap: "8px" }}>
                         <DimensionRule label="height 28" />
                         <SegmentedControl segments={RANGE} size="small" value="week" />
                     </div>
                 </Specimen>
-                <Specimen detail="36px high · 13px label" label="Medium" number="SC-02" stage="app">
+                <Specimen
+                    detail="size=medium · stock 32px toggle"
+                    label="Medium"
+                    number="SC-02"
+                    stage="app"
+                >
                     <div style={{ display: "grid", gap: "8px" }}>
-                        <DimensionRule label="height 36" />
+                        <DimensionRule label="height 32" />
                         <SegmentedControl segments={RANGE} size="medium" value="week" />
                     </div>
                 </Specimen>
-                <Specimen detail="44px high · 14px label" label="Large" number="SC-03" stage="app">
+                <Specimen
+                    detail="size=large · stock lg 36px toggle"
+                    label="Large"
+                    number="SC-03"
+                    stage="app"
+                >
                     <div style={{ display: "grid", gap: "8px" }}>
-                        <DimensionRule label="height 44" />
+                        <DimensionRule label="height 36" />
                         <SegmentedControl segments={RANGE} size="large" value="week" />
                     </div>
                 </Specimen>
@@ -74,7 +95,7 @@ export function SegmentedControlPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="2 · 3 · 4 segments, equal column widths"
+                    detail="2 · 3 · 4 segments"
                     label="Segment counts"
                     number="SC-04"
                     stage="surface"
@@ -97,7 +118,7 @@ export function SegmentedControlPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="leading icon 14/16/18 by size · 6px gap"
+                    detail="leading icon, sized by the toggle"
                     label="Icon + label"
                     number="SC-05"
                     stage="app"
@@ -119,7 +140,7 @@ export function SegmentedControlPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="only the selected choice carries the shared selection fill"
+                    detail="the selected choice carries the stock pressed fill"
                     label="Selection sweep"
                     number="SC-06"
                     stage="surface"
@@ -142,7 +163,7 @@ export function SegmentedControlPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="fullWidth fills the container · disabled 0.48"
+                    detail="fullWidth shares the container · disabled"
                     label="Full width and disabled"
                     number="SC-07"
                     stage="surface"
@@ -159,7 +180,7 @@ export function SegmentedControlPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="16px badge overlapping the segment's top-right corner · height unchanged"
+                    detail="tag as an outline badge after the label"
                     label="Tags"
                     number="SC-08"
                     stage="surface"
@@ -168,6 +189,20 @@ export function SegmentedControlPage() {
                         <DimensionRule label="height 28" />
                         <SegmentedControl segments={CONNECTION} size="small" value="direct" />
                         <SegmentedControl segments={CONNECTION} size="small" value="relay" />
+                    </div>
+                </Specimen>
+            </div>
+
+            <div className="specimen-grid">
+                <Specimen
+                    detail="inline badge after a label · one disabled segment with a title"
+                    label="Badges and disabled segments"
+                    number="SC-09"
+                    stage="surface"
+                >
+                    <div style={{ display: "grid", gap: "16px", padding: "28px" }}>
+                        <SegmentedControl segments={ENGINE} size="small" value="stable" />
+                        <SegmentedControl segments={ENGINE} value="next" />
                     </div>
                 </Specimen>
             </div>

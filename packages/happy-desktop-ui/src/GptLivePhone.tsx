@@ -1,8 +1,8 @@
+import { PhoneIcon, PhoneOffIcon } from "lucide-react";
 import type { GptLiveSnapshot } from "happy-desktop-state";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
-import { Spinner } from "./Spinner";
-import { Tooltip } from "./Tooltip";
+import { Button } from "./components/ui/button";
+import { Spinner } from "./components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
 
 export interface GptLivePhoneProps {
     state: GptLiveSnapshot;
@@ -10,28 +10,43 @@ export interface GptLivePhoneProps {
     onEnd(): void;
 }
 
-/** The footer call control; voice drafts are reviewed in the existing composer. */
+/**
+ * The footer call control, a stock ghost icon Button in a stock Tooltip that
+ * says what a press does, or what went wrong. Voice drafts are reviewed in the
+ * existing composer.
+ */
 export function GptLivePhone(props: GptLivePhoneProps) {
     const { state } = props;
     const connecting = state.status === "connecting" || state.status === "checking";
     const active = state.status === "active";
     const label = active ? "End voice call" : connecting ? "Cancel voice call" : "Start voice call";
     return (
-        <Tooltip label={state.error ?? label}>
-            <Button
-                aria-label={label}
-                aria-pressed={active}
-                className="happy-gpt-live-phone"
-                data-status={state.status}
-                iconOnly
-                onClick={(event) => {
-                    if (event.isTrusted) (active || connecting ? props.onEnd : props.onStart)();
-                }}
-                size="small"
-                variant="ghost"
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <Button
+                        aria-label={label}
+                        aria-pressed={active}
+                        data-happy-desktop-ui="gpt-live-phone"
+                        data-status={state.status}
+                        onClick={(event) => {
+                            if (event.isTrusted)
+                                (active || connecting ? props.onEnd : props.onStart)();
+                        }}
+                        size="icon-sm"
+                        variant="ghost"
+                    />
+                }
             >
-                {connecting ? <Spinner size={14} /> : <Icon name="call" size={14} />}
-            </Button>
+                {connecting ? (
+                    <Spinner aria-hidden="true" />
+                ) : active ? (
+                    <PhoneOffIcon aria-hidden="true" />
+                ) : (
+                    <PhoneIcon aria-hidden="true" />
+                )}
+            </TooltipTrigger>
+            <TooltipContent>{state.error ?? label}</TooltipContent>
         </Tooltip>
     );
 }

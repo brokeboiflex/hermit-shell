@@ -1,17 +1,28 @@
-import { useState } from "react";
+import { KeyRoundIcon, LockIcon } from "lucide-react";
+import { Fragment, useState } from "react";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
+import { Badge } from "../../components/ui/badge";
+import { Card, CardContent } from "../../components/ui/card";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemFooter,
+    ItemGroup,
+    ItemMedia,
+    ItemSeparator,
+    ItemTitle,
+} from "../../components/ui/item";
 import { EmptyState } from "../../EmptyState";
-import { FormRow } from "../../FormRow";
-import { IconTile } from "../../IconTile";
-import { Spinner } from "../../Spinner";
 import {
     HappyAgentSecretCreateDialog,
     happyAgentSecretCreateDraftValid,
     type HappyAgentSecretCreateDraft,
 } from "./HappyAgentSecretCreateDialog";
-import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
+import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 
 export interface HappyAgentSecretRow {
@@ -107,93 +118,104 @@ export function HappyAgentSecretSettings(props: HappyAgentSecretSettingsProps) {
                 </Banner>
             ) : null}
             <HappyAgentSettingsSection rows="cards">
-                <HappyAgentSettingsGroup>
-                    <FormRow
-                        control={
-                            <Button
-                                disabled={props.unavailable !== undefined}
-                                icon="plus"
-                                onClick={() => {
-                                    setDraft(createDraft());
-                                    setAttempted(false);
-                                    setSubmitError(undefined);
-                                }}
-                                size="small"
-                                title={props.unavailable}
-                                variant="secondary"
-                            >
-                                New secret
-                            </Button>
-                        }
-                        description="Environment variables agents can use. Values can’t be read back."
-                        label="Environment bundles"
-                    />
-                    {props.error || props.loading
-                        ? null
-                        : props.secrets.map((secret) => (
-                              <article
-                                  className="happy-agent-secret"
-                                  data-happy-desktop-ui="happy-agent-secret"
-                                  key={secret.id}
-                              >
-                                  <header className="happy-agent-secret__header">
-                                      <IconTile icon="lock" tone="green" />
-                                      <Box className="happy-agent-secret__identity">
-                                          <span
-                                              className="happy-agent-secret__description"
-                                              data-happy-desktop-ui="happy-agent-secret-description"
+                <Card>
+                    <CardContent>
+                        <ItemGroup aria-label="Environment bundles">
+                            <Item role="listitem">
+                                <ItemMedia variant="icon">
+                                    <KeyRoundIcon />
+                                </ItemMedia>
+                                <ItemContent className="min-w-56">
+                                    <ItemTitle>Environment bundles</ItemTitle>
+                                    <ItemDescription>
+                                        Environment variables agents can use. Values can’t be read
+                                        back.
+                                    </ItemDescription>
+                                </ItemContent>
+                                <ItemActions>
+                                    <Button
+                                        disabled={props.unavailable !== undefined}
+                                        icon="plus"
+                                        onClick={() => {
+                                            setDraft(createDraft());
+                                            setAttempted(false);
+                                            setSubmitError(undefined);
+                                        }}
+                                        size="small"
+                                        title={props.unavailable}
+                                        variant="secondary"
+                                    >
+                                        New secret
+                                    </Button>
+                                </ItemActions>
+                            </Item>
+                            {props.error || props.loading
+                                ? null
+                                : props.secrets.map((secret) => (
+                                      <Fragment key={secret.id}>
+                                          <ItemSeparator />
+                                          <Item
+                                              data-happy-desktop-ui="happy-agent-secret"
+                                              role="listitem"
                                           >
-                                              {secret.description}
-                                          </span>
-                                          <span
-                                              className="happy-agent-secret__updated"
-                                              data-happy-desktop-ui="happy-agent-secret-updated"
-                                          >
-                                              Updated {secret.updatedAt}
-                                          </span>
-                                      </Box>
-                                      <Box className="happy-agent-secret__badges">
-                                          <HappyAgentSettingsStatus
-                                              label={[
-                                                  secret.managed ? "Managed" : undefined,
-                                                  secret.availableToAgents
-                                                      ? "All agents"
-                                                      : "Scoped",
-                                              ]
-                                                  .filter(Boolean)
-                                                  .join(" · ")}
-                                              variant={
-                                                  secret.availableToAgents ? "success" : "neutral"
-                                              }
-                                          />
-                                      </Box>
-                                  </header>
-                                  <Box
-                                      aria-label="Environment variables"
-                                      className="happy-agent-secret__variables"
-                                  >
-                                      {secret.environmentVariables.map((name) => (
-                                          <code
-                                              className="happy-agent-secret__variable"
-                                              data-happy-desktop-ui="happy-agent-secret-variable"
-                                              key={name}
-                                          >
-                                              {name}
-                                          </code>
-                                      ))}
-                                  </Box>
-                              </article>
-                          ))}
-                </HappyAgentSettingsGroup>
+                                              <ItemMedia variant="icon">
+                                                  <LockIcon />
+                                              </ItemMedia>
+                                              <ItemContent className="min-w-56">
+                                                  <ItemTitle data-happy-desktop-ui="happy-agent-secret-description">
+                                                      {secret.description}
+                                                  </ItemTitle>
+                                                  <ItemDescription data-happy-desktop-ui="happy-agent-secret-updated">
+                                                      Updated {secret.updatedAt}
+                                                  </ItemDescription>
+                                              </ItemContent>
+                                              <ItemActions>
+                                                  <HappyAgentSettingsStatus
+                                                      label={[
+                                                          secret.managed ? "Managed" : undefined,
+                                                          secret.availableToAgents
+                                                              ? "All agents"
+                                                              : "Scoped",
+                                                      ]
+                                                          .filter(Boolean)
+                                                          .join(" · ")}
+                                                      variant={
+                                                          secret.availableToAgents
+                                                              ? "success"
+                                                              : "neutral"
+                                                      }
+                                                  />
+                                              </ItemActions>
+                                              <ItemFooter>
+                                                  <div
+                                                      aria-label="Environment variables"
+                                                      className="flex flex-wrap gap-1"
+                                                      role="list"
+                                                  >
+                                                      {secret.environmentVariables.map((name) => (
+                                                          <Badge
+                                                              data-happy-desktop-ui="happy-agent-secret-variable"
+                                                              key={name}
+                                                              role="listitem"
+                                                              variant="secondary"
+                                                          >
+                                                              <code>{name}</code>
+                                                          </Badge>
+                                                      ))}
+                                                  </div>
+                                              </ItemFooter>
+                                          </Item>
+                                      </Fragment>
+                                  ))}
+                        </ItemGroup>
+                    </CardContent>
+                </Card>
                 {props.error ? (
                     <Banner tone="danger" title="Secrets unavailable">
                         {props.error}
                     </Banner>
                 ) : props.loading ? (
-                    <Box className="happy-agent-settings__pending">
-                        <Spinner size={16} />
-                        <span>Reading secrets…</span>
-                    </Box>
+                    <HappyAgentSettingsPending label="Reading secrets…" />
                 ) : props.secrets.length === 0 ? (
                     <EmptyState
                         description="Create a write-only environment bundle for agents on this Hermit Agent."

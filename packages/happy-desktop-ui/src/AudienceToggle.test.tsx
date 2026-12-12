@@ -2,7 +2,7 @@ import { useState } from "react";
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/audience-toggle.css";
+import "./styles.css";
 import { AudienceToggle, type AudienceValue } from "./AudienceToggle";
 import { createRenderer } from "./testing";
 
@@ -31,8 +31,7 @@ it("renders the current audience as a compact text control with the alternate sh
     await view.ready();
     for (const testid of ["audience-people", "audience-agents"]) {
         const root = view.$(`[data-testid="${testid}"]`);
-        expect(root.computedStyle("display")).toBe("inline-flex");
-        expect(root.bounds().height).toBe(20);
+        expect(root.element.tagName).toBe("BUTTON");
         expect(root.element.textContent).toBe(
             testid === "audience-people" ? "Talk to people" : "Talk to agents",
         );
@@ -41,7 +40,9 @@ it("renders the current audience as a compact text control with the alternate sh
                 ? "Shift+Tab switches to talk to agents"
                 : "Shift+Tab switches to talk to people",
         );
-        expect(root.computedStyle("opacity")).toBe("0.5");
+        expect(root.element.getAttribute("aria-label")).toBe(
+            testid === "audience-people" ? "Switch to talk to agents" : "Switch to talk to people",
+        );
         expect(root.element.querySelector("svg")).toBeNull();
         const labelInk = await root.visibleMetrics();
         expect(labelInk.pixelCount).toBeGreaterThan(0);
@@ -53,11 +54,12 @@ it("renders the current audience as a compact text control with the alternate sh
         "agents",
     );
     expect(view.$('[data-testid="audience-disabled"]').element).toBeDisabled();
+    // Hovering the control does not move or resize it.
     const people = view.$('[data-testid="audience-people"]');
+    const resting = people.bounds();
     await userEvent.hover(people.element);
     for (const animation of people.element.getAnimations()) animation.finish();
-    expect(people.computedStyle("opacity")).toBe("1");
-    expect(people.computedStyle("text-decoration-line")).toBe("none");
+    expect(people.bounds()).toEqual(resting);
     await view.screenshot("AudienceToggle.test");
 });
 

@@ -13,15 +13,50 @@ import {
     useExtension,
     useExtensionState,
 } from "@blocknote/react";
-import { useState, type ReactNode } from "react";
+import {
+    BoldIcon,
+    CheckIcon,
+    CodeIcon,
+    ExternalLinkIcon,
+    GripVerticalIcon,
+    Heading1Icon,
+    Heading2Icon,
+    Heading3Icon,
+    ItalicIcon,
+    LinkIcon,
+    ListIcon,
+    ListOrderedIcon,
+    ListTodoIcon,
+    type LucideIcon,
+    PencilIcon,
+    PlusIcon,
+    SeparatorHorizontalIcon,
+    SquareCodeIcon,
+    StrikethroughIcon,
+    TextQuoteIcon,
+    TypeIcon,
+    XIcon,
+} from "lucide-react";
+import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { Button } from "./components/ui/button";
+import { ButtonGroup } from "./components/ui/button-group";
+import { Card, CardContent } from "./components/ui/card";
+import { Command, CommandItem, CommandList } from "./components/ui/command";
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupButton,
+    InputGroupInput,
+} from "./components/ui/input-group";
+import { Kbd } from "./components/ui/kbd";
+import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
 import { commandShortcut, type KeyboardShortcut } from "./keyboardShortcut";
-import { Tooltip } from "./Tooltip";
-import { Octicon, type OcticonName } from "./vectorIcons/VectorIcon";
 
 /*
- * The editor's own menus, drawn in the house style. BlockNote positions them
- * and says what they act on; everything the reader sees and presses is here,
- * with glyphs from the house icon fonts.
+ * The editor's own menus, as stock shadcn compositions. BlockNote positions
+ * them and says what they act on; everything the reader sees and presses is
+ * here, with lucide glyphs.
  */
 
 /** A slash-menu entry: one kind of block, with its glyph. */
@@ -34,34 +69,39 @@ export type DocumentSlashMenuItem = DefaultReactSuggestionItem & { readonly key:
 const SLASH_BLOCKS: readonly {
     readonly key: string;
     readonly title: string;
-    readonly icon: OcticonName;
+    readonly icon: LucideIcon;
     readonly aliases: readonly string[];
 }[] = [
-    { key: "paragraph", title: "Text", icon: "typography", aliases: ["paragraph", "p"] },
-    { key: "heading", title: "Heading 1", icon: "heading", aliases: ["h1", "title"] },
-    { key: "heading_2", title: "Heading 2", icon: "heading", aliases: ["h2", "subtitle"] },
-    { key: "heading_3", title: "Heading 3", icon: "heading", aliases: ["h3"] },
+    { key: "paragraph", title: "Text", icon: TypeIcon, aliases: ["paragraph", "p"] },
+    { key: "heading", title: "Heading 1", icon: Heading1Icon, aliases: ["h1", "title"] },
+    { key: "heading_2", title: "Heading 2", icon: Heading2Icon, aliases: ["h2", "subtitle"] },
+    { key: "heading_3", title: "Heading 3", icon: Heading3Icon, aliases: ["h3"] },
     {
         key: "bullet_list",
         title: "Bulleted list",
-        icon: "list-unordered",
+        icon: ListIcon,
         aliases: ["ul", "bullet", "list"],
     },
     {
         key: "numbered_list",
         title: "Numbered list",
-        icon: "list-ordered",
+        icon: ListOrderedIcon,
         aliases: ["ol", "numbered", "list"],
     },
     {
         key: "check_list",
         title: "Checklist",
-        icon: "tasklist",
+        icon: ListTodoIcon,
         aliases: ["todo", "task", "checkbox"],
     },
-    { key: "quote", title: "Quote", icon: "quote", aliases: ["blockquote"] },
-    { key: "code_block", title: "Code", icon: "code", aliases: ["code block", "pre"] },
-    { key: "divider", title: "Divider", icon: "horizontal-rule", aliases: ["hr", "rule", "line"] },
+    { key: "quote", title: "Quote", icon: TextQuoteIcon, aliases: ["blockquote"] },
+    { key: "code_block", title: "Code", icon: SquareCodeIcon, aliases: ["code block", "pre"] },
+    {
+        key: "divider",
+        title: "Divider",
+        icon: SeparatorHorizontalIcon,
+        aliases: ["hr", "rule", "line"],
+    },
 ];
 
 /** The slash menu's entries, made from BlockNote's own block actions. */
@@ -71,112 +111,98 @@ export function documentSlashMenuItems(
     return SLASH_BLOCKS.flatMap((block) => {
         const action = defaults.find((item) => item.key === block.key);
         if (action === undefined) return [];
+        const Glyph = block.icon;
         return [
             {
                 key: block.key,
                 title: block.title,
                 aliases: [...block.aliases],
                 onItemClick: action.onItemClick,
-                icon: <Octicon name={block.icon} size={16} />,
+                icon: <Glyph />,
             },
         ];
     });
 }
 
-/** The menu `/` opens at the caret: the kinds of block to turn this line into. */
+/** Pressing a menu or bar control never takes the caret or the selection out of the text. */
+function caretKeep(event: MouseEvent) {
+    event.preventDefault();
+}
+
+/**
+ * The menu `/` opens at the caret: the kinds of block to turn this line into.
+ *
+ * shadcn's Command filling a Card edge to edge (the card example's full-bleed
+ * content: `pt-0` on the card, `-mb-(--card-spacing) px-0` on its content), so
+ * the menu is one popover surface inside the card's ring. The caret stays in
+ * the text, where the block is made, so the arrow keys reach BlockNote, which
+ * says which entry is selected; the Command shows that entry rather than
+ * tracking its own.
+ */
 export function DocumentSlashMenu(props: SuggestionMenuProps<DocumentSlashMenuItem>) {
+    const selected =
+        props.selectedIndex === undefined ? "" : (props.items[props.selectedIndex]?.key ?? "");
     return (
-        <div
-            className="happy-document-editor__menu"
-            data-happy-desktop-ui="document-editor-slash-menu"
-        >
-            <div className="happy-document-editor__menu-list">
-                <div
-                    className="happy-document-editor__menu-rows"
+        <Card className="w-56 pt-0" data-happy-desktop-ui="document-editor-slash-menu" size="sm">
+            <CardContent className="-mb-(--card-spacing) px-0">
+                <Command
+                    /* The editor names this menu as the one it controls. */
                     id="bn-suggestion-menu"
-                    role="listbox"
+                    shouldFilter={false}
+                    value={selected}
                 >
-                    {props.items.map((item, index) => {
-                        const selected = index === props.selectedIndex;
-                        return (
-                            <button
-                                aria-selected={selected}
-                                className="happy-document-editor__menu-item"
-                                data-selected={selected ? "" : undefined}
-                                id={`bn-suggestion-menu-item-${String(index)}`}
+                    <CommandList>
+                        {props.items.map((item, index) => (
+                            <CommandItem
                                 key={item.key}
-                                onClick={() => props.onItemClick?.(item)}
-                                // The caret stays in the text, where the block is
-                                // made; the arrow keys move the selection here.
-                                onMouseDown={(event) => event.preventDefault()}
-                                ref={
-                                    selected
-                                        ? (element) => element?.scrollIntoView({ block: "nearest" })
-                                        : undefined
-                                }
-                                role="option"
-                                tabIndex={-1}
-                                type="button"
+                                onMouseDown={caretKeep}
+                                onSelect={() => props.onItemClick?.(item)}
+                                ref={(element: HTMLDivElement | null) => {
+                                    if (element === null) return;
+                                    // The editor points assistive technology at the
+                                    // active entry by BlockNote's own id for it.
+                                    element.id = `bn-suggestion-menu-item-${String(index)}`;
+                                    if (index === props.selectedIndex)
+                                        element.scrollIntoView({ block: "nearest" });
+                                }}
+                                value={item.key}
                             >
-                                <span className="happy-document-editor__menu-icon">
-                                    {item.icon}
-                                </span>
-                                <span className="happy-document-editor__menu-label">
-                                    {item.title}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-        </div>
+                                {item.icon}
+                                <span>{item.title}</span>
+                            </CommandItem>
+                        ))}
+                    </CommandList>
+                </Command>
+            </CardContent>
+        </Card>
     );
 }
 
-/** One square, icon-only control on a floating editor bar. */
-function BarButton(props: {
+/** A control's name, and its chord when it has one, in a stock Tooltip. */
+function Tip(props: {
     label: string;
     shortcut?: KeyboardShortcut;
-    icon: OcticonName;
-    pressed?: boolean;
-    onPress: () => void;
-    placement?: "top" | "bottom";
-    "data-testid"?: string;
+    side?: "top" | "bottom";
+    trigger: ReactElement;
+    children: ReactNode;
 }) {
     return (
-        <Tooltip
-            label={props.label}
-            placement={props.placement ?? "top"}
-            {...(props.shortcut ? { shortcut: props.shortcut } : {})}
-        >
-            <button
-                aria-keyshortcuts={props.shortcut?.aria}
-                aria-label={props.label}
-                aria-pressed={props.pressed}
-                className="happy-document-editor__bar-button"
-                data-testid={props["data-testid"]}
-                onClick={props.onPress}
-                // Pressing a bar button never takes the caret or the selection
-                // out of the text it acts on.
-                onMouseDown={(event) => event.preventDefault()}
-                type="button"
-            >
-                <Octicon name={props.icon} size={16} />
-            </button>
+        <Tooltip>
+            <TooltipTrigger render={props.trigger}>{props.children}</TooltipTrigger>
+            <TooltipContent side={props.side ?? "top"}>
+                {props.label}
+                {props.shortcut ? <Kbd>{props.shortcut.caps}</Kbd> : null}
+            </TooltipContent>
         </Tooltip>
     );
 }
 
-/** A bar, and the field that replaces its buttons while a link is being written. */
+/** A floating bar over the text: one raised card. */
 function Bar(props: { children: ReactNode; testId: string }) {
     return (
-        <div
-            className="happy-document-editor__bar"
-            data-happy-desktop-ui="document-editor-bar"
-            data-testid={props.testId}
-        >
-            {props.children}
-        </div>
+        <Card data-happy-desktop-ui="document-editor-bar" data-testid={props.testId} size="sm">
+            <CardContent className="flex items-center gap-2">{props.children}</CardContent>
+        </Card>
     );
 }
 
@@ -186,58 +212,68 @@ function LinkField(props: {
     onCancel: () => void;
 }) {
     const [url, setUrl] = useState(props.initial);
+    const apply = () => {
+        const trimmed = url.trim();
+        if (trimmed.length > 0) props.onApply(trimmed);
+    };
     return (
         <form
-            className="happy-document-editor__link-form"
             onSubmit={(event) => {
                 event.preventDefault();
-                const trimmed = url.trim();
-                if (trimmed.length > 0) props.onApply(trimmed);
+                apply();
             }}
         >
-            <input
-                aria-label="Link address"
-                autoFocus
-                className="happy-document-editor__link-field"
-                data-testid="document-editor-link-field"
-                onChange={(event) => setUrl(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                    if (event.key !== "Escape") return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    props.onCancel();
-                }}
-                placeholder="Paste or type a link"
-                spellCheck={false}
-                type="url"
-                value={url}
-            />
-            <BarButton
-                icon="check"
-                label="Apply link"
-                onPress={() => {
-                    const trimmed = url.trim();
-                    if (trimmed.length > 0) props.onApply(trimmed);
-                }}
-                placement="bottom"
-            />
+            <InputGroup className="w-60">
+                <InputGroupInput
+                    aria-label="Link address"
+                    autoFocus
+                    data-testid="document-editor-link-field"
+                    onChange={(event) => setUrl(event.currentTarget.value)}
+                    onKeyDown={(event) => {
+                        if (event.key !== "Escape") return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        props.onCancel();
+                    }}
+                    placeholder="Paste or type a link"
+                    spellCheck={false}
+                    type="url"
+                    value={url}
+                />
+                <InputGroupAddon align="inline-end">
+                    <Tip
+                        label="Apply link"
+                        side="bottom"
+                        trigger={
+                            <InputGroupButton
+                                aria-label="Apply link"
+                                onClick={apply}
+                                onMouseDown={caretKeep}
+                                size="icon-xs"
+                            />
+                        }
+                    >
+                        <CheckIcon />
+                    </Tip>
+                </InputGroupAddon>
+            </InputGroup>
         </form>
     );
 }
 
 const TEXT_STYLES = [
-    { style: "bold", icon: "bold", label: "Bold", shortcut: commandShortcut("b") },
-    { style: "italic", icon: "italic", label: "Italic", shortcut: commandShortcut("i") },
+    { style: "bold", icon: BoldIcon, label: "Bold", shortcut: commandShortcut("b") },
+    { style: "italic", icon: ItalicIcon, label: "Italic", shortcut: commandShortcut("i") },
     {
         style: "strike",
-        icon: "strikethrough",
+        icon: StrikethroughIcon,
         label: "Strikethrough",
         shortcut: commandShortcut("s", { shift: true }),
     },
-    { style: "code", icon: "code", label: "Code", shortcut: commandShortcut("e") },
+    { style: "code", icon: CodeIcon, label: "Code", shortcut: commandShortcut("e") },
 ] as const satisfies readonly {
     style: string;
-    icon: OcticonName;
+    icon: LucideIcon;
     label: string;
     shortcut: KeyboardShortcut;
 }[];
@@ -246,7 +282,11 @@ const LINK_SHORTCUT = commandShortcut("k");
 
 type TextStyle = (typeof TEXT_STYLES)[number]["style"];
 
-/** The bar over selected text: bold, italic, struck through, code, and a link. */
+/**
+ * The bar over selected text: bold, italic, struck through, code, and a link.
+ * A stock ToggleGroup, as its demo draws the same marks; each mark is pressed
+ * while the selection carries it.
+ */
 export function DocumentFormattingToolbar() {
     const editor = useBlockNoteEditor();
     const state = useEditorState({
@@ -280,28 +320,58 @@ export function DocumentFormattingToolbar() {
                 />
             </Bar>
         );
+    const pressed = [
+        ...TEXT_STYLES.filter((entry) => state[entry.style]).map((entry) => entry.style),
+        ...(state.link.length > 0 ? ["link"] : []),
+    ];
     return (
         <Bar testId="document-editor-formatting-bar">
-            {TEXT_STYLES.map((entry) => (
-                <BarButton
-                    data-testid={`document-editor-${entry.style}`}
-                    icon={entry.icon}
-                    key={entry.style}
-                    label={entry.label}
-                    shortcut={entry.shortcut}
-                    onPress={() => editor.toggleStyles({ [entry.style]: true })}
-                    pressed={state[entry.style]}
-                />
-            ))}
-            <span className="happy-document-editor__bar-rule" />
-            <BarButton
-                data-testid="document-editor-link"
-                icon="link"
-                label="Link"
-                shortcut={LINK_SHORTCUT}
-                onPress={() => setLinking(true)}
-                pressed={state.link.length > 0}
-            />
+            <ToggleGroup
+                aria-label="Text style"
+                multiple
+                size="sm"
+                value={pressed}
+                variant="outline"
+            >
+                {TEXT_STYLES.map((entry) => {
+                    const Glyph = entry.icon;
+                    return (
+                        <Tip
+                            key={entry.style}
+                            label={entry.label}
+                            shortcut={entry.shortcut}
+                            trigger={
+                                <ToggleGroupItem
+                                    aria-keyshortcuts={entry.shortcut.aria}
+                                    aria-label={entry.label}
+                                    data-testid={`document-editor-${entry.style}`}
+                                    onClick={() => editor.toggleStyles({ [entry.style]: true })}
+                                    onMouseDown={caretKeep}
+                                    value={entry.style}
+                                />
+                            }
+                        >
+                            <Glyph />
+                        </Tip>
+                    );
+                })}
+                <Tip
+                    label="Link"
+                    shortcut={LINK_SHORTCUT}
+                    trigger={
+                        <ToggleGroupItem
+                            aria-keyshortcuts={LINK_SHORTCUT.aria}
+                            aria-label="Link"
+                            data-testid="document-editor-link"
+                            onClick={() => setLinking(true)}
+                            onMouseDown={caretKeep}
+                            value="link"
+                        />
+                    }
+                >
+                    <LinkIcon />
+                </Tip>
+            </ToggleGroup>
         </Bar>
     );
 }
@@ -333,36 +403,65 @@ export function DocumentLinkToolbar(props: LinkToolbarProps) {
         );
     return (
         <Bar testId="document-editor-link-bar">
-            <a
-                className="happy-document-editor__bar-url"
-                href={props.url}
-                rel="noreferrer"
-                target="_blank"
-                title={props.url}
+            <Button
+                className="max-w-60"
+                nativeButton={false}
+                render={<a href={props.url} rel="noreferrer" target="_blank" title={props.url} />}
+                size="sm"
+                variant="link"
             >
-                {props.url}
-            </a>
-            <BarButton
-                icon="link-external"
-                label="Open link"
-                onPress={() => window.open(props.url, "_blank", "noopener,noreferrer")}
-            />
-            <BarButton
-                icon="pencil"
-                label="Edit link"
-                onPress={() => {
-                    props.setToolbarPositionFrozen?.(true);
-                    setEditing(true);
-                }}
-            />
-            <BarButton
-                icon="x"
-                label="Remove link"
-                onPress={() => {
-                    links.deleteLink(props.range.from);
-                    props.setToolbarOpen?.(false);
-                }}
-            />
+                <span className="truncate">{props.url}</span>
+            </Button>
+            <ButtonGroup aria-label="Link">
+                <Tip
+                    label="Open link"
+                    trigger={
+                        <Button
+                            aria-label="Open link"
+                            onClick={() => window.open(props.url, "_blank", "noopener,noreferrer")}
+                            onMouseDown={caretKeep}
+                            size="icon-sm"
+                            variant="outline"
+                        />
+                    }
+                >
+                    <ExternalLinkIcon />
+                </Tip>
+                <Tip
+                    label="Edit link"
+                    trigger={
+                        <Button
+                            aria-label="Edit link"
+                            onClick={() => {
+                                props.setToolbarPositionFrozen?.(true);
+                                setEditing(true);
+                            }}
+                            onMouseDown={caretKeep}
+                            size="icon-sm"
+                            variant="outline"
+                        />
+                    }
+                >
+                    <PencilIcon />
+                </Tip>
+                <Tip
+                    label="Remove link"
+                    trigger={
+                        <Button
+                            aria-label="Remove link"
+                            onClick={() => {
+                                links.deleteLink(props.range.from);
+                                props.setToolbarOpen?.(false);
+                            }}
+                            onMouseDown={caretKeep}
+                            size="icon-sm"
+                            variant="outline"
+                        />
+                    }
+                >
+                    <XIcon />
+                </Tip>
+            </ButtonGroup>
         </Bar>
     );
 }
@@ -388,30 +487,27 @@ export function DocumentSideMenu() {
         suggestionMenu.openSuggestionMenu("/");
     };
     return (
-        <div
-            className="happy-document-editor__side-menu"
-            data-happy-desktop-ui="document-editor-side-menu"
-        >
-            <button
+        <div className="flex items-center pr-1" data-happy-desktop-ui="document-editor-side-menu">
+            <Button
                 aria-label="Add a block"
-                className="happy-document-editor__side-button"
                 data-testid="document-editor-add-block"
                 onClick={add}
-                type="button"
+                size="icon-xs"
+                variant="ghost"
             >
-                <Octicon name="plus" size={16} />
-            </button>
-            <button
+                <PlusIcon />
+            </Button>
+            <Button
                 aria-label="Drag to move"
-                className="happy-document-editor__side-button"
                 data-testid="document-editor-drag-block"
                 draggable
                 onDragEnd={sideMenu.blockDragEnd}
                 onDragStart={(event) => sideMenu.blockDragStart(event, block)}
-                type="button"
+                size="icon-xs"
+                variant="ghost"
             >
-                <Octicon name="grabber" size={16} />
-            </button>
+                <GripVerticalIcon />
+            </Button>
         </div>
     );
 }

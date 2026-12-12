@@ -2,8 +2,19 @@ import type {
     HappyAgentCommandShortcutId,
     HappyAgentCommandShortcutsSnapshot,
 } from "happy-desktop-state";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { PlusIcon, TerminalIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { FieldGroup } from "./components/ui/field";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
+import { Spinner } from "./components/ui/spinner";
 import { MenuButton } from "./MenuButton";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
@@ -23,74 +34,110 @@ export interface ProjectCommandShortcutsProps {
     readonly onEditorClose: () => void;
 }
 
-/** A workspace's task-file commands and their editor; execution and persistence belong to the caller. */
+/**
+ * A workspace's task-file commands and their editor; execution and persistence
+ * belong to the caller. Composed as shadcn's Item docs compose a list: a
+ * heading row with a ghost add Button, then one Item per command (terminal
+ * glyph, name, the command itself, and ItemActions holding Run and the
+ * edit/remove menu). The editor is a stock Dialog (Modal) with a FieldGroup.
+ */
 export function ProjectCommandShortcuts(props: ProjectCommandShortcutsProps) {
     const { shortcuts, draft, problem } = props.snapshot;
     return (
         <section
-            className="happy-command-shortcuts"
             aria-label={
                 props.unavailable ? `Project shortcuts. ${props.unavailable}` : "Project shortcuts"
             }
+            className="flex min-w-0 flex-col gap-1"
             data-happy-desktop-ui="project-command-shortcuts"
         >
-            <div className="happy-command-shortcuts__heading">
+            <div className="flex min-h-7 items-center justify-between gap-2 px-(--happy-panel-row-padding) text-sm text-muted-foreground">
                 <span>Shortcuts</span>
                 <Button
                     aria-label="Add shortcut"
-                    icon="plus"
-                    iconOnly
                     onClick={props.onCreate}
-                    size="small"
+                    size="icon-sm"
                     variant="ghost"
-                />
-            </div>
-            {problem ? <p className="happy-command-shortcuts__problem">{problem}</p> : null}
-            {shortcuts.map((shortcut) => (
-                <div className="happy-command-shortcuts__row" key={shortcut.id}>
-                    <button
-                        className="happy-command-shortcuts__run"
-                        disabled={props.unavailable !== undefined}
-                        onClick={() => props.onRun(shortcut.id)}
-                        title={props.unavailable ?? shortcut.command}
-                        type="button"
-                    >
-                        <Icon name="terminal" size={16} />
-                        <span>{shortcut.name}</span>
-                    </button>
-                    <MenuButton
-                        align="end"
-                        icon="more"
-                        items={[
-                            { kind: "item", id: "edit", label: "Edit shortcut", icon: "edit" },
-                            {
-                                kind: "item",
-                                id: "remove",
-                                label: "Remove shortcut",
-                                icon: "trash",
-                                danger: true,
-                            },
-                        ]}
-                        label={`Options for ${shortcut.name}`}
-                        onSelect={(id) =>
-                            id === "edit" ? props.onEdit(shortcut.id) : props.onRemove(shortcut.id)
-                        }
-                        overlay
-                        size="small"
-                        variant="ghost"
-                    />
-                </div>
-            ))}
-            {shortcuts.length === 0 ? (
-                <button
-                    className="happy-command-shortcuts__run"
-                    onClick={props.onCreate}
-                    type="button"
                 >
-                    <Icon name="terminal" size={16} />
-                    <span>Add a command</span>
-                </button>
+                    <PlusIcon />
+                </Button>
+            </div>
+            {problem ? (
+                <p className="px-(--happy-panel-row-padding) text-xs text-muted-foreground">
+                    {problem}
+                </p>
             ) : null}
+            <ItemGroup>
+                {shortcuts.map((shortcut) => (
+                    <Item key={shortcut.id} size="sm">
+                        <ItemMedia variant="icon">
+                            <TerminalIcon />
+                        </ItemMedia>
+                        <ItemContent className="min-w-0">
+                            <ItemTitle>{shortcut.name}</ItemTitle>
+                            <ItemDescription title={shortcut.command}>
+                                {shortcut.command}
+                            </ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                            <Button
+                                aria-label={`Run ${shortcut.name}`}
+                                disabled={props.unavailable !== undefined}
+                                onClick={() => props.onRun(shortcut.id)}
+                                size="sm"
+                                title={props.unavailable ?? shortcut.command}
+                                variant="outline"
+                            >
+                                Run
+                            </Button>
+                            <MenuButton
+                                align="end"
+                                icon="more"
+                                items={[
+                                    {
+                                        kind: "item",
+                                        id: "edit",
+                                        label: "Edit shortcut",
+                                        icon: "edit",
+                                    },
+                                    {
+                                        kind: "item",
+                                        id: "remove",
+                                        label: "Remove shortcut",
+                                        icon: "trash",
+                                        danger: true,
+                                    },
+                                ]}
+                                label={`Options for ${shortcut.name}`}
+                                onSelect={(id) =>
+                                    id === "edit"
+                                        ? props.onEdit(shortcut.id)
+                                        : props.onRemove(shortcut.id)
+                                }
+                                overlay
+                                size="small"
+                                variant="ghost"
+                            />
+                        </ItemActions>
+                    </Item>
+                ))}
+                {shortcuts.length === 0 ? (
+                    <Item size="sm">
+                        <ItemMedia variant="icon">
+                            <TerminalIcon />
+                        </ItemMedia>
+                        <ItemContent>
+                            <ItemTitle>No shortcuts yet</ItemTitle>
+                            <ItemDescription>Save a command to run it from here.</ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                            <Button onClick={props.onCreate} size="sm" variant="outline">
+                                Add
+                            </Button>
+                        </ItemActions>
+                    </Item>
+                ) : null}
+            </ItemGroup>
             {draft ? (
                 <WindowOverlay>
                     <ModalOverlay onEscape={props.onEditorClose}>
@@ -99,16 +146,17 @@ export function ProjectCommandShortcuts(props: ProjectCommandShortcutsProps) {
                             onClose={props.onEditorClose}
                             footer={
                                 <>
-                                    <Button onClick={props.onEditorClose} variant="ghost">
+                                    <Button onClick={props.onEditorClose} variant="outline">
                                         Cancel
                                     </Button>
-                                    <Button loading={draft.saving} onClick={props.onSave}>
+                                    <Button disabled={draft.saving} onClick={props.onSave}>
+                                        {draft.saving ? <Spinner data-icon="inline-start" /> : null}
                                         Save shortcut
                                     </Button>
                                 </>
                             }
                         >
-                            <div className="happy-command-shortcuts__form">
+                            <FieldGroup>
                                 <TextField
                                     autoFocus
                                     fullWidth
@@ -128,7 +176,7 @@ export function ProjectCommandShortcuts(props: ProjectCommandShortcutsProps) {
                                     error={draft.error}
                                     hint="Saved in .vscode/tasks.json. Runs in the active workspace; output opens in a terminal."
                                 />
-                            </div>
+                            </FieldGroup>
                         </Modal>
                     </ModalOverlay>
                 </WindowOverlay>

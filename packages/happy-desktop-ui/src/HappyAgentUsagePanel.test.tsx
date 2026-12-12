@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import type { HappyAgentSessionUsage } from "happy-desktop-state";
 import "./theme.css";
-import "./styles/happy-agent-usage.css";
 import { HappyAgentUsagePanel } from "./HappyAgentUsagePanel";
 import { createRenderer } from "./testing";
 
@@ -82,9 +81,8 @@ it("renders per-model token/cost rows, totals, context, and quota windows", asyn
         '[data-testid="u"] [data-happy-desktop-ui="happy-agent-usage-quota-window"]',
     );
     expect(windows.length).toBe(2);
-    expect(
-        view.container.querySelector(".happy-agent-usage__quota-fill[data-full]"),
-    ).not.toBeNull();
+    expect([...windows].map((window) => window.hasAttribute("data-full"))).toContain(true);
+    expect([...windows].filter((window) => window.hasAttribute("data-full"))).toHaveLength(1);
 }, 120_000);
 
 it("shows loading and error states without a snapshot", async () => {

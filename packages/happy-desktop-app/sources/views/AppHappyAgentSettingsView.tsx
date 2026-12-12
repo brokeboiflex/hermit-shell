@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { useTheme } from "shadcn-theme-provider";
 import type {
     AppearanceStore,
     HappyAgentAttentionStore,
@@ -97,6 +98,7 @@ import {
     type HappyAgentSecretRow,
     type HappyAgentSettingsCategory,
     type HappyAgentStateDocument,
+    themePaletteOf,
 } from "happy-desktop-ui";
 import { chatWallpaperImageRead } from "../chatWallpaperImage";
 import { AppBibleSettings } from "../components/AppBibleSettings";
@@ -448,6 +450,8 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
         props.appearance.get,
         props.appearance.get,
     );
+    // Mode and palette belong to shadcn-theme-provider's ThemeProvider.
+    const theme = useTheme();
     const experimentsStore = props.experiments ?? experimentsStoreNoop;
     const gptLiveStore = props.gptLive ?? gptLiveStoreNoop;
     const gptLive = useSyncExternalStore(
@@ -1104,7 +1108,14 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                               }
                             : {})}
                         documents={stateDocuments({
-                            appearance,
+                            appearance: {
+                                theme: {
+                                    mode: theme.mode,
+                                    palette: theme.palette,
+                                    resolvedMode: theme.resolvedMode,
+                                },
+                                ...appearance,
+                            },
                             experiments,
                             happyIntegration,
                             instructions,
@@ -1360,7 +1371,6 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                 />
             ) : (
                 <HappyAgentGeneralSettings
-                    appearanceModes={props.appearance.supportedModes}
                     desktopUpdate={props.update}
                     onDesktopUpdateApply={props.onUpdateApply}
                     {...(props.daemon
@@ -1374,7 +1384,8 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                               onPreviewUpdatesChange: props.settings.previewUpdatesUpdate,
                           }
                         : {})}
-                    appearance={appearance.mode}
+                    appearance={theme.mode}
+                    palette={themePaletteOf(theme.palette)}
                     {...(defaultMenus
                         ? {
                               defaultModel: {
@@ -1411,7 +1422,8 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                           }
                         : {})}
                     loading={models.type !== "ready" && models.type !== "error"}
-                    onAppearanceChange={(mode) => props.appearance.appearanceSelect(mode)}
+                    onAppearanceChange={theme.setMode}
+                    onPaletteChange={theme.setPalette}
                     {...(props.statusBar
                         ? {
                               statusBar: {

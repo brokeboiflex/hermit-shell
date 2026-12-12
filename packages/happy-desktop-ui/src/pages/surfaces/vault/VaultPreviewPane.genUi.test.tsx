@@ -89,8 +89,8 @@ it("draws a Gen UI vault app from its render document and runs its actions throu
     expect(drawn).not.toBeNull();
     expect(drawn?.textContent).toContain("Release 2.41");
     /* The vault host runs copy but has no chat, so message buttons stay unavailable. */
-    const ship = [...view.container.querySelectorAll<HTMLButtonElement>(".gen-ui-button")].find(
-        (button) => button.textContent?.includes("Ship it"),
+    const ship = [...(drawn?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) =>
+        button.textContent?.includes("Ship it"),
     );
     expect(ship?.disabled).toBe(true);
     expect(reported).toEqual([]);

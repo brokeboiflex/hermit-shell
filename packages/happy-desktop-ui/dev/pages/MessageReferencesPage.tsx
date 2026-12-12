@@ -68,8 +68,8 @@ function channelFrame(children: ReactNode) {
     return (
         <div
             style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 borderRadius: "10px",
                 display: "flex",
                 flexDirection: "column",
@@ -141,7 +141,7 @@ export function MessageReferencesPage() {
                             ].join("\n"),
                         ),
                     )}
-                    <DimensionRule label="16/24 body · underline in --text · no chip, no card" />
+                    <DimensionRule label="16/24 body · underline in --foreground · no chip, no card" />
                 </div>
             </Specimen>
             <Specimen

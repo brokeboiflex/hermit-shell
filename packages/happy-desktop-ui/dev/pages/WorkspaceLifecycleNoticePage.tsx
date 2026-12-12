@@ -39,9 +39,9 @@ function region(children: ReactNode) {
                 display: "flex",
                 width: "720px",
                 height: "300px",
-                border: "1px solid var(--divider)",
-                borderRadius: "var(--happy-radius-md)",
-                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius)",
+                background: "var(--background)",
             }}
         >
             {children}

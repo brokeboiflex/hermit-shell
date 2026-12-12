@@ -8,6 +8,7 @@ import {
 import type { MediaImageFit } from "./ConversationMedia";
 import { mediaFlowPointSize } from "./mediaLayout";
 import { messageTextLayoutFontGenerationGet } from "./messageTextLayout";
+import { RESULT_CARD_HEIGHT } from "./ResultCard";
 
 /**
  * C-304 MediaTree — a layout an agent wrote for the files it presented, drawn
@@ -67,7 +68,7 @@ export type MediaTreeProps = {
 /** `.happy-media-tree__item`'s max-height: the tallest a picture is drawn unless the layout says. */
 const MEDIA_TREE_ITEM_MAX_HEIGHT = 640;
 /** A document or file in a tree is one `ResultCard`. */
-const MEDIA_TREE_CARD_HEIGHT = 64;
+const MEDIA_TREE_CARD_HEIGHT = RESULT_CARD_HEIGHT;
 /** A recording whose producer stated no frame takes 16:9. */
 const MEDIA_TREE_VIDEO_RATIO = 16 / 9;
 
@@ -162,7 +163,10 @@ function mediaTreeAttributes(style: ConversationMediaLayoutStyle | undefined): {
 
 function mediaTreeItemClass(item: MediaTreeItem): string {
     if (item.kind === "image") return "happy-media-image-tile happy-media-tree__item";
-    if (item.kind === "video") return "happy-media-video-tile happy-media-tree__item";
+    /* The box MediaVideoTile's root draws (its own Tailwind layout classes):
+       a flex box, so the off-screen copy takes its aspect-ratio like the tile. */
+    if (item.kind === "video")
+        return "relative box-border flex flex-none overflow-hidden happy-media-tree__item";
     return "happy-media-tree__item happy-media-tree__card";
 }
 

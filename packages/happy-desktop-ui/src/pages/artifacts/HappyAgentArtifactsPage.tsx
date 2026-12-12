@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
+import { CircleAlertIcon } from "lucide-react";
 import {
     HAPPY_AGENT_ARTIFACT_TYPES,
     happyAgentArtifactTypeLabel,
@@ -7,12 +8,22 @@ import {
     type HappyAgentArtifactSourceKind,
     type HappyAgentArtifactType,
 } from "happy-desktop-state";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Button } from "../../components/ui/button";
+import { Field, FieldLabel } from "../../components/ui/field";
+import { ItemGroup } from "../../components/ui/item";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "../../components/ui/select";
+import { Spinner } from "../../components/ui/spinner";
+import { Switch } from "../../components/ui/switch";
 import { EmptyState } from "../../EmptyState";
+import { cn } from "../../lib/utils";
 import { ScrollArea } from "../../Scrollbar";
-import { Select, type SelectOption } from "../../Select";
-import { Switch } from "../../Switch";
 import type {
     HappyAgentArtifactLabels,
     HappyAgentArtifactSourceChoice,
@@ -41,9 +52,10 @@ export interface HappyAgentArtifactsPageProps {
     style?: CSSProperties;
 }
 
-const ANY = "";
+/** The choice that narrows nothing; no artifact type and no source index is spelled this way. */
+const ANY = "any";
 
-const TYPE_OPTIONS: SelectOption[] = [
+const TYPE_ITEMS: readonly { readonly value: string; readonly label: string }[] = [
     { value: ANY, label: "Any type" },
     ...HAPPY_AGENT_ARTIFACT_TYPES.map((type) => ({
         value: type,
@@ -59,8 +71,13 @@ const TYPE_OPTIONS: SelectOption[] = [
  * It renders the catalog it is handed and reports each choice upward; the list
  * changes when the owner's store does, which it does on its own as artifacts
  * are made, changed, and deleted.
+ *
+ * The header, the filters, and the rows below them stand on the content
+ * column every page of the main lane shares, so the title, the filters, and
+ * each row's highlight share one leading edge.
  */
 export function HappyAgentArtifactsPage(props: HappyAgentArtifactsPageProps) {
+    const deletedId = useId();
     const catalog = props.catalog;
     const sourceIndex =
         catalog.source === undefined
@@ -69,7 +86,7 @@ export function HappyAgentArtifactsPage(props: HappyAgentArtifactsPageProps) {
                   (choice) =>
                       choice.kind === catalog.source?.kind && choice.id === catalog.source.id,
               );
-    const sourceOptions: SelectOption[] = [
+    const sourceItems = [
         { value: ANY, label: "Anywhere" },
         ...props.sources.map((choice, index) => ({ value: String(index), label: choice.label })),
     ];
@@ -77,7 +94,10 @@ export function HappyAgentArtifactsPage(props: HappyAgentArtifactsPageProps) {
     const count = catalog.artifacts.length;
     return (
         <div
-            className={["happy-agent-artifacts", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="happy-agent-artifacts"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -92,23 +112,37 @@ export function HappyAgentArtifactsPage(props: HappyAgentArtifactsPageProps) {
                 title="Artifacts"
             />
             <div
-                className="happy-agent-artifacts__filters"
+                className="box-border flex w-full flex-none flex-wrap items-center gap-x-3 gap-y-2 px-(--happy-content-inline) pb-3"
                 data-happy-desktop-ui="happy-agent-artifacts-filters"
             >
                 <Select
-                    aria-label="Type"
-                    data-testid="happy-agent-artifacts-type"
-                    onValueChange={(value) =>
-                        props.onTypeChange(value === ANY ? undefined : (value as KnownType))
-                    }
-                    options={TYPE_OPTIONS}
-                    size="small"
-                    value={catalog.type ?? ANY}
-                />
-                <Select
-                    aria-label="Made in"
-                    data-testid="happy-agent-artifacts-source"
+                    items={TYPE_ITEMS}
                     onValueChange={(value) => {
+                        if (typeof value !== "string" || value === (catalog.type ?? ANY)) return;
+                        props.onTypeChange(value === ANY ? undefined : (value as KnownType));
+                    }}
+                    value={catalog.type ?? ANY}
+                >
+                    <SelectTrigger
+                        aria-label="Type"
+                        data-testid="happy-agent-artifacts-type"
+                        size="sm"
+                    >
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {TYPE_ITEMS.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                                {item.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Select
+                    items={sourceItems}
+                    onValueChange={(value) => {
+                        const current = sourceIndex === -1 ? ANY : String(sourceIndex);
+                        if (typeof value !== "string" || value === current) return;
                         const choice = value === ANY ? undefined : props.sources[Number(value)];
                         props.onSourceChange(
                             choice === undefined
@@ -119,27 +153,45 @@ export function HappyAgentArtifactsPage(props: HappyAgentArtifactsPageProps) {
                                   },
                         );
                     }}
-                    options={sourceOptions}
-                    size="small"
                     value={sourceIndex === -1 ? ANY : String(sourceIndex)}
-                />
-                <Switch
-                    checked={catalog.deletedShown}
-                    label="Show deleted"
-                    onChange={props.onDeletedShownChange}
-                    size="small"
-                />
+                >
+                    <SelectTrigger
+                        aria-label="Made in"
+                        data-testid="happy-agent-artifacts-source"
+                        size="sm"
+                    >
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {sourceItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                                {item.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Field className="w-fit" orientation="horizontal">
+                    <Switch
+                        checked={catalog.deletedShown}
+                        id={deletedId}
+                        onCheckedChange={(checked) => props.onDeletedShownChange(checked)}
+                        size="sm"
+                    />
+                    <FieldLabel htmlFor={deletedId}>Show deleted</FieldLabel>
+                </Field>
             </div>
             <ScrollArea
-                className="happy-agent-artifacts__scroll"
+                className="min-h-0 w-full flex-auto"
                 data-happy-desktop-ui="happy-agent-artifacts-scroll"
-                viewportClassName="happy-agent-artifacts__scroll-viewport"
+                viewportClassName="flex flex-col overflow-y-auto"
             >
-                <div className="happy-agent-artifacts__content">
+                <div className="box-border flex w-full max-w-(--happy-content-measure) flex-[1_0_auto] flex-col gap-3 self-center px-(--happy-content-gutter) pt-1 pb-12">
                     {catalog.error ? (
-                        <Banner tone="danger" title="Artifacts may be out of date">
-                            {catalog.error.message}
-                        </Banner>
+                        <Alert variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertTitle>Artifacts may be out of date</AlertTitle>
+                            <AlertDescription>{catalog.error.message}</AlertDescription>
+                        </Alert>
                     ) : null}
                     {count === 0 ? (
                         <EmptyState
@@ -166,38 +218,29 @@ export function HappyAgentArtifactsPage(props: HappyAgentArtifactsPageProps) {
                             }
                         />
                     ) : (
-                        <div
-                            className="happy-agent-artifacts__list"
-                            data-happy-desktop-ui="happy-agent-artifacts-list"
-                            role="list"
-                        >
+                        <ItemGroup data-happy-desktop-ui="happy-agent-artifacts-list">
                             {catalog.artifacts.map((artifact) => (
-                                <div
-                                    className="happy-agent-artifacts__item"
+                                <HappyAgentArtifactRow
+                                    artifact={artifact}
+                                    density="page"
                                     key={artifact.id}
-                                    role="listitem"
-                                >
-                                    <HappyAgentArtifactRow
-                                        artifact={artifact}
-                                        density="page"
-                                        labels={props.labels}
-                                        onOpen={props.onArtifactOpen}
-                                    />
-                                </div>
+                                    labels={props.labels}
+                                    onOpen={props.onArtifactOpen}
+                                />
                             ))}
-                        </div>
+                        </ItemGroup>
                     )}
                     {catalog.hasMore ? (
-                        <div className="happy-agent-artifacts__more">
-                            <Button
-                                loading={catalog.loadingMore}
-                                onClick={props.onLoadMore}
-                                size="small"
-                                variant="secondary"
-                            >
-                                Show older artifacts
-                            </Button>
-                        </div>
+                        <Button
+                            className="self-center"
+                            disabled={catalog.loadingMore}
+                            onClick={props.onLoadMore}
+                            size="sm"
+                            variant="outline"
+                        >
+                            {catalog.loadingMore ? <Spinner data-icon="inline-start" /> : null}
+                            Show older artifacts
+                        </Button>
                     ) : null}
                 </div>
             </ScrollArea>

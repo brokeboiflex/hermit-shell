@@ -1,8 +1,10 @@
-import { useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { mergeProps } from "@base-ui/react/merge-props";
+import { useContext, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "./components/ui/hover-card";
+import { cn } from "./lib/utils";
+import { MessageMarkdownSurfaceContext } from "./messageMarkdownStyle";
 import type { MessageReferenceView } from "./messageReferences";
-import { fixedBlockMeasure } from "./fixedBlock";
-import { WindowOverlay, WindowOverlayHostContext } from "./WindowOverlay";
 
 /** How long the pointer rests on a tag before the card behind it opens. */
 const CARD_DELAY = 350;
@@ -10,96 +12,89 @@ const CARD_DELAY = 350;
 /** How far the card sits from the line it belongs to. */
 const CARD_GAP = 6;
 
-/** Below this much room above the tag, the card opens under it instead. */
-const CARD_ROOM = 96;
-
 /**
  * A teammate a message mentions: a tag on a tint in their current name,
- * stronger when it is the reader, with their photo, name, and role on a card
- * that opens while the pointer rests on it or the tag has focus.
+ * stronger when it is the reader, with their photo, name, and role on a stock
+ * HoverCard that opens while the pointer rests on it or the tag has focus.
  *
  * The tag is the link the message was written with, and it lays out as one:
- * the tint is a background with no padding, so the words wrap and measure
- * exactly as the row-height model reads them.
+ * the tint is a background with no padding (a 1px ring reaches past the
+ * glyphs), so the words wrap and measure exactly as the row-height model reads
+ * them.
  */
 export function MessageMention(props: {
     children?: ReactNode;
     href: string;
     person: Extract<MessageReferenceView, { type: "person" }>;
 }) {
-    const [card, setCard] = useState<{ x: number; y: number; below: boolean } | undefined>();
-    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const overlayHost = useContext(WindowOverlayHostContext);
-    const cardSoon = (element: HTMLElement) => {
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
-            // A tag wrapped across lines opens its card at its first line.
-            const line = element.getClientRects()[0] ?? element.getBoundingClientRect();
-            const below = line.top < CARD_ROOM;
-            // The line is measured against the window; the card is laid out
-            // against whatever contains the place it is drawn in.
-            const block = fixedBlockMeasure(overlayHost ?? element);
-            setCard({
-                x: line.left - block.left,
-                y: (below ? line.bottom + CARD_GAP : line.top - CARD_GAP) - block.top,
-                below,
-            });
-        }, CARD_DELAY);
-    };
-    const cardClose = () => {
-        clearTimeout(timer.current);
-        setCard(undefined);
-    };
-    // A tag scrolled away or unmounted under the pointer leaves no timer behind.
-    const timerRelease = useCallback(() => () => clearTimeout(timer.current), []);
+    const surface = useContext(MessageMarkdownSurfaceContext);
     const person = props.person;
+    const tint =
+        surface === "primary"
+            ? person.self
+                ? "bg-primary-foreground/30 shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary-foreground)_30%,transparent)]"
+                : "bg-primary-foreground/18 shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary-foreground)_18%,transparent)]"
+            : person.self
+              ? "bg-(--happy-mention-tint-self) text-(--happy-mention-text) shadow-[0_0_0_1px_var(--happy-mention-tint-self)]"
+              : "bg-(--happy-mention-tint) text-(--happy-mention-text) shadow-[0_0_0_1px_var(--happy-mention-tint)]";
     return (
-        <a
-            className="happy-message__person"
-            data-happy-desktop-ui="message-person"
-            data-self={person.self ? "" : undefined}
-            href={props.href}
-            // A person is not somewhere to go, and `happy://` means nothing to
-            // the browser or the OS; the card is what the tag offers.
-            onClick={(event) => event.preventDefault()}
-            onAuxClick={(event) => event.preventDefault()}
-            onBlur={cardClose}
-            onDragStart={(event) => event.preventDefault()}
-            onFocus={(event) => cardSoon(event.currentTarget)}
-            onPointerEnter={(event) => cardSoon(event.currentTarget)}
-            onPointerLeave={cardClose}
-            ref={timerRelease}
-        >
-            {props.children}
-            {card === undefined ? null : (
-                <WindowOverlay>
-                    <span
-                        className="happy-mention-card"
-                        data-below={card.below ? "" : undefined}
-                        data-happy-desktop-ui="mention-card"
-                        role="tooltip"
-                        style={{ left: card.x, top: card.y }}
+        <HoverCard>
+            <HoverCardTrigger
+                closeDelay={0}
+                delay={CARD_DELAY}
+                render={(triggerProps) => (
+                    // The tag's own props merge with the trigger's (its hover and
+                    // focus handlers), as an element passed to `render` would.
+                    <a
+                        {...mergeProps<"a">(triggerProps, {
+                            className: cn(
+                                "happy-message__person cursor-default rounded no-underline wrap-anywhere [box-decoration-break:clone]",
+                                tint,
+                            ),
+                            href: props.href,
+                            // A person is not somewhere to go, and `happy://`
+                            // means nothing to the browser or the OS; the card is
+                            // what the tag offers.
+                            onAuxClick: (event) => event.preventDefault(),
+                            onClick: (event) => event.preventDefault(),
+                            onDragStart: (event) => event.preventDefault(),
+                        })}
+                        data-happy-desktop-ui="message-person"
+                        data-self={person.self ? "" : undefined}
                     >
-                        <Avatar
-                            imageUrl={person.imageUrl}
-                            initials={person.name.slice(0, 1).toUpperCase()}
-                            size="lg"
-                            type="human"
-                        />
-                        <span className="happy-mention-card__text">
-                            <span className="happy-mention-card__name">
-                                {person.name}
-                                {person.self ? (
-                                    <span className="happy-mention-card__you"> (you)</span>
-                                ) : null}
-                            </span>
-                            <span className="happy-mention-card__role">
-                                {person.role ?? "Teammate"}
-                            </span>
-                        </span>
-                    </span>
-                </WindowOverlay>
-            )}
-        </a>
+                        {triggerProps.children}
+                    </a>
+                )}
+            >
+                {props.children}
+            </HoverCardTrigger>
+            <HoverCardContent
+                align="start"
+                className="w-auto max-w-72"
+                data-happy-desktop-ui="mention-card"
+                side="top"
+                sideOffset={CARD_GAP}
+            >
+                <div className="flex items-center gap-2.5">
+                    <Avatar
+                        imageUrl={person.imageUrl}
+                        initials={person.name.slice(0, 1).toUpperCase()}
+                        size="lg"
+                        type="human"
+                    />
+                    <div className="flex min-w-0 flex-col">
+                        <div className="truncate font-semibold">
+                            {person.name}
+                            {person.self ? (
+                                <span className="font-normal text-muted-foreground"> (you)</span>
+                            ) : null}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                            {person.role ?? "Teammate"}
+                        </div>
+                    </div>
+                </div>
+            </HoverCardContent>
+        </HoverCard>
     );
 }

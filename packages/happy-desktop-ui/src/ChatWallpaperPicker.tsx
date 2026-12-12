@@ -1,16 +1,18 @@
 import { CHAT_WALLPAPERS, type ChatWallpaper } from "happy-desktop-state";
-import { type CSSProperties, type KeyboardEvent, useRef } from "react";
+import { type CSSProperties, useId, useRef } from "react";
 import { chatWallpaperUrls } from "./assets";
 import { Button } from "./Button";
+import { Field, FieldContent, FieldLabel, FieldTitle } from "./components/ui/field";
+import { RadioGroup, RadioGroupItem } from "./components/ui/radio-group";
 
 export type ChatWallpaperPickerProps = {
-    /** What the swatches choose, for anyone who cannot see them. */
+    /** What the choices choose, for anyone who cannot see them. */
     "aria-label"?: string;
     className?: string;
     "data-testid"?: string;
     disabled?: boolean;
     value: ChatWallpaper;
-    /** The person's own picture, as an image URL; its swatch is offered only once it exists. */
+    /** The person's own picture, as an image URL; its choice is offered only once it exists. */
     image?: string;
     onChange: (wallpaper: ChatWallpaper) => void;
     /**
@@ -30,45 +32,59 @@ const labels: Record<ChatWallpaper, string> = {
 };
 
 /**
- * C-350 ChatWallpaperPicker — chooses the picture behind every chat: a row of
- * swatches, each a small chat surface painted as `ThemeScope` paints the chat,
- * then a way to bring a picture of one's own. The row is one radio group: Tab
- * reaches the chosen swatch, and the arrow keys move the choice along it.
+ * How a choice's swatch is painted: as a chat would be, on the page's own
+ * ground. A pattern's tile is shown at a quarter of its size, in two coats so
+ * its faint ink still reads; the person's picture covers it under the chat's
+ * veil.
+ */
+function swatchStyle(wallpaper: ChatWallpaper, url: string | undefined): CSSProperties | undefined {
+    if (url === undefined) return undefined;
+    if (wallpaper === "custom")
+        return {
+            backgroundImage: `linear-gradient(var(--happy-chat-wallpaper-veil), var(--happy-chat-wallpaper-veil)), url("${url}")`,
+            backgroundPosition: "center",
+            backgroundSize: "cover",
+        };
+    return {
+        backgroundImage: `url("${url}"), url("${url}")`,
+        backgroundRepeat: "repeat",
+        backgroundSize: "120px 120px",
+    };
+}
+
+/**
+ * C-350 ChatWallpaperPicker — chooses the picture behind every chat: the field
+ * docs' Choice Cards in a stock RadioGroup (each a FieldLabel around a
+ * horizontal Field with the swatch, its title and a RadioGroupItem), then a
+ * way to bring a picture of one's own. The group is one radio group: Tab
+ * reaches the chosen card, and the arrow keys move the choice along it.
  */
 export function ChatWallpaperPicker(props: ChatWallpaperPickerProps) {
     const file = useRef<HTMLInputElement>(null);
+    const idBase = useId();
     const choices = CHAT_WALLPAPERS.filter(
         (wallpaper) => wallpaper !== "custom" || props.image !== undefined,
     );
-    const choose = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-        const step =
-            event.key === "ArrowRight" || event.key === "ArrowDown"
-                ? 1
-                : event.key === "ArrowLeft" || event.key === "ArrowUp"
-                  ? -1
-                  : 0;
-        if (step === 0) return;
-        event.preventDefault();
-        const next = (index + step + choices.length) % choices.length;
-        const wallpaper = choices[next];
-        if (wallpaper === undefined) return;
-        const sibling = event.currentTarget.parentElement?.children[next];
-        if (sibling instanceof HTMLElement) sibling.focus();
-        props.onChange(wallpaper);
-    };
     return (
         <div
-            className={["happy-chat-wallpaper-picker", props.className].filter(Boolean).join(" ")}
+            className={["flex flex-col items-start gap-3", props.className]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="chat-wallpaper-picker"
             data-testid={props["data-testid"]}
         >
-            <div
+            <RadioGroup
                 aria-label={props["aria-label"]}
-                className="happy-chat-wallpaper-picker__choices"
-                role="radiogroup"
+                className="grid grid-cols-2 gap-2"
+                disabled={props.disabled}
+                onValueChange={(value) => {
+                    const wallpaper = choices.find((choice) => choice === value);
+                    if (wallpaper !== undefined) props.onChange(wallpaper);
+                }}
+                value={props.value}
             >
-                {choices.map((wallpaper, index) => {
-                    const checked = wallpaper === props.value;
+                {choices.map((wallpaper) => {
+                    const id = `${idBase}-${wallpaper}`;
                     const url =
                         wallpaper === "none"
                             ? undefined
@@ -76,39 +92,34 @@ export function ChatWallpaperPicker(props: ChatWallpaperPickerProps) {
                               ? props.image
                               : chatWallpaperUrls[wallpaper];
                     return (
-                        <button
-                            aria-checked={checked}
-                            className="happy-chat-wallpaper-picker__choice"
+                        <FieldLabel
                             data-happy-desktop-ui="chat-wallpaper-choice"
                             data-value={wallpaper}
-                            disabled={props.disabled}
+                            htmlFor={id}
                             key={wallpaper}
-                            onClick={() => props.onChange(wallpaper)}
-                            onKeyDown={(event) => choose(event, index)}
-                            role="radio"
-                            tabIndex={checked ? 0 : -1}
-                            type="button"
                         >
-                            <span
-                                aria-hidden="true"
-                                className="happy-chat-wallpaper-picker__swatch"
-                                data-happy-desktop-ui="chat-wallpaper-swatch"
-                                data-wallpaper={url === undefined ? undefined : wallpaper}
-                                style={
-                                    url === undefined
-                                        ? undefined
-                                        : ({
-                                              "--happy-chat-wallpaper-image": `url("${url}")`,
-                                          } as CSSProperties)
-                                }
-                            />
-                            <span className="happy-chat-wallpaper-picker__label">
-                                {labels[wallpaper]}
-                            </span>
-                        </button>
+                            {/* `data-disabled` as the radio group docs' Disabled
+                                example sets it, so the title fades with the radio. */}
+                            <Field
+                                data-disabled={props.disabled === true ? true : undefined}
+                                orientation="horizontal"
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    className="h-12 w-18 shrink-0 rounded-md border bg-background"
+                                    data-happy-desktop-ui="chat-wallpaper-swatch"
+                                    data-wallpaper={url === undefined ? undefined : wallpaper}
+                                    style={swatchStyle(wallpaper, url)}
+                                />
+                                <FieldContent>
+                                    <FieldTitle>{labels[wallpaper]}</FieldTitle>
+                                </FieldContent>
+                                <RadioGroupItem id={id} value={wallpaper} />
+                            </Field>
+                        </FieldLabel>
                     );
                 })}
-            </div>
+            </RadioGroup>
             {props.onImageChoose ? (
                 <>
                     <Button
@@ -122,7 +133,7 @@ export function ChatWallpaperPicker(props: ChatWallpaperPickerProps) {
                     </Button>
                     <input
                         accept="image/*"
-                        className="happy-chat-wallpaper-picker__file"
+                        hidden
                         onChange={(event) => {
                             const chosen = event.currentTarget.files?.[0];
                             // Cleared so choosing the same file again still reports it.

@@ -72,16 +72,15 @@ const manyNodes: FileTreeNode[] = Array.from({ length: 2000 }, (_, index) => ({
     kind: "file" as const,
 }));
 
-function frame(children: ReturnType<typeof FileTree>, width = 320) {
+/**
+ * A tree fills the element it is put in and scrolls itself, as a sidebar does,
+ * so each specimen gives it the height of the panel it stands for.
+ */
+function frame(children: ReturnType<typeof FileTree>, height: number) {
     return (
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                padding: "6px",
-                width: `${width}px`,
-            }}
+            className="flex w-80 flex-col overflow-hidden rounded-lg border"
+            style={{ height: `${String(height)}px` }}
         >
             {children}
         </div>
@@ -92,11 +91,11 @@ export function FileTreePage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="A props-only file/folder explorer: 28px rows, chevron disclosure for directories, 16px-per-level indentation, file-type icons resolved from each name, git-status decorations, selection, and a 'Show more' paging affordance."
+            summary="A props-only file/folder explorer in the shape of shadcn's sidebar-11 block: 32px SidebarMenuButton rows, chevron disclosure for directories, 24px-per-level indentation, file-type icons resolved from each name, git-status decorations, selection, and a 'Show more' paging affordance."
             title="FileTree"
         >
             <Specimen
-                detail="28px rows · 16px indent · git decorations · selection · paging · per-directory loading"
+                detail="32px rows · 24px indent · git decorations · selection · paging · per-directory loading"
                 label="Materialized tree"
                 number="01"
                 stage="surface"
@@ -110,8 +109,9 @@ export function FileTreePage() {
                             onToggle={() => {}}
                             selectedId="src/index.ts"
                         />,
+                        560,
                     )}
-                    <DimensionRule label="320 px panel · 28 px row · 16 px indent per level" />
+                    <DimensionRule label="320 px panel · 32 px row · 24 px indent per level" />
                 </div>
             </Specimen>
 
@@ -121,7 +121,7 @@ export function FileTreePage() {
                 number="02"
                 stage="surface"
             >
-                {frame(<FileTree nodes={collapsedNodes} onToggle={() => {}} />)}
+                {frame(<FileTree nodes={collapsedNodes} onToggle={() => {}} />, 160)}
             </Specimen>
 
             <Specimen
@@ -130,28 +130,15 @@ export function FileTreePage() {
                 number="03"
                 stage="surface"
             >
-                <div
-                    style={{
-                        background: "var(--surface)",
-                        border: "1px solid var(--divider)",
-                        borderRadius: "10px",
-                        display: "flex",
-                        flexDirection: "column",
-                        height: "320px",
-                        overflow: "hidden",
-                        width: "320px",
-                    }}
-                >
-                    <FileTree nodes={manyNodes} onSelect={() => {}} virtualize />
-                </div>
+                {frame(<FileTree nodes={manyNodes} onSelect={() => {}} virtualize />, 320)}
             </Specimen>
 
             <Specimen detail="Initial load" label="Loading" number="04" stage="surface">
-                {frame(<FileTree loading nodes={[]} />)}
+                {frame(<FileTree loading nodes={[]} />, 200)}
             </Specimen>
 
             <Specimen detail="Nothing to show" label="Empty" number="05" stage="surface">
-                {frame(<FileTree nodes={[]} />)}
+                {frame(<FileTree nodes={[]} />, 160)}
             </Specimen>
         </ComponentPage>
     );

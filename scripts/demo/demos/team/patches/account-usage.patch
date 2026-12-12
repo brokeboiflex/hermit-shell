@@ -1,16 +1,12 @@
 diff --git a/packages/happy-desktop-ui/src/ComposerModelControl.tsx b/packages/happy-desktop-ui/src/ComposerModelControl.tsx
 --- a/packages/happy-desktop-ui/src/ComposerModelControl.tsx
 +++ b/packages/happy-desktop-ui/src/ComposerModelControl.tsx
-@@ -1276,10 +1276,10 @@
-                         );
-                     })}
-                 </div>
+@@ -1045,7 +1045,7 @@
+                         </Fragment>
+                     ))}
+                 </DropdownMenuRadioGroup>
 -                {shown ? (
-+                {shown && (shownUsage?.week || shownUsage?.session) ? (
-                     <div className="happy-composer-model-control__separator" role="separator" />
-                 ) : null}
--                {shown ? (
-+                {shown && (shownUsage?.week || shownUsage?.session) ? (
-                     <ComposerModelAccountUsageDetails
-                         now={liveUsage?.now}
-                         reserve={service.accounts.flatMap((account) => [
++                {shown && (usageOf(shown.id)?.week || usageOf(shown.id)?.session) ? (
+                     <>
+                         <DropdownMenuSeparator />
+                         <ComposerModelAccountUsageDetails

@@ -22,76 +22,58 @@ function shell(theme: "light" | "dark") {
     );
 }
 
-it("follows Happy's light and dark system palettes through shared component tokens", async () => {
+/* The computed colour a theme token resolves to inside `scope`. */
+function tokenColor(scope: Element, token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    scope.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
+
+it("follows the light and dark palettes through the stock shadcn tokens", async () => {
     const view = createRenderer()
         .render(() => shell("light"), { height: 800, width: 1280 })
         .render(() => shell("dark"), { height: 800, width: 1280 });
 
     await view.ready();
 
-    for (const theme of ["light", "dark"] as const) {
-        const scope = view.$(`[data-happy-desktop-ui="theme-scope"].happy-theme-${theme}`);
-        expect(scope.computedStyle("display")).toBe("contents");
+    // The dark scope carries shadcn's `dark` class; the light one does not.
+    const light = view.$('[data-happy-desktop-ui="theme-scope"]:not(.dark)');
+    const dark = view.$('[data-happy-desktop-ui="theme-scope"].dark');
+    for (const scope of [light, dark]) expect(scope.computedStyle("display")).toBe("contents");
+    expect(view.$('[data-testid="light-shell"]').element.closest(".dark")).toBeNull();
+    expect(view.$('[data-testid="dark-shell"]').element.closest(".dark")).toBe(dark.element);
+
+    for (const [theme, scope] of [
+        ["light", light],
+        ["dark", dark],
+    ] as const) {
+        // The window chrome is the sidebar region; the primary action is the
+        // stock primary pair.
+        expect(
+            view.$(`[data-testid="${theme}-shell"]`).computedStyles(["background-color", "color"]),
+            `${theme} shell`,
+        ).toEqual({
+            "background-color": tokenColor(scope.element, "--sidebar"),
+            color: tokenColor(scope.element, "--sidebar-foreground"),
+        });
+        expect(
+            view
+                .$(`[data-testid="${theme}-primary"]`)
+                .computedStyles(["background-color", "color"]),
+            `${theme} primary`,
+        ).toEqual({
+            "background-color": tokenColor(scope.element, "--primary"),
+            color: tokenColor(scope.element, "--primary-foreground"),
+        });
     }
-
-    expect(
-        view.$('[data-testid="light-shell"]').computedStyles(["background-color", "color"]),
-    ).toEqual({
-        "background-color": "rgb(255, 255, 255)",
-        // AppShell follows Happy's header tint rather than the generic text
-        // role: #18171C is the exact light desktop-shell ink source value.
-        color: "rgb(0, 0, 0)",
-    });
-    expect(
-        view.$('[data-testid="dark-shell"]').computedStyles(["background-color", "color"]),
-    ).toEqual({
-        "background-color": "rgb(33, 33, 33)",
-        color: "rgb(255, 255, 255)",
-    });
-    expect(
-        view.$('[data-testid="light-primary"]').computedStyles(["background-color", "color"]),
-    ).toEqual({
-        "background-color": "rgb(0, 0, 0)",
-        color: "rgb(255, 255, 255)",
-    });
-    expect(
-        view.$('[data-testid="dark-primary"]').computedStyles(["background-color", "color"]),
-    ).toEqual({
-        "background-color": "rgb(0, 0, 0)",
-        color: "rgb(255, 255, 255)",
-    });
+    // The two schemes really differ.
+    expect(tokenColor(light.element, "--sidebar")).not.toBe(tokenColor(dark.element, "--sidebar"));
 });
 
-it("exposes Happy's direct light and dark color roles without a derived base palette", async () => {
-    const view = createRenderer()
-        .render(() => shell("light"), { height: 800, width: 1280 })
-        .render(() => shell("dark"), { height: 800, width: 1280 });
-    await view.ready();
-
-    const light = view.$('[data-happy-desktop-ui="theme-scope"].happy-theme-light');
-    expect(light.computedStyle("--text")).toBe("#000000");
-    expect(light.computedStyle("--text-link")).toBe("#2baccc");
-    expect(light.computedStyle("--surface")).toBe("#ffffff");
-    expect(light.computedStyle("--surface-high")).toBe("#f8f8f8");
-    expect(light.computedStyle("--surface-pressed")).toBe("#f0f0f2");
-    expect(light.computedStyle("--groupped-background")).toBe("#f5f5f5");
-    expect(light.computedStyle("--radio-active")).toBe("#007aff");
-    expect(light.computedStyle("--button-primary-background")).toBe("#000000");
-    expect(light.computedStyle("--user-message-background")).toBe("#f0eee6");
-
-    const dark = view.$('[data-happy-desktop-ui="theme-scope"].happy-theme-dark');
-    expect(dark.computedStyle("--text")).toBe("#ffffff");
-    expect(dark.computedStyle("--text-link")).toBe("#2baccc");
-    expect(dark.computedStyle("--surface")).toBe("#212121");
-    expect(dark.computedStyle("--surface-high")).toBe("#171717");
-    expect(dark.computedStyle("--surface-pressed")).toBe("#2c2c2e");
-    expect(dark.computedStyle("--groupped-background")).toBe("#1e1e1e");
-    expect(dark.computedStyle("--radio-active")).toBe("#0a84ff");
-    expect(dark.computedStyle("--button-primary-background")).toBe("#000000");
-    expect(dark.computedStyle("--user-message-background")).toBe("#2c2c2e");
-});
-
-it("keeps Happy's native desktop dimensions at the shared component boundary", async () => {
+it("keeps the native desktop dimensions at the shared component boundary", async () => {
     const view = createRenderer().render(() => shell("light"), { height: 800, width: 1280 });
     await view.ready();
 
@@ -102,5 +84,4 @@ it("keeps Happy's native desktop dimensions at the shared component boundary", a
         "min-width": "720px",
     });
     expect(view.$('[data-testid="light-drag"]').bounds().height).toBe(56);
-    expect(view.$('[data-testid="light-primary"]').computedStyle("height")).toBe("36px");
 });

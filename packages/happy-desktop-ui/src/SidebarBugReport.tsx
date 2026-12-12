@@ -1,7 +1,16 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { Button } from "./Button";
+import { useState } from "react";
+import { ArrowUpRightIcon, BugIcon } from "lucide-react";
+import { Button, buttonVariants } from "./components/ui/button";
+import {
+    Popover,
+    PopoverContent,
+    PopoverDescription,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverTrigger,
+} from "./components/ui/popover";
+import { Spinner } from "./components/ui/spinner";
 import { LottieScene } from "./LottieScene";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 
 export type SidebarBugReportProps = {
     /**
@@ -27,142 +36,126 @@ export type SidebarBugReportProps = {
 
 /**
  * SidebarBugReport — a bug glyph in the footer, just before the theme menu,
- * and the card it opens above the footer the way a Happy Agent update's card
- * stands there: as wide as the footer row, inside the sidebar column.
+ * and the stock Popover it opens above the footer (the popover docs' header
+ * example: PopoverHeader with PopoverTitle and PopoverDescription, then the
+ * action).
  *
  * The card is short on purpose: the crow, one button that starts a
  * troubleshooting task from the bug-report template — nothing is sent — and,
  * when the host gives them, links for reporting in public. The crow plays each
- * time the card opens.
+ * time the card opens, because the popover mounts its content on opening.
  */
 export function SidebarBugReport(props: SidebarBugReportProps) {
     const [open, setOpen] = useState(props.defaultOpen ?? false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | undefined>(undefined);
-    const root = useRef<HTMLDivElement>(null);
 
-    // eslint-disable-next-line happy-react/no-layout-effect -- an open card owns document-level outside-pointer and Escape listeners that are attached after commit and completely removed when it closes
-    useLayoutEffect(() => {
-        if (!open) return;
-        const closeOnOutsidePointer = (event: PointerEvent) => {
-            if (event.target instanceof Node && !root.current?.contains(event.target))
-                setOpen(false);
-        };
-        const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key === "Escape") setOpen(false);
-        };
-        document.addEventListener("pointerdown", closeOnOutsidePointer, true);
-        document.addEventListener("keydown", closeOnEscape, true);
-        return () => {
-            document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
-            document.removeEventListener("keydown", closeOnEscape, true);
-        };
-    }, [open]);
-
-    // Each mark is sized by eye to the label: the X is a tall, solid glyph, so
-    // it is set smaller than Discord's rounded one to read at the same height.
-    const link = (url: string, icon: "logo-x" | "logo-discord", text: string) => (
+    // A link drawn as a button, the way the button docs' "As Link" example
+    // does it: buttonVariants on a plain anchor, which keeps the link role.
+    const link = (url: string, text: string) => (
         <a
-            className="happy-sidebar-bug-report__link"
+            className={buttonVariants({ size: "sm", variant: "link" })}
             href={url}
             onClick={(event) => {
                 event.preventDefault();
                 props.onLinkOpen?.(url);
             }}
         >
-            <Ionicon name={icon} size={icon === "logo-x" ? 10 : 12} />
-            <span>{text}</span>
+            {text}
+            <ArrowUpRightIcon data-icon="inline-end" />
         </a>
     );
 
     const note = error ?? props.reportUnavailable;
     return (
-        <div
-            className="happy-sidebar-bug-report"
-            data-happy-desktop-ui="sidebar-bug-report"
-            data-open={open ? "" : undefined}
-            ref={root}
+        <Popover
+            onOpenChange={(next) => {
+                if (next) setError(undefined);
+                setOpen(next);
+            }}
+            open={open}
         >
-            <Button
-                aria-expanded={open}
-                aria-haspopup="dialog"
-                aria-label="Report a bug"
-                icon="bug"
-                iconOnly
-                onClick={() => {
-                    setError(undefined);
-                    setOpen((current) => !current);
-                }}
-                size="small"
-                variant="ghost"
-            />
-            {open ? (
-                <div
-                    aria-label="Report a bug"
-                    className="happy-sidebar-bug-report__panel"
-                    data-happy-desktop-ui="sidebar-bug-report-panel"
-                    role="dialog"
-                >
-                    <div className="happy-sidebar-bug-report__head">
-                        <span aria-hidden="true" className="happy-sidebar-bug-report__scene">
-                            <LottieScene
-                                name="crow-eating-worm"
-                                replayLabel="Play the crow again"
-                                size={56}
-                            />
-                        </span>
-                        <span className="happy-sidebar-bug-report__copy">
-                            <span className="happy-sidebar-bug-report__title">
-                                <span>Report a bug</span>
-                                <span>And eat it too!</span>
-                            </span>
-                            <span className="happy-sidebar-bug-report__line">
-                                Thank you for your time (and optionally tokens)
-                            </span>
-                        </span>
-                    </div>
+            <PopoverTrigger
+                render={
                     <Button
-                        disabled={props.reportUnavailable !== undefined}
-                        fullWidth
-                        loading={pending}
-                        onClick={() => {
-                            setPending(true);
-                            setError(undefined);
-                            props.onReport().then(
-                                () => {
-                                    setPending(false);
-                                    setOpen(false);
-                                },
-                                (reason: unknown) => {
-                                    setPending(false);
-                                    setError(
-                                        reason instanceof Error
-                                            ? reason.message
-                                            : "The draft could not be written.",
-                                    );
-                                },
-                            );
-                        }}
-                        size="small"
-                        variant="secondary"
+                        aria-label="Report a bug"
+                        data-happy-desktop-ui="sidebar-bug-report"
+                        data-open={open ? "" : undefined}
+                        size="icon-sm"
+                        title="Report a bug"
+                        variant={open ? "secondary" : "ghost"}
+                    />
+                }
+            >
+                <BugIcon />
+            </PopoverTrigger>
+            <PopoverContent
+                align="end"
+                aria-label="Report a bug"
+                data-happy-desktop-ui="sidebar-bug-report-panel"
+                side="top"
+            >
+                <div className="flex items-center gap-3">
+                    <span
+                        aria-hidden="true"
+                        className="flex size-14 shrink-0 items-center justify-center"
                     >
-                        Troubleshoot
-                    </Button>
-                    {note === undefined ? null : (
-                        <span className="happy-sidebar-bug-report__note">{note}</span>
-                    )}
-                    {props.xPostUrl === undefined && props.discordUrl === undefined ? null : (
-                        <span className="happy-sidebar-bug-report__links">
-                            {props.xPostUrl === undefined
-                                ? null
-                                : link(props.xPostUrl, "logo-x", "@happy__eng")}
-                            {props.discordUrl === undefined
-                                ? null
-                                : link(props.discordUrl, "logo-discord", "Discord")}
-                        </span>
-                    )}
+                        <LottieScene
+                            name="crow-eating-worm"
+                            replayLabel="Play the crow again"
+                            size={56}
+                        />
+                    </span>
+                    <PopoverHeader>
+                        <PopoverTitle>Report a bug</PopoverTitle>
+                        <PopoverDescription>And eat it too!</PopoverDescription>
+                        <PopoverDescription>
+                            Thank you for your time (and optionally tokens)
+                        </PopoverDescription>
+                    </PopoverHeader>
                 </div>
-            ) : null}
-        </div>
+                <Button
+                    className="w-full"
+                    disabled={props.reportUnavailable !== undefined || pending}
+                    onClick={() => {
+                        setPending(true);
+                        setError(undefined);
+                        props.onReport().then(
+                            () => {
+                                setPending(false);
+                                setOpen(false);
+                            },
+                            (reason: unknown) => {
+                                setPending(false);
+                                setError(
+                                    reason instanceof Error
+                                        ? reason.message
+                                        : "The draft could not be written.",
+                                );
+                            },
+                        );
+                    }}
+                    size="sm"
+                    variant="secondary"
+                >
+                    {pending ? <Spinner data-icon="inline-start" /> : null}
+                    Troubleshoot
+                </Button>
+                {note === undefined ? null : (
+                    <p
+                        className="text-xs text-muted-foreground"
+                        data-happy-desktop-ui="sidebar-bug-report-note"
+                    >
+                        {note}
+                    </p>
+                )}
+                {props.xPostUrl === undefined && props.discordUrl === undefined ? null : (
+                    <div className="flex flex-wrap items-center justify-center gap-x-2">
+                        {props.xPostUrl === undefined ? null : link(props.xPostUrl, "@happy__eng")}
+                        {props.discordUrl === undefined ? null : link(props.discordUrl, "Discord")}
+                    </div>
+                )}
+            </PopoverContent>
+        </Popover>
     );
 }

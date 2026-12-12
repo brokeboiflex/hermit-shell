@@ -1,5 +1,13 @@
+import { Fragment, type CSSProperties } from "react";
 import { partitionComponentProps } from "./componentProps";
-import type { CSSProperties } from "react";
+import {
+    Breadcrumb,
+    BreadcrumbEllipsis,
+    BreadcrumbItem,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from "./components/ui/breadcrumb";
 
 export type FilePathLabelProps = {
     className?: string;
@@ -8,63 +16,68 @@ export type FilePathLabelProps = {
     path: string;
 };
 
-function splitPath(path: string): {
+/**
+ * The directories a path is drawn with. Up to two are shown whole; a deeper
+ * path keeps its first and its last directory and folds the ones between into
+ * an ellipsis, so the end that locates the file and the root that says which
+ * tree it is in both survive.
+ */
+function pathCrumbs(path: string): {
     name: string;
-    directory: string;
-    directoryHead: string;
-    directoryTail: string;
+    crumbs: readonly ({ kind: "directory"; name: string } | { kind: "ellipsis"; hidden: string })[];
 } {
     const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
-    const slash = trimmed.lastIndexOf("/");
-    if (slash < 0) return { name: trimmed, directory: "", directoryHead: "", directoryTail: "" };
-    const directory = trimmed.slice(0, slash + 1);
-    const withoutTrailingSlash = directory.slice(0, -1);
-    const directoryCut = withoutTrailingSlash.lastIndexOf("/");
+    const segments = trimmed.split("/").filter((segment) => segment !== "");
+    const name = segments.pop() ?? trimmed;
+    if (segments.length <= 2)
+        return { name, crumbs: segments.map((segment) => ({ kind: "directory", name: segment })) };
     return {
-        name: trimmed.slice(slash + 1),
-        directory,
-        directoryHead: directoryCut < 0 ? "" : withoutTrailingSlash.slice(0, directoryCut),
-        directoryTail:
-            directoryCut < 0 ? directory : `${withoutTrailingSlash.slice(directoryCut)}/`,
+        name,
+        crumbs: [
+            { kind: "directory", name: segments[0]! },
+            { kind: "ellipsis", hidden: segments.slice(1, -1).join("/") },
+            { kind: "directory", name: segments.at(-1)! },
+        ],
     };
 }
 
 /**
- * One compact file path. The nearby directory stays muted and yields from its
- * middle first, while the file name remains the bright, stable end of the path.
+ * One compact file path as a stock Breadcrumb, the way shadcn's sidebar-11
+ * header names the open file: the directories muted, the file name as the
+ * current page. A deep path collapses its middle into BreadcrumbEllipsis, as the
+ * breadcrumb docs collapse a long trail; the whole path is the title.
  */
 export function FilePathLabel(props: FilePathLabelProps) {
     const [local] = partitionComponentProps(props, ["className", "data-testid", "path", "style"]);
-    const parts = splitPath(local.path);
+    const parts = pathCrumbs(local.path);
     return (
-        <span
-            className={["happy-file-path-label", local.className].filter(Boolean).join(" ")}
+        <Breadcrumb
+            aria-label={local.path}
+            className={["min-w-0", local.className].filter(Boolean).join(" ")}
             data-happy-desktop-ui="file-path-label"
             data-testid={local["data-testid"]}
             style={local.style}
+            title={local.path}
         >
-            {parts.directory ? (
-                <span
-                    className="happy-file-path-label__directory"
-                    data-happy-desktop-ui="file-path-label-directory"
-                    title={parts.directory}
-                >
-                    {parts.directoryHead ? (
-                        <span className="happy-file-path-label__directory-head">
-                            {parts.directoryHead}
-                        </span>
-                    ) : null}
-                    <span className="happy-file-path-label__directory-tail">
-                        {parts.directoryTail}
-                    </span>
-                </span>
-            ) : null}
-            <span
-                className="happy-file-path-label__name"
-                data-happy-desktop-ui="file-path-label-name"
-            >
-                {parts.name}
-            </span>
-        </span>
+            <BreadcrumbList>
+                {parts.crumbs.map((crumb, index) => (
+                    <Fragment key={index}>
+                        <BreadcrumbItem data-happy-desktop-ui="file-path-label-directory">
+                            {crumb.kind === "directory" ? (
+                                crumb.name
+                            ) : (
+                                <BreadcrumbEllipsis title={crumb.hidden} />
+                            )}
+                        </BreadcrumbItem>
+                        <BreadcrumbSeparator />
+                    </Fragment>
+                ))}
+                <BreadcrumbItem>
+                    <BreadcrumbPage data-happy-desktop-ui="file-path-label-name">
+                        {parts.name}
+                    </BreadcrumbPage>
+                </BreadcrumbItem>
+            </BreadcrumbList>
+        </Breadcrumb>
     );
 }

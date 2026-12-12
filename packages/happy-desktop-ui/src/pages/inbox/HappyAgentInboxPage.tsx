@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { CheckIcon, CircleAlertIcon, CircleCheckIcon, WifiOffIcon } from "lucide-react";
 import type {
     HappyAgentInboxItem,
     HappyAgentInboxItemId,
@@ -6,19 +7,37 @@ import type {
     UserError,
 } from "happy-desktop-state";
 import { Avatar } from "../../Avatar";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from "../../components/ui/card";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemSeparator,
+    ItemTitle,
+} from "../../components/ui/item";
 import { Composer } from "../../Composer";
 import { EmptyState } from "../../EmptyState";
-import { Icon } from "../../Icon";
-import { SURFACE_HEADER_HEIGHT } from "../../InfoPanel";
 import {
     HappyAgentUserInputPrompt,
     type HappyAgentUserInputAnswerMap,
 } from "../../HappyAgentUserInputPrompt";
+import { cn } from "../../lib/utils";
 import { renderMessageMarkdown } from "../../MessageMarkdown";
 import { ScrollArea } from "../../Scrollbar";
-import { Toolbar } from "../../Toolbar";
+import { ArtifactHeader } from "../artifacts/ArtifactHeader";
 
 export interface HappyAgentInboxPageProps {
     /** Questions still waiting on an answer, oldest first. */
@@ -67,14 +86,14 @@ export type HappyAgentInboxAnswerMap = HappyAgentUserInputAnswerMap;
  * working top to bottom unblocks the agent that has waited longest; answered
  * questions stay below as a record of what was decided.
  *
- * A waiting question is one block: the session that asked heads it and the
- * question it asked fills it, because the two are the same fact and reading
- * them as separate objects is what made this screen hard to scan. An answered
- * one keeps no container at all — it is a record, not work, so it is a line
- * with what was decided under it and a rule between it and the next.
+ * A waiting question is one stock Card: the session that asked heads it and
+ * the question it asked fills it, because the two are the same fact. An
+ * answered one keeps no container at all — it is a record, not work, so it is
+ * an Item with what was decided under it, and an ItemSeparator between it and
+ * the next.
  *
- * Colour is spent only where it distinguishes: green on a settled question,
- * and the ordinary danger tone when a send failed. Nothing else is coloured.
+ * Colour is spent only where it distinguishes: the success colour on a
+ * settled question, and the destructive tone when a send failed.
  *
  * It renders exactly what it is handed and reports each answer upward. It holds
  * no queue of its own, so an answered question leaves only when the owner says
@@ -87,36 +106,42 @@ export function HappyAgentInboxPage(props: HappyAgentInboxPageProps) {
 
     return (
         <div
-            className={["happy-agent-inbox", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="happy-agent-inbox"
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            <div
-                className="happy-agent-inbox__header"
-                data-happy-desktop-ui="happy-agent-inbox-header"
-            >
-                <Toolbar
-                    height={SURFACE_HEADER_HEIGHT}
-                    subtitle={inboxSubtitle(pendingCount, answeredCount, props.loading)}
-                    title="Inbox"
-                />
-            </div>
+            <ArtifactHeader
+                className="happy-agent-inbox__header px-(--happy-content-inline)"
+                subtitle={inboxSubtitle(pendingCount, answeredCount, props.loading)}
+                title="Inbox"
+            />
             <ScrollArea
-                className="happy-agent-inbox__scroll"
+                className="min-h-0 w-full flex-auto"
                 data-happy-desktop-ui="happy-agent-inbox-scroll"
-                viewportClassName="happy-agent-inbox__scroll-viewport"
+                viewportClassName="flex flex-col overflow-y-auto"
             >
-                <div className="happy-agent-inbox__content">
+                {/* A question is read, so it is read down the content column
+                    every page of the main lane shares, centred in the lane:
+                    moving here from a chat or the feed leaves the text where
+                    it was. */}
+                <div className="box-border flex w-full max-w-(--happy-content-measure) flex-[1_0_auto] flex-col gap-4 self-center px-(--happy-content-gutter) pt-2 pb-12">
                     {props.error ? (
-                        <Banner tone="danger" title="Questions may be out of date">
-                            {props.error.message}
-                        </Banner>
+                        <Alert variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertTitle>Questions may be out of date</AlertTitle>
+                            <AlertDescription>{props.error.message}</AlertDescription>
+                        </Alert>
                     ) : null}
                     {props.unavailable ? (
-                        <Banner tone="neutral" title="Hermit Agent reconnecting">
-                            {props.unavailable}
-                        </Banner>
+                        <Alert role="status">
+                            <WifiOffIcon />
+                            <AlertTitle>Hermit Agent reconnecting</AlertTitle>
+                            <AlertDescription>{props.unavailable}</AlertDescription>
+                        </Alert>
                     ) : null}
 
                     {pendingCount === 0 && answeredCount === 0 ? (
@@ -175,23 +200,20 @@ export function HappyAgentInboxPage(props: HappyAgentInboxPageProps) {
 
                     {/* Caught up is a state of the queue, not of the screen: the
                         record below still has to be reachable and is read down
-                        the same left edge, so this is one line in that column
-                        rather than a centred medallion claiming the panel. */}
+                        the same left edge, so this is one Item in that column
+                        rather than a centred block claiming the panel. */}
                     {pendingCount === 0 && answeredCount > 0 ? (
-                        <p
-                            className="happy-agent-inbox__caught-up"
-                            data-happy-desktop-ui="happy-agent-inbox-caught-up"
-                        >
-                            <span aria-hidden="true" className="happy-agent-inbox__caught-up-mark">
-                                <Icon name="check-circle" size={16} />
-                            </span>
-                            <strong className="happy-agent-inbox__caught-up-title">
-                                All caught up
-                            </strong>
-                            <span className="happy-agent-inbox__caught-up-detail">
-                                Everything this HappyAgent asked has an answer.
-                            </span>
-                        </p>
+                        <Item data-happy-desktop-ui="happy-agent-inbox-caught-up" size="sm">
+                            <ItemMedia variant="icon">
+                                <CircleCheckIcon className="text-(--success)" />
+                            </ItemMedia>
+                            <ItemContent>
+                                <ItemTitle>All caught up</ItemTitle>
+                                <ItemDescription>
+                                    Everything this Hermit Agent asked has an answer.
+                                </ItemDescription>
+                            </ItemContent>
+                        </Item>
                     ) : null}
 
                     {answeredCount > 0 ? (
@@ -203,14 +225,12 @@ export function HappyAgentInboxPage(props: HappyAgentInboxPageProps) {
                     ) : null}
 
                     {answeredCount > 0 ? (
-                        <div
-                            className="happy-agent-inbox__records"
-                            data-happy-desktop-ui="happy-agent-inbox-records"
-                        >
-                            {props.answered.map((item) => (
+                        <ItemGroup data-happy-desktop-ui="happy-agent-inbox-records">
+                            {props.answered.map((item, index) => (
                                 <InboxAnsweredItem
                                     item={item}
                                     key={item.id}
+                                    last={index === props.answered.length - 1}
                                     location={props.itemLocation?.(item)}
                                     {...(props.onOpenSession
                                         ? { onOpenSession: props.onOpenSession }
@@ -218,7 +238,7 @@ export function HappyAgentInboxPage(props: HappyAgentInboxPageProps) {
                                     time={props.itemTime?.(item)}
                                 />
                             ))}
-                        </div>
+                        </ItemGroup>
                     ) : null}
                 </div>
             </ScrollArea>
@@ -233,9 +253,12 @@ export function HappyAgentInboxPage(props: HappyAgentInboxPageProps) {
  */
 function SectionLabel(props: { count: number; label: string; testid: string }) {
     return (
-        <h2 className="happy-agent-inbox__section" data-happy-desktop-ui={props.testid}>
-            <span className="happy-agent-inbox__section-label">{props.label}</span>
-            <span className="happy-agent-inbox__section-count">{props.count}</span>
+        <h2
+            className="m-0 flex items-center gap-2 px-3 pt-2 text-sm font-medium text-muted-foreground"
+            data-happy-desktop-ui={props.testid}
+        >
+            {props.label}
+            <Badge variant="secondary">{props.count}</Badge>
         </h2>
     );
 }
@@ -253,64 +276,39 @@ interface InboxItemHeaderProps {
     time?: string;
 }
 
+/** Where the question was asked, and when, said once in one muted line. */
+function itemPlace(props: InboxItemHeaderProps): string {
+    return [props.location, props.time].filter(Boolean).join(" · ");
+}
+
 /**
- * Who asked, where from, when, and the way back to the conversation. The mark
- * and the title lead because the session is what a question has to be matched
- * to; the time and the way out close the line.
+ * The asking session's own mark, the same one its tab wears, so a question
+ * read here and the session it came from are the same thing at a glance
+ * rather than two titles to match up.
  */
-function InboxItemHeader(props: InboxItemHeaderProps & { status?: string }) {
-    const title = props.item.sessionTitle ?? "Untitled session";
+function SessionMark(props: { title: string }) {
     return (
-        <div
-            className="happy-agent-inbox__item-header"
-            data-happy-desktop-ui="happy-agent-inbox-item-header"
-        >
-            <span className="happy-agent-inbox__item-identity">
-                {/* The asking session's own mark, the same one its tab wears, so
-                    a question read here and the session it came from are the
-                    same thing at a glance rather than two titles to match up. */}
-                <Avatar
-                    aria-label={title}
-                    className="happy-agent-inbox__item-avatar"
-                    initials={title.slice(0, 1).toUpperCase()}
-                    size="xs"
-                    type="agent"
-                    style={{ width: 20, height: 20 }}
-                />
-                <span className="happy-agent-inbox__item-title">{title}</span>
-                {props.location ? (
-                    <span className="happy-agent-inbox__item-location">{props.location}</span>
-                ) : null}
-            </span>
-            <span className="happy-agent-inbox__item-meta">
-                {/* Spoken as well as shown: the answer leaves on its own after
-                    the form is submitted, so someone who is not watching this
-                    line still hears that the send is under way. */}
-                {props.status ? (
-                    <span
-                        className="happy-agent-inbox__item-status"
-                        data-happy-desktop-ui="happy-agent-inbox-item-status"
-                        role="status"
-                    >
-                        {props.status}
-                    </span>
-                ) : null}
-                {props.time ? (
-                    <span className="happy-agent-inbox__item-time">{props.time}</span>
-                ) : null}
-                {props.onOpenSession ? (
-                    <Button
-                        data-action="open-session"
-                        onClick={() => props.onOpenSession?.(props.item)}
-                        size="small"
-                        variant="ghost"
-                    >
-                        Open session
-                    </Button>
-                ) : null}
-            </span>
-        </div>
+        <Avatar
+            aria-label={props.title}
+            initials={props.title.slice(0, 1).toUpperCase()}
+            size="xs"
+            type="agent"
+        />
     );
+}
+
+/** The way back to the conversation that asked. */
+function OpenSession(props: InboxItemHeaderProps) {
+    return props.onOpenSession ? (
+        <Button
+            data-action="open-session"
+            onClick={() => props.onOpenSession?.(props.item)}
+            size="sm"
+            variant="outline"
+        >
+            Open session
+        </Button>
+    ) : null;
 }
 
 interface InboxPendingItemProps extends InboxItemHeaderProps {
@@ -326,131 +324,195 @@ interface InboxPendingItemProps extends InboxItemHeaderProps {
     unavailable?: string;
 }
 
+/**
+ * A waiting question: a stock Card headed by who asked, where from, and when,
+ * with the way back to the conversation as its action, and the question and
+ * the written reply as its content.
+ */
 function InboxPendingItem(props: InboxPendingItemProps) {
     const submission = props.submission;
     const onMessageChange = props.onMessageChange;
     const onMessageSubmit = props.onMessageSubmit;
+    const title = props.item.sessionTitle ?? "Untitled session";
+    const place = itemPlace(props);
     return (
-        <article
-            className="happy-agent-inbox__item"
+        <Card
             data-happy-desktop-ui="happy-agent-inbox-item"
             data-item-id={props.item.id}
             data-status="pending"
+            size="sm"
         >
-            <InboxItemHeader
-                item={props.item}
-                {...(props.location === undefined ? {} : { location: props.location })}
-                {...(props.onOpenSession ? { onOpenSession: props.onOpenSession } : {})}
-                {...(submission?.type === "pending" ? { status: "Sending…" } : {})}
-                {...(props.time === undefined ? {} : { time: props.time })}
-            />
-            <HappyAgentUserInputPrompt
-                {...(submission?.type === "failed" ? { error: submission.error } : {})}
-                onAnswer={(_requestId, answers) => props.onAnswer(props.item.id, answers)}
-                {...(props.onSelectionChange
-                    ? {
-                          onSelectionChange: (
-                              _requestId: string,
-                              answers: HappyAgentInboxAnswerMap,
-                          ) => props.onSelectionChange?.(props.item.id, answers),
-                      }
-                    : {})}
-                pending={submission?.type === "pending"}
-                submitDisabled={props.unavailable !== undefined}
-                {...(props.unavailable === undefined
-                    ? {}
-                    : { submitDisabledReason: props.unavailable })}
-                {...(props.selection ? { selection: props.selection } : {})}
-                request={{
-                    requestId: props.item.requestId,
-                    ...(props.item.context === undefined ? {} : { context: props.item.context }),
-                    questions: props.item.questions,
-                }}
-                variant="flat"
-            />
-            {/* The answer for when none of the options is the answer. It is the
-                chat's own input, minus every knob that configures a session:
-                there is no session being configured here, only something to
-                say back. */}
-            {onMessageChange && onMessageSubmit ? (
-                <Composer
-                    className="happy-agent-inbox__reply"
-                    data-testid="happy-agent-inbox-reply"
-                    onSend={() => onMessageSubmit(props.item.id)}
-                    onValueChange={(value) => onMessageChange(props.item.id, value)}
-                    pending={submission?.type === "pending"}
-                    placeholder="Or say what to do instead…"
-                    submitDisabled={props.unavailable !== undefined}
-                    value={props.message}
-                />
-            ) : null}
-        </article>
+            <CardHeader data-happy-desktop-ui="happy-agent-inbox-item-header">
+                <CardTitle>
+                    <span className="flex min-w-0 items-center gap-2">
+                        <SessionMark title={title} />
+                        <span className="min-w-0 truncate">{title}</span>
+                    </span>
+                </CardTitle>
+                {place || submission?.type === "pending" ? (
+                    <CardDescription>
+                        {place}
+                        {/* Spoken as well as shown: the answer leaves on its own
+                            after the form is submitted, so someone who is not
+                            watching this line still hears that the send is
+                            under way. */}
+                        {submission?.type === "pending" ? (
+                            <span
+                                className="font-medium"
+                                data-happy-desktop-ui="happy-agent-inbox-item-status"
+                                role="status"
+                            >
+                                {place ? " · " : ""}Sending…
+                            </span>
+                        ) : null}
+                    </CardDescription>
+                ) : null}
+                {props.onOpenSession ? (
+                    <CardAction>
+                        <OpenSession {...props} />
+                    </CardAction>
+                ) : null}
+            </CardHeader>
+            <CardContent>
+                <div className="flex flex-col gap-3">
+                    <HappyAgentUserInputPrompt
+                        {...(submission?.type === "failed" ? { error: submission.error } : {})}
+                        onAnswer={(_requestId, answers) => props.onAnswer(props.item.id, answers)}
+                        {...(props.onSelectionChange
+                            ? {
+                                  onSelectionChange: (
+                                      _requestId: string,
+                                      answers: HappyAgentInboxAnswerMap,
+                                  ) => props.onSelectionChange?.(props.item.id, answers),
+                              }
+                            : {})}
+                        pending={submission?.type === "pending"}
+                        submitDisabled={props.unavailable !== undefined}
+                        {...(props.unavailable === undefined
+                            ? {}
+                            : { submitDisabledReason: props.unavailable })}
+                        {...(props.selection ? { selection: props.selection } : {})}
+                        request={{
+                            requestId: props.item.requestId,
+                            ...(props.item.context === undefined
+                                ? {}
+                                : { context: props.item.context }),
+                            questions: props.item.questions,
+                        }}
+                        variant="flat"
+                    />
+                    {/* The answer for when none of the options is the answer. It
+                        is the chat's own input, minus every knob that configures
+                        a session: there is no session being configured here,
+                        only something to say back. */}
+                    {onMessageChange && onMessageSubmit ? (
+                        <Composer
+                            className="w-full pt-1"
+                            data-testid="happy-agent-inbox-reply"
+                            onSend={() => onMessageSubmit(props.item.id)}
+                            onValueChange={(value) => onMessageChange(props.item.id, value)}
+                            pending={submission?.type === "pending"}
+                            placeholder="Or say what to do instead…"
+                            submitDisabled={props.unavailable !== undefined}
+                            value={props.message}
+                        />
+                    ) : null}
+                </div>
+            </CardContent>
+        </Card>
     );
 }
 
 /**
  * A settled question. There is nothing to do with it, so it is drawn as a
- * record rather than as a form: the question in secondary type with what was
- * decided under it, and a check that says the decision was made without
- * repeating the word on every row.
+ * record rather than as a form: an Item for who asked, where and when, the
+ * background it was asked against, and each question with what was decided
+ * under it and a check that says the decision was made.
  */
-function InboxAnsweredItem(props: InboxItemHeaderProps) {
+function InboxAnsweredItem(props: InboxItemHeaderProps & { last: boolean }) {
+    const title = props.item.sessionTitle ?? "Untitled session";
+    const place = itemPlace(props);
     return (
-        <article
-            className="happy-agent-inbox__item"
-            data-happy-desktop-ui="happy-agent-inbox-item"
-            data-item-id={props.item.id}
-            data-status="answered"
-        >
-            <InboxItemHeader
-                item={props.item}
-                {...(props.location === undefined ? {} : { location: props.location })}
-                {...(props.onOpenSession ? { onOpenSession: props.onOpenSession } : {})}
-                {...(props.time === undefined ? {} : { time: props.time })}
-            />
-            {/* The background the agent asked against stays with the record:
-                an answer reads only as well as the question it settled. */}
-            {props.item.context ? (
-                <div
-                    className="happy-agent-input__context happy-agent-inbox__context happy-message__body--markdown"
-                    data-happy-desktop-ui="happy-agent-inbox-context"
-                >
-                    {renderMessageMarkdown(props.item.context)}
-                </div>
-            ) : null}
-            <dl
-                className="happy-agent-inbox__answers"
-                data-happy-desktop-ui="happy-agent-inbox-answers"
+        <>
+            <div
+                className="flex flex-col gap-1"
+                data-happy-desktop-ui="happy-agent-inbox-item"
+                data-item-id={props.item.id}
+                data-status="answered"
+                role="listitem"
             >
-                {props.item.questions.map((question) => {
-                    const chosen = props.item.answers?.[question.id] ?? [];
-                    return (
-                        <div className="happy-agent-inbox__answer" key={question.id}>
-                            <dt className="happy-agent-inbox__answer-question">
-                                {/* The mark hangs in the column the session's
-                                    own avatar occupies, so the question and the
-                                    decision under it keep the title's left edge
-                                    whether or not anything was recorded. */}
-                                <span aria-hidden="true" className="happy-agent-inbox__answer-mark">
-                                    {chosen.length > 0 ? <Icon name="check" size={12} /> : null}
-                                </span>
-                                <span className="happy-agent-inbox__answer-text">
-                                    {question.question}
-                                </span>
-                            </dt>
-                            <dd className="happy-agent-inbox__answer-value">
-                                {chosen.length > 0 ? (
-                                    chosen.join(", ")
-                                ) : (
-                                    <span className="happy-agent-inbox__answer-empty">
-                                        No answer recorded
-                                    </span>
-                                )}
-                            </dd>
+                <Item data-happy-desktop-ui="happy-agent-inbox-item-header" size="xs">
+                    <ItemMedia>
+                        <SessionMark title={title} />
+                    </ItemMedia>
+                    <ItemContent className="min-w-0">
+                        <ItemTitle className="max-w-full">
+                            <span className="min-w-0 truncate">{title}</span>
+                        </ItemTitle>
+                        {place ? <ItemDescription>{place}</ItemDescription> : null}
+                    </ItemContent>
+                    {props.onOpenSession ? (
+                        <ItemActions>
+                            <OpenSession {...props} />
+                        </ItemActions>
+                    ) : null}
+                </Item>
+                {/* The background the agent asked against stays with the record:
+                    an answer reads only as well as the question it settled. */}
+                {props.item.context ? (
+                    <RecordIndent>
+                        <div
+                            className="happy-message__body--markdown min-w-0 text-base wrap-break-word"
+                            data-happy-desktop-ui="happy-agent-inbox-context"
+                        >
+                            {renderMessageMarkdown(props.item.context)}
                         </div>
-                    );
-                })}
-            </dl>
-        </article>
+                    </RecordIndent>
+                ) : null}
+                <dl
+                    className="m-0 flex flex-col gap-2"
+                    data-happy-desktop-ui="happy-agent-inbox-answers"
+                >
+                    {props.item.questions.map((question) => {
+                        const chosen = props.item.answers?.[question.id] ?? [];
+                        return (
+                            <div className="flex flex-col gap-0.5" key={question.id}>
+                                <dt className="m-0 flex items-center gap-2 px-2.5 text-sm text-muted-foreground">
+                                    {/* The mark hangs in the column the session's
+                                        own avatar occupies, so the question and
+                                        the decision under it keep the title's
+                                        left edge whether or not anything was
+                                        recorded. */}
+                                    <span
+                                        aria-hidden="true"
+                                        className="flex w-6 flex-none items-center justify-center text-(--success)"
+                                    >
+                                        {chosen.length > 0 ? (
+                                            <CheckIcon className="size-3.5" />
+                                        ) : null}
+                                    </span>
+                                    <span className="min-w-0">{question.question}</span>
+                                </dt>
+                                <dd className="m-0 pl-[42px] text-sm font-medium">
+                                    {chosen.length > 0 ? (
+                                        chosen.join(", ")
+                                    ) : (
+                                        <span className="font-normal text-muted-foreground">
+                                            No answer recorded
+                                        </span>
+                                    )}
+                                </dd>
+                            </div>
+                        );
+                    })}
+                </dl>
+            </div>
+            {props.last ? null : <ItemSeparator />}
+        </>
     );
+}
+
+/** What a record says under its head, starting where the session's title does. */
+function RecordIndent(props: { children: ReactNode }) {
+    return <div className="pl-[42px]">{props.children}</div>;
 }

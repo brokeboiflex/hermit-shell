@@ -19,7 +19,7 @@ export function FileAttachmentPage() {
             title="FileAttachment"
         >
             <Specimen
-                detail="bounded 420px card · 40px file tile · stacked metadata · hover action"
+                detail="stock Attachment · bounded 384px card · stacked metadata · download action"
                 label="Chat-list attachment"
                 number="01"
                 stage="app"
@@ -39,11 +39,11 @@ export function FileAttachmentPage() {
                         variant="chat"
                     />
                 </div>
-                <DimensionRule label="64px high · never stretches beyond 420px · hover reveals download affordance" />
+                <DimensionRule label="58px high · never stretches beyond 384px · AttachmentAction download" />
             </Specimen>
 
             <Specimen
-                detail="doc glyph · name 13/600 · size 11 mono · inset pill · clickable button"
+                detail="stock Attachment size sm · kind glyph · AttachmentTrigger over the tile"
                 label="Compact attachment"
                 number="02"
                 stage="app"
@@ -61,7 +61,7 @@ export function FileAttachmentPage() {
                         size="4.2 MB"
                     />
                     <FileAttachment name="notes.txt" onOpen={() => {}} />
-                    <DimensionRule label="inset pill · 10px radius · hover raises the surface" />
+                    <DimensionRule label="Attachment size sm" />
                 </div>
             </Specimen>
 

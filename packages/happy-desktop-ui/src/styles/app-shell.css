@@ -23,10 +23,12 @@
     min-width: 720px;
     min-height: 640px;
     overflow: hidden;
-    background-color: var(--header-background);
-    color: var(--text);
-    font-family: var(--happy-font-ui);
-    font-synthesis: none;
+    /* Its own stacking context: the shell's overlay lanes (z 1000 and up) stay
+       inside it, beneath the stock shadcn overlays portaled into document.body. */
+    isolation: isolate;
+    /* The window chrome around the page is the sidebar region (sidebar-08/16). */
+    background-color: var(--sidebar);
+    color: var(--sidebar-foreground);
 }
 
 /* An embedded shell owns only the workspace and inspector inside a window-level
@@ -108,18 +110,18 @@
 .happy-desktop-app-shell[data-navigation-chrome="integrated"]
     .happy-tabbed-pane
     .happy-tabbed-pane__bar {
-    height: var(--happy-integrated-band-height);
+    /* See tabbed-pane.css: the tab row is drawn at the band's height. */
+    --happy-tabbed-pane-band-height: var(--happy-integrated-band-height);
+    height: var(--happy-tabbed-pane-band-height);
     align-items: center;
-    background: var(--groupped-background);
+    background: var(--sidebar);
+    color: var(--sidebar-foreground);
 }
 
+/* The stock Tabs root inside the strip stretches to it by its own placement
+   class (TabbedPane), not from here. */
 .happy-desktop-app-shell[data-navigation-chrome="integrated"] .happy-tabbed-pane__scroller,
-.happy-desktop-app-shell[data-navigation-chrome="integrated"] .happy-tabbed-pane__strip,
-.happy-desktop-app-shell[data-navigation-chrome="integrated"] .happy-tabbed-pane__tabs {
-    height: 100%;
-}
-
-.happy-desktop-app-shell[data-navigation-chrome="integrated"] .happy-tabs .happy-tabs__tab {
+.happy-desktop-app-shell[data-navigation-chrome="integrated"] .happy-tabbed-pane__strip {
     height: 100%;
 }
 
@@ -156,7 +158,7 @@
     top: 0;
     left: 0;
     height: var(--happy-integrated-band-height);
-    background: var(--surface);
+    background: var(--sidebar);
     /* The cluster is controls in the header, not a surface beside the tabs:
        spacing alone sets it apart, never a rule. */
     border-right: 0;
@@ -168,12 +170,6 @@
     display: flex;
     visibility: hidden;
     overflow: hidden;
-}
-
-/* The list keeps its width while its lane is folded away. */
-.happy-desktop-app-shell__sidebar[data-travel][data-collapsed] > .happy-sidebar {
-    flex: none;
-    min-width: var(--happy-app-shell-sidebar-width);
 }
 
 .happy-desktop-app-shell__sidebar-controls {
@@ -188,52 +184,13 @@
     width: calc(var(--happy-app-shell-sidebar-edge) + var(--happy-integrated-leading-reach, 0px));
     height: var(--happy-integrated-band-height);
     padding-left: var(--happy-integrated-leading-inset);
-    background: var(--groupped-background);
+    background: var(--sidebar);
     pointer-events: none;
 }
 
-.happy-desktop-app-shell__sidebar-controls > button,
-.happy-desktop-app-shell__sidebar-controls > .happy-tooltip > button,
-.happy-desktop-app-shell__panel-toggle {
-    box-sizing: border-box;
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--happy-hover-radius);
-    background: transparent;
-    color: var(--header-tint-secondary);
-    cursor: pointer;
+/* The cluster takes no pointer itself; its stock Buttons do. */
+.happy-desktop-app-shell__sidebar-controls > * {
     pointer-events: auto;
-    -webkit-app-region: no-drag;
-    app-region: no-drag;
-}
-
-.happy-desktop-app-shell__sidebar-controls > button:hover,
-.happy-desktop-app-shell__sidebar-controls > .happy-tooltip > button:hover,
-.happy-desktop-app-shell__panel-toggle:hover {
-    background: var(--happy-hover-fill);
-    color: var(--text);
-}
-
-.happy-desktop-app-shell__sidebar-controls > button:focus-visible,
-.happy-desktop-app-shell__sidebar-controls > .happy-tooltip > button:focus-visible,
-.happy-desktop-app-shell__panel-toggle:focus-visible {
-    outline: 2px solid var(--surface-selected);
-    outline-offset: 1px;
-}
-
-/* The toggle's bubble hangs under the toggle itself. */
-.happy-desktop-app-shell__sidebar-tip {
-    flex: none;
-}
-
-.happy-desktop-app-shell__sidebar-toggle {
-    position: relative;
 }
 
 .happy-desktop-app-shell__sidebar-controls[data-collapsed] {
@@ -248,7 +205,7 @@
     left: calc(var(--happy-app-shell-sidebar-edge) + var(--happy-integrated-leading-reach, 0px));
     width: 1px;
     height: var(--happy-integrated-band-height);
-    background: var(--divider);
+    background: var(--sidebar-border);
 }
 
 .happy-desktop-app-shell__sidebar-controls[data-collapsed]
@@ -297,16 +254,16 @@
     .happy-desktop-app-shell__workspace
     > .happy-tabbed-pane
     > .happy-tabbed-pane__body {
-    box-shadow: inset 1px 0 var(--divider);
+    box-shadow: inset 1px 0 var(--border);
     overflow: hidden;
 }
 
 .happy-desktop-app-shell[data-sidebar-travel] .happy-desktop-app-shell__workspace {
-    background: var(--groupped-background);
+    background: var(--sidebar);
 }
 
 .happy-desktop-app-shell[data-sidebar-travel] .happy-tabbed-pane__body {
-    background: var(--surface);
+    background: var(--background);
 }
 
 .happy-desktop-app-shell__sidebar[data-travel] > .happy-desktop-app-shell__resize-handle {
@@ -325,9 +282,9 @@
     justify-content: center;
     width: 44px;
     height: var(--happy-integrated-band-height, 40px);
-    background: var(--groupped-background);
+    background: var(--sidebar);
     /* The band's bottom rule runs on under the toggle to the window's edge. */
-    box-shadow: inset 0 -1px var(--divider);
+    box-shadow: inset 0 -1px var(--sidebar-border);
 }
 
 .happy-desktop-app-shell[data-panel-toggle]:not([data-panel-open])
@@ -343,7 +300,7 @@
     left: 0;
     width: 1px;
     height: calc(var(--happy-integrated-band-height, 40px) * 0.6);
-    background: var(--divider);
+    background: var(--sidebar-border);
     content: "";
 }
 
@@ -473,20 +430,11 @@
     app-region: drag;
 }
 
-/* A transparent dismissal backdrop is a full-window button, so this blanket
-   opt-out used to subtract the entire window and leave a window that could not
-   be dragged by any of its chrome for as long as a menu was open. It is a click
-   target for the page and nothing to the window, so it declares no region at
-   all — `app-region: none` is not an escape hatch, Chromium resolves it to
-   `no-drag`, so the only way out of the region list is to not match here. */
-.happy-desktop-app-shell[data-window-controls]
-    button:not(
-        .happy-agent-control__backdrop,
-        .happy-composer-model-control__notice-backdrop,
-        .happy-menu-button__backdrop,
-        .happy-context-menu__backdrop,
-        .happy-slot-backdrop
-    ),
+/* Every interactive descendant opts out of the drag lanes above it. A
+   full-window dismissal backdrop must never be a <button> here: it would
+   subtract the entire window, which could then not be dragged by any of its
+   chrome for as long as a menu was open (the stock overlays use none). */
+.happy-desktop-app-shell[data-window-controls] button,
 .happy-desktop-app-shell[data-window-controls] a,
 .happy-desktop-app-shell[data-window-controls] input,
 .happy-desktop-app-shell[data-window-controls] select,
@@ -505,16 +453,23 @@
     app-region: no-drag;
 }
 
-/* Rule 2 in force. A menu, popover, or card that hangs out of a drag band is
-   only partly made of buttons: its own padding, hairline, and separators are
-   not, and the strip of it still overlapping the band above stays draggable
-   unless the overlay claims its whole box. Each of these is the shared surface
-   every product popover is built from, so claiming them here covers the menus
-   opened from any header rather than one call site's control. */
-.happy-desktop-app-shell[data-window-controls] .happy-menu,
-.happy-desktop-app-shell[data-window-controls] .happy-menu-button__popover,
-.happy-desktop-app-shell[data-window-controls] .happy-agent-control__popover,
-.happy-desktop-app-shell[data-window-controls] .happy-channel-header__menu-popover {
+/* The stock shadcn overlays (menus, popovers, tooltips, selects, dialogs)
+   portal into document.body, outside the shell, so the rules above cannot
+   reach them; they claim their whole box here instead. Window hit testing
+   only: nothing here paints. */
+[data-slot="popover-content"],
+[data-slot="tooltip-content"],
+[data-slot="hover-card-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="context-menu-content"],
+[data-slot="context-menu-sub-content"],
+[data-slot="select-content"],
+[data-slot="combobox-content"],
+[data-slot="dialog-overlay"],
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-overlay"],
+[data-slot="alert-dialog-content"] {
     -webkit-app-region: no-drag;
     app-region: no-drag;
 }
@@ -546,54 +501,33 @@
 }
 
 /* Keep sidebar headings clear of the native traffic lights. The collapse
-   control is independently docked to the sidebar's right edge. */
+   control is independently docked to the sidebar's right edge. The heading is
+   found anywhere in the lane: the stock SidebarProvider and Sidebar stand
+   between the lane and the column. */
 .happy-desktop-app-shell[data-window-controls]
     .happy-desktop-app-shell__sidebar
-    > .happy-sidebar
-    > .happy-sidebar__header {
+    .happy-sidebar__header {
     padding-left: var(--happy-desktop-app-shell-chrome-inset);
 }
 
 /* The collapse control floats over the header's trailing 40px. Reserve that
    lane in the hosted sidebar so header context truncates before the control
    instead of painting underneath it. */
-.happy-desktop-app-shell__sidebar[data-resizable] > .happy-sidebar > .happy-sidebar__header {
+.happy-desktop-app-shell__sidebar[data-resizable] .happy-sidebar__header {
     padding-right: 56px;
 }
 
-/* A heading control of the sidebar's own pairs with the collapse control: the
-   lane narrows to the control's 28px, its 12px edge inset, and a 4px gap, so
-   the two sit side by side. */
-.happy-desktop-app-shell__sidebar[data-resizable]
-    > .happy-sidebar
-    > .happy-sidebar__header:has(> .happy-sidebar__header-action) {
-    padding-right: 44px;
-}
-
 /* In full screen the traffic lights are gone, so the heading is no longer
-   holding a lane clear for them and the product mark simply heads the list. A
-   row's glyph box starts at the body's 8px inset plus the row's own 10px
-   padding, so the mark begins at that same 18px and its 20px box shares the
-   rows' glyph lane; the 8px gap after it puts the wordmark on their label lane. */
+   holding a lane clear for them and the product mark simply heads the list,
+   starting where a row's glyph does: the stock SidebarGroup's 8px inset plus
+   the stock SidebarMenuButton's own 8px. */
 .happy-desktop-app-shell[data-window-controls]:is(
         :not([data-window-traffic-lights]),
         [data-connection-rail]
     )
     .happy-desktop-app-shell__sidebar
-    > .happy-sidebar
-    > .happy-sidebar__header {
-    padding-left: 18px;
-}
-
-.happy-desktop-app-shell[data-window-controls]:is(
-        :not([data-window-traffic-lights]),
-        [data-connection-rail]
-    )
-    .happy-desktop-app-shell__sidebar
-    > .happy-sidebar
-    > .happy-sidebar__header
-    .happy-sidebar__title-row {
-    gap: 8px;
+    .happy-sidebar__header {
+    padding-left: 16px;
 }
 
 /* Beside a rail in a window the lights are still there, reaching past the
@@ -602,21 +536,8 @@
    without a rail. */
 .happy-desktop-app-shell[data-window-traffic-lights][data-connection-rail]
     .happy-desktop-app-shell__sidebar
-    > .happy-sidebar
-    > .happy-sidebar__header {
+    .happy-sidebar__header {
     padding-left: calc(var(--happy-window-controls-width) - var(--happy-connections-rail-width));
-}
-
-/* A drill-down heading's back control leads the band exactly as the workspace's
-   sidebar toggle does: under the lights its box starts where the safe area
-   ends, rather than reaching 6px back to put its glyph on the rows' ink line,
-   which would carry it into the lights' halo. */
-.happy-desktop-app-shell[data-window-traffic-lights]
-    .happy-desktop-app-shell__sidebar
-    > .happy-sidebar
-    > .happy-sidebar__header
-    .happy-sidebar__back {
-    margin-left: 0;
 }
 
 /* Same reservation on whichever strip heads the workspace once the sidebar is
@@ -658,27 +579,6 @@
         calc(var(--happy-desktop-app-shell-chrome-inset) + 44px),
         var(--happy-agent-surface-header-inline)
     );
-}
-
-/* And on the surface that takes the whole window. A `fill` overlay covers the
-   native title bar as well, so the Lightbox's header is the row the traffic
-   lights land on: it becomes the same 40px band of window furniture as every
-   other heading here, which puts the file's name and the controls beside it on
-   the lights' own axis rather than 6px under it. Its 28px controls keep the
-   band's y=6, exactly as the sidebar toggle does. */
-.happy-desktop-app-shell[data-window-controls] .happy-lightbox__header {
-    min-height: 40px;
-    padding-top: 0;
-    padding-bottom: 0;
-}
-
-/* The lane held clear of the lights themselves. The overlay covers the whole
-   window, a connection rail included, so it holds the full safe area rather
-   than the shell's own inset. In full screen the lights are gone and the header
-   keeps its own 16px inset, which is why only this half of the reservation is
-   scoped away from it. */
-.happy-desktop-app-shell[data-window-traffic-lights] .happy-lightbox__header {
-    padding-left: var(--happy-window-controls-width);
 }
 
 /* The window's overlay lane: a place in the shell's own stacking context for a
@@ -730,7 +630,10 @@
     flex-direction: row;
     min-width: 0;
     min-height: 0;
-    background: var(--surface);
+    /* The page region: what it paints, its text reads on (sidebar-08/16's
+       SidebarInset is bg-background). */
+    background: var(--background);
+    color: var(--foreground);
     border: 0;
     border-radius: 0;
     overflow: hidden;
@@ -744,15 +647,15 @@
     width: clamp(250px, 30vw, 360px);
     min-width: var(--happy-desktop-app-shell-lane-min);
     min-height: 0;
-    background: var(--groupped-background);
     position: relative;
 }
 
-/* AppShell owns the sidebar width. The reusable Sidebar keeps its standalone
-   clamp, but must fill rather than overflow when it is hosted by this shell. */
-.happy-desktop-app-shell__sidebar > .happy-sidebar {
-    width: 100%;
-    min-width: 0;
+/* The stock Sidebar's frame: the lane exactly, whatever the provider inside
+   asks for (its min-h-svh is a page root's). */
+.happy-desktop-app-shell__sidebar-region {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
 }
 
 .happy-desktop-app-shell__sidebar::after {
@@ -762,7 +665,7 @@
     right: 0;
     bottom: 0;
     width: 1px;
-    background: var(--divider);
+    background: var(--sidebar-border);
     content: "";
     pointer-events: none;
 }
@@ -780,28 +683,14 @@
 .happy-desktop-app-shell__sidebar-collapse {
     /* Overlay pinned to the sidebar's empty top-right corner (clear of the
        top-left macOS traffic lights); it is chrome above the sidebar content.
-       Being an overlay it centres itself rather than inheriting the heading's
-       alignment: the 56px sidebar header centres its content on 28px, so this
-       28px box hangs at 14px to sit on that same line as the heading beside it
-       and the channel header's icon and title across the divider. */
+       The 56px sidebar header centres its content on 28px, so this 28px box
+       hangs at 14px to sit on that same line. It only places the stock
+       Button it holds. */
     position: absolute;
     z-index: 2;
     top: 14px;
-    right: 12px;
-    box-sizing: border-box;
+    right: 8px;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--happy-hover-radius);
-    background: transparent;
-    /* The band's own tone, shared with its heading and with the panel's edge
-       controls across the window. */
-    color: var(--header-tint-secondary);
-    cursor: pointer;
 }
 
 /* The expanded control belongs at the sidebar's inner/right edge. Its collapsed
@@ -809,16 +698,6 @@
    longer exists while hidden. */
 .happy-desktop-app-shell[data-window-controls] .happy-desktop-app-shell__sidebar-collapse {
     top: 6px;
-}
-
-.happy-desktop-app-shell__sidebar-collapse:hover {
-    background: var(--happy-hover-fill);
-    color: var(--text);
-}
-
-.happy-desktop-app-shell__sidebar-collapse:focus-visible {
-    outline: 2px solid var(--surface-selected);
-    outline-offset: 1px;
 }
 
 /* Slim lane shown when the sidebar is collapsed, carrying the reveal control.
@@ -833,49 +712,22 @@
     width: 48px;
     min-height: 0;
     padding-top: 14px;
-    background: var(--groupped-background);
-    border-right: 1px solid var(--divider);
+    background: var(--sidebar);
+    border-right: 1px solid var(--sidebar-border);
 }
 
 /* Desktop: the collapsed sidebar leaves no lane behind. The toggle floats at
    the spot it occupied while expanded, as a bare control over the workspace's
-   own drag lane — exactly the arrangement the expanded toggle already uses. */
-.happy-desktop-app-shell__reveal-button[data-floating] {
+   own drag lane — exactly the arrangement the expanded toggle already uses.
+   This only places the stock Button it holds. */
+.happy-desktop-app-shell__reveal-float {
     position: absolute;
     z-index: 4;
     top: 6px;
     left: var(--happy-desktop-app-shell-chrome-inset, 84px);
+    display: flex;
     -webkit-app-region: no-drag;
     app-region: no-drag;
-}
-
-.happy-desktop-app-shell__reveal-button {
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--happy-hover-radius);
-    background: transparent;
-    color: var(--header-tint-secondary);
-    cursor: pointer;
-}
-
-.happy-desktop-app-shell__reveal-button:not([data-floating]) {
-    position: relative;
-}
-
-.happy-desktop-app-shell__reveal-button:hover {
-    background: var(--happy-hover-fill);
-    color: var(--text);
-}
-
-.happy-desktop-app-shell__reveal-button:focus-visible {
-    outline: 2px solid var(--surface-selected);
-    outline-offset: 1px;
 }
 
 /* Vertical drag divider: its 8px hit lane overlays the owning surface edge so
@@ -913,13 +765,13 @@
     bottom: 0;
     left: 4px;
     width: 1px;
-    background: var(--divider);
+    background: var(--sidebar-border);
 }
 
 .happy-desktop-app-shell__resize-handle:hover .happy-desktop-app-shell__resize-line,
 .happy-desktop-app-shell__resize-handle:focus-visible .happy-desktop-app-shell__resize-line {
     width: 2px;
-    background: var(--surface-selected);
+    background: var(--sidebar-ring);
 }
 
 .happy-desktop-app-shell__workspace {
@@ -944,9 +796,10 @@
     min-width: var(--happy-desktop-app-shell-lane-min);
     min-height: 0;
     width: clamp(250px, 30vw, 360px);
-    background: var(--surface);
+    background: var(--background);
+    color: var(--foreground);
     border: 0;
-    border-left: 1px solid var(--divider);
+    border-left: 1px solid var(--border);
     border-radius: 0;
     overflow: hidden;
 }
@@ -973,36 +826,6 @@
     > .happy-desktop-app-shell__panel
     > [data-happy-desktop-ui="app-shell-resize-handle"] {
     display: none;
-}
-
-/* A selected tab is always legible, while AppShell's one focus owner says which
-   pane the keyboard acts on. Pointer-down joins DOM focus because a file canvas
-   or transcript is often not itself focusable; clicking it still owns Cmd-W. */
-.happy-desktop-app-shell__panel .happy-tabs__tab-underline {
-    opacity: 0.5;
-}
-
-.happy-desktop-app-shell[data-focused-pane="panel"]
-    .happy-desktop-app-shell__content
-    > .happy-desktop-app-shell__main
-    > .happy-desktop-app-shell__workspace
-    .happy-tabs__tab-underline {
-    opacity: 0.5;
-}
-
-.happy-desktop-app-shell[data-focused-pane="panel"]
-    .happy-desktop-app-shell__content
-    > .happy-desktop-app-shell__panel
-    .happy-tabs__tab-underline {
-    opacity: 1;
-}
-
-/* Both integrated strips retain a solid selection mark across pane focus. */
-.happy-desktop-app-shell[data-navigation-chrome="integrated"]
-    .happy-tabbed-pane[data-tab-sizing="content"]
-    .happy-tabs__tab[data-active]
-    .happy-tabs__tab-underline {
-    opacity: 1;
 }
 
 /* Resizable panels take the divider line from the drag handle to their left. */

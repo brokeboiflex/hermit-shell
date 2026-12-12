@@ -7,6 +7,8 @@ import {
     type HappyAgentCalendarEventId,
     type HappyAgentCalendarTiming,
 } from "happy-desktop-state";
+import { Button } from "../../components/ui/button";
+import { cn } from "../../lib/utils";
 import { CalendarSeriesNote } from "./CalendarSeriesNote";
 import {
     calendarDateLabel,
@@ -19,11 +21,14 @@ import {
     type CalendarItem,
 } from "./calendarLayout";
 
-/** Each line of a day cell is this tall, which is what lets a cell say how many lines it holds. */
-const LINE_HEIGHT = 20;
+/**
+ * Each line of a day cell is an extra-small stock Button, 24px tall, which is
+ * what lets a cell say how many lines it holds.
+ */
+const LINE_HEIGHT = 24;
 const LINE_GAP = 2;
-/** The day number above a cell's lines. */
-const CELL_HEAD = 28;
+/** The day number above a cell's lines: its 4px inset, its 24px button, and a 2px gap. */
+const CELL_HEAD = 30;
 /** How far a pointer travels before a press on a day or an event is a drag. */
 const DRAG_SLOP = 4;
 
@@ -213,27 +218,35 @@ export function HappyAgentCalendarMonthView(props: HappyAgentCalendarMonthViewPr
 
     return (
         <div
-            className="happy-calendar-month"
+            className="relative flex min-h-0 flex-1 flex-col select-none data-[gesture=move]:cursor-grabbing"
             data-happy-desktop-ui="calendar-month"
             data-gesture={gesture?.kind === "move" && gesture.moved ? "move" : undefined}
             ref={setRoot}
         >
-            <div className="happy-calendar-month__weekdays" aria-hidden="true">
+            <div className="flex h-6 flex-none border-b" aria-hidden="true">
                 {Array.from({ length: 7 }, (_, column) => (
-                    <span className="happy-calendar-month__weekday" key={column}>
+                    <span
+                        className="flex min-w-0 flex-1 items-center justify-center text-xs font-medium text-muted-foreground"
+                        key={column}
+                    >
                         {calendarDateLabel(calendarDateAdd(props.firstDate, column), {
                             weekday: "short",
                         })}
                     </span>
                 ))}
             </div>
-            <div className="happy-calendar-month__weeks" ref={measure} role="grid">
+            <div className="flex min-h-0 flex-1 flex-col" ref={measure} role="grid">
                 {rows.map(({ weekStart, shown, hidden }) => (
-                    <div className="happy-calendar-month__week" key={weekStart} role="row">
-                        <div className="happy-calendar-month__days">
+                    <div
+                        className="relative flex min-h-0 flex-1 overflow-hidden border-b last:border-b-0"
+                        key={weekStart}
+                        role="row"
+                    >
+                        <div className="flex flex-1">
                             {Array.from({ length: 7 }, (_, column) => {
                                 const date = calendarDateAdd(weekStart, column);
                                 const more = hidden[column] ?? 0;
+                                const today = date === props.today;
                                 return (
                                     <div
                                         aria-label={calendarDateLabel(date, {
@@ -241,7 +254,7 @@ export function HappyAgentCalendarMonthView(props: HappyAgentCalendarMonthViewPr
                                             day: "numeric",
                                             month: "long",
                                         })}
-                                        className="happy-calendar-month__day"
+                                        className="relative flex min-w-0 flex-1 flex-col items-center border-r pt-1 last:border-r-0 data-outside:bg-muted/50 data-outside:text-muted-foreground data-selected:bg-primary/10"
                                         data-calendar-date={date}
                                         data-outside={
                                             date.slice(0, 7) === props.month ? undefined : ""
@@ -253,7 +266,7 @@ export function HappyAgentCalendarMonthView(props: HappyAgentCalendarMonthViewPr
                                                 ? ""
                                                 : undefined
                                         }
-                                        data-today={date === props.today ? "" : undefined}
+                                        data-today={today ? "" : undefined}
                                         key={date}
                                         onPointerCancel={pointerCancel}
                                         onPointerDown={(event) => dayPress(event, date)}
@@ -261,31 +274,40 @@ export function HappyAgentCalendarMonthView(props: HappyAgentCalendarMonthViewPr
                                         onPointerUp={pointerUp}
                                         role="gridcell"
                                     >
-                                        <button
-                                            className="happy-calendar-month__date"
+                                        <Button
                                             onClick={() => props.onDayOpen(date)}
                                             onPointerDown={(event) => event.stopPropagation()}
-                                            type="button"
+                                            size="xs"
+                                            variant={today ? "default" : "ghost"}
                                         >
-                                            {date.endsWith("-01")
-                                                ? calendarDateLabel(date, {
-                                                      month: "short",
-                                                      day: "numeric",
-                                                  })
-                                                : String(Number(date.slice(8)))}
-                                        </button>
+                                            <span className="tabular-nums">
+                                                {date.endsWith("-01")
+                                                    ? calendarDateLabel(date, {
+                                                          month: "short",
+                                                          day: "numeric",
+                                                      })
+                                                    : String(Number(date.slice(8)))}
+                                            </span>
+                                        </Button>
                                         {more > 0 ? (
-                                            <button
-                                                className="happy-calendar-month__more"
-                                                onClick={() => props.onDayOpen(date)}
-                                                onPointerDown={(event) => event.stopPropagation()}
+                                            // Absolute: in the cell's last lane, on the row the lines beside it are placed on.
+                                            <div
+                                                className="absolute left-1 z-1 flex"
                                                 style={{
                                                     top: `${String(CELL_HEAD + (lanes - 1) * (LINE_HEIGHT + LINE_GAP))}px`,
                                                 }}
-                                                type="button"
                                             >
-                                                +{String(more)} more
-                                            </button>
+                                                <Button
+                                                    onClick={() => props.onDayOpen(date)}
+                                                    onPointerDown={(event) =>
+                                                        event.stopPropagation()
+                                                    }
+                                                    size="xs"
+                                                    variant="ghost"
+                                                >
+                                                    +{String(more)} more
+                                                </Button>
+                                            </div>
                                         ) : null}
                                     </div>
                                 );
@@ -299,6 +321,12 @@ export function HappyAgentCalendarMonthView(props: HappyAgentCalendarMonthViewPr
                                         segment.item.occurrence.eventId,
                                         segment.item.occurrence.index,
                                     ) === movingKey
+                                }
+                                onOpen={() =>
+                                    props.onOccurrenceOpen(
+                                        segment.item.occurrence.eventId,
+                                        segment.item.occurrence.index,
+                                    )
                                 }
                                 onPointerCancel={pointerCancel}
                                 onPointerDown={(event) => itemPress(event, segment.item)}
@@ -324,12 +352,21 @@ export function HappyAgentCalendarMonthView(props: HappyAgentCalendarMonthViewPr
     );
 }
 
-/** One occurrence in a week row: a bar across days, or one timed line in a day. */
+/**
+ * One occurrence in a week row: a bar across days, or one timed line in a
+ * day. It is a stock Button in a slot placed by its days and its lane (the
+ * slot is absolute: an occurrence spans whole day columns at a lane shared
+ * across the row's sibling days). A bar is the secondary button, a timed line
+ * the ghost one with a dot and its start time, and the one the popover is
+ * open on is the primary one.
+ */
 function MonthLine(props: {
     segment: CalendarBarSegment;
     timeZone: string;
     selected: boolean;
     moving: boolean;
+    /** From the keyboard: a pointer opens it when its press did not become a drag. */
+    onOpen: () => void;
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
     onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
     onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -344,34 +381,70 @@ function MonthLine(props: {
             ? calendarMinutesLabel(calendarMinutesOf(timing.start, props.timeZone))
             : undefined;
     return (
-        <button
-            aria-label={[title, time, event.recurrence ? "repeats" : undefined]
-                .filter(Boolean)
-                .join(", ")}
-            className="happy-calendar-line"
-            data-bar={segment.bar ? "" : undefined}
-            data-calendar-item={calendarItemKey(occurrence.eventId, occurrence.index)}
-            data-continues-after={segment.continuesAfter ? "" : undefined}
-            data-continues-before={segment.continuesBefore ? "" : undefined}
-            data-happy-desktop-ui="calendar-line"
+        <div
+            className="absolute z-1 flex touch-none data-moving:z-2 data-moving:drop-shadow-md"
             data-moving={props.moving ? "" : undefined}
-            data-selected={props.selected ? "" : undefined}
-            data-untitled={event.title.trim().length === 0 ? "" : undefined}
-            onPointerCancel={props.onPointerCancel}
-            onPointerDown={props.onPointerDown}
-            onPointerMove={props.onPointerMove}
-            onPointerUp={props.onPointerUp}
             style={{
                 left: `calc(${String((segment.startColumn / 7) * 100)}% + 4px)`,
                 width: `calc(${String(((segment.endColumn - segment.startColumn) / 7) * 100)}% - 8px)`,
                 top: `${String(CELL_HEAD + segment.lane * (LINE_HEIGHT + LINE_GAP))}px`,
             }}
-            title={title}
-            type="button"
         >
-            {segment.bar ? null : <span aria-hidden="true" className="happy-calendar-line__dot" />}
-            {time === undefined ? null : <span className="happy-calendar-line__time">{time}</span>}
-            <span className="happy-calendar-line__title">{title}</span>
-        </button>
+            <Button
+                aria-label={[title, time, event.recurrence ? "repeats" : undefined]
+                    .filter(Boolean)
+                    .join(", ")}
+                className="w-full min-w-0"
+                data-bar={segment.bar ? "" : undefined}
+                data-calendar-item={calendarItemKey(occurrence.eventId, occurrence.index)}
+                data-continues-after={segment.continuesAfter ? "" : undefined}
+                data-continues-before={segment.continuesBefore ? "" : undefined}
+                data-happy-desktop-ui="calendar-line"
+                data-moving={props.moving ? "" : undefined}
+                data-selected={props.selected ? "" : undefined}
+                data-untitled={event.title.trim().length === 0 ? "" : undefined}
+                onClick={(click) => {
+                    // A pointer's press opens it on release, unless it became a drag.
+                    if (click.detail === 0) props.onOpen();
+                }}
+                onPointerCancel={props.onPointerCancel}
+                onPointerDown={props.onPointerDown}
+                onPointerMove={props.onPointerMove}
+                onPointerUp={props.onPointerUp}
+                size="xs"
+                title={title}
+                variant={props.selected ? "default" : segment.bar ? "secondary" : "ghost"}
+            >
+                <span className="flex w-full min-w-0 items-center gap-1">
+                    {segment.bar ? null : (
+                        <span
+                            aria-hidden="true"
+                            className={cn(
+                                "size-1.5 flex-none rounded-full",
+                                props.selected ? "bg-primary-foreground" : "bg-primary",
+                            )}
+                        />
+                    )}
+                    {time === undefined ? null : (
+                        <span
+                            className={cn(
+                                "flex-none font-normal tabular-nums",
+                                !props.selected && "text-muted-foreground",
+                            )}
+                        >
+                            {time}
+                        </span>
+                    )}
+                    <span
+                        className={cn(
+                            "min-w-0 truncate",
+                            event.title.trim().length === 0 && "italic",
+                        )}
+                    >
+                        {title}
+                    </span>
+                </span>
+            </Button>
+        </div>
     );
 }

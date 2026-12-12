@@ -235,8 +235,13 @@ export function onboardingGrainRenderer(
         stop();
         render = undefined;
         releaseProgram = undefined;
+        // A lost context's canvas no longer shows the grain (Chromium drops the
+        // oldest when a page holds too many), so it steps aside for the CSS
+        // corner glows beneath it until the context is restored.
+        canvas.style.visibility = "hidden";
     };
     const restored = () => {
+        canvas.style.visibility = "";
         initialize();
         resize();
         settle();

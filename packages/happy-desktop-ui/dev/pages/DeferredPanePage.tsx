@@ -33,7 +33,14 @@ function Stage(props: { slow?: boolean }) {
                 onReveal={() => {}}
                 pending={
                     props.slow
-                        ? { id: "pending", render: () => <Body title="Preparing file" /> }
+                        ? {
+                              id: "pending",
+                              render: () => <Body title="Preparing file" />,
+                              // A body that never says it is ready: the slow
+                              // threshold passes and the fallback stays up.
+                              // Revealing on commit would end the wait at once.
+                              waitForReady: true,
+                          }
                         : undefined
                 }
                 slowDelayMs={0}

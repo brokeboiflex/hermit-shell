@@ -9,8 +9,11 @@ export type FileChangeDiffProps = {
 
 function fileChangeLines(file: ConversationFileDiff): DiffLine[] {
     const lines: DiffLine[] = [];
-    file.hunks.forEach((hunk, index) => {
-        if (index > 0) lines.push({ kind: "meta", text: "⋯" });
+    file.hunks.forEach((hunk) => {
+        lines.push({
+            kind: "meta",
+            text: `@@ -${String(hunk.oldStart)} +${String(hunk.newStart)} @@`,
+        });
         let oldLine = hunk.oldStart;
         let newLine = hunk.newStart;
         for (const line of hunk.lines) {
@@ -30,14 +33,17 @@ function fileChangeLines(file: ConversationFileDiff): DiffLine[] {
     return lines;
 }
 
-/** One file's changes as a single diff, with nothing around it the tab already says. */
+/**
+ * One file's changes as a single diff (the stock CodeBlock of DiffSnippet), with
+ * nothing around it the tab already says. Each hunk opens with its header line,
+ * which says where in the file it is.
+ */
 export function FileChangeDiff(props: FileChangeDiffProps) {
     return (
         <ScrollArea
-            axes="both"
-            className="happy-file-change-diff"
+            className="min-h-0 min-w-0 flex-1"
             data-happy-desktop-ui="file-change-diff"
-            viewportClassName="happy-file-change-diff__viewport"
+            viewportClassName="overflow-y-auto p-3"
         >
             <DiffSnippet lines={fileChangeLines(props.file)} wrap />
         </ScrollArea>

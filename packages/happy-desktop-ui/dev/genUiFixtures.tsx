@@ -129,7 +129,7 @@ export function GenUiScreen(props: { name: string; children: ReactNode }) {
                 flexDirection: "column",
                 padding: "16px 28px",
                 width: `${GEN_UI_SCREEN_WIDTH}px`,
-                background: "var(--surface)",
+                background: "var(--background)",
             }}
         >
             {props.children}

@@ -402,7 +402,11 @@ const chaos = async (seed: number, iterations: number) => {
                     node.dataset.itemId!,
                     bounds.top,
                     bounds.height,
-                    node.getAnimations().length > 0,
+                    // The glide runs on the row's box, which holds the
+                    // stock menu button this reads.
+                    node.getAnimations().length > 0 ||
+                        (node.closest('[data-happy-desktop-ui="sidebar-row"]')?.getAnimations()
+                            .length ?? 0) > 0,
                     label ? label.getBoundingClientRect().left : bounds.left,
                 ] as const;
             },
@@ -496,8 +500,12 @@ const chaos = async (seed: number, iterations: number) => {
             .filter((node) => !carried.has(node.dataset.itemId!))
             .map((node) => {
                 const bounds = node.getBoundingClientRect();
-                const painted = Number.parseFloat(getComputedStyle(node).top) || 0;
-                const authored = Number.parseFloat(node.style.top) || 0;
+                // The glide offset rides the row's box around the stock menu
+                // button, where the Sidebar itself reads it.
+                const box =
+                    node.closest<HTMLElement>('[data-happy-desktop-ui="sidebar-row"]') ?? node;
+                const painted = Number.parseFloat(getComputedStyle(box).top) || 0;
+                const authored = Number.parseFloat(box.style.top) || 0;
                 return [
                     node.dataset.itemId!,
                     bounds.top - painted + authored,

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./styles.css";
 import {
@@ -14,7 +14,7 @@ import {
 } from "./imageCrop";
 import { HappyAgentProfileSettings } from "./pages/settings/HappyAgentProfileSettings";
 import { ProfilePhotoCropDialog, type ProfilePhotoCropSource } from "./ProfilePhotoCropDialog";
-import { createRenderer } from "./testing";
+import { createRenderer, RenderedElement } from "./testing";
 
 /*
  * C-290 ProfilePhotoCropDialog. The square is kept in the picture's own pixels
@@ -90,6 +90,22 @@ function rect(element: Element, stage: Element) {
         height: box.height,
     };
 }
+
+/** A part of the stock dialog, which is portalled to the document body. */
+function $doc(selector: string): RenderedElement<Element> {
+    const element = document.querySelector(selector);
+    if (!element) throw new Error(`No element matches “${selector}”.`);
+    return new RenderedElement(element, document.body);
+}
+
+/** Resolves once the stock dialog's opening animation has finished, so it is measured at full size. */
+async function dialogSettled() {
+    const popup = document.querySelector('[data-slot="dialog-content"]');
+    await Promise.all((popup?.getAnimations() ?? []).map((animation) => animation.finished));
+}
+
+/* The stock Slider's own range input, which takes focus and keys. */
+const ZOOM_INPUT = '[data-testid="photo-crop-zoom"] input[type="range"]';
 
 /** Gives the fixed overlay a bounded, measurable window. */
 function Window(props: { children: ReactNode; testId: string }) {
@@ -182,7 +198,9 @@ it("starts centred at the zoom that fills the square, and never leaves the squar
 it("draws the picture under a centred 248px circle and reports the square it shows", async () => {
     const confirmed: ImageCropRegion[] = [];
     let cancels = 0;
-    const view = createRenderer().render(
+    const view = createRenderer();
+    onTestFinished(() => view.destroy());
+    view.render(
         () => (
             <Window testId="window">
                 <ProfilePhotoCropDialog
@@ -195,25 +213,26 @@ it("draws the picture under a centred 248px circle and reports the square it sho
         { width: 760, height: 640, padding: 20 },
     );
     await view.ready();
+    await dialogSettled();
 
-    const stage = view.$('[data-testid="photo-crop-stage"]');
+    const stage = $doc('[data-testid="photo-crop-stage"]');
     expect(stage.bounds().width).toBe(312);
     expect(stage.bounds().height).toBe(312);
     expect(stage.computedStyle("overflow")).toBe("hidden");
-    const mask = rect(view.$('[data-happy-desktop-ui="photo-crop-mask"]').element, stage.element);
+    const mask = rect($doc('[data-happy-desktop-ui="photo-crop-mask"]').element, stage.element);
     expect(mask).toEqual({ x: INSET, y: INSET, width: FRAME, height: FRAME });
     expect(
         parseFloat(
-            view
-                .$('[data-happy-desktop-ui="photo-crop-mask"]')
-                .computedStyle("border-top-left-radius"),
+            $doc('[data-happy-desktop-ui="photo-crop-mask"]').computedStyle(
+                "border-top-left-radius",
+            ),
         ),
     ).toBeGreaterThanOrEqual(FRAME / 2);
-    expect(
-        rect(view.$('[data-happy-desktop-ui="photo-crop-frame"]').element, stage.element),
-    ).toEqual(mask);
+    expect(rect($doc('[data-happy-desktop-ui="photo-crop-frame"]').element, stage.element)).toEqual(
+        mask,
+    );
     // 300×200 at the zoom that fills the square: its 200px height spans the frame.
-    const image = rect(view.$('[data-happy-desktop-ui="photo-crop-image"]').element, stage.element);
+    const image = rect($doc('[data-happy-desktop-ui="photo-crop-image"]').element, stage.element);
     expect(image.width).toBeCloseTo(372, 1);
     expect(image.height).toBeCloseTo(FRAME, 1);
     expect(image.x).toBeCloseTo(INSET - 50 * 1.24, 1);
@@ -221,17 +240,19 @@ it("draws the picture under a centred 248px circle and reports the square it sho
     // Focus starts on the picture, so the keyboard moves it at once.
     expect(document.activeElement).toBe(stage.element);
 
-    await userEvent.click(view.$('[data-testid="photo-crop-cancel"]').element);
+    await userEvent.click($doc('[data-testid="photo-crop-cancel"]').element);
     expect(cancels).toBe(1);
     expect(confirmed).toEqual([]);
-    await userEvent.click(view.$('[data-testid="photo-crop-confirm"]').element);
+    await userEvent.click($doc('[data-testid="photo-crop-confirm"]').element);
     expect(confirmed).toEqual([{ x: 50, y: 0, size: 200 }]);
     expect(cancels).toBe(1);
 });
 
 it("moves with a drag and the arrows, and zooms with the wheel, the slider, and +/−, within the picture", async () => {
     const confirmed: ImageCropRegion[] = [];
-    const view = createRenderer().render(
+    const view = createRenderer();
+    onTestFinished(() => view.destroy());
+    view.render(
         () => (
             <Window testId="window">
                 <ProfilePhotoCropDialog
@@ -244,9 +265,10 @@ it("moves with a drag and the arrows, and zooms with the wheel, the slider, and 
         { width: 760, height: 640, padding: 20 },
     );
     await view.ready();
-    const stage = view.$('[data-testid="photo-crop-stage"]').element as HTMLDivElement;
-    const image = () => rect(view.$('[data-happy-desktop-ui="photo-crop-image"]').element, stage);
-    const slider = view.$('[data-testid="photo-crop-zoom"]').element as HTMLInputElement;
+    await dialogSettled();
+    const stage = $doc('[data-testid="photo-crop-stage"]').element as HTMLDivElement;
+    const image = () => rect($doc('[data-happy-desktop-ui="photo-crop-image"]').element, stage);
+    const slider = $doc(ZOOM_INPUT).element as HTMLInputElement;
     const start = image();
 
     // A drag moves the picture with the pointer.
@@ -350,7 +372,9 @@ function Picker(props: { onCancel(): void; onConfirm(region: ImageCropRegion): v
 it("keeps focus inside, cancels with Escape, holds while saving, and hands focus back to the picker", async () => {
     let cancels = 0;
     const confirmed: ImageCropRegion[] = [];
-    const view = createRenderer().render(
+    const view = createRenderer();
+    onTestFinished(() => view.destroy());
+    view.render(
         () => (
             <Picker
                 onCancel={() => (cancels += 1)}
@@ -374,29 +398,31 @@ it("keeps focus inside, cancels with Escape, holds while saving, and hands focus
     };
 
     await pick();
-    const stage = view.$('[data-testid="photo-crop-stage"]').element;
-    const slider = view.$('[data-testid="photo-crop-zoom"]').element;
-    const cancel = view.$('[data-testid="photo-crop-cancel"]').element as HTMLButtonElement;
-    const save = view.$('[data-testid="photo-crop-confirm"]').element as HTMLButtonElement;
+    const stage = $doc('[data-testid="photo-crop-stage"]').element;
+    const slider = $doc(ZOOM_INPUT).element;
+    const cancel = $doc('[data-testid="photo-crop-cancel"]').element as HTMLButtonElement;
+    const save = $doc('[data-testid="photo-crop-confirm"]').element as HTMLButtonElement;
     expect(document.activeElement).toBe(stage);
-    // Tab walks the dialog's controls and wraps around at both ends.
+    // Tab walks the dialog's controls and wraps around at both ends. The stock
+    // dialog wraps through a focus guard, which hands focus on a moment later.
+    const focused = () => document.activeElement;
     await userEvent.keyboard("{Tab}");
-    expect(document.activeElement).toBe(slider);
+    await expect.poll(focused).toBe(slider);
     await userEvent.keyboard("{Tab}");
-    expect(document.activeElement).toBe(cancel);
+    await expect.poll(focused).toBe(cancel);
     await userEvent.keyboard("{Tab}");
-    expect(document.activeElement).toBe(save);
+    await expect.poll(focused).toBe(save);
     await userEvent.keyboard("{Tab}");
-    expect(document.activeElement).toBe(stage);
+    await expect.poll(focused).toBe(stage);
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-    expect(document.activeElement).toBe(save);
+    await expect.poll(focused).toBe(save);
 
     // Escape cancels: nothing is confirmed, and focus is back on the picker.
     await userEvent.keyboard("{Escape}");
     await view.ready();
     expect(cancels).toBe(1);
     expect(confirmed).toEqual([]);
-    expect(view.container.querySelector('[data-testid="photo-crop-dialog"]')).toBeNull();
+    expect(document.querySelector('[data-testid="photo-crop-dialog"]')).toBeNull();
     expect(document.activeElement).toBe(choose);
 
     // Enter confirms, and the dialog holds while the photo is sent.
@@ -404,16 +430,14 @@ it("keeps focus inside, cancels with Escape, holds while saving, and hands focus
     await userEvent.keyboard("{Enter}");
     await view.ready();
     expect(confirmed).toEqual([{ x: 50, y: 0, size: 200 }]);
-    const holding = view.$('[data-testid="photo-crop-confirm"]').element as HTMLButtonElement;
+    const holding = $doc('[data-testid="photo-crop-confirm"]').element as HTMLButtonElement;
     expect(holding.disabled).toBe(true);
     expect(holding.hasAttribute("data-loading")).toBe(true);
-    expect(
-        (view.$('[data-testid="photo-crop-cancel"]').element as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect((view.$('[data-testid="photo-crop-zoom"]').element as HTMLInputElement).disabled).toBe(
+    expect(($doc('[data-testid="photo-crop-cancel"]').element as HTMLButtonElement).disabled).toBe(
         true,
     );
-    const dialog = view.$('[data-testid="photo-crop-dialog"]').element;
+    expect(($doc(ZOOM_INPUT).element as HTMLInputElement).disabled).toBe(true);
+    const dialog = $doc('[data-testid="photo-crop-dialog"]').element;
     expect(dialog.contains(document.activeElement)).toBe(true);
     await userEvent.keyboard("{Escape}");
     await userEvent.keyboard("{Enter}");
@@ -425,17 +449,17 @@ it("keeps focus inside, cancels with Escape, holds while saving, and hands focus
     // A refusal is said in the dialog, which stays open to try again.
     (view.$('[data-testid="refused"]').element as HTMLButtonElement).click();
     await view.ready();
-    const error = view.$('[data-testid="photo-crop-error"]').element;
+    const error = $doc('[data-testid="photo-crop-error"]').element;
     expect(error.textContent).toContain("Photo not changed");
     expect(error.textContent).toContain("Hermit Agent is unreachable. Try again once it is back.");
-    expect(
-        (view.$('[data-testid="photo-crop-confirm"]').element as HTMLButtonElement).disabled,
-    ).toBe(false);
+    expect(($doc('[data-testid="photo-crop-confirm"]').element as HTMLButtonElement).disabled).toBe(
+        false,
+    );
 
     // Stored: the dialog closes and focus returns to the picker.
     (view.$('[data-testid="stored"]').element as HTMLButtonElement).click();
     await view.ready();
-    expect(view.container.querySelector('[data-testid="photo-crop-dialog"]')).toBeNull();
+    expect(document.querySelector('[data-testid="photo-crop-dialog"]')).toBeNull();
     expect(document.activeElement).toBe(choose);
 });
 

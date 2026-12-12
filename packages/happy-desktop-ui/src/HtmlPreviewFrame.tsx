@@ -75,10 +75,18 @@ export function HtmlPreviewFrame(props: HtmlPreviewFrameProps) {
         "escapePressed",
         "closeRequested",
     ]);
+    /* The paper goes under a page only. While the region waits for an address
+       it says so on the app's own surface, in the foreground that surface pairs
+       with; on paper that text would be the app's foreground on white. */
+    const waiting =
+        !local.failure &&
+        local.children === undefined &&
+        local.renderContent !== undefined &&
+        local.source === undefined;
     return (
         <div
             className={["happy-html-preview", local.className].filter(Boolean).join(" ")}
-            data-canvas={local.canvas ?? "paper"}
+            data-canvas={waiting ? "none" : (local.canvas ?? "paper")}
             data-happy-desktop-ui="html-preview"
             data-testid={local["data-testid"]}
             style={local.style}

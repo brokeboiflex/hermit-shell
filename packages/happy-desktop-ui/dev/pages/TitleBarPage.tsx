@@ -13,16 +13,7 @@ const column: Record<string, string> = {
 };
 function Crumb() {
     return (
-        <span
-            style={{
-                alignItems: "center",
-                color: "var(--text-secondary)",
-                display: "inline-flex",
-                font: "700 13px var(--happy-font-ui)",
-                gap: "6px",
-                whiteSpace: "nowrap",
-            }}
-        >
+        <span className="inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-muted-foreground">
             Acme Studio
             <Icon name="chevron-down" size={14} />
         </span>
@@ -76,7 +67,7 @@ export function TitleBarPage() {
                 stage="chrome"
             >
                 <div style={column}>
-                    <div style={{ border: "1px solid var(--divider)", width: "960px" }}>
+                    <div className="w-240 border">
                         <TitleBar
                             leading={<Crumb />}
                             onSearchChange={setValue}
@@ -96,13 +87,7 @@ export function TitleBarPage() {
                 stage="chrome"
             >
                 <div style={column}>
-                    <div
-                        style={{
-                            border: "1px solid var(--divider)",
-                            position: "relative",
-                            width: "960px",
-                        }}
-                    >
+                    <div className="relative w-240 border">
                         <TitleBar
                             onSearchChange={setValue}
                             searchPlaceholder="Search Acme Studio"
@@ -122,14 +107,7 @@ export function TitleBarPage() {
                 number="03"
                 stage="chrome"
             >
-                <div
-                    style={{
-                        background: "var(--groupped-background)",
-                        height: "120px",
-                        position: "relative",
-                        width: "720px",
-                    }}
-                >
+                <div className="relative h-30 w-180 bg-muted">
                     <WindowDragRegion />
                     <DimensionRule label="720 × 38 px · transparent drag target" />
                 </div>
@@ -141,7 +119,7 @@ export function TitleBarPage() {
                 number="04"
                 stage="chrome"
             >
-                <div style={{ border: "1px solid var(--divider)", width: "720px" }}>
+                <div className="w-180 border">
                     <TitleBar
                         leading={<Crumb />}
                         onSearchChange={setValue}

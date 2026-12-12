@@ -15,7 +15,8 @@ import { HappyAgentSurfaceHeader } from "../../src/pages/surfaces/HappyAgentSurf
 import { ThemeScope } from "../../src/ThemeScope";
 import { HappyAgentSystemMonitorSurfacePage } from "../../src/pages/surfaces/HappyAgentSystemMonitorSurfacePage";
 import { HappyAgentSurfaceCreateDialog } from "../../src/pages/surfaces/HappyAgentSurfaceCreateDialog";
-import { ComponentPage, FullScreenSpecimen } from "../kit";
+import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogTrigger } from "../specimenDialog";
 
 export const componentNumber = "P-022";
 const GB = 1024 ** 3;
@@ -281,27 +282,9 @@ function MonitorFixture(props: {
                       : "ascending",
         }));
     return props.processesOnly ? (
-        <div
-            style={{
-                display: "flex",
-                flexDirection: "column",
-                height: "100%",
-                width: "100%",
-                minWidth: 0,
-                background: "var(--groupped-background)",
-            }}
-        >
+        <div className="flex size-full min-w-0 flex-col bg-background text-foreground">
             <HappyAgentSurfaceHeader surface={surface} />
-            <div
-                style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "16px",
-                    padding: "24px",
-                    minHeight: 0,
-                    flex: 1,
-                }}
-            >
+            <div className="flex min-h-0 flex-1 flex-col gap-4 p-6">
                 <HappyAgentSystemMonitorProcessesPanel
                     monitor={monitor}
                     onProcessFilterChange={setFilter}
@@ -436,27 +419,23 @@ export function SystemMonitorPage() {
                     <MonitorFixture monitor={monitor} processesOnly />
                 </FullScreenSpecimen>
             ))}
-            <FullScreenSpecimen
+            {/* A stock dialog covers the whole window, so it opens from a trigger
+                rather than mounting open over the page. */}
+            <Specimen
                 label="Create"
                 number="04"
-                screen="create-720x640"
                 detail="System Monitor starts with its default name."
             >
-                <div
-                    style={{
-                        width: "100%",
-                        height: "100%",
-                        position: "relative",
-                        transform: "translateZ(0)",
-                    }}
-                >
-                    <HappyAgentSurfaceCreateDialog
-                        kind="system_monitor"
-                        onClose={() => undefined}
-                        onSubmit={() => undefined}
-                    />
-                </div>
-            </FullScreenSpecimen>
+                <DialogTrigger label="New system monitor">
+                    {(close) => (
+                        <HappyAgentSurfaceCreateDialog
+                            kind="system_monitor"
+                            onClose={close}
+                            onSubmit={close}
+                        />
+                    )}
+                </DialogTrigger>
+            </Specimen>
         </ComponentPage>
     );
 }

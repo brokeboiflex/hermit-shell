@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
-import "./styles/fade.css";
 import { Fade } from "./Fade";
 import { createRenderer } from "./testing";
 type Renderer = ReturnType<typeof createRenderer>;

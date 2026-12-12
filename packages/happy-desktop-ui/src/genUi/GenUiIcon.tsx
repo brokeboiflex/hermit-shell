@@ -1,30 +1,102 @@
 import type { CSSProperties } from "react";
+import {
+    ArrowDownIcon,
+    ArrowDownRightIcon,
+    ArrowRightIcon,
+    ArrowUpIcon,
+    ArrowUpRightIcon,
+    BugIcon,
+    CalendarIcon,
+    ChartColumnIcon,
+    CheckIcon,
+    ChevronRightIcon,
+    ClockIcon,
+    CodeIcon,
+    CopyIcon,
+    DollarSignIcon,
+    DownloadIcon,
+    FileIcon,
+    FolderIcon,
+    GitBranchIcon,
+    GitCommitHorizontalIcon,
+    GitPullRequestIcon,
+    GlobeIcon,
+    HeartIcon,
+    ImageIcon,
+    InfoIcon,
+    LinkIcon,
+    LockIcon,
+    MapPinIcon,
+    PauseIcon,
+    PlayIcon,
+    SearchIcon,
+    SparklesIcon,
+    StarIcon,
+    TerminalIcon,
+    TriangleAlertIcon,
+    UploadIcon,
+    UserIcon,
+    UsersIcon,
+    XIcon,
+    ZapIcon,
+    type LucideIcon,
+} from "lucide-react";
 import type { GenUiIconName } from "./genUiRender";
 
 /*
- * Gen UI icons are shared by every client: `shared/icons/` is a copy of the
- * spec's glyphs, black on transparent. Each is used as a mask and painted with
- * the current colour, so an icon takes its tone's ink like the text beside it.
+ * Gen UI icons are lucide-react components. The spec's shared glyph set is
+ * Lucide's own SVGs, so each Gen UI name maps to the Lucide icon it was copied
+ * from; inside a shadcn component (a Gen UI button) the component's `[&_svg]`
+ * selectors size it as they size any icon in shadcn's examples.
  */
-const files = import.meta.glob<string>("./shared/icons/*.svg", {
-    eager: true,
-    import: "default",
-    query: "?url",
-});
+export const genUiLucideIcons: Readonly<Record<GenUiIconName, LucideIcon>> = {
+    check: CheckIcon,
+    x: XIcon,
+    alert: TriangleAlertIcon,
+    info: InfoIcon,
+    clock: ClockIcon,
+    calendar: CalendarIcon,
+    user: UserIcon,
+    users: UsersIcon,
+    file: FileIcon,
+    folder: FolderIcon,
+    code: CodeIcon,
+    terminal: TerminalIcon,
+    "git-branch": GitBranchIcon,
+    "git-commit": GitCommitHorizontalIcon,
+    "git-pull-request": GitPullRequestIcon,
+    link: LinkIcon,
+    search: SearchIcon,
+    star: StarIcon,
+    heart: HeartIcon,
+    download: DownloadIcon,
+    upload: UploadIcon,
+    play: PlayIcon,
+    pause: PauseIcon,
+    image: ImageIcon,
+    chart: ChartColumnIcon,
+    globe: GlobeIcon,
+    bolt: ZapIcon,
+    bug: BugIcon,
+    lock: LockIcon,
+    sparkles: SparklesIcon,
+    "arrow-right": ArrowRightIcon,
+    "arrow-up-right": ArrowUpRightIcon,
+    "arrow-up": ArrowUpIcon,
+    "arrow-down": ArrowDownIcon,
+    "arrow-down-right": ArrowDownRightIcon,
+    "chevron-right": ChevronRightIcon,
+    dollar: DollarSignIcon,
+    "map-pin": MapPinIcon,
+    copy: CopyIcon,
+};
 
-const glyphs = new Map(
-    Object.entries(files).map(([path, url]) => [
-        path.slice("./shared/icons/".length, -".svg".length),
-        url,
-    ]),
-);
-
-/** The icon names the bundled glyph set has, for checking it against the theme. */
-export const genUiBundledIconNames: readonly string[] = [...glyphs.keys()];
+/** The icon names this client draws, for checking them against the shared theme. */
+export const genUiBundledIconNames: readonly string[] = Object.keys(genUiLucideIcons);
 
 /**
- * One shared glyph at a square size, in the current colour unless `style`
- * paints it; a name without a glyph draws nothing.
+ * One Gen UI icon at a square size, in the current colour unless `style`
+ * paints it.
  */
 export function GenUiIcon(props: {
     name: GenUiIconName;
@@ -32,22 +104,14 @@ export function GenUiIcon(props: {
     className?: string;
     style?: CSSProperties;
 }) {
-    const url = glyphs.get(props.name);
-    if (url === undefined) return null;
-    const mask = `url("${url}")`;
-    const style: CSSProperties = {
-        ...props.style,
-        width: props.size,
-        height: props.size,
-        maskImage: mask,
-        WebkitMaskImage: mask,
-    };
+    const Glyph = genUiLucideIcons[props.name];
     return (
-        <span
+        <Glyph
             aria-hidden="true"
-            className={props.className ? `gen-ui-glyph ${props.className}` : "gen-ui-glyph"}
+            className={props.className}
             data-happy-desktop-ui="gen-ui-glyph"
-            style={style}
+            size={props.size}
+            style={props.style}
         />
     );
 }

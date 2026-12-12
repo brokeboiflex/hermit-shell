@@ -50,8 +50,8 @@ function region(children: ReactNode, size: { height: string; width: string } = R
     return (
         <div
             style={{
-                background: "var(--surface)",
-                border: "1px solid var(--surface-pressed-overlay)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 borderRadius: "8px",
                 display: "flex",
                 height: size.height,

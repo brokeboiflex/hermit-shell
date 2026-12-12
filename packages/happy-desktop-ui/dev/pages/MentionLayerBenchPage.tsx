@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "./MentionLayerBenchPage.css";
 import { Composer } from "../../src/Composer";
 import { composerDraftParse } from "../../src/composerDraft";
 
@@ -90,7 +91,6 @@ export function MentionLayerBenchPage() {
     );
     return (
         <div data-mention-bench="" style={{ padding: 24, width }}>
-            <style>{BENCH_CSS}</style>
             <Composer
                 {...(variant === "plain" ? {} : { mentions: [] })}
                 onSend={() => setValue("")}
@@ -101,20 +101,3 @@ export function MentionLayerBenchPage() {
         </div>
     );
 }
-
-/* Alignment modes, set by the harness on the bench root: the same text drawn
-   once by the textarea and once by the layer, each alone and in one ink. */
-const BENCH_CSS = `
-[data-mention-bench][data-align] .happy-composer__fade { display: none; }
-[data-mention-bench][data-align] .happy-composer__textarea-scroll { background: #fff; }
-[data-mention-bench][data-align] .happy-composer__mention { background: none; box-shadow: none; }
-[data-mention-bench][data-align] .happy-composer__textarea { caret-color: transparent; }
-[data-mention-bench][data-align="textarea"] .happy-composer__mention-layer { visibility: hidden; }
-[data-mention-bench][data-align="textarea"] .happy-composer__textarea { color: #000 !important; }
-[data-mention-bench][data-align="layer"] .happy-composer__textarea { color: transparent !important; }
-[data-mention-bench][data-align="layer"] .happy-composer__mention-layer-text,
-[data-mention-bench][data-align="layer"] .happy-composer__mention { color: #000 !important; }
-[data-mention-bench][data-align="both"] .happy-composer__textarea { color: #000 !important; }
-[data-mention-bench][data-align="both"] .happy-composer__mention-layer-text,
-[data-mention-bench][data-align="both"] .happy-composer__mention { color: #f0f !important; }
-`;

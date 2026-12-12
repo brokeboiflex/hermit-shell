@@ -1,9 +1,12 @@
 import { useState, type CSSProperties } from "react";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
+import { CheckIcon, ChevronLeftIcon, CircleAlertIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Button } from "../../components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
 import { EmptyState } from "../../EmptyState";
+import { cn } from "../../lib/utils";
 import type { LocalTimeZone } from "../../localTime";
-import { SegmentedControl } from "../../SegmentedControl";
 import { ArtifactHeader } from "../artifacts/ArtifactHeader";
 import { FeedVirtualList, type FeedScrollPosition } from "./FeedVirtualList";
 import {
@@ -83,12 +86,12 @@ export interface HappyAgentFeedPageProps {
     style?: CSSProperties;
 }
 
-const VIEWS = [
+const VIEWS: readonly { readonly value: HappyAgentFeedView; readonly label: string }[] = [
     { value: "activity", label: "Activity" },
     { value: "following", label: "Following" },
 ];
 
-const FILTERS = [
+const FILTERS: readonly { readonly value: HappyAgentFeedFilter; readonly label: string }[] = [
     { value: "all", label: "All" },
     { value: "highlights", label: "Highlights" },
 ];
@@ -96,8 +99,8 @@ const FILTERS = [
 /**
  * HappyAgentFeedPage — what happened on the installation, for one reader:
  * new tasks, bots, documents, todo lists, and artifacts, and changes to them,
- * newest change first, in inset grouped cards under the day they happened —
- * the card lists Happy's phones draw. Changes the reader has not looked at
+ * newest change first, as stock Items under the day they happened, an
+ * ItemSeparator between them. Changes the reader has not looked at
  * fold into one entry per subject, which rises as it takes in more. An
  * artifact with a cover or a summary is drawn as a post, its summary under
  * the row and its cover across the card, and Highlights narrows the list to
@@ -118,7 +121,10 @@ export function HappyAgentFeedPage(props: HappyAgentFeedPageProps) {
           : "Up to date";
     return (
         <div
-            className={["happy-agent-feed", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="happy-agent-feed"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -130,32 +136,56 @@ export function HappyAgentFeedPage(props: HappyAgentFeedPageProps) {
                 trailing={
                     <Button
                         disabled={props.unread === 0 || props.unavailable !== undefined}
-                        icon="check"
                         onClick={props.onReadAll}
-                        size="small"
+                        size="sm"
                         title={props.unavailable}
                         variant="ghost"
                     >
+                        <CheckIcon data-icon="inline-start" />
                         Mark all read
                     </Button>
                 }
             />
-            <div className="happy-agent-feed__bar" data-happy-desktop-ui="happy-agent-feed-bar">
-                <SegmentedControl
-                    aria-label="Show"
-                    onChange={(value) => props.onViewChange(value as HappyAgentFeedView)}
-                    segments={VIEWS}
-                    size="small"
+            {/* The view switch stands on the column's gutter, so the title,
+                the switch, and the rows share one leading edge; the filter
+                stands on its far edge. */}
+            <div
+                className="box-border flex w-full flex-none items-center justify-between gap-3 px-(--happy-content-inline)"
+                data-happy-desktop-ui="happy-agent-feed-bar"
+            >
+                <Tabs
+                    onValueChange={(value) => {
+                        if (value !== props.view) props.onViewChange(value as HappyAgentFeedView);
+                    }}
                     value={props.view}
-                />
+                >
+                    <TabsList aria-label="Show">
+                        {VIEWS.map((view) => (
+                            <TabsTrigger key={view.value} value={view.value}>
+                                {view.label}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </Tabs>
                 {props.view === "activity" ? (
-                    <SegmentedControl
+                    <ToggleGroup
                         aria-label="Filter"
-                        onChange={(value) => props.onFilterChange(value as HappyAgentFeedFilter)}
-                        segments={FILTERS}
-                        size="small"
-                        value={props.filter}
-                    />
+                        onValueChange={(value) => {
+                            // Pressing the chosen filter again would clear the
+                            // choice; the filter always has one.
+                            const next = value[0];
+                            if (next !== undefined && next !== props.filter)
+                                props.onFilterChange(next as HappyAgentFeedFilter);
+                        }}
+                        size="sm"
+                        value={[props.filter]}
+                    >
+                        {FILTERS.map((filter) => (
+                            <ToggleGroupItem key={filter.value} value={filter.value}>
+                                {filter.label}
+                            </ToggleGroupItem>
+                        ))}
+                    </ToggleGroup>
                 ) : null}
             </div>
             {props.view === "activity" ? (
@@ -172,10 +202,12 @@ export function HappyAgentFeedPage(props: HappyAgentFeedPageProps) {
 function FeedNotice(props: { title: string; error: string | undefined }) {
     if (props.error === undefined) return null;
     return (
-        <div className="happy-agent-feed__notice">
-            <Banner tone="danger" title={props.title}>
-                {props.error}
-            </Banner>
+        <div className="box-border flex w-full flex-none flex-col px-(--happy-content-inline) pt-3">
+            <Alert variant="destructive">
+                <CircleAlertIcon />
+                <AlertTitle>{props.title}</AlertTitle>
+                <AlertDescription>{props.error}</AlertDescription>
+            </Alert>
         </div>
     );
 }
@@ -382,16 +414,17 @@ function FeedPeek(
     const list = props.peek.list;
     return (
         <>
-            <div className="happy-agent-feed__peek" data-happy-desktop-ui="happy-agent-feed-peek">
-                <Button
-                    icon="chevron-left"
-                    onClick={props.onPeekClose}
-                    size="small"
-                    variant="ghost"
-                >
+            {/* Back docks a few pixels nearer the column's edge than the
+                title, so its glyph rather than its hover box is on the gutter. */}
+            <div
+                className="box-border flex w-full flex-none items-center gap-2 pt-3 pr-(--happy-content-inline) pl-[calc(var(--happy-content-inline)-6px)]"
+                data-happy-desktop-ui="happy-agent-feed-peek"
+            >
+                <Button onClick={props.onPeekClose} size="sm" variant="ghost">
+                    <ChevronLeftIcon data-icon="inline-start" />
                     Following
                 </Button>
-                <span className="happy-agent-feed__peek-label">{props.peek.label}</span>
+                <span className="min-w-0 truncate text-sm font-semibold">{props.peek.label}</span>
             </div>
             <FeedNotice error={list.error} title="This may be out of date" />
             <FeedEntryCards

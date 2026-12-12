@@ -10,25 +10,35 @@ export function ButtonPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Relay action control — five variants, three contract heights, leading-icon and icon-only forms."
+            summary="Relay action control on shadcn/ui's stock Button — Happy's five variants and three sizes mapped onto stock ones, leading-icon and icon-only forms."
             title="Button"
         >
             <div className="specimen-grid specimen-grid--sizes">
-                <Specimen detail="28px high · 12px label" label="Small" number="B-01" stage="app">
+                <Specimen detail="28px high · shadcn sm" label="Small" number="B-01" stage="app">
                     <div className="dimensioned-button">
                         <DimensionRule label="height 28" />
                         <Button size="small">Request changes</Button>
                     </div>
                 </Specimen>
-                <Specimen detail="36px high · 13px label" label="Medium" number="B-02" stage="app">
+                <Specimen
+                    detail="32px high · shadcn default"
+                    label="Medium"
+                    number="B-02"
+                    stage="app"
+                >
                     <div className="dimensioned-button">
-                        <DimensionRule label="height 36" />
+                        <DimensionRule label="height 32" />
                         <Button size="medium">Request changes</Button>
                     </div>
                 </Specimen>
-                <Specimen detail="44px high · 14px label" label="Large" number="B-03" stage="app">
+                <Specimen
+                    detail="36px high · shadcn lg (no stock size is larger)"
+                    label="Large"
+                    number="B-03"
+                    stage="app"
+                >
                     <div className="dimensioned-button">
-                        <DimensionRule label="height 44" />
+                        <DimensionRule label="height 36" />
                         <Button size="large">Request changes</Button>
                     </div>
                 </Specimen>
@@ -36,7 +46,7 @@ export function ButtonPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="primary · secondary · ghost · danger · success"
+                    detail="primary (default) · secondary (outline) · ghost · danger (destructive) · success (default: no stock success)"
                     label="Variants"
                     number="B-04"
                     stage="surface"
@@ -60,7 +70,7 @@ export function ButtonPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="leading icon 14/16/18 by size · 6px gap"
+                    detail="stock icon sizing: 14 at sm, 16 at default and lg · data-icon inline-start padding"
                     label="Leading icon"
                     number="B-05"
                     stage="app"
@@ -85,7 +95,7 @@ export function ButtonPage() {
                     </div>
                 </Specimen>
                 <Specimen
-                    detail="square 28/36/44 · glyph optically centered"
+                    detail="square 28/32/36 · shadcn icon-sm, icon and icon-lg"
                     label="Icon only"
                     number="B-06"
                     stage="app"
@@ -161,7 +171,7 @@ export function ButtonPage() {
                     </div>
                 </Specimen>
                 <Specimen
-                    detail="500ms hover · cap sits 4px beneath the unchanged 28px control"
+                    detail="hover or focus · stock Tooltip holding a stock Kbd"
                     label="Shortcut hint"
                     number="B-08"
                     stage="app"

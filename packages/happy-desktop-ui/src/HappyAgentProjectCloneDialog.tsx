@@ -1,9 +1,12 @@
-import type { CSSProperties } from "react";
-import { Banner } from "./Banner";
-import { Button } from "./Button";
+import { CircleAlertIcon } from "lucide-react";
+import { useId, type CSSProperties } from "react";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "./components/ui/field";
+import { Input } from "./components/ui/input";
+import { Spinner } from "./components/ui/spinner";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
-import { TextField } from "./TextField";
 
 export type HappyAgentProjectCloneDialogProps = {
     /**
@@ -36,6 +39,7 @@ export type HappyAgentProjectCloneDialogProps = {
  * directly renderable without an application dependency.
  */
 export function HappyAgentProjectCloneDialog(props: HappyAgentProjectCloneDialogProps) {
+    const repositoryId = useId();
     const submitting = props.submitting === true;
     const submittable =
         props.repository.trim().length > 0 &&
@@ -52,58 +56,61 @@ export function HappyAgentProjectCloneDialog(props: HappyAgentProjectCloneDialog
                 data-testid={props["data-testid"]}
                 footer={
                     <>
-                        <Button disabled={submitting} onClick={props.onClose} variant="ghost">
+                        <Button disabled={submitting} onClick={props.onClose} variant="outline">
                             Cancel
                         </Button>
                         <Button
                             disabled={!submittable}
                             onClick={props.onSubmit}
                             title={props.submitDisabledReason}
-                            variant="primary"
                         >
+                            {submitting ? <Spinner data-icon="inline-start" /> : null}
                             {submitting ? "Cloning…" : "Clone project"}
                         </Button>
                     </>
                 }
-                icon="branch"
                 onClose={submitting ? undefined : props.onClose}
                 size="medium"
                 style={props.style}
                 title="Clone GitHub project"
             >
-                <div
-                    className="happy-agent-project-clone-dialog"
-                    data-happy-desktop-ui="happy-agent-project-clone-dialog"
-                >
+                <FieldGroup data-happy-desktop-ui="happy-agent-project-clone-dialog">
                     {props.submitDisabledReason ? (
-                        <Banner tone="neutral" title="Hermit Agent unavailable">
-                            {props.submitDisabledReason}
-                        </Banner>
+                        <Alert role="status">
+                            <CircleAlertIcon />
+                            <AlertTitle>Hermit Agent unavailable</AlertTitle>
+                            <AlertDescription>{props.submitDisabledReason}</AlertDescription>
+                        </Alert>
                     ) : null}
                     {props.error ? (
-                        <Banner tone="danger" title="Couldn’t clone project">
-                            {props.error}
-                        </Banner>
+                        <Alert variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertTitle>Couldn’t clone project</AlertTitle>
+                            <AlertDescription>{props.error}</AlertDescription>
+                        </Alert>
                     ) : null}
-                    <TextField
-                        autoFocus
-                        disabled={submitting}
-                        fullWidth
-                        label="GitHub repository"
-                        onSubmit={() => {
-                            if (submittable) props.onSubmit();
-                        }}
-                        onValueChange={props.onRepositoryChange}
-                        placeholder="owner/repository or https://github.com/owner/repository"
-                        value={props.repository}
-                    />
-                    <p
-                        className="happy-agent-project-clone-dialog__hint"
-                        data-happy-desktop-ui="happy-agent-project-clone-dialog-hint"
-                    >
-                        Clone a repository this HappyAgent can access.
-                    </p>
-                </div>
+                    <Field data-disabled={submitting || undefined}>
+                        <FieldLabel htmlFor={repositoryId}>GitHub repository</FieldLabel>
+                        <Input
+                            autoFocus
+                            disabled={submitting}
+                            id={repositoryId}
+                            onChange={(event) =>
+                                props.onRepositoryChange(event.currentTarget.value)
+                            }
+                            onKeyDown={(event) => {
+                                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                                event.preventDefault();
+                                if (submittable) props.onSubmit();
+                            }}
+                            placeholder="owner/repository or https://github.com/owner/repository"
+                            value={props.repository}
+                        />
+                        <FieldDescription data-happy-desktop-ui="happy-agent-project-clone-dialog-hint">
+                            Clone a repository this Hermit Agent can access.
+                        </FieldDescription>
+                    </Field>
+                </FieldGroup>
             </Modal>
         </ModalOverlay>
     );

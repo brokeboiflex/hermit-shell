@@ -272,8 +272,10 @@ export function ConversationEntryView(props: ConversationEntryViewProps) {
         ) : (
             <div
                 className={[
-                    "happy-delegated-agent-entry",
-                    traceRow ? "happy-delegated-agent-entry--trace" : undefined,
+                    "happy-delegated-agent-entry w-full min-w-0",
+                    traceRow
+                        ? "happy-delegated-agent-entry--trace flex items-center gap-2 pr-5"
+                        : undefined,
                     props.className,
                 ]
                     .filter(Boolean)
@@ -549,7 +551,7 @@ export function ConversationEntryView(props: ConversationEntryViewProps) {
     if (entry.kind === "summary")
         return (
             <div
-                className={["happy-conversation-summary-entry", props.className]
+                className={["happy-conversation-summary-entry pr-5 pl-[22px]", props.className]
                     .filter(Boolean)
                     .join(" ")}
                 data-testid={props["data-testid"]}

@@ -1,6 +1,8 @@
 import { type CSSProperties } from "react";
 import type { ConversationErrorAssistance, ConversationFailure } from "happy-desktop-state";
-import { Button } from "./Button";
+import { ArrowLeftRightIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
 import { CopyButton } from "./CopyButton";
 import { ConversationSwitchButton } from "./ConversationSwitchButton";
 import {
@@ -10,7 +12,7 @@ import {
     type ConversationFailureClock,
 } from "./conversationFailureText";
 import type { ConversationSwitchTarget } from "./conversationSwitchTargets";
-import { Ionicon, Octicon } from "./vectorIcons/VectorIcon";
+import { cn } from "./lib/utils";
 
 /** Without the owner's clock a reset time always carries its date. */
 const NO_CLOCK: ConversationFailureClock = {};
@@ -53,12 +55,13 @@ export interface ConversationFailureCardProps extends ConversationFailureActions
 }
 
 /**
- * A failed turn, written by the client from the failure's kind: the message
- * with its own action and Ask Chief of Staff after it as quiet text buttons,
- * then the switch split button on a row of its own that starts on the warning
- * icon. Exactly one button is primary: the switch when it is offered,
- * otherwise the message's own action. Once acted on, the card stays in the
- * transcript and records what was done.
+ * A failed turn, written by the client from the failure's kind, as a stock
+ * Alert: the message with its own action and Ask Chief of Staff after it as
+ * small buttons, then the switch split button on a row of its own. Exactly one
+ * button is primary: the switch when it is offered, otherwise the message's own
+ * action. Once acted on, the card stays in the transcript and records what was
+ * done. Every gap here is mirrored in `conversationRowHeight.ts`, which models
+ * this card without mounting it.
  */
 export function ConversationFailureCard(props: ConversationFailureCardProps) {
     const clock = props.clock ?? NO_CLOCK;
@@ -75,46 +78,51 @@ export function ConversationFailureCard(props: ConversationFailureCardProps) {
     const lineAction = conversationFailureLineAction(props.failure);
     return (
         <div
-            className={[
-                "happy-conversation-error-card happy-conversation-failure-card",
+            className={cn(
+                // The card keeps a tool row's 6px above and below and prose's
+                // text column; opening its turn, the Message around it already
+                // supplies that column.
+                "happy-conversation-error-card happy-conversation-failure-card flex w-full py-1.5 pr-16 pl-7.5 select-text in-[.happy-message--activity-lead]:pr-0 in-[.happy-message--activity-lead]:pl-0",
                 props.className,
-            ]
-                .filter(Boolean)
-                .join(" ")}
+            )}
             data-happy-desktop-ui="conversation-error-card"
             data-kind={props.failure.kind}
             data-testid={props["data-testid"]}
             data-tone="warning"
-            role="alert"
             style={props.style}
         >
-            <div
-                className="happy-conversation-failure-card__frame"
+            <Alert
                 data-ends={layout.switchTargets ? "control" : "text"}
                 data-happy-desktop-ui="conversation-failure-frame"
                 data-resolved={layout.resolution !== undefined ? "" : undefined}
             >
-                <div
-                    className="happy-conversation-error-card__bubble"
-                    data-happy-desktop-ui="conversation-error-bubble"
+                <TriangleAlertIcon />
+                {/* min-w-0: the stock grid's 1fr column would otherwise grow to
+                    the switch button's min-content and leave the Alert. */}
+                <AlertDescription
+                    className="min-w-0"
+                    data-happy-desktop-ui="conversation-error-content"
                 >
-                    <span
-                        aria-hidden="true"
-                        className="happy-conversation-error-card__icon"
-                        data-happy-desktop-ui="conversation-error-icon"
-                    >
-                        <Octicon name="alert-fill" size={14} />
-                    </span>
+                    {/* Greedy wrapping, which the row model lays the text out
+                        with, rather than the description's balanced lines. */}
                     <div
-                        className="happy-conversation-failure-card__content"
-                        data-happy-desktop-ui="conversation-error-content"
+                        className={cn(
+                            "@container/failure flex min-w-0 flex-col text-wrap",
+                            layout.resolution !== undefined ? "gap-1.5" : "gap-3",
+                        )}
                     >
+                        {/* From a 24rem column up, the message's own action and Ask
+                            Chief of Staff hang 4px over and under its first 20px
+                            line, so the line keeps the icon's height and the
+                            message wraps beside them. In a narrower column they
+                            would squeeze the message to a word per line, so they
+                            sit under it instead. The row model makes the same cut. */}
                         <div
-                            className="happy-conversation-failure-card__line"
+                            className="flex min-w-0 flex-col items-start gap-2 @sm/failure:flex-row"
                             data-happy-desktop-ui="conversation-failure-line"
                         >
                             <span
-                                className="happy-conversation-failure-card__message"
+                                className="min-w-0 flex-[0_1_auto] text-foreground wrap-anywhere"
                                 data-happy-desktop-ui="conversation-error-reason"
                             >
                                 {conversationFailureMessage(props.failure, clock).map(
@@ -122,16 +130,18 @@ export function ConversationFailureCard(props: ConversationFailureCardProps) {
                                         segment.kind === "text" ? (
                                             segment.text
                                         ) : (
+                                            /* A command with its copy button is one
+                                               unbreakable box on the 20px line. */
                                             <span
-                                                className="happy-conversation-failure-card__code"
+                                                className="inline-flex h-5 items-center gap-0.5 align-top whitespace-nowrap"
                                                 data-happy-desktop-ui="conversation-failure-code"
                                                 key={`code:${String(index)}`}
                                             >
-                                                <code className="happy-conversation-failure-card__code-text">
+                                                <code className="rounded-sm bg-muted px-1 font-mono text-[13px] leading-5">
                                                     {segment.text}
                                                 </code>
                                                 <CopyButton
-                                                    className="happy-conversation-failure-card__copy"
+                                                    className="-my-0.5"
                                                     label={`Copy ${segment.text}`}
                                                     text={segment.text}
                                                 />
@@ -141,20 +151,20 @@ export function ConversationFailureCard(props: ConversationFailureCardProps) {
                             </span>
                             {layout.lineAction || layout.assistance ? (
                                 <span
-                                    className="happy-conversation-failure-card__line-actions"
+                                    className="flex shrink-0 items-center gap-1 @sm/failure:-my-1"
                                     data-happy-desktop-ui="conversation-failure-line-actions"
                                 >
                                     {layout.lineAction ? (
                                         <Button
-                                            className="happy-conversation-failure-card__line-action"
+                                            data-happy-desktop-ui="conversation-failure-line-action"
                                             onClick={
                                                 lineAction === "retry"
                                                     ? props.onRetry
                                                     : props.onNewChat
                                             }
-                                            size="small"
+                                            size="sm"
                                             variant={
-                                                layout.lineAction.primary ? "primary" : "ghost"
+                                                layout.lineAction.primary ? "default" : "ghost"
                                             }
                                         >
                                             {layout.lineAction.label}
@@ -162,13 +172,13 @@ export function ConversationFailureCard(props: ConversationFailureCardProps) {
                                     ) : null}
                                     {layout.assistance ? (
                                         <Button
-                                            className="happy-conversation-failure-card__ask"
+                                            data-happy-desktop-ui="conversation-failure-ask"
                                             disabled={
                                                 layout.assistance.disabled ||
                                                 !props.onAssistanceRequest
                                             }
                                             onClick={props.onAssistanceRequest}
-                                            size="small"
+                                            size="sm"
                                             variant="ghost"
                                         >
                                             {layout.assistance.label}
@@ -178,56 +188,60 @@ export function ConversationFailureCard(props: ConversationFailureCardProps) {
                             ) : null}
                         </div>
                         {layout.assistance?.detail ? (
-                            <span className="happy-conversation-failure-card__detail">
+                            <div className="min-w-0 whitespace-pre-wrap wrap-anywhere">
                                 {layout.assistance.detail}
+                            </div>
+                        ) : null}
+                        {layout.switchTargets ? (
+                            <div
+                                className="flex min-w-0 flex-wrap items-center gap-2"
+                                data-happy-desktop-ui="conversation-failure-actions"
+                            >
+                                <ConversationSwitchButton
+                                    {...(props.previewMenu
+                                        ? {
+                                              defaultOpen: true,
+                                              ...(props.previewMenu.active === undefined
+                                                  ? {}
+                                                  : { previewActive: props.previewMenu.active }),
+                                          }
+                                        : {})}
+                                    onOpen={props.onSwitchOpen}
+                                    onSwitch={props.onSwitch}
+                                    onTargetChange={props.onTargetChange}
+                                    target={props.target}
+                                    targets={layout.switchTargets}
+                                    usageNow={props.usageNow}
+                                />
+                            </div>
+                        ) : null}
+                        {layout.resolution !== undefined ? (
+                            <span
+                                className="flex min-w-0 items-start gap-2"
+                                data-happy-desktop-ui="conversation-failure-resolution"
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    className="flex h-5 shrink-0 items-center"
+                                    data-happy-desktop-ui="conversation-failure-resolution-icon"
+                                >
+                                    {props.failure.resolution?.action === "switched" ? (
+                                        <ArrowLeftRightIcon className="size-3.5" />
+                                    ) : (
+                                        <RefreshCwIcon className="size-3.5" />
+                                    )}
+                                </span>
+                                <span
+                                    className="min-w-0 wrap-anywhere"
+                                    data-happy-desktop-ui="conversation-failure-resolution-text"
+                                >
+                                    {layout.resolution}
+                                </span>
                             </span>
                         ) : null}
                     </div>
-                </div>
-                {layout.switchTargets ? (
-                    <div
-                        className="happy-conversation-failure-card__actions"
-                        data-happy-desktop-ui="conversation-failure-actions"
-                    >
-                        <ConversationSwitchButton
-                            {...(props.previewMenu
-                                ? {
-                                      defaultOpen: true,
-                                      ...(props.previewMenu.active === undefined
-                                          ? {}
-                                          : { previewActive: props.previewMenu.active }),
-                                  }
-                                : {})}
-                            onOpen={props.onSwitchOpen}
-                            onSwitch={props.onSwitch}
-                            onTargetChange={props.onTargetChange}
-                            target={props.target}
-                            targets={layout.switchTargets}
-                            usageNow={props.usageNow}
-                        />
-                    </div>
-                ) : null}
-                {layout.resolution !== undefined ? (
-                    <span
-                        className="happy-conversation-failure-card__resolution"
-                        data-happy-desktop-ui="conversation-failure-resolution"
-                    >
-                        <span
-                            aria-hidden="true"
-                            className="happy-conversation-failure-card__resolution-icon"
-                        >
-                            {props.failure.resolution?.action === "switched" ? (
-                                <Octicon name="arrow-switch" size={14} />
-                            ) : (
-                                <Ionicon name="refresh-outline" size={14} />
-                            )}
-                        </span>
-                        <span className="happy-conversation-failure-card__resolution-text">
-                            {layout.resolution}
-                        </span>
-                    </span>
-                ) : null}
-            </div>
+                </AlertDescription>
+            </Alert>
         </div>
     );
 }

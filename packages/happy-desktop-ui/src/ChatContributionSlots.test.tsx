@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/icon.css";
-import "./styles/button.css";
-import "./styles/composer.css";
+import "./styles.css";
 import { Composer } from "./Composer";
 import { createRenderer } from "./testing";
 
@@ -27,8 +25,8 @@ it("withholds composer contribution triggers so attachment remains the leftmost 
         view.container.querySelector('[data-happy-desktop-ui="composer-contributions"]'),
     ).toBeNull();
     expect(view.container.querySelector('[data-testid="composer-trigger"]')).toBeNull();
-    const leading = view.$('[data-happy-desktop-ui="composer-leading"]').element;
+    const toolbar = view.$('[data-happy-desktop-ui="composer-toolbar"]').element;
     const attachment = view.$('[aria-label="Attach file"]').element;
-    expect(leading.firstElementChild).toBe(attachment);
+    expect(toolbar.firstElementChild).toBe(attachment);
     await view.screenshot("ChatContributionSlots.composer.test");
 }, 120000);

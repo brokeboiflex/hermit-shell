@@ -1,49 +1,46 @@
-import { partitionComponentProps } from "./componentProps";
-import { CLOSE_SHORTCUT, commandShortcutMatches } from "./keyboardShortcut";
 import {
     createContext,
     use,
     useEffectEvent,
     useLayoutEffect,
-    useRef,
     useState,
+    type ComponentProps,
     type CSSProperties,
     type ReactNode,
 } from "react";
+import { CommandDialog } from "./components/ui/command";
+import type { Dialog } from "./components/ui/dialog";
 export type ModalOverlayProps = {
+    /** Not applied: the overlay is the stock dialog's own layer. Kept so existing hosts type-check. */
     className?: string;
+    /** Not applied: the overlay is the stock dialog's own layer. Kept so existing hosts type-check. */
     "data-testid"?: string;
+    /** Not applied: the overlay is the stock dialog's own layer. Kept so existing hosts type-check. */
     style?: CSSProperties;
     children: ReactNode;
     /**
-     * Called when the dim outside the hosted card is clicked. Wiring it makes
-     * the backdrop dismissable; omit it for surfaces that must not be closed by
+     * Called when a press lands outside the hosted dialog. Wiring it makes the
+     * backdrop dismissable; omit it for surfaces that must not be closed by
      * clicking away — e.g. an editor holding unsaved work.
      */
     onDismiss?: () => void;
     /**
-     * Called on Escape inside the overlay; defaults to `onDismiss`. A surface
-     * that must not be lost to a stray click on the dim, but that the reader
-     * may still close from the keyboard, wires only this.
+     * Called on Escape inside the dialog; defaults to `onDismiss`. A surface
+     * that must not be lost to a stray click outside, but that the reader may
+     * still close from the keyboard, wires only this.
      */
     onEscape?: () => void;
     /**
-     * `center` (default) hosts dialogs and forms in the standard modal
-     * location. `top` anchors transient type-ahead surfaces below the adaptive
-     * top gutter; it is not a form placement. `fill` drops the gutter and gives
-     * the whole window to one immersive media surface, which then paints its
-     * own dark instead of floating as a card on the dim.
+     * `center` (default) and `fill` host a Modal or Lightbox, which is a stock
+     * shadcn dialog centred in the window. `top` hosts a type-ahead such as
+     * the ⌘K palette in shadcn's stock CommandDialog, which hangs from the top
+     * third of the window.
      */
     placement?: "center" | "top" | "fill";
     /**
-     * `dim` (default) lays the scrim over the window and makes it the click
-     * target that dismisses. `clear` leaves the window exactly as it is: no
-     * dim, and pointers pass through to it. A press anywhere outside the hosted
-     * card — the app behind it, or chrome outside the overlay such as the
-     * connection rail — calls `onDismiss`, and the press still reaches what it
-     * landed on. `soft` is the dim at a fraction of its weight, still the
-     * click target that dismisses: for a transient type-ahead such as the ⌘K
-     * palette, which sets itself apart from the window without hiding it.
+     * Accepted for existing hosts; every backdrop is shadcn's stock dialog
+     * overlay, which dims and blurs the window and takes the press that
+     * dismisses.
      */
     backdrop?: "dim" | "soft" | "clear";
 };
@@ -71,13 +68,12 @@ export type ModalOverlayPresenceProps = {
     children: ReactNode;
 };
 /**
- * Keeps one ModalOverlay mounted through its exit, so a surface such as the ⌘K
- * palette arrives and leaves rather than cutting in and out. While `open` it
- * renders its overlay, which plays its entrance; when `open` turns false the
- * same overlay stays, inert, and plays its exit, then goes. Opening it again
- * while it is still leaving turns the very same overlay round — no second
- * mount, no restarted entrance. Outside one, a ModalOverlay neither enters nor
- * leaves with motion, which keeps the blueprint's fixtures still.
+ * Keeps one ModalOverlay mounted through its exit, so the stock dialog it
+ * hosts plays shadcn's own closing animation before the surface goes. While
+ * `open` it renders its overlay; when `open` turns false the overlay closes its
+ * dialog, and once the dialog has unmounted its content the whole surface
+ * goes. Opening it again while it is still leaving reopens the very same
+ * dialog.
  */
 export function ModalOverlayPresence(props: ModalOverlayPresenceProps) {
     const [mounted, setMounted] = useState(props.open);
@@ -93,176 +89,132 @@ export function ModalOverlayPresence(props: ModalOverlayPresenceProps) {
         </ModalOverlayPresenceContext>
     );
 }
-const FOCUSABLE =
-    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
- * C-058 ModalOverlay — the single backdrop every modal-class surface sits on.
- *
- * One dim (`Happy primary-background scrim`), one stacking level (`--happy-z-overlay`), fixed
- * to the app window, and a flex box that hosts exactly one card (Modal,
- * Lightbox, editor panel, or transient type-ahead) inside a 24px safe-area
- * gutter. The default placement centers dialogs and forms; `top` anchors a
- * transient type-ahead below an adaptive top gutter; `fill` hands the whole
- * window to one immersive surface with no gutter at all. Clicking the dim
- * outside the card calls `onDismiss` when wired; clicks inside never dismiss.
- *
- * A `clear` backdrop paints nothing and lets pointers through: the window
- * stays exactly as it was, and a press anywhere outside the card dismisses it.
- * A `soft` one dims the window lightly, for a transient type-ahead such as the
- * ⌘K palette.
- *
- * The overlay owns modal focus: on mount it moves focus to the hosted card's
- * first focusable control (unless the card already focused itself, as the
- * command palette does), so Escape works immediately without a preceding
- * click; on unmount it hands focus back to the control that opened it.
+ * Rendered inside a hosted dialog's content: the stock dialog unmounts its
+ * content only after its closing animation, so this unmounting is the moment a
+ * leaving surface is gone.
+ */
+function ModalOverlayExit(props: { readonly presence: ModalOverlayPresenceState }) {
+    const exited = useEffectEvent(() => {
+        if (props.presence.closing) props.presence.exited();
+    });
+    // eslint-disable-next-line happy-react/no-layout-effect -- the stock dialog unmounts its content when its exit animation ends, and that unmount is the only signal that a leaving surface is gone
+    useLayoutEffect(() => () => exited(), []);
+    return null;
+}
+
+/** What the stock dialog says happened when it asks to open or close. */
+export type ModalOpenChangeDetails = Parameters<
+    NonNullable<ComponentProps<typeof Dialog>["onOpenChange"]>
+>[1];
+
+/** How a hosted dialog answers each way it can be asked to close. */
+export type ModalAnswers = {
+    /** The dialog's own close button. */
+    readonly close: (() => void) | undefined;
+    /** A press on the backdrop, outside the dialog. */
+    readonly dismiss: (() => void) | undefined;
+    /** Escape. */
+    readonly escape: (() => void) | undefined;
+};
+
+/**
+ * A hosted dialog's `onOpenChange`. The stock dialog only reports what
+ * happened and the host answers: the dialog stays open for as long as its host
+ * renders it open. Escape reaches the dialog after the controls inside it have
+ * seen the press, so it goes unanswered when one of them — a video's speed
+ * list — kept the press for itself; a menu or a dialog above this one answers
+ * its own Escape and stops it there. A press on the backdrop dismisses; a
+ * right-click never does, and neither does a Control-click, the Mac's
+ * right-click. The close button closes.
+ */
+export function modalOpenChange(answers: ModalAnswers) {
+    return (open: boolean, details: ModalOpenChangeDetails): void => {
+        if (open) return;
+        details.cancel();
+        if (details.reason === "close-press") answers.close?.();
+        else if (details.reason === "outside-press") {
+            if (!details.event.ctrlKey) answers.dismiss?.();
+        } else if (details.reason === "escape-key") {
+            const press = details.event;
+            if (press.defaultPrevented || !answers.escape) return;
+            // Claimed, so the window behind never closes for it too.
+            press.preventDefault();
+            answers.escape();
+        }
+    };
+}
+
+/**
+ * Answers a hosted popup's `finalFocus` as it closes. Focus the host has
+ * already put somewhere stays there; focus left with nowhere to be goes back
+ * to `fallback`. The stock popup asks while its content is still in the
+ * document, before the host has moved focus on, so the answer waits until the
+ * content has gone, and the popup itself moves nothing.
+ */
+export function popupFinalFocus(fallback: HTMLElement | null): false {
+    setTimeout(() => {
+        const focused = document.activeElement;
+        if (focused !== null && focused !== document.body) return;
+        if (fallback?.isConnected) fallback.focus();
+    }, 0);
+    return false;
+}
+
+/** What a ModalOverlay hands the Modal or Lightbox it hosts. */
+export type ModalOverlayHost = {
+    /** Answers a press outside the dialog; undefined leaves the dialog up. */
+    readonly dismiss: (() => void) | undefined;
+    /** Answers Escape and the close chord; undefined leaves the dialog up. */
+    readonly escape: (() => void) | undefined;
+    /** False while an enclosing ModalOverlayPresence is leaving. */
+    readonly open: boolean;
+    /** Rendered inside the dialog's content, so a leaving surface ends with it. */
+    readonly exit: ReactNode;
+};
+const ModalOverlayHostContext = createContext<ModalOverlayHost | null>(null);
+/** The enclosing ModalOverlay's dismissal contract, or null outside one. */
+export function useModalOverlayHost(): ModalOverlayHost | null {
+    return use(ModalOverlayHostContext);
+}
+
+/**
+ * C-058 ModalOverlay — says how the stock shadcn dialog it hosts may be
+ * dismissed. It draws nothing of its own: the hosted Modal or Lightbox is a
+ * stock Dialog (or AlertDialog), with shadcn's own overlay, portal, focus trap,
+ * and animations; the overlay only tells it what a press outside and Escape
+ * do. `top` hosts a type-ahead in shadcn's stock CommandDialog instead.
  */
 export function ModalOverlay(props: ModalOverlayProps) {
-    const [local, rest] = partitionComponentProps(props, [
-        "className",
-        "style",
-        "children",
-        "onDismiss",
-        "onEscape",
-        "placement",
-        "backdrop",
-    ]);
-    const overlayEl = useRef<HTMLDivElement>(null);
     const presence = use(ModalOverlayPresenceContext);
-    const present = presence !== null;
-    const closing = presence?.closing === true;
-    const invokerRef = useRef<HTMLElement | null>(null);
-    // Imperative focus handoff at the overlay's lifetime boundary: there is no
-    // declarative way to move browser focus into the dialog on open and back to
-    // the invoking control on close.
-    // eslint-disable-next-line happy-react/no-layout-effect -- opening and closing a modal must move live browser focus into its committed dialog and back to the still-connected invoker
-    useLayoutEffect(() => {
-        const overlay = overlayEl.current;
-        if (!overlay) return;
-        const invoker = document.activeElement as HTMLElement | null;
-        invokerRef.current = invoker;
-        // A hosted card may have claimed focus in its own mount effect (child
-        // effects run first); only fill the gap when focus is still outside.
-        if (!overlay.contains(document.activeElement)) {
-            const target = overlay.querySelector<HTMLElement>(FOCUSABLE) ?? overlay;
-            target.focus();
-        }
-        // A press outside a clear overlay, or anything a leaving overlay's
-        // departure set off, may already have put focus somewhere else.
-        const passThrough = local.backdrop === "clear" || presence !== null;
-        return () => {
-            // A press outside a clear overlay may already have put focus where
-            // it landed; that is where the reader went, so leave it there.
-            const focused = document.activeElement;
-            const unclaimed =
-                !passThrough ||
-                focused === null ||
-                focused === document.body ||
-                overlay.contains(focused);
-            if (unclaimed && invoker && invoker.isConnected && invoker !== document.body)
-                invoker.focus();
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- focus moves in on open and back on close only; the backdrop is read once for that lifetime, and re-running on a change would steal focus mid-dialog
-    }, []);
-    const exited = useEffectEvent(() => presence?.exited());
-    // eslint-disable-next-line happy-react/no-layout-effect -- a leaving overlay must hand live browser focus back before it goes (and take it again if opened before it is gone), and its exit ends only when the browser's own transitions on it do
-    useLayoutEffect(() => {
-        const overlay = overlayEl.current;
-        if (!overlay || !present) return;
-        if (!closing) {
-            // Opened again before it was gone: focus comes back in, as on a
-            // first opening, unless the card has already taken it.
-            if (!overlay.contains(document.activeElement))
-                (overlay.querySelector<HTMLElement>(FOCUSABLE) ?? overlay).focus();
-            return;
-        }
-        // Focus goes back as the overlay starts to leave, not when it is gone,
-        // so the next keystroke already lands where the reader is going.
-        const invoker = invokerRef.current;
-        const focused = document.activeElement;
-        if (
-            invoker &&
-            invoker.isConnected &&
-            !overlay.contains(invoker) &&
-            (focused === null || focused === document.body || overlay.contains(focused))
-        )
-            invoker.focus();
-        // Reading the animations settles style, which starts the exit
-        // transitions. Each ends or is cancelled — by opening again, which
-        // turns them round — and either way the wait ends, so a leaving
-        // overlay can never be left standing.
-        // Where there are no Web Animations at all (jsdom), nothing is running.
-        const animations =
-            "getAnimations" in overlay ? overlay.getAnimations({ subtree: true }) : [];
-        let current = true;
-        void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-            if (current) exited();
-        });
-        return () => {
-            current = false;
-        };
-    }, [closing, present]);
-    const clear = local.backdrop === "clear";
-    const dismissOutside = useEffectEvent((event: PointerEvent) => {
-        const overlay = overlayEl.current;
-        // Pointers pass through the clear overlay's own boxes, so a press that
-        // lands anywhere inside it landed on the card or something it hosts.
-        if (!overlay || (event.target instanceof Node && overlay.contains(event.target))) return;
-        local.onDismiss?.();
-    });
-    // eslint-disable-next-line happy-react/no-layout-effect -- a clear overlay lets presses through to the window, so dismissing on a press outside the card can only be read from the document itself
-    useLayoutEffect(() => {
-        if (!clear) return;
-        const onPointerDown = (event: PointerEvent) => dismissOutside(event);
-        document.addEventListener("pointerdown", onPointerDown, true);
-        return () => document.removeEventListener("pointerdown", onPointerDown, true);
-    }, [clear]);
+    const open = presence?.closing !== true;
+    const exit = presence ? <ModalOverlayExit presence={presence} /> : null;
+    if (props.placement === "top") {
+        return (
+            <CommandDialog
+                onOpenChange={modalOpenChange({
+                    close: undefined,
+                    dismiss: props.onDismiss,
+                    escape: props.onEscape ?? props.onDismiss,
+                })}
+                open={open}
+            >
+                {props.children}
+                {exit}
+            </CommandDialog>
+        );
+    }
     return (
-        <div
-            {...rest}
-            className={["happy-modal-overlay", local.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="modal-overlay"
-            data-backdrop={local.backdrop === "dim" ? undefined : local.backdrop}
-            data-placement={local.placement === "center" ? undefined : local.placement}
-            data-presence={presence ? (closing ? "closing" : "open") : undefined}
-            inert={closing || undefined}
-            onClick={(event) => {
-                if (
-                    local.onDismiss &&
-                    (event.target === event.currentTarget ||
-                        (local.placement === "top" &&
-                            event.target instanceof HTMLElement &&
-                            event.target.dataset.happyDesktopUi === "modal-overlay-top-layout"))
-                )
-                    local.onDismiss();
+        <ModalOverlayHostContext
+            value={{
+                dismiss: props.onDismiss,
+                escape: props.onEscape ?? props.onDismiss,
+                open,
+                exit,
             }}
-            onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                    (local.onEscape ?? local.onDismiss)?.();
-                    return;
-                }
-                // The close chord means the innermost thing that is up, and
-                // while an overlay is up that is the overlay: it leaves as it
-                // does on Escape. Claiming the event keeps the same press from
-                // reaching the window, which would close what is behind it too.
-                const close = local.onEscape ?? local.onDismiss;
-                if (!close || !commandShortcutMatches(event.nativeEvent, CLOSE_SHORTCUT)) return;
-                event.preventDefault();
-                close();
-            }}
-            ref={overlayEl}
-            style={local.style}
-            tabIndex={-1}
         >
-            {local.placement === "top" ? (
-                <div
-                    className="happy-modal-overlay__top-layout"
-                    data-happy-desktop-ui="modal-overlay-top-layout"
-                >
-                    {local.children}
-                </div>
-            ) : (
-                local.children
-            )}
-        </div>
+            {props.children}
+        </ModalOverlayHostContext>
     );
 }

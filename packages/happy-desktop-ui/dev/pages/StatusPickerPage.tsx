@@ -8,12 +8,12 @@ export function StatusPickerPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Availability segmented control (automatic/online/away/dnd, each with a status-dot color) plus a custom status editor: emoji slot, text field, and expiry."
+            summary="Stock shadcn Card with a FieldGroup: an availability ToggleGroup (automatic/online/away/dnd, each with a status dot) and a custom status InputGroup with emoji, text, clear button, and expiry."
             title="Status picker"
         >
             <div className="specimen-grid">
                 <Specimen
-                    detail="380px card · 16px section rhythm · availability + custom status"
+                    detail="380px card · availability + custom status"
                     label="Default"
                     number="SP-01"
                     stage="app"
@@ -35,7 +35,7 @@ export function StatusPickerPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="dot colors — auto muted · online mint · away amber · dnd danger"
+                    detail="dot colors — auto muted · online green · away amber · busy red"
                     label="Availability states"
                     number="SP-02"
                     stage="surface"

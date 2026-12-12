@@ -255,7 +255,10 @@ export async function gymLiveVoiceRun(options: {
         await page.getByRole("switch", { name: "Enable experimental features" }).click();
         await page.getByRole("button", { name: "Experimental", exact: true }).click();
         await page.getByRole("switch", { name: "Enable GPT-Live voice" }).click();
-        await page.getByRole("combobox", { name: "Voice account" }).selectOption("voice");
+        // The account picker is a stock Select: open it, then pick the account
+        // the gym's "voice" provider is listed as.
+        await page.getByRole("combobox", { name: "Voice account" }).click();
+        await page.getByRole("option", { name: "voice · Codex subscription", exact: true }).click();
         await page.screenshot({ path: join(paths.artifacts, "voice-settings.png") });
         await page.getByRole("button", { name: "Back to app", exact: true }).click();
         // Click the actual sidebar target, leaving a unique visible context for the call.
@@ -267,7 +270,7 @@ export async function gymLiveVoiceRun(options: {
         await page.getByRole("button", { name: "Start voice call", exact: true }).click();
         await page.waitForFunction(
             () => {
-                const phone = document.querySelector(".happy-gpt-live-phone");
+                const phone = document.querySelector('[data-happy-desktop-ui="gpt-live-phone"]');
                 return (
                     phone?.getAttribute("data-status") === "active" ||
                     phone?.getAttribute("data-status") === "error"
@@ -276,10 +279,12 @@ export async function gymLiveVoiceRun(options: {
             undefined,
             { timeout: 90_000 },
         );
-        const status = await page.locator(".happy-gpt-live-phone").getAttribute("data-status");
+        const status = await page
+            .locator('[data-happy-desktop-ui="gpt-live-phone"]')
+            .getAttribute("data-status");
         if (status !== "active")
             throw new Error(
-                `Call did not become active: ${await page.locator("body").innerText()}; phone=${await page.locator(".happy-gpt-live-phone").evaluate((node) => node.outerHTML)}`,
+                `Call did not become active: ${await page.locator("body").innerText()}; phone=${await page.locator('[data-happy-desktop-ui="gpt-live-phone"]').evaluate((node) => node.outerHTML)}`,
             );
         result.activeAt = new Date().toISOString();
         result.stage = "active";

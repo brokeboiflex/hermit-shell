@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { ThemeProvider, useTheme, type ThemeMode } from "shadcn-theme-provider";
 import { RouterProvider } from "@tanstack/react-router";
 import {
     DesktopStartupScreen,
@@ -27,8 +28,6 @@ import {
     HAPPY_AGENT_DEFAULT_THINKING_LEVEL,
     appearanceStoreCreate,
     appearanceStoreOwnedCreate,
-    customThemeEmpty,
-    type ThemeMode,
     keepAwakeStoreOwnedCreate,
     type KeepAwakeStore,
     commandPaletteStoreCreate,
@@ -83,6 +82,7 @@ import {
     SetupHandoff,
     SetupPage,
     ThemeScope,
+    themeOptions,
     WelcomeScreen,
     ZoomIndicator,
     ConnectionShell,
@@ -284,23 +284,19 @@ function completionSoundOf(actionId: string): HappyAgentCompletionSound | undefi
 }
 
 /**
- * Publishes Happy's selected appearance source to Chromium. Electron applies it
- * process-wide, which is the boundary shared by browser guests, HTML previews,
- * and the separate media-preview window.
+ * Publishes the ThemeProvider's mode to Chromium as its colour scheme source.
+ * Electron applies it process-wide, which is the boundary shared by browser
+ * guests, HTML previews, and the separate media-preview window. A ref callback
+ * on the root scope: React calls it on mount and again whenever the mode it
+ * closes over changes, and only a changed mode crosses to the shell.
  */
-function desktopAppearanceSynchronize(
-    appearance: AppearanceStore,
-    bridge: HappyDesktopBridge,
-): void {
-    let published: ThemeMode | undefined;
-    const publish = () => {
-        const mode = appearance.get().mode;
-        if (mode === published) return;
-        published = mode;
+let nativeAppearancePublished: ThemeMode | undefined;
+function nativeAppearancePublish(bridge: HappyDesktopBridge, mode: ThemeMode) {
+    return () => {
+        if (mode === nativeAppearancePublished) return;
+        nativeAppearancePublished = mode;
         bridge.appearanceSet(mode);
     };
-    publish();
-    appearance.subscribe(publish);
 }
 
 interface WorkspaceUpdate {
@@ -363,13 +359,30 @@ function ChoosingScreen(props: {
  * handed to it as route context rather than as props to a screen.
  */
 /**
- * Renders the whole desktop tree in the selected appearance. The store outlives
- * every daemon connection and every startup phase, so the startup screens and the
- * workspace are one themed subtree rather than two.
+ * Renders the whole desktop tree under the ThemeProvider (shadcn-theme-provider),
+ * which owns light, dark or system and the colour palette and puts `.dark` on
+ * `<html>`, and in the window's other appearance settings. The store outlives
+ * every daemon connection and every startup phase, so the startup screens and
+ * the workspace are one themed subtree rather than two.
  */
 function DesktopAppearance(props: {
     appearance: AppearanceStore;
+    /** The window's bridge, which hears the mode; absent in a window that may not set it. */
+    bridge?: HappyDesktopBridge;
     /** The machine's power saving, which holds animated avatars still while it lasts. */
+    powerSaving?: DesktopPowerSaving;
+    children: ReactNode;
+}) {
+    return (
+        <ThemeProvider {...themeOptions}>
+            <DesktopAppearanceScope {...props} />
+        </ThemeProvider>
+    );
+}
+
+function DesktopAppearanceScope(props: {
+    appearance: AppearanceStore;
+    bridge?: HappyDesktopBridge;
     powerSaving?: DesktopPowerSaving;
     children: ReactNode;
 }) {
@@ -383,13 +396,14 @@ function DesktopAppearance(props: {
         props.powerSaving?.get ?? powerSavingNever.get,
         props.powerSaving?.get ?? powerSavingNever.get,
     );
+    const theme = useTheme();
     return (
         <ThemeScope
             avatarsAnimated={appearance.avatarsAnimated && !powerSaving}
             chatWallpaper={appearance.chatWallpaper}
             chatWallpaperImage={appearance.chatWallpaperImage}
-            customTheme={appearance.customTheme}
-            mode={appearance.mode}
+            ref={props.bridge ? nativeAppearancePublish(props.bridge, theme.mode) : undefined}
+            scheme={theme.resolvedMode}
             scrollbarVisibility={appearance.scrollbarVisibility}
         >
             {props.children}
@@ -511,7 +525,6 @@ function HappyAgentBoundary(props: {
  * position.
  */
 function DesktopOnboardingGate(props: {
-    appearance: AppearanceStore;
     bridge: HappyDesktopBridge;
     children: ReactNode;
     clock: HappyAgentClockStore;
@@ -532,11 +545,8 @@ function DesktopOnboardingGate(props: {
             props.happyAgents.get().happyAgents.find((entry) => entry.id === LOCAL_HAPPY_AGENT_ID)
                 ?.node,
     );
-    const appearance = useSyncExternalStore(
-        props.appearance.subscribe,
-        props.appearance.get,
-        props.appearance.get,
-    );
+    // The window's mode, for the setup backdrop's light or dark sky.
+    const theme = useTheme();
     const methodSnapshot = useSyncExternalStore(
         props.mobilePairingMethod.subscribe,
         props.mobilePairingMethod.get,
@@ -618,7 +628,7 @@ function DesktopOnboardingGate(props: {
         );
     return (
         <LocalOnboardingScreen
-            appearance={appearance.mode}
+            appearance={theme.mode}
             {...(node
                 ? {
                       node: {
@@ -756,11 +766,8 @@ function DesktopRenderer(props: DesktopRendererProps) {
         props.welcome.get,
         props.welcome.get,
     );
-    const appearance = useSyncExternalStore(
-        props.appearance.subscribe,
-        props.appearance.get,
-        props.appearance.get,
-    );
+    // The window's mode, which the welcome's corner button cycles.
+    const theme = useTheme();
     // A first launch opens on the welcome itself. It needs nothing from the
     // machine, so it is not held behind the boot cover while the main process
     // works out what this machine still owes. Entering setup acknowledges it and
@@ -768,14 +775,14 @@ function DesktopRenderer(props: DesktopRendererProps) {
     if (!welcome.welcomeAcknowledged)
         return (
             <WelcomeScreen
-                appearance={appearance.mode}
+                appearance={theme.mode}
                 backdrop={{ kind: "sky" }}
                 onAction={() => {
                     desktopBootSkip();
                     props.onboarding.agentSetupBegin();
                     props.welcome.welcomeAcknowledge();
                 }}
-                onAppearanceChange={(mode) => props.appearance.appearanceSelect(mode)}
+                onAppearanceChange={theme.setMode}
                 slides={happyAgentWelcomeSlides}
             />
         );
@@ -974,7 +981,6 @@ function DesktopLocalScreens(props: DesktopRendererProps) {
             content
         ) : (
             <DesktopOnboardingGate
-                appearance={props.appearance}
                 bridge={props.bridge}
                 clock={onboardingClock}
                 experiments={props.experiments}
@@ -1033,7 +1039,6 @@ function DesktopProtocolGate(props: {
                               ? "Updating Hermit Agent…"
                               : `Update to ${daemon.availableVersion ?? "latest"}`,
                           onSelect: daemonStore.daemonUpgrade,
-                          width: 280,
                       },
                   }
                 : {})}
@@ -1367,38 +1372,28 @@ if (mediaPreviewBridge) {
         appDisposers.push(() =>
             window.removeEventListener("mouseup", sideButtonWalk, { capture: true }),
         );
-        // Appearance, title motion, and model choices share one durable desktop
+        // Scrollbar behavior, title motion, and model choices share one durable desktop
         // document. The adapter keeps its current value synchronous so writes
         // from any product store preserve changes already made by the others.
         const preferences = desktopPreferencesCreate(desktopBridge, config);
         let appearanceReceive: ((config: DesktopConfig) => void) | undefined;
         // Appearance is chosen for the window and shared by all connection UIs.
+        // Mode and palette are the ThemeProvider's, kept in the window's storage.
         shell ??= ((): DesktopShellStores => {
             const { store: created, writer } = appearanceStoreOwnedCreate({
-                mode: preferences.initialAppearance,
-                customTheme: config.customTheme ?? customThemeEmpty,
-                supportedModes:
-                    desktopBridge.desktopConfigSubscribe && desktopBridge.desktopConfigUpdate
-                        ? ["system", "dark", "light", "midnight", "custom"]
-                        : ["system", "dark", "light"],
                 scrollbarVisibility: preferences.initialScrollbarVisibility,
                 avatarsAnimated: desktopAvatarsAnimated.read(),
                 chatWallpaper: desktopChatWallpaper.read(),
                 chatWallpaperImage: desktopChatWallpaper.imageRead(),
             });
             appearanceReceive = (next) =>
-                writer.configReceived({
-                    mode: next.appearance,
-                    customTheme: next.customTheme ?? customThemeEmpty,
-                    scrollbarVisibility: next.scrollbarVisibility,
-                });
-            desktopAppearanceSynchronize(created, desktopBridge);
+                writer.configReceived({ scrollbarVisibility: next.scrollbarVisibility });
             // The picture is large, so it is written only when it changes, not
             // read back from storage to compare on every appearance change.
             let wallpaperImageKept = created.get().chatWallpaperImage;
             created.subscribe(() => {
                 const snapshot = created.get();
-                preferences.appearanceChanged(snapshot.mode, snapshot.scrollbarVisibility);
+                preferences.scrollbarVisibilityChanged(snapshot.scrollbarVisibility);
                 if (snapshot.avatarsAnimated !== desktopAvatarsAnimated.read())
                     desktopAvatarsAnimated.write(snapshot.avatarsAnimated);
                 if (snapshot.chatWallpaper !== desktopChatWallpaper.read())
@@ -1592,8 +1587,10 @@ if (mediaPreviewBridge) {
             ...(daemon ? { localRestarting: () => daemon.get().install.phase !== "idle" } : {}),
             // A shell is told which background it is drawing on when it starts and
             // never hears about it again, so every terminal takes the appearance
-            // showing at the moment it is opened and keeps it.
-            terminalColorScheme: () => appearance.get().appearance,
+            // showing at the moment it is opened and keeps it: the `.dark` class
+            // the ThemeProvider keeps on the document root.
+            terminalColorScheme: () =>
+                document.documentElement.classList.contains("dark") ? "dark" : "light",
             sessionStarted: (happyAgentId, sessionId) =>
                 appHooks?.sessionStarted(happyAgentId, sessionId),
             questionAsked: (happyAgentId, question) =>
@@ -1875,7 +1872,11 @@ if (mediaPreviewBridge) {
         // viewer and every diff in the primary desktop surface tokenize on the
         // main thread, which is exactly where a large file must not be parsed.
         root.render(
-            <DesktopAppearance appearance={appearance} powerSaving={powerSaving}>
+            <DesktopAppearance
+                appearance={appearance}
+                bridge={desktopBridge}
+                powerSaving={powerSaving}
+            >
                 <DesktopZoomIndicator />
                 <DesktopHappyLinkNotice store={happyLinkInbox} />
                 <CodeHighlightWorkers>
@@ -1930,7 +1931,6 @@ if (mediaPreviewBridge) {
     void desktopBridge.desktopConfigGet().then(start, (error: unknown) => {
         console.error("Could not read desktop preferences.", error);
         start({
-            appearance: "system",
             defaultEffort: HAPPY_AGENT_DEFAULT_THINKING_LEVEL,
             defaultPermissionMode: "auto",
             modelPreferences: [],

@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { MODAL_SURFACE_SELECTOR } from "./keyboardShortcut";
 
 /**
  * Controls that make words out of characters: text entry, and the list and menu
@@ -81,8 +82,7 @@ function typingIsUnclaimed(event: KeyboardEvent, control: HTMLElement): boolean 
         // A button answers to Space, but never to paste.
         if (!paste && event.key === " " && target.closest(ACTIVATION_TARGETS)) return false;
     }
-    if (document.querySelector('[data-happy-desktop-ui="modal-overlay"], [role="dialog"]'))
-        return false;
+    if (document.querySelector(MODAL_SURFACE_SELECTOR)) return false;
     return control.isConnected && !control.closest("[inert]") && control.checkVisibility();
 }
 

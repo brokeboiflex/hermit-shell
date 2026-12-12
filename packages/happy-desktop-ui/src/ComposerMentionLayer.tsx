@@ -6,6 +6,9 @@ import type { ComposerTag } from "./composerDraft";
  * tint. Its own glyphs are transparent: the textarea draws every character,
  * the caret, the selection, and the spelling marks, and this layer only lays
  * the same text out in the same box so a tint lands under the words it marks.
+ * That box is the stock InputGroupTextarea's: the same padding and type
+ * utilities (`px-2.5 py-2 text-base md:text-sm`), and the wrapping a textarea
+ * applies to its text.
  *
  * It can only paint behind the text. Anything that would change a glyph's
  * width — bold, another face, letter spacing — would move the words under the
@@ -41,7 +44,7 @@ export const ComposerMentionLayer = memo(function ComposerMentionLayer(props: {
             if (range.start > from) parts.push(props.text.slice(from, range.start));
             parts.push(
                 <mark
-                    className="happy-composer__mention"
+                    className="rounded-sm bg-(--happy-mention-tint) text-transparent shadow-[0_0_0_1px_var(--happy-mention-tint)] [box-decoration-break:clone]"
                     data-happy-desktop-ui="composer-mention"
                     // Keyed within the paragraph: an edit above shifts every
                     // offset below it, and offset keys would remount them all.
@@ -54,7 +57,8 @@ export const ComposerMentionLayer = memo(function ComposerMentionLayer(props: {
         }
         if (from < end) parts.push(props.text.slice(from, end));
         paragraphs.push(
-            <div className="happy-composer__mention-paragraph" key={paragraphs.length}>
+            // An empty paragraph is still one line of the textarea's.
+            <div className="min-h-[1lh]" key={paragraphs.length}>
                 {parts}
             </div>,
         );
@@ -63,10 +67,10 @@ export const ComposerMentionLayer = memo(function ComposerMentionLayer(props: {
     return (
         <div
             aria-hidden="true"
-            className="happy-composer__mention-layer"
+            className="pointer-events-none absolute inset-x-0 top-0 px-2.5 py-2 text-base whitespace-pre-wrap text-transparent [overflow-wrap:break-word] md:text-sm"
             data-happy-desktop-ui="composer-mention-layer"
         >
-            <div className="happy-composer__mention-layer-text">{paragraphs}</div>
+            {paragraphs}
         </div>
     );
 });

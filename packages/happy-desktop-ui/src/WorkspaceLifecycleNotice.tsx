@@ -1,7 +1,15 @@
 import { partitionComponentProps } from "./componentProps";
+import { Loader2Icon, TriangleAlertIcon, UnlinkIcon, type LucideIcon } from "lucide-react";
 import { type CSSProperties } from "react";
-import { Icon, type IconName } from "./Icon";
-import { Spinner } from "./Spinner";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
+import { Spinner } from "./components/ui/spinner";
 /**
  * The phases a workspace can be in that are worth interrupting the reader for.
  *
@@ -39,15 +47,15 @@ export type WorkspaceLifecycleNoticeProps = {
     path?: string;
     size?: WorkspaceLifecycleNoticeSize;
     /**
-     * Freezes the `creating` spinner on one discrete frame, for a fixture or a
-     * screenshot that has to photograph identically every time. Live surfaces
-     * leave it out and the spinner runs.
+     * Holds the `creating` spinner still, for a fixture or a screenshot that
+     * has to photograph identically every time. Live surfaces leave it out and
+     * the spinner runs.
      */
     spinnerFrame?: number;
 };
 type PhasePresentation = {
     /** The glyph, or a spinner when the phase is something still happening. */
-    icon?: IconName;
+    icon?: LucideIcon;
     tone: "progress" | "danger" | "warning";
     title: (name: string) => string;
     body: string;
@@ -59,19 +67,19 @@ const presentations: Record<WorkspaceLifecyclePhase, PhasePresentation> = {
         body: "Hermit Agent is preparing this workspace's checkout. Chats can be started and written into now; Hermit Agent runs their work as soon as the checkout is there.",
     },
     failed: {
-        icon: "alert",
+        icon: TriangleAlertIcon,
         tone: "danger",
         title: (name) => `“${name}” could not be created`,
         body: "Hermit Agent started preparing this workspace's checkout and stopped. Nothing further will happen to it.",
     },
     refused: {
-        icon: "alert",
+        icon: TriangleAlertIcon,
         tone: "danger",
         title: (name) => `“${name}” was not created`,
         body: "Hermit Agent declined the request, so no checkout was started and there is nothing left of this workspace on the machine.",
     },
     missing: {
-        icon: "unlink",
+        icon: UnlinkIcon,
         tone: "warning",
         title: (name) => `“${name}” is no longer on disk`,
         body: "Hermit Agent prepared this workspace's checkout and its directory is not there any more. It was removed outside Hermit.",
@@ -99,8 +107,10 @@ export function workspaceLifecycleNoticeLines(
  * a checkout being prepared finishes on its own, and a failed or refused one is
  * terminal — and a re-check control would only ask for what already arrives.
  *
- * `panel` fills and centers inside a content region; `compact` is a single
- * content-sized row for sitting above a composer or beside a title. Props only,
+ * `panel` fills and centers inside a content region, as the stock Empty
+ * (an icon in EmptyMedia, EmptyTitle, and the words in EmptyDescription);
+ * `compact` is the stock Alert, a single content-sized notice for sitting
+ * above a composer or beside a title (destructive for a failure). Props only,
  * desktop-only: no timers, no store, no elapsed time.
  */
 export function WorkspaceLifecycleNotice(props: WorkspaceLifecycleNoticeProps) {
@@ -115,73 +125,78 @@ export function WorkspaceLifecycleNotice(props: WorkspaceLifecycleNoticeProps) {
         "spinnerFrame",
         "style",
     ]);
-    const size = () => local.size ?? "panel";
-    const presentation = () => presentations[local.phase];
+    const size = local.size ?? "panel";
+    const presentation = presentations[local.phase];
     // Danger interrupts assistive tech; a checkout being prepared and a
     // directory that has gone away are both announced politely.
-    const role = () => (presentation().tone === "danger" ? "alert" : "status");
-    const glyphSize = () => (size() === "panel" ? 20 : 14);
-    return (
-        <div
-            className={["happy-workspace-lifecycle", local.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="workspace-lifecycle"
-            data-phase={local.phase}
-            data-size={size()}
-            data-testid={local["data-testid"]}
-            data-tone={presentation().tone}
-            role={role()}
-            style={local.style}
-        >
-            {/* The words below already say the phase, and this whole notice is
-                one live region: a labelled spinner and a labelled glyph inside
-                it would have assistive tech read the same news twice. */}
-            <span
-                aria-hidden="true"
-                className="happy-workspace-lifecycle__media"
-                data-happy-desktop-ui="workspace-lifecycle-media"
-            >
-                {presentation().icon === undefined ? (
-                    <Spinner
-                        {...(local.spinnerFrame === undefined ? {} : { frame: local.spinnerFrame })}
-                        size={glyphSize()}
-                    />
-                ) : (
-                    <Icon name={presentation().icon!} size={glyphSize()} />
-                )}
+    const role = presentation.tone === "danger" ? "alert" : "status";
+    const Glyph = presentation.icon;
+    // The words already say the phase, and this whole notice is one live
+    // region: a labelled spinner inside it would be read twice.
+    const media =
+        Glyph === undefined ? (
+            local.spinnerFrame === undefined ? (
+                <Spinner aria-hidden="true" data-happy-desktop-ui="workspace-lifecycle-media" />
+            ) : (
+                // The spinner's own glyph, held still.
+                <Loader2Icon aria-hidden="true" data-happy-desktop-ui="workspace-lifecycle-media" />
+            )
+        ) : (
+            <Glyph aria-hidden="true" data-happy-desktop-ui="workspace-lifecycle-media" />
+        );
+    const words = (
+        <>
+            <span className="block" data-happy-desktop-ui="workspace-lifecycle-body">
+                {presentation.body}
             </span>
-            <div
-                className="happy-workspace-lifecycle__content"
-                data-happy-desktop-ui="workspace-lifecycle-content"
-            >
-                <span
-                    className="happy-workspace-lifecycle__title"
-                    data-happy-desktop-ui="workspace-lifecycle-title"
-                >
-                    {presentation().title(local.name)}
+            {local.detail === undefined ? null : (
+                <span className="block" data-happy-desktop-ui="workspace-lifecycle-detail">
+                    {local.detail}
                 </span>
+            )}
+            {local.path === undefined ? null : (
                 <span
-                    className="happy-workspace-lifecycle__body"
-                    data-happy-desktop-ui="workspace-lifecycle-body"
+                    className="block font-mono text-xs wrap-anywhere"
+                    data-happy-desktop-ui="workspace-lifecycle-path"
                 >
-                    {presentation().body}
+                    {local.path}
                 </span>
-                {local.detail === undefined ? null : (
-                    <span
-                        className="happy-workspace-lifecycle__detail"
-                        data-happy-desktop-ui="workspace-lifecycle-detail"
-                    >
-                        {local.detail}
-                    </span>
-                )}
-                {local.path === undefined ? null : (
-                    <span
-                        className="happy-workspace-lifecycle__path"
-                        data-happy-desktop-ui="workspace-lifecycle-path"
-                    >
-                        {local.path}
-                    </span>
-                )}
-            </div>
-        </div>
+            )}
+        </>
+    );
+    const common = {
+        className: local.className,
+        "data-happy-desktop-ui": "workspace-lifecycle",
+        "data-phase": local.phase,
+        "data-size": size,
+        "data-testid": local["data-testid"],
+        "data-tone": presentation.tone,
+        role,
+        style: local.style,
+    } as const;
+    if (size === "compact")
+        return (
+            <Alert {...common} variant={presentation.tone === "danger" ? "destructive" : "default"}>
+                {media}
+                <AlertTitle data-happy-desktop-ui="workspace-lifecycle-title">
+                    {presentation.title(local.name)}
+                </AlertTitle>
+                <AlertDescription data-happy-desktop-ui="workspace-lifecycle-content">
+                    {words}
+                </AlertDescription>
+            </Alert>
+        );
+    return (
+        <Empty {...common}>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">{media}</EmptyMedia>
+                <EmptyTitle data-happy-desktop-ui="workspace-lifecycle-title">
+                    {presentation.title(local.name)}
+                </EmptyTitle>
+                <EmptyDescription data-happy-desktop-ui="workspace-lifecycle-content">
+                    {words}
+                </EmptyDescription>
+            </EmptyHeader>
+        </Empty>
     );
 }

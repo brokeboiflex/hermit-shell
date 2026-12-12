@@ -1,7 +1,11 @@
+import { ChevronLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { APP_SHELL_SIDEBAR_DEFAULT_WIDTH, AppShell } from "../../AppShell";
 import { Box } from "../../Box";
-import { Icon, type IconName } from "../../Icon";
+import { Button } from "../../components/ui/button";
+import { Card, CardContent } from "../../components/ui/card";
+import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "../../components/ui/field";
+import type { IconName } from "../../Icon";
 import { PanelHeader } from "../../PanelHeader";
 import { ScrollArea } from "../../Scrollbar";
 import { Sidebar, type SidebarSection } from "../../Sidebar";
@@ -89,35 +93,35 @@ export function HappyAgentSettingsShell(props: HappyAgentSettingsShellProps) {
                 />
             }
         >
-            <PanelHeader className="happy-agent-settings__header">
+            <PanelHeader className="happy-agent-settings__header bg-background px-(--happy-content-inline)">
                 {props.onBack ? (
-                    <button
-                        className="happy-agent-settings__back"
+                    <Button
                         data-happy-desktop-ui="happy-agent-settings-back"
                         onClick={props.onBack}
-                        type="button"
+                        size="sm"
+                        variant="ghost"
                     >
-                        <Icon name="chevron-left" size={16} />
-                        <span>{categoryLabel(props)}</span>
-                    </button>
+                        <ChevronLeftIcon data-icon="inline-start" />
+                        {categoryLabel(props)}
+                    </Button>
                 ) : null}
             </PanelHeader>
             <ScrollArea
-                className="happy-agent-settings__body"
+                className="happy-agent-settings__body w-full flex-1 bg-background"
                 data-happy-desktop-ui="happy-agent-settings-body"
-                viewportClassName="happy-agent-settings__body-viewport"
+                viewportClassName="happy-agent-settings__body-viewport flex flex-col overflow-y-auto"
             >
-                <Box className="happy-agent-settings__content">
-                    <Box className="happy-agent-settings__heading">
+                <Box className="happy-agent-settings__content mx-auto flex w-full max-w-(--happy-content-measure) flex-[1_0_auto] flex-col gap-8 px-(--happy-content-gutter) pt-2 pb-16">
+                    <Box className="happy-agent-settings__heading flex flex-col gap-1">
                         <h1
-                            className="happy-agent-settings__heading-title"
+                            className="happy-agent-settings__heading-title m-0 font-sans text-2xl font-medium text-foreground"
                             data-happy-desktop-ui="happy-agent-settings-heading-title"
                         >
                             {props.title}
                         </h1>
                         {props.description ? (
                             <p
-                                className="happy-agent-settings__heading-description"
+                                className="happy-agent-settings__heading-description m-0 font-sans text-sm text-muted-foreground"
                                 data-happy-desktop-ui="happy-agent-settings-heading-description"
                             >
                                 {props.description}
@@ -171,8 +175,8 @@ export interface HappyAgentSettingsSectionProps {
     children: ReactNode;
     description?: string;
     /**
-     * `form` puts the children in one inset group, as rows split by hairlines.
-     * `cards` stacks free-standing blocks with a gap instead — notices, editors,
+     * `form` puts the children, settings rows, in one stock Card. `cards`
+     * stacks free-standing blocks under the heading instead: notices, editors,
      * and `HappyAgentSettingsGroup`s the section composes itself.
      */
     rows?: "form" | "cards";
@@ -184,41 +188,34 @@ export interface HappyAgentSettingsSectionProps {
     title?: string;
 }
 
-/** One block of settings rows inside a category body, titled or not: a heading over its group. */
+/**
+ * One block of settings on a category page: a stock FieldSet whose FieldLegend
+ * and FieldDescription stand above it (Field docs, "Fieldset"), then either a
+ * Card of rows (`form`) or the section's own free-standing blocks (`cards`).
+ * Every section draws its heading the same way, outside any card.
+ */
 export function HappyAgentSettingsSection(props: HappyAgentSettingsSectionProps) {
     return (
-        <section
-            className="happy-agent-settings__section"
-            data-happy-desktop-ui="happy-agent-settings-section"
-        >
-            {props.title === undefined && props.description === undefined ? null : (
-                <Box className="happy-agent-settings__section-heading">
-                    {props.title === undefined ? null : (
-                        <h2
-                            className="happy-agent-settings__section-title"
-                            data-happy-desktop-ui="happy-agent-settings-section-title"
-                        >
-                            {props.title}
-                        </h2>
-                    )}
-                    {props.description ? (
-                        <p
-                            className="happy-agent-settings__section-description"
-                            data-happy-desktop-ui="happy-agent-settings-section-description"
-                        >
-                            {props.description}
-                        </p>
-                    ) : null}
-                </Box>
+        // min-w-0: a <fieldset> is at least its content's min-content wide, so
+        // without it a wide toolbar inside (the instructions file header) pushes
+        // the section past the page column instead of letting its text truncate.
+        <FieldSet className="min-w-0" data-happy-desktop-ui="happy-agent-settings-section">
+            {props.title === undefined ? null : (
+                <FieldLegend data-happy-desktop-ui="happy-agent-settings-section-title">
+                    {props.title}
+                </FieldLegend>
             )}
+            {props.description ? (
+                <FieldDescription data-happy-desktop-ui="happy-agent-settings-section-description">
+                    {props.description}
+                </FieldDescription>
+            ) : null}
             {props.rows === "cards" ? (
-                <Box className="happy-agent-settings__section-rows" data-rows="cards">
-                    {props.children}
-                </Box>
+                props.children
             ) : (
                 <HappyAgentSettingsGroup>{props.children}</HappyAgentSettingsGroup>
             )}
-        </section>
+        </FieldSet>
     );
 }
 
@@ -226,19 +223,13 @@ export interface HappyAgentSettingsGroupProps {
     children: ReactNode;
 }
 
-/**
- * The inset group settings rows sit in, as the native clients draw theirs: one
- * rounded card on the grouped background, its rows split by hairlines. A row
- * owns its hairline, and the group hides the last one so the card's own edge
- * closes it.
- */
+/** Settings rows a section composes itself: a stock Card holding a FieldGroup. */
 export function HappyAgentSettingsGroup(props: HappyAgentSettingsGroupProps) {
     return (
-        <Box
-            className="happy-agent-settings__group"
-            data-happy-desktop-ui="happy-agent-settings-group"
-        >
-            {props.children}
-        </Box>
+        <Card data-happy-desktop-ui="happy-agent-settings-group">
+            <CardContent>
+                <FieldGroup>{props.children}</FieldGroup>
+            </CardContent>
+        </Card>
     );
 }

@@ -99,8 +99,8 @@ export function ComposerAttachmentPreviewsPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="160px constraint · five attachments wrap without overflow"
-                label="Wrapped"
+                detail="160px constraint · five attachments in the stock AttachmentGroup, which scrolls the rest sideways under its edge fade"
+                label="Narrow"
                 number="02"
                 stage="surface"
             >

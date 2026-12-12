@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type {
     HappyAgentBackgroundProcess,
     HappyAgentGoal,
@@ -7,11 +7,15 @@ import type {
     HappyAgentTodo,
     HappyAgentTaskStatus,
 } from "happy-desktop-state";
-import { Button } from "./Button";
+import { ChevronRightIcon } from "lucide-react";
 import { CompactActivityRow } from "./CompactActivityRow";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible";
+import { Empty, EmptyDescription, EmptyHeader } from "./components/ui/empty";
+import { ScrollArea } from "./components/ui/scroll-area";
 import { DelegatedAgentActivity } from "./DelegatedAgentActivity";
-import { Icon } from "./Icon";
-import { ScrollArea } from "./Scrollbar";
+import { cn } from "./lib/utils";
 
 export type HappyAgentActivityPanelProps = {
     /** Opens the native Completed disclosure on its first render; omitted is closed. */
@@ -82,17 +86,15 @@ function subagentPriority(subagent: SubagentSummary): number {
     }
 }
 
+/** A section's name in the panel's quiet heading type, with its count as a stock Badge. */
 function SectionHeading(props: { count?: number; label: string }) {
     return (
-        <h3 className="happy-agent-activity__heading">
-            <span
-                className="happy-agent-activity__heading-label"
-                data-happy-desktop-ui="happy-agent-activity-heading-label"
-            >
-                {props.label}
-            </span>
+        <h3 className="flex h-5 items-center gap-2 px-2 text-xs font-medium text-muted-foreground">
+            <span data-happy-desktop-ui="happy-agent-activity-heading-label">{props.label}</span>
             {props.count === undefined ? null : (
-                <span className="happy-agent-activity__count">{props.count}</span>
+                <Badge data-happy-desktop-ui="happy-agent-activity-count" variant="secondary">
+                    {props.count}
+                </Badge>
             )}
         </h3>
     );
@@ -101,15 +103,9 @@ function SectionHeading(props: { count?: number; label: string }) {
 function GoalSection(props: { goal: HappyAgentGoal }) {
     const { goal } = props;
     return (
-        <section
-            className="happy-agent-activity__section"
-            data-happy-desktop-ui="happy-agent-activity-goal"
-        >
+        <section className="flex flex-col gap-2" data-happy-desktop-ui="happy-agent-activity-goal">
             <SectionHeading label="Goal" />
-            <div
-                className="happy-agent-activity__list"
-                data-happy-desktop-ui="happy-agent-activity-list"
-            >
+            <div className="flex flex-col" data-happy-desktop-ui="happy-agent-activity-list">
                 <CompactActivityRow
                     arguments={[goal.objective]}
                     accessibleLabel={`Goal ${goal.objective}, ${GOAL_STATUS_LABELS[goal.status]}`}
@@ -127,10 +123,7 @@ function TaskRow(props: { task: HappyAgentTodo }) {
     const { task } = props;
     const label = task.status === "in_progress" && task.activeForm ? task.activeForm : task.subject;
     return (
-        <li
-            className="happy-agent-activity__task"
-            data-happy-desktop-ui="happy-agent-activity-task"
-        >
+        <li data-happy-desktop-ui="happy-agent-activity-task">
             <CompactActivityRow
                 arguments={[label]}
                 accessibleLabel={`Task ${label}, ${TASK_STATUS_LABELS[task.status]}`}
@@ -150,10 +143,7 @@ function SubagentRow(props: {
 }) {
     const { subagent, now } = props;
     return (
-        <li
-            className="happy-agent-activity__subagent"
-            data-happy-desktop-ui="happy-agent-activity-subagent"
-        >
+        <li data-happy-desktop-ui="happy-agent-activity-subagent">
             <DelegatedAgentActivity
                 child={{
                     sessionId: subagent.id,
@@ -184,10 +174,7 @@ function BackgroundProcessRow(props: {
 }) {
     const { process } = props;
     return (
-        <li
-            className="happy-agent-activity__process"
-            data-happy-desktop-ui="happy-agent-activity-process"
-        >
+        <li data-happy-desktop-ui="happy-agent-activity-process">
             <CompactActivityRow
                 arguments={[process.command]}
                 accessibleLabel={`Terminal ${process.command}, running`}
@@ -201,8 +188,9 @@ function BackgroundProcessRow(props: {
                             data-testid="happy-agent-activity-process-stop"
                         >
                             <Button
+                                data-happy-desktop-ui="button"
                                 onClick={() => props.onStop?.(process.id)}
-                                size="small"
+                                size="xs"
                                 variant="ghost"
                             >
                                 Stop
@@ -216,6 +204,15 @@ function BackgroundProcessRow(props: {
     );
 }
 
+/** One section's rows, on the readouts' own rhythm. */
+function SectionList(props: { children: ReactNode }) {
+    return (
+        <ul className="flex w-full flex-col" data-happy-desktop-ui="happy-agent-activity-list">
+            {props.children}
+        </ul>
+    );
+}
+
 function AgentSection(props: {
     agents: readonly SubagentSummary[];
     now: number;
@@ -224,14 +221,11 @@ function AgentSection(props: {
     if (props.agents.length === 0) return null;
     return (
         <section
-            className="happy-agent-activity__section"
+            className="flex flex-col gap-2"
             data-happy-desktop-ui="happy-agent-activity-subagents"
         >
             <SectionHeading count={props.agents.length} label="Agents" />
-            <ul
-                className="happy-agent-activity__list"
-                data-happy-desktop-ui="happy-agent-activity-list"
-            >
+            <SectionList>
                 {props.agents.map((subagent) => (
                     <SubagentRow
                         key={subagent.id}
@@ -240,7 +234,7 @@ function AgentSection(props: {
                         subagent={subagent}
                     />
                 ))}
-            </ul>
+            </SectionList>
         </section>
     );
 }
@@ -252,14 +246,11 @@ function TerminalSection(props: {
     if (props.processes.length === 0) return null;
     return (
         <section
-            className="happy-agent-activity__section"
+            className="flex flex-col gap-2"
             data-happy-desktop-ui="happy-agent-activity-processes"
         >
             <SectionHeading count={props.processes.length} label="Terminals" />
-            <ul
-                className="happy-agent-activity__list"
-                data-happy-desktop-ui="happy-agent-activity-list"
-            >
+            <SectionList>
                 {props.processes.map((process) => (
                     <BackgroundProcessRow
                         key={process.id}
@@ -267,7 +258,7 @@ function TerminalSection(props: {
                         onStop={props.onStop}
                     />
                 ))}
-            </ul>
+            </SectionList>
         </section>
     );
 }
@@ -307,28 +298,31 @@ export function HappyAgentActivityPanel(props: HappyAgentActivityPanelProps) {
         backgroundProcesses.length === 0;
     const content = (
         <section
-            className={["happy-agent-activity", props.className].filter(Boolean).join(" ")}
+            className={cn("flex w-full flex-col gap-4", props.className)}
             data-happy-desktop-ui="happy-agent-activity-panel"
             data-placement={props.placement === "panel" ? "panel" : undefined}
             data-testid={props["data-testid"]}
             style={props.style}
         >
             {empty ? (
-                <p
-                    className="happy-agent-activity__empty"
-                    data-happy-desktop-ui="happy-agent-activity-empty"
-                >
-                    No goal, tasks, agents, or background terminals for this session yet.
-                </p>
+                <Empty data-happy-desktop-ui="happy-agent-activity-empty">
+                    <EmptyHeader>
+                        <EmptyDescription>
+                            No goal, tasks, agents, or background terminals for this session yet.
+                        </EmptyDescription>
+                    </EmptyHeader>
+                </Empty>
             ) : (
                 <>
                     {hasRunning ? (
                         <section
-                            className="happy-agent-activity__group"
+                            className="flex flex-col gap-2"
                             data-happy-desktop-ui="happy-agent-activity-running"
                         >
-                            <h2 className="happy-agent-activity__group-heading">Running</h2>
-                            <div className="happy-agent-activity__group-content">
+                            <h2 className="px-2 text-sm font-medium text-muted-foreground">
+                                Running
+                            </h2>
+                            <div className="flex flex-col gap-3">
                                 <AgentSection
                                     agents={runningSubagents}
                                     now={props.now}
@@ -346,62 +340,58 @@ export function HappyAgentActivityPanel(props: HappyAgentActivityPanelProps) {
 
                     {tasks.length > 0 ? (
                         <section
-                            className="happy-agent-activity__section"
+                            className="flex flex-col gap-2"
                             data-happy-desktop-ui="happy-agent-activity-tasks"
                         >
                             <SectionHeading count={tasks.length} label="Tasks" />
-                            <ul
-                                className="happy-agent-activity__list"
-                                data-happy-desktop-ui="happy-agent-activity-list"
-                            >
+                            <SectionList>
                                 {orderedTasks.map((task) => (
                                     <TaskRow key={task.id} task={task} />
                                 ))}
-                            </ul>
+                            </SectionList>
                         </section>
                     ) : null}
 
                     {completedSubagents.length > 0 ? (
-                        <details
-                            className="happy-agent-activity__completed"
+                        // Settled agents stay mounted while the disclosure is
+                        // closed, so opening it shows the same rows, not new ones.
+                        <Collapsible
+                            className="flex flex-col gap-2"
                             data-happy-desktop-ui="happy-agent-activity-completed"
-                            open={props.completedInitiallyOpen || undefined}
+                            defaultOpen={props.completedInitiallyOpen === true}
                         >
-                            <summary className="happy-agent-activity__completed-summary">
-                                <Icon
-                                    className="happy-agent-activity__completed-chevron"
-                                    name="chevron-right"
-                                    size={12}
-                                />
-                                <h2 className="happy-agent-activity__completed-heading">
-                                    Completed
-                                </h2>
-                                <span className="happy-agent-activity__count">
+                            <CollapsibleTrigger
+                                render={<Button className="w-full" size="sm" variant="ghost" />}
+                            >
+                                <ChevronRightIcon className="group-data-panel-open/button:rotate-90" />
+                                <span>Completed</span>
+                                <Badge className="ml-auto" variant="secondary">
                                     {completedSubagents.length}
-                                </span>
-                            </summary>
-                            <div className="happy-agent-activity__completed-content">
+                                </Badge>
+                            </CollapsibleTrigger>
+                            <CollapsibleContent keepMounted>
                                 <AgentSection
                                     agents={completedSubagents}
                                     now={props.now}
                                     onSelect={props.onSubagentSelect}
                                 />
-                            </div>
-                        </details>
+                            </CollapsibleContent>
+                        </Collapsible>
                     ) : null}
                 </>
             )}
         </section>
     );
     return props.placement === "panel" ? (
-        <ScrollArea
-            axes="both"
-            className="happy-agent-activity-panel-scroll"
-            data-happy-desktop-ui="happy-agent-activity-panel-scroll"
-            viewportClassName="happy-agent-activity-panel-scroll__viewport"
-        >
-            <div className="happy-agent-activity-panel-scroll__content">{content}</div>
-        </ScrollArea>
+        // The tab's whole height: a plain flex item whose one grid cell, sized
+        // minmax(0, 1fr) both ways, stretches the stock ScrollArea to it and
+        // keeps wide rows from widening it (Base UI pins the root's own
+        // position, so the area cannot be placed absolutely).
+        <div className="grid min-h-0 w-full flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
+            <ScrollArea data-happy-desktop-ui="happy-agent-activity-panel-scroll">
+                <div className="flex w-full flex-col px-2 py-3">{content}</div>
+            </ScrollArea>
+        </div>
     ) : (
         content
     );

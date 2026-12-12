@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { beforeAll, expect, it, vi } from "vitest";
 import type {
     HappyAgentArtifact,
@@ -230,7 +231,7 @@ function view(catalog: HappyAgentSurfaceCatalogSnapshot = CATALOG) {
     };
     const rendered = render(
         <AppHappyAgentView
-            appearance={appearanceStoreCreate({ mode: "light" })}
+            appearance={appearanceStoreCreate()}
             commandPalette={palette}
             onArtifactOpen={onArtifactOpen}
             onChatSelect={() => undefined}
@@ -241,6 +242,7 @@ function view(catalog: HappyAgentSurfaceCatalogSnapshot = CATALOG) {
             happyAgentId="local"
             happyAgents={directory}
         />,
+        { wrapper: TestThemeProvider },
     );
     return { ...rendered, palette, onSurfaceOpen, onArtifactOpen, artifactsRead };
 }
@@ -275,8 +277,9 @@ it("finds documents, open todos, and artifacts, and opens each where its own row
     expect(rowIds()).toEqual(["surface:srf_plan", "artifact:art_deck", "todo:todo_email"]);
     expect(
         [
+            // Each section is a stock CommandGroup, captioned by its heading.
             ...document.querySelectorAll(
-                '[data-happy-desktop-ui="command-palette-results-caption"]',
+                '[data-happy-desktop-ui="command-palette-results-section"] [cmdk-group-heading]',
             ),
         ].map((caption) => caption.textContent),
     ).toEqual(["Results"]);

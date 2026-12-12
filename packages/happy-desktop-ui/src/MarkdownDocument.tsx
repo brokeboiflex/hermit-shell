@@ -17,6 +17,9 @@ import Markdown, {
 import remarkGfm from "remark-gfm";
 import { happyReferencePlaceholder, isHappyUrl, type HappyReference } from "happy-desktop-state";
 import { CodeBlock } from "./CodeBlock";
+import { Checkbox } from "./components/ui/checkbox";
+import { Separator } from "./components/ui/separator";
+import { cn } from "./lib/utils";
 import {
     fileReferenceFragment,
     fileReferenceSplit,
@@ -103,6 +106,15 @@ const MARKDOWN_REHYPE_PLUGINS_SOURCE_OFFSETS = [rehypeSourceOffsets];
 function sourceOffsetOf(props: object): { "data-source-offset"?: number } {
     const offset = (props as { "data-source-offset"?: unknown })["data-source-offset"];
     return typeof offset === "number" ? { "data-source-offset": offset } : {};
+}
+
+/** The `data-*` attributes a renderer was handed (a source offset, a diff's change marks). */
+function dataAttributesOf(props: object): Record<string, string | number> {
+    const attributes: Record<string, string | number> = {};
+    for (const [name, value] of Object.entries(props))
+        if (name.startsWith("data-") && (typeof value === "string" || typeof value === "number"))
+            attributes[name] = value;
+    return attributes;
 }
 
 // react-markdown is an unmemoized third-party function. Its fixed renderer
@@ -286,6 +298,14 @@ const MarkdownReferencesContext = createContext<MarkdownDocumentReferences | und
 const EntitiesContext = createContext<MessageReferences | undefined>(undefined);
 
 /**
+ * A link in a document: the typography page's `font-medium underline
+ * underline-offset-4`, in the text's own colour, so it keeps the document's
+ * contrast on a palette whose primary is a fill rather than an ink.
+ */
+const DOCUMENT_LINK_CLASS =
+    "happy-markdown-document__link cursor-pointer font-medium underline underline-offset-4 wrap-anywhere";
+
+/**
  * A `happy://` link to something in Happy — an agent, an artifact, a
  * workspace. It reads as the live title of what it names, as messages do,
  * and opens it in the app; the label it was written with stands in while
@@ -294,6 +314,7 @@ const EntitiesContext = createContext<MessageReferences | undefined>(undefined);
  */
 function DocumentEntityLink(props: {
     children: ReactNode;
+    href: string;
     reference: HappyReference;
     written: boolean;
 }) {
@@ -302,25 +323,53 @@ function DocumentEntityLink(props: {
     const placeholder = happyReferencePlaceholder(props.reference);
     if (view?.type === "link")
         return (
-            <button
-                className="happy-markdown-document__link happy-markdown-document__link--file"
+            <a
+                className={DOCUMENT_LINK_CLASS}
                 data-happy-desktop-ui="markdown-document-entity-link"
                 data-reference-kind={props.reference.kind}
-                onClick={() => entities?.open(props.reference)}
-                type="button"
+                href={props.href}
+                // `happy://` belongs to Happy: no click may hand it to the
+                // browser or the OS; every one opens it here.
+                onClick={(event) => {
+                    event.preventDefault();
+                    entities?.open(props.reference);
+                }}
+                onDragStart={(event) => event.preventDefault()}
             >
                 {view.reading === true && props.written ? props.children : view.label}
-            </button>
+            </a>
         );
     return (
-        <span
-            className="happy-markdown-document__link"
-            data-happy-desktop-ui="markdown-document-link"
-        >
+        <span className={DOCUMENT_LINK_CLASS} data-happy-desktop-ui="markdown-document-link">
             {props.written && (view === undefined || view.label === placeholder)
                 ? props.children
                 : (view?.label ?? placeholder)}
         </span>
+    );
+}
+
+/** A link that opens something in the app rather than navigating the window. */
+function DocumentOpenLink(props: {
+    children: ReactNode;
+    href: string | undefined;
+    part: string;
+    path: string;
+    onOpen: () => void;
+}) {
+    return (
+        <a
+            className={DOCUMENT_LINK_CLASS}
+            data-happy-desktop-ui={props.part}
+            data-path={props.path}
+            href={props.href}
+            onClick={(event) => {
+                event.preventDefault();
+                props.onOpen();
+            }}
+            onDragStart={(event) => event.preventDefault()}
+        >
+            {props.children}
+        </a>
     );
 }
 
@@ -340,7 +389,7 @@ const DocumentLink = ({ children, href, node }: ComponentPropsWithoutRef<"a"> & 
     if (web !== undefined)
         return (
             <a
-                className="happy-markdown-document__link"
+                className={DOCUMENT_LINK_CLASS}
                 data-happy-desktop-ui="markdown-document-link"
                 href={web}
                 rel="noopener noreferrer nofollow"
@@ -354,28 +403,25 @@ const DocumentLink = ({ children, href, node }: ComponentPropsWithoutRef<"a"> & 
     const fileLink = messageFileLinkFromHref(href, entities);
     if (fileLink !== undefined)
         return onFileLinkOpen === undefined ? (
-            <span
-                className="happy-markdown-document__link"
-                data-happy-desktop-ui="markdown-document-link"
-            >
+            <span className={DOCUMENT_LINK_CLASS} data-happy-desktop-ui="markdown-document-link">
                 {children}
             </span>
         ) : (
-            <button
-                className="happy-markdown-document__link happy-markdown-document__link--file"
-                data-happy-desktop-ui="markdown-document-file-link"
-                data-path={fileLink.path}
-                onClick={() => onFileLinkOpen(fileLink)}
-                type="button"
+            <DocumentOpenLink
+                href={href}
+                onOpen={() => onFileLinkOpen(fileLink)}
+                part="markdown-document-file-link"
+                path={fileLink.path}
             >
                 {children}
-            </button>
+            </DocumentOpenLink>
         );
     const reference =
         typeof href === "string" ? messageReferenceFromHref(href, entities) : undefined;
     if (reference !== undefined)
         return (
             <DocumentEntityLink
+                href={href!}
                 reference={reference}
                 // A bare share link's words are its address, not a label.
                 written={
@@ -395,10 +441,7 @@ const DocumentLink = ({ children, href, node }: ComponentPropsWithoutRef<"a"> & 
     // know: its words, and never a link anything outside the app could open.
     if (typeof href === "string" && isHappyUrl(href))
         return (
-            <span
-                className="happy-markdown-document__link"
-                data-happy-desktop-ui="markdown-document-link"
-            >
+            <span className={DOCUMENT_LINK_CLASS} data-happy-desktop-ui="markdown-document-link">
                 {children}
             </span>
         );
@@ -410,44 +453,39 @@ const DocumentLink = ({ children, href, node }: ComponentPropsWithoutRef<"a"> & 
         if (path === undefined || onFileOpen === undefined)
             return (
                 <span
-                    className="happy-markdown-document__link"
+                    className={DOCUMENT_LINK_CLASS}
                     data-happy-desktop-ui="markdown-document-link"
                 >
                     {children}
                 </span>
             );
         return (
-            <button
-                className="happy-markdown-document__link happy-markdown-document__link--file"
-                data-happy-desktop-ui="markdown-document-file-link"
-                data-path={path}
-                onClick={() => onFileOpen(path)}
-                type="button"
+            <DocumentOpenLink
+                href={href}
+                onOpen={() => onFileOpen(path)}
+                part="markdown-document-file-link"
+                path={path}
             >
                 {children}
-            </button>
+            </DocumentOpenLink>
         );
     }
     const target = markdownDocumentLinkTarget(href);
     if (target === undefined || onFileOpen === undefined)
         return (
-            <span
-                className="happy-markdown-document__link"
-                data-happy-desktop-ui="markdown-document-link"
-            >
+            <span className={DOCUMENT_LINK_CLASS} data-happy-desktop-ui="markdown-document-link">
                 {children}
             </span>
         );
     return (
-        <button
-            className="happy-markdown-document__link happy-markdown-document__link--file"
-            data-happy-desktop-ui="markdown-document-file-link"
-            data-path={target.path}
-            onClick={() => onFileOpen(target.path, target.selection)}
-            type="button"
+        <DocumentOpenLink
+            href={href}
+            onOpen={() => onFileOpen(target.path, target.selection)}
+            part="markdown-document-file-link"
+            path={target.path}
         >
             {children}
-        </button>
+        </DocumentOpenLink>
     );
 };
 
@@ -467,7 +505,7 @@ const DocumentImage = ({ alt, src }: ComponentPropsWithoutRef<"img"> & ExtraProp
         return (
             <img
                 alt={alt ?? ""}
-                className="happy-markdown-document__picture"
+                className="my-6 block h-auto max-w-full rounded-lg"
                 data-happy-desktop-ui="markdown-document-picture"
                 loading="lazy"
                 src={url}
@@ -475,7 +513,7 @@ const DocumentImage = ({ alt, src }: ComponentPropsWithoutRef<"img"> & ExtraProp
         );
     return (
         <span
-            className="happy-markdown-document__image"
+            className="text-muted-foreground italic"
             data-happy-desktop-ui="markdown-document-image"
         >
             {label}
@@ -500,10 +538,14 @@ export const MarkdownDocumentPre = ({
             ? undefined
             : `${documentCacheKey}:f${String(fence.offset)}`;
     if (markdownFenceIsMermaid(fence))
-        return <MermaidDiagram source={fence!.text} variant="document" />;
+        return (
+            <MermaidDiagram className="my-6 first:mt-0" source={fence!.text} variant="document" />
+        );
     return (
         <div
-            className="happy-markdown-document__code"
+            // The shared code renderer reads its well from these variables, so
+            // a fence sits on the same muted fill as the plain fallback.
+            className="my-6 overflow-hidden rounded-lg first:mt-0 [--diffs-dark-bg:var(--muted)] [--diffs-font-size:12.5px] [--diffs-gap-inline:16px] [--diffs-light-bg:var(--muted)]"
             data-happy-desktop-ui="markdown-document-code"
             {...sourceOffsetOf(props)}
         >
@@ -516,10 +558,14 @@ export const MarkdownDocumentPre = ({
             ) : (
                 <ScrollArea
                     axes="horizontal"
-                    className="happy-markdown-document__plain-code"
-                    viewportClassName="happy-markdown-document__plain-code-viewport"
+                    className="max-w-full bg-muted"
+                    viewportClassName="overflow-x-auto overflow-y-hidden"
                 >
-                    <pre {...props}>{children}</pre>
+                    <pre {...props} className="m-0 max-w-full">
+                        <DocumentInPreContext.Provider value>
+                            {children}
+                        </DocumentInPreContext.Provider>
+                    </pre>
                 </ScrollArea>
             )}
         </div>
@@ -531,18 +577,31 @@ const DocumentTableContext = createContext(false);
 
 const DocumentTable = ({
     children,
+    className,
     node: _node,
     ...props
 }: ComponentPropsWithoutRef<"table"> & ExtraProps) => (
     <ScrollArea
         axes="horizontal"
-        className="happy-markdown-document__table-scroll"
-        viewportClassName="happy-markdown-document__table-scroll-viewport"
+        className="my-6 max-w-full first:mt-0"
+        viewportClassName="overflow-x-auto overflow-y-hidden"
     >
-        <table {...props}>
+        <table {...props} className={cn("border-collapse", className)}>
             <DocumentTableContext.Provider value>{children}</DocumentTableContext.Provider>
         </table>
     </ScrollArea>
+);
+
+/** A row: the typography page's `m-0 border-t p-0 even:bg-muted`. */
+const DocumentTableRow = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"tr"> & ExtraProps) => (
+    <tr {...props} className={cn("m-0 border-t p-0 even:bg-muted", className)}>
+        {children}
+    </tr>
 );
 
 /** Characters of body copy a column floor holds on one line. */
@@ -572,14 +631,14 @@ const documentCell = (tag: "td" | "th") => {
             tag,
             {
                 ...props,
-                className: [
-                    className,
+                className: cn(
+                    "border px-4 py-2 text-left align-top [&[align=center]]:text-center [&[align=right]]:text-right",
+                    tag === "th" && "font-bold",
                     documentCellText(node).trim().length > DOCUMENT_TABLE_FLOOR_CHARACTERS
-                        ? "happy-markdown-document__cell--wraps"
-                        : "happy-markdown-document__cell--line",
-                ]
-                    .filter(Boolean)
-                    .join(" "),
+                        ? "min-w-32 wrap-anywhere"
+                        : "whitespace-nowrap",
+                    className,
+                ),
             },
             children,
         );
@@ -595,18 +654,19 @@ const DocumentCode = ({
     ...props
 }: ComponentPropsWithoutRef<"code"> & ExtraProps) => {
     const inTable = useContext(DocumentTableContext);
+    const inPre = useContext(DocumentInPreContext);
     const text = node?.children.length === 1 ? node.children[0] : undefined;
     const keepsLine = inTable && text?.type === "text" && markdownTableCodeKeepsLine(text.value);
     return (
         <code
             {...props}
-            className={
-                keepsLine
-                    ? [className, "happy-markdown-document__table-code-line"]
-                          .filter(Boolean)
-                          .join(" ")
-                    : className
-            }
+            className={cn(
+                inPre
+                    ? "block px-4 py-3.5 font-mono text-[12.5px] leading-5 [tab-size:4] whitespace-pre"
+                    : "relative rounded bg-muted px-[0.3rem] py-[0.2rem] font-mono text-sm font-semibold",
+                keepsLine && "whitespace-nowrap",
+                className,
+            )}
         >
             {children}
         </code>
@@ -618,13 +678,132 @@ const DocumentCode = ({
  * time but several viewers can share a page, and generated anchors would
  * collide between them; the type ramp is by tag, so plain elements are enough.
  */
+const HEADING_CLASS = {
+    h1: "scroll-m-20 text-4xl font-extrabold tracking-tight text-balance [&:not(:first-child)]:mt-10",
+    h2: "mt-10 scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight first:mt-0",
+    h3: "mt-8 scroll-m-20 text-2xl font-semibold tracking-tight first:mt-0",
+    h4: "mt-8 scroll-m-20 text-xl font-semibold tracking-tight first:mt-0",
+    h5: "mt-6 scroll-m-20 text-lg font-semibold tracking-tight first:mt-0",
+    h6: "mt-6 scroll-m-20 text-base font-semibold tracking-tight text-muted-foreground first:mt-0",
+} as const;
 const headingOverride = (
     tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6",
 ): NonNullable<Components[typeof tag]> => {
-    const DocumentHeading = ({ children, ...props }: { children?: ReactNode }) =>
-        createElement(tag, sourceOffsetOf(props), children);
+    const DocumentHeading = ({
+        children,
+        className,
+        ...props
+    }: {
+        children?: ReactNode;
+        className?: string;
+    }) =>
+        createElement(
+            tag,
+            { ...dataAttributesOf(props), className: cn(HEADING_CLASS[tag], className) },
+            children,
+        );
     return DocumentHeading as NonNullable<Components[typeof tag]>;
 };
+
+/** Whether the code being rendered is a fence's, inside its `<pre>`. */
+const DocumentInPreContext = createContext(false);
+
+/** A paragraph: the typography page's `leading-7 [&:not(:first-child)]:mt-6`. */
+const DocumentParagraph = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"p"> & ExtraProps) => (
+    <p {...props} className={cn("leading-7 [&:not(:first-child)]:mt-6", className)}>
+        {children}
+    </p>
+);
+
+/** Lists: the typography page's `my-6 ml-6 list-disc [&>li]:mt-2`; a nested one sits closer. */
+const documentList = <T extends "ul" | "ol">(tag: T): NonNullable<Components[T]> => {
+    const DocumentList = ({
+        children,
+        className,
+        node: _node,
+        ...props
+    }: ComponentPropsWithoutRef<"ul"> & ExtraProps) =>
+        createElement(
+            tag,
+            {
+                ...props,
+                className: cn(
+                    "my-6 ml-6 first:mt-0 [&>li]:mt-2 [li_&]:my-2",
+                    tag === "ul" ? "list-disc" : "list-decimal",
+                    className,
+                ),
+            },
+            children,
+        );
+    return DocumentList as NonNullable<Components[T]>;
+};
+
+/** A task item carries its own box in place of a marker, pulled into the inset. */
+const DocumentListItem = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"li"> & ExtraProps) => (
+    <li
+        {...props}
+        className={cn(
+            "marker:text-muted-foreground",
+            className?.includes("task-list-item") && "-ml-6 list-none",
+            className,
+        )}
+    >
+        {children}
+    </li>
+);
+
+/** A GFM task's box: the stock Checkbox, read-only. */
+const DocumentInput = ({
+    checked,
+    node: _node,
+    type,
+    ...props
+}: ComponentPropsWithoutRef<"input"> & ExtraProps) =>
+    type === "checkbox" ? (
+        <span className="mr-2 inline-flex align-[-3px]">
+            <Checkbox checked={checked === true} disabled />
+        </span>
+    ) : (
+        createElement("input", { ...props, type, checked })
+    );
+
+/** A quote: the typography page's `mt-6 border-l-2 pl-6 italic`. */
+const DocumentBlockquote = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"blockquote"> & ExtraProps) => (
+    <blockquote {...props} className={cn("mt-6 border-l-2 pl-6 italic first:mt-0", className)}>
+        {children}
+    </blockquote>
+);
+
+/** A thematic break is the stock Separator. */
+const DocumentRule = ({ node: _node, ...props }: ComponentPropsWithoutRef<"hr"> & ExtraProps) => (
+    <Separator className="my-6" data-source-offset={sourceOffsetOf(props)["data-source-offset"]} />
+);
+
+const DocumentDel = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"del"> & ExtraProps) => (
+    <del {...props} className={cn("text-muted-foreground", className)}>
+        {children}
+    </del>
+);
 
 /**
  * The document's element renderers — links, pictures, fenced code, tables,
@@ -633,12 +812,21 @@ const headingOverride = (
  */
 export const markdownDocumentComponents: Components = {
     a: DocumentLink,
+    blockquote: DocumentBlockquote,
     code: DocumentCode,
+    del: DocumentDel,
+    hr: DocumentRule,
+    input: DocumentInput,
+    li: DocumentListItem,
+    ol: documentList("ol"),
+    p: DocumentParagraph,
     td: documentCell("td"),
     th: documentCell("th"),
+    tr: DocumentTableRow,
     img: DocumentImage,
     pre: MarkdownDocumentPre,
     table: DocumentTable,
+    ul: documentList("ul"),
     h1: headingOverride("h1"),
     h2: headingOverride("h2"),
     h3: headingOverride("h3"),
@@ -730,7 +918,13 @@ export type MarkdownDocumentFrameProps = Pick<
 export function MarkdownDocumentFrame(props: MarkdownDocumentFrameProps) {
     const body = (
         <article
-            className="happy-markdown-document__body"
+            className={cn(
+                /* The reading measure and its gutters, which a document surface
+                   narrows through --happy-document-measure; laid inline into a
+                   reply, the body takes its host's measure. */
+                "happy-markdown-document__body mx-auto w-full max-w-(--happy-document-measure) flex-none p-(--happy-document-inset) pb-16 leading-7",
+                props.flow === "inline" && "m-0 max-w-none p-0",
+            )}
             data-happy-desktop-ui="markdown-document-body"
         >
             <MarkdownCacheKeyContext.Provider value={props.cacheKey}>
@@ -749,7 +943,7 @@ export function MarkdownDocumentFrame(props: MarkdownDocumentFrameProps) {
     if (props.flow === "inline")
         return (
             <div
-                className={["happy-markdown-document", props.className].filter(Boolean).join(" ")}
+                className={cn("happy-markdown-document min-w-0 text-foreground", props.className)}
                 data-flow="inline"
                 data-happy-desktop-ui={props.part}
                 data-testid={props["data-testid"]}
@@ -761,11 +955,14 @@ export function MarkdownDocumentFrame(props: MarkdownDocumentFrameProps) {
     return (
         <ScrollArea
             axes="both"
-            className={["happy-markdown-document", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "happy-markdown-document min-h-0 min-w-0 flex-1 text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui={props.part}
             data-testid={props["data-testid"]}
             style={props.style}
-            viewportClassName="happy-markdown-document__viewport"
+            viewportClassName="happy-markdown-document__viewport flex flex-col overflow-auto"
         >
             {body}
         </ScrollArea>

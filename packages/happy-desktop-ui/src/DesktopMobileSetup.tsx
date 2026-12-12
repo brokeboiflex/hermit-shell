@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Button } from "./Button";
 import type { MobilePairingMethod } from "./MobilePairingOptions";
 import {
     OnboardingSteps,
@@ -124,7 +123,6 @@ export function desktopMobileSetupPage(props: DesktopMobileSetupProps): SetupPag
     );
     const frame = {
         backdrop: { appearance: props.appearance, kind: "sky" },
-        className: "happy-desktop-mobile-setup",
         ...(props.help ? { help: props.help } : {}),
         ...(props.identity ? { identity: props.identity } : {}),
         steps,
@@ -157,7 +155,7 @@ export function desktopMobileSetupPage(props: DesktopMobileSetupProps): SetupPag
                 ? { action: { label: "Continue", onSelect: props.onContinue } }
                 : { secondary: skip }),
             children: props.pairingOptions.view,
-            className: "happy-desktop-mobile-setup happy-desktop-mobile-setup--options",
+            size: "wide",
             copy: desktopMobilePairingOptionsCopy(props.pairingOptions),
             decoration: <SetupDrift scenes={DOWNLOAD_DRIFT} />,
             placement: "centered",

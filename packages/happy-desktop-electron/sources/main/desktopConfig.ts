@@ -3,9 +3,7 @@ import { watch, type FSWatcher } from "node:fs";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { customThemeParse } from "happy-desktop-state/customTheme";
 import type {
-    DesktopAppearanceMode,
     DesktopConfig,
     DesktopDefaultModel,
     DesktopKeepAwakeMode,
@@ -20,8 +18,6 @@ const MAXIMUM_MODEL_PREFERENCES = 1_000;
 const MAXIMUM_VALUE_LENGTH = 500;
 const SETTLE_MS = 80;
 const CONFIG_FIELDS = [
-    "appearance",
-    "customTheme",
     "defaultEffort",
     "defaultModel",
     "defaultPermissionMode",
@@ -35,8 +31,6 @@ const CONFIG_FIELDS = [
     "version",
 ] as const satisfies readonly (keyof DesktopConfig)[];
 const EXPECTED: Record<keyof DesktopConfig, string> = {
-    appearance: '"system", "light", "dark", "midnight", or "custom"',
-    customTheme: "an object with base and colors",
     defaultEffort: "a nonempty string of at most 500 characters",
     defaultModel:
         "an object with nonempty providerId/modelId strings and optional effort string (at most 500 characters each)",
@@ -53,7 +47,6 @@ const EXPECTED: Record<keyof DesktopConfig, string> = {
 };
 
 export const desktopConfigEmpty: DesktopConfig = {
-    appearance: "system",
     defaultEffort: "medium",
     defaultPermissionMode: "auto",
     modelPreferences: [],
@@ -292,18 +285,7 @@ export function desktopConfigParse(
                     issues,
                 );
         });
-    let customTheme = previous.customTheme;
-    if (candidate.customTheme === undefined) customTheme = undefined;
-    else {
-        const parsed = customThemeParse(candidate.customTheme, previous.customTheme);
-        if (parsed.ok) {
-            customTheme = parsed.theme;
-            issues.push(...parsed.issues);
-        } else issues.push(parsed.error);
-    }
     const config: DesktopConfig = {
-        appearance: field("appearance", appearanceModeParse, previous.appearance, "system"),
-        ...(customTheme ? { customTheme } : {}),
         defaultEffort: field(
             "defaultEffort",
             preferenceValueParse,
@@ -438,15 +420,6 @@ function unknownFields(
             issues.push(`"${prefix}${key}" is unknown; ignored by the app and preserved on disk.`);
 }
 
-function appearanceModeParse(value: unknown): DesktopAppearanceMode | undefined {
-    return value === "custom" ||
-        value === "dark" ||
-        value === "light" ||
-        value === "midnight" ||
-        value === "system"
-        ? value
-        : undefined;
-}
 function linkOpenPlacementParse(value: unknown): DesktopLinkOpenPlacement | undefined {
     return value === "panel" || value === "browser" ? value : undefined;
 }

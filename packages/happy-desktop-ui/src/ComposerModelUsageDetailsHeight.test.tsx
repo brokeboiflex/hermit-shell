@@ -103,6 +103,16 @@ const WATCH: ComposerModelUsageWatch = {
     refresh: () => undefined,
 };
 
+/* The menus open in the stock portals with the stock opening animation;
+   geometry is read once it has played. */
+async function portalOpen(name: string) {
+    const find = () => document.querySelector<HTMLElement>(`[data-happy-desktop-ui="${name}"]`);
+    await expect.poll(find).not.toBeNull();
+    for (const animation of document.getAnimations())
+        if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    return find()!;
+}
+
 /** The box's height and edges, which must all hold while the pointer moves. */
 function box(element: Element) {
     const rect = element.getBoundingClientRect();
@@ -113,7 +123,6 @@ it("keeps the model picker's account list the same height whichever account is p
     const view = createRenderer().render(
         () => (
             <div
-                className="happy-theme-light"
                 style={{ display: "flex", justifyContent: "flex-end", width: 900, paddingTop: 480 }}
             >
                 <ComposerModelControl
@@ -130,13 +139,13 @@ it("keeps the model picker's account list the same height whichever account is p
     await userEvent.click(
         view.$('[data-happy-desktop-ui="composer-model-control-trigger"]').element,
     );
+    await userEvent.click(await portalOpen("composer-model-control-model-setting"));
     await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-model-setting"]').element,
+        (await portalOpen("composer-model-control-models")).querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="composer-model-control-account-label"]',
+        )!,
     );
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-account-label"]').element,
-    );
-    const panel = view.$('[data-happy-desktop-ui="composer-model-control-accounts"]').element;
+    const panel = await portalOpen("composer-model-control-accounts");
     const details = panel.querySelector(
         '[data-happy-desktop-ui="composer-model-control-usage-details"]',
     )!;
@@ -162,9 +171,12 @@ it("keeps the model picker's account list the same height whichever account is p
     // The reserve is the tallest account's own height, not more: the spent team
     // account, whose lines fill the box exactly.
     await userEvent.hover(rows[0]!);
-    const lines = [...details.children].map((child) => child.getBoundingClientRect().height);
+    const bodies = [...details.children].map((child) => child.getBoundingClientRect().height);
+    const style = getComputedStyle(details);
     expect(details.getBoundingClientRect().height).toBeCloseTo(
-        12 + lines.reduce((sum, line) => sum + line, 0) + 4 * (lines.length - 1),
+        Math.max(...bodies) +
+            Number.parseFloat(style.paddingTop) +
+            Number.parseFloat(style.paddingBottom),
         3,
     );
 });
@@ -179,10 +191,7 @@ it("keeps the failure card's switch list the same height whichever account is po
     );
     const view = createRenderer().render(
         () => (
-            <div
-                className="happy-theme-light"
-                style={{ display: "flex", justifyContent: "flex-end", paddingTop: 480 }}
-            >
+            <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 480 }}>
                 <ConversationSwitchButton
                     defaultOpen
                     onSwitch={() => undefined}
@@ -194,9 +203,7 @@ it("keeps the failure card's switch list the same height whichever account is po
         { width: 720, height: 600 },
     );
     await view.ready();
-    const popup = document.querySelector<HTMLElement>(
-        '[data-happy-desktop-ui="conversation-switch-popup"]',
-    )!;
+    const popup = await portalOpen("conversation-switch-popup");
     const details = popup.querySelector(
         '[data-happy-desktop-ui="composer-model-control-usage-details"]',
     )!;

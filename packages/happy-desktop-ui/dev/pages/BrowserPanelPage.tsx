@@ -226,8 +226,8 @@ const preview = {
     flex: 1,
     flexDirection: "column" as const,
     gap: "12px",
-    color: "var(--text)",
-    background: "var(--groupped-background)",
+    color: "var(--foreground)",
+    background: "var(--muted)",
 };
 
 const previewMark = {
@@ -236,10 +236,10 @@ const previewMark = {
     justifyContent: "center",
     width: "52px",
     height: "52px",
-    color: "var(--button-primary-tint)",
+    color: "var(--primary-foreground)",
     fontSize: "24px",
     fontWeight: 700,
-    background: "var(--button-primary-background)",
+    background: "var(--primary)",
     borderRadius: "14px",
 };
 
@@ -250,7 +250,7 @@ const previewTitle = {
 
 const previewCopy = {
     maxWidth: "360px",
-    color: "var(--text-secondary)",
+    color: "var(--muted-foreground)",
     fontSize: "13px",
     lineHeight: "20px",
     textAlign: "center" as const,

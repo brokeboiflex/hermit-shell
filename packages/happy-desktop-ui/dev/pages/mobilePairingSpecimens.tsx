@@ -115,13 +115,18 @@ export function mobileLinkSpecimen(props: {
 /** The Settings direct section for `connector`. */
 export function directSectionSpecimen(
     connector: MobileDirectConnectorState = direct.closed,
-    extra: { readonly removal?: MobileDirectRemoval; readonly unavailable?: string } = {},
+    extra: {
+        readonly removal?: MobileDirectRemoval;
+        /** What dismissing the remove confirmation calls; nothing by default. */
+        readonly onRemoveCancel?: () => void;
+        readonly unavailable?: string;
+    } = {},
 ) {
     return (
         <MobileDirectConnectionSection
             connector={connector}
             now={now}
-            onDeviceRemoveCancel={noop}
+            onDeviceRemoveCancel={extra.onRemoveCancel ?? noop}
             onDeviceRemoveConfirm={noop}
             onDeviceRemoveRequest={noop}
             {...(extra.removal ? { removal: extra.removal } : {})}

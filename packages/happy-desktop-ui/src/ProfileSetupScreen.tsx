@@ -1,14 +1,18 @@
-import { useRef } from "react";
+import { CameraIcon } from "lucide-react";
+import { useId, useRef } from "react";
 import { AvatarPlaceholder } from "./AvatarPlaceholder";
-import { Button } from "./Button";
+import { Avatar, AvatarFallback, AvatarImage } from "./components/ui/avatar";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Field, FieldError, FieldGroup, FieldLabel } from "./components/ui/field";
+import { Input } from "./components/ui/input";
+import { Spinner } from "./components/ui/spinner";
 import type { ImageCropRegion } from "./imageCrop";
 import { OnboardingHelp } from "./OnboardingHelp";
 import { ProfilePhotoCropDialog, type ProfilePhotoCropSource } from "./ProfilePhotoCropDialog";
+import { cn } from "./lib/utils";
 import { SetupPage } from "./SetupPage";
-import { Spinner } from "./Spinner";
-import { TextField } from "./TextField";
 import type { ThemeMode } from "./ThemeScope";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 
 export interface ProfileSetupScreenProps {
     readonly appearance: ThemeMode;
@@ -44,8 +48,8 @@ export interface ProfileSetupScreenProps {
 
 /** The encodings a server accepts, offered as the file picker's filter. */
 const PHOTO_ACCEPT = "image/png,image/jpeg,image/webp";
-/** The avatar's side in CSS pixels, as profile-setup.css draws it. */
-const AVATAR_SIDE = 120;
+/** The avatar's side in CSS pixels (`size-24`). */
+const AVATAR_SIDE = 96;
 
 /**
  * The profile a remote Happy Agent asks a new team
@@ -74,7 +78,6 @@ export function ProfileSetupScreen(props: ProfileSetupScreenProps) {
                 onSelect: create,
             }}
             backdrop={{ appearance: props.appearance, kind: "sky" }}
-            className="happy-profile-setup"
             copy={
                 props.serverLabel
                     ? `This is how your team and agents see you on ${props.serverLabel}.`
@@ -82,8 +85,7 @@ export function ProfileSetupScreen(props: ProfileSetupScreenProps) {
             }
             data-testid="profile-setup-screen"
             help={<OnboardingHelp onExternalOpen={props.onExternalOpen} />}
-            // Centred, so the form sits in the middle of the window rather than
-            // under its centre line.
+            // A form, not a report: no scene.
             placement="centered"
             title="Create your profile"
             transitionKey="profile-setup"
@@ -114,11 +116,16 @@ export interface ProfileSetupFormProps {
 }
 
 /**
- * The avatar that picks a photo, the name field, and the line under it, as
- * any setup page that asks for a profile draws them.
+ * The avatar that picks a photo, the name field, and why a save failed, as
+ * the login and signup blocks lay a form out: a FieldGroup of Fields, a stock
+ * Input with its FieldLabel, and FieldError under them. The avatar is the
+ * label of the hidden file input, so pressing it opens the picker; the
+ * outline button under it is the same press for the keyboard.
  */
 export function ProfileSetupForm(props: ProfileSetupFormProps) {
     const photoInput = useRef<HTMLInputElement>(null);
+    const photoId = useId();
+    const nameId = useId();
     const blocked = props.busy || props.loading === true;
     const photoBusy = blocked || props.photoOpening === true;
     const photoPick = () => {
@@ -127,89 +134,91 @@ export function ProfileSetupForm(props: ProfileSetupFormProps) {
     const hint = props.message ?? props.photoError;
     return (
         <>
-            <div className="happy-profile-setup__form" data-happy-desktop-ui="profile-setup">
-                <button
-                    aria-label={props.photoUrl ? "Change photo" : "Add photo"}
-                    className="happy-profile-setup__avatar"
-                    data-testid="profile-setup-avatar"
-                    disabled={photoBusy}
-                    onClick={(event) => {
-                        // The crop dialog hands focus back to whatever had
-                        // it, and not every engine focuses a clicked button.
-                        event.currentTarget.focus();
-                        photoPick();
-                    }}
-                    type="button"
-                >
-                    {props.photoUrl ? (
-                        <img
-                            alt=""
-                            className="happy-profile-setup__photo"
-                            draggable={false}
-                            src={props.photoUrl}
-                        />
-                    ) : (
-                        <AvatarPlaceholder
-                            className="happy-profile-setup__photo"
-                            seed={props.placeholderSeed}
-                            side={AVATAR_SIDE}
-                        />
-                    )}
-                    <span className="happy-profile-setup__badge" aria-hidden="true">
-                        {props.photoOpening ? (
-                            <Spinner size={14} />
-                        ) : (
-                            <Ionicon name="camera" size={16} />
+            <FieldGroup data-happy-desktop-ui="profile-setup">
+                <div className="flex flex-col items-center gap-3">
+                    <label
+                        className={cn(
+                            "relative flex size-24 flex-col rounded-full",
+                            photoBusy ? "opacity-50" : "cursor-pointer",
                         )}
-                    </span>
-                </button>
-                <Button
-                    className="happy-profile-setup__photo-action"
-                    disabled={photoBusy}
-                    onClick={(event) => {
-                        event.currentTarget.focus();
-                        photoPick();
-                    }}
-                    size="small"
-                    variant="ghost"
-                >
-                    {props.photoUrl ? "Change photo" : "Add photo"}
-                </Button>
-                <input
-                    accept={PHOTO_ACCEPT}
-                    data-testid="profile-setup-photo-input"
-                    hidden
-                    onChange={(event) => {
-                        const file = event.currentTarget.files?.[0];
-                        // Picking the same file again is a new choice.
-                        event.currentTarget.value = "";
-                        if (file) props.onPhotoChoose(file);
-                    }}
-                    ref={photoInput}
-                    type="file"
-                />
-                {props.nameHidden ? null : (
-                    <TextField
-                        aria-label="Name"
-                        autoFocus
-                        className="happy-profile-setup__name"
-                        disabled={props.busy}
-                        fullWidth
-                        onSubmit={props.onSubmit}
-                        onValueChange={props.onNameChange}
-                        placeholder="Your name"
-                        size="large"
-                        value={props.name}
+                        data-testid="profile-setup-avatar"
+                        htmlFor={photoId}
+                    >
+                        {/* The stock Avatar filling the label's 96px column as a
+                            flex item (full basis and width): the photo is the
+                            stock AvatarImage, and AvatarFallback holds the seeded
+                            placeholder until there is one (or while it loads).
+                            The camera is a stock secondary Badge placed over its
+                            corner: AvatarBadge is a 12px dot at the largest stock
+                            size, too small to carry the glyph. */}
+                        <Avatar className="w-full basis-full">
+                            {props.photoUrl ? (
+                                <AvatarImage alt="" draggable={false} src={props.photoUrl} />
+                            ) : null}
+                            <AvatarFallback>
+                                <AvatarPlaceholder
+                                    className="size-full rounded-full object-cover"
+                                    seed={props.placeholderSeed}
+                                    side={AVATAR_SIDE}
+                                />
+                            </AvatarFallback>
+                        </Avatar>
+                        <Badge
+                            aria-hidden="true"
+                            className="absolute right-0 bottom-0"
+                            variant="secondary"
+                        >
+                            {props.photoOpening ? <Spinner /> : <CameraIcon />}
+                        </Badge>
+                    </label>
+                    <Button
+                        disabled={photoBusy}
+                        onClick={(event) => {
+                            // The crop dialog hands focus back to whatever had
+                            // it, and not every engine focuses a clicked button.
+                            event.currentTarget.focus();
+                            photoPick();
+                        }}
+                        size="sm"
+                        variant="outline"
+                    >
+                        {props.photoUrl ? "Change photo" : "Add photo"}
+                    </Button>
+                    <input
+                        accept={PHOTO_ACCEPT}
+                        data-testid="profile-setup-photo-input"
+                        disabled={photoBusy}
+                        hidden
+                        id={photoId}
+                        onChange={(event) => {
+                            const file = event.currentTarget.files?.[0];
+                            // Picking the same file again is a new choice.
+                            event.currentTarget.value = "";
+                            if (file) props.onPhotoChoose(file);
+                        }}
+                        ref={photoInput}
+                        type="file"
                     />
+                </div>
+                {props.nameHidden ? null : (
+                    <Field>
+                        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+                        <Input
+                            autoFocus
+                            disabled={props.busy}
+                            id={nameId}
+                            onChange={(event) => props.onNameChange(event.currentTarget.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                                    props.onSubmit();
+                            }}
+                            placeholder="Your name"
+                            value={props.name}
+                        />
+                    </Field>
                 )}
-                <p
-                    className="happy-profile-setup__hint"
-                    data-tone={hint ? "attention" : undefined}
-                    role="status"
-                >
-                    {hint}
-                </p>
-            </div>
+                {hint ? <FieldError>{hint}</FieldError> : null}
+            </FieldGroup>
             {props.photoCrop ? (
                 <ProfilePhotoCropDialog
                     // A new picture is a new crop, centred afresh.

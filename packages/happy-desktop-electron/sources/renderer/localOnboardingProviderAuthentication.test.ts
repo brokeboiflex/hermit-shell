@@ -21,7 +21,8 @@ vi.mock("happy-desktop-state", () => ({
     happyAgentMobileConnectorStoreNoop: {},
 }));
 
-import { createElement } from "react";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LocalOnboardingScreen, type LocalOnboardingView } from "happy-desktop-ui";
 import { localOnboardingStoreCreate, localOnboardingView } from "./localOnboardingStore";
@@ -300,23 +301,58 @@ it("counts a sign-in that works as Ready even without the command", async () => 
     );
 });
 
-/** The settled screen as it is drawn, with the custom column's prompts open. */
-function screenRender(view: LocalOnboardingView): HTMLElement {
+/** The settled screen, with the custom column's prompts open. */
+function screenElement(view: LocalOnboardingView) {
     const noop = () => undefined;
+    return createElement(LocalOnboardingScreen, {
+        agentPromptsOpen: true,
+        appearance: "dark",
+        happyMobilePairingOptions: { completed: false, verifying: false, view: null },
+        onAssistantsContinue: noop,
+        onConnectRetry: noop,
+        onHappyMobileConnect: noop,
+        onHappyMobileSkip: noop,
+        view,
+    });
+}
+
+/** The settled screen as it is drawn. */
+function screenRender(view: LocalOnboardingView): HTMLElement {
     const root = document.createElement("div");
-    root.innerHTML = renderToStaticMarkup(
-        createElement(LocalOnboardingScreen, {
-            agentPromptsOpen: true,
-            appearance: "dark",
-            happyMobilePairingOptions: { completed: false, verifying: false, view: null },
-            onAssistantsContinue: noop,
-            onConnectRetry: noop,
-            onHappyMobileConnect: noop,
-            onHappyMobileSkip: noop,
-            view,
-        }),
-    );
+    root.innerHTML = renderToStaticMarkup(screenElement(view));
     return root;
+}
+
+/**
+ * The prompts the custom column's open popover lists, each its label and its
+ * words. The stock popover hangs from the document body once the screen is
+ * in a document, which drawn markup never is, so this mounts the screen.
+ */
+function promptsShown(view: LocalOnboardingView): { label: string | null; prompts: string[] } {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    // jsdom has no media queries; the onboarding sky asks for the system's
+    // appearance as it mounts.
+    vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+    }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => root.render(screenElement(view)));
+    const popover = document.querySelector('[data-happy-desktop-ui="setup-assistants-prompts"]');
+    const shown = {
+        label: popover?.getAttribute("aria-label") ?? null,
+        prompts: [...(popover?.querySelectorAll('[data-slot="item-content"]') ?? [])].map(
+            (prompt) => prompt.textContent ?? "",
+        ),
+    };
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    return shown;
 }
 
 function cardFind(root: HTMLElement, name: string): Element | undefined {
@@ -330,7 +366,7 @@ function cardFind(root: HTMLElement, name: string): Element | undefined {
 it.each(["error", "invalid"] as const)(
     "keeps sign-in on a failed CLI and the custom endpoint on the custom line (%s)",
     (custom) => {
-        const root = screenRender({
+        const view: LocalOnboardingView = {
             assistants: [
                 {
                     connect: { installable: true, installed: true },
@@ -355,7 +391,8 @@ it.each(["error", "invalid"] as const)(
             custom: { authentication: custom, providers: custom === "error" ? ["Claude"] : [] },
             kind: "provider-authentication",
             installShell: "posix",
-        });
+        };
+        const root = screenRender(view);
 
         // The words above the cards hold still: the cards say how each went.
         expect(root.textContent).toContain("Connect your AI");
@@ -372,15 +409,18 @@ it.each(["error", "invalid"] as const)(
         expect(root.querySelector('[data-happy-desktop-ui="setup-command"]')).toBeNull();
         expect(root.textContent).not.toContain("claude auth login");
         expect(root.textContent).not.toContain("curl");
-        expect(claude?.querySelector(".happy-setup-assistants__prompts")).toBeNull();
+        // Nor does its card offer the prompts: its one control is that button.
+        expect(claude?.querySelector('[data-happy-desktop-ui="setup-assistants-link"]')).toBeNull();
         // A custom endpoint or proxy belongs to the custom line under the
         // cards, custom setup first.
         const aside = root.querySelector('[data-happy-desktop-ui="setup-assistants-aside"]');
         expect(
             aside?.querySelector('[data-happy-desktop-ui="setup-assistants-link"]')?.textContent,
         ).toBe(custom === "error" ? "Fix with your agent" : "Use an API key or another provider");
-        const prompts = [...(aside?.querySelectorAll(".happy-setup-assistants__prompt") ?? [])].map(
-            (prompt) => prompt.textContent,
+        // The link opens the prompts, custom setup first.
+        const { label, prompts } = promptsShown(view);
+        expect(label).toBe(
+            custom === "error" ? "Fix with your agent" : "Use an API key or another provider",
         );
         expect(prompts).toHaveLength(2);
         expect(prompts[0]).toContain("My setup is custom");

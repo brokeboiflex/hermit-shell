@@ -12,7 +12,11 @@ import { happyShareLinkParse, isHappyUrl, type HappyReference } from "happy-desk
 import Markdown, { type Components, type ExtraProps, type UrlTransform } from "react-markdown";
 import type { Processor } from "unified";
 import { FileRevealContext, LinkContextMenu } from "./LinkContextMenu";
+import { Button } from "./components/ui/button";
+import { Checkbox } from "./components/ui/checkbox";
+import { Separator } from "./components/ui/separator";
 import { CopyButton } from "./CopyButton";
+import { cn } from "./lib/utils";
 import { filePreviewKind } from "./FilePreview";
 import { type MenuItem } from "./Menu";
 import { markdownFence, markdownFenceIsMermaid } from "./markdownFence";
@@ -40,12 +44,53 @@ import {
     messageTextLayoutFontGenerationSubscribe,
     type MessageTextLayoutCache,
 } from "./messageTextLayout";
+import {
+    MESSAGE_BLOCK_CODE_CLASS,
+    MessageMarkdownSurfaceContext,
+    messageCodeWellClass,
+    messageInlineCodeClass,
+    type MessageMarkdownSurface,
+} from "./messageMarkdownStyle";
 import { ScrollArea } from "./Scrollbar";
 import { ShimmerText } from "./ShimmerText";
 
 // Keep unchanged streamed message bodies from re-running react-markdown's
 // parser when an unrelated conversation notification reaches the parent.
 const MemoMarkdown = memo(Markdown);
+/**
+ * Where a block sits, which sets the gap above it. A body's blocks stack 8px
+ * apart, a list item's 6px, a quote's 8px, and the blocks of the footnote
+ * section not at all. A frame (a fence, a diagram, a formula KaTeX could not
+ * read) keeps 12px above and below it at the top level and takes its
+ * container's gap inside one. These are the margins `messageTextLayout`
+ * stacks with; the first block of any container has none above it.
+ */
+type MarkdownBlockPlace = "body" | "item" | "quote" | "none";
+const MarkdownBlockPlaceContext = createContext<MarkdownBlockPlace>("body");
+const BLOCK_STACK: Record<MarkdownBlockPlace, string> = {
+    body: "not-first:mt-2",
+    item: "not-first:mt-1.5",
+    quote: "not-first:mt-2",
+    none: "",
+};
+const FRAME_STACK: Record<MarkdownBlockPlace, string> = {
+    body: "my-3",
+    item: "not-first:mt-1.5",
+    quote: "not-first:mt-2",
+    none: "",
+};
+/**
+ * A link in a body: the typography page's underlined link, in the ink of the
+ * surface it sits on, so it reads at the body's contrast on every palette.
+ */
+function markdownLinkClass(surface: MessageMarkdownSurface): string {
+    return cn(
+        "cursor-pointer underline underline-offset-4 wrap-anywhere hover:opacity-80",
+        surface === "primary" && "text-primary-foreground",
+    );
+}
+/** Whether the code being rendered is a fence's, inside its `<pre>`. */
+const MarkdownInPreContext = createContext(false);
 /**
  * Agent generation lifecycle for a streamed reply. This is deliberately kept
  * separate from `MessageDeliveryState`: delivery describes an *outgoing* message
@@ -175,8 +220,36 @@ export const MessageReferenceLink = ({
         );
     const busy = view.type === "link" && view.busy;
     return (
+        <MessageReferenceAnchor
+            busy={busy}
+            href={href}
+            reference={reference}
+            references={references}
+        >
+            {children}
+        </MessageReferenceAnchor>
+    );
+};
+function MessageReferenceAnchor({
+    busy,
+    children,
+    href,
+    references,
+    reference,
+}: {
+    busy: boolean;
+    children?: ReactNode;
+    href: string;
+    references: MessageReferences;
+    reference: HappyReference;
+}) {
+    const surface = useContext(MessageMarkdownSurfaceContext);
+    return (
         <a
-            className="happy-message__md-link happy-message__md-reference"
+            className={cn(
+                "happy-message__md-link happy-message__md-reference",
+                markdownLinkClass(surface),
+            )}
             data-busy={busy ? "" : undefined}
             data-happy-desktop-ui="message-md-reference"
             data-reference-kind={reference.kind}
@@ -204,7 +277,7 @@ export const MessageReferenceLink = ({
             )}
         </a>
     );
-};
+}
 const MarkdownTrailingContext = createContext<{
     endOffset: number;
     node: ReactNode;
@@ -270,6 +343,7 @@ type MarkdownImageProps = ComponentPropsWithoutRef<"img"> & ExtraProps;
  */
 const MarkdownImage = ({ alt, src }: MarkdownImageProps) => {
     const withinLink = useContext(MarkdownLinkContext);
+    const surface = useContext(MessageMarkdownSurfaceContext);
     const href = safeHref(src);
     const label = alt?.trim() || href || "image";
     if (withinLink)
@@ -284,7 +358,10 @@ const MarkdownImage = ({ alt, src }: MarkdownImageProps) => {
         );
     return (
         <a
-            className="happy-message__md-link happy-message__md-image"
+            className={cn(
+                "happy-message__md-link happy-message__md-image",
+                markdownLinkClass(surface),
+            )}
             data-md-src={href}
             data-happy-desktop-ui="message-md-image"
             href={href}
@@ -318,6 +395,8 @@ const MarkdownLink = ({
     const linkOpenDefault = useContext(MarkdownLinkDefaultContext);
     const settingsLinks = useContext(MessageSettingsLinksContext);
     const reveal = useContext(FileRevealContext);
+    const surface = useContext(MessageMarkdownSurfaceContext);
+    const linkClass = markdownLinkClass(surface);
     // The link's own context menu, while it is up: where the pointer asked
     // for it. Local to the link because nothing else in the message reads it.
     const [menuAt, setMenuAt] = useState<{ x: number; y: number }>();
@@ -342,17 +421,23 @@ const MarkdownLink = ({
             settingsLinks.open(settingsPage);
         };
         return props.title === "button" ? (
-            <button
-                className="happy-message__md-settings-button"
-                data-happy-desktop-ui="message-md-settings-button"
-                onClick={open}
-                type="button"
-            >
-                <MarkdownLinkContext.Provider value={true}>{children}</MarkdownLinkContext.Provider>
-            </button>
+            // A button on the line: its 24px box is the line's own height, so
+            // it never changes the height the row measured.
+            <span className="mx-0.5 inline-flex align-top">
+                <Button
+                    data-happy-desktop-ui="message-md-settings-button"
+                    onClick={open}
+                    size="xs"
+                    variant={surface === "primary" ? "secondary" : "default"}
+                >
+                    <MarkdownLinkContext.Provider value={true}>
+                        {children}
+                    </MarkdownLinkContext.Provider>
+                </Button>
+            </span>
         ) : (
             <a
-                className="happy-message__md-link"
+                className={cn("happy-message__md-link", linkClass)}
                 data-happy-desktop-ui="message-md-settings-link"
                 href={href}
                 onClick={open}
@@ -409,7 +494,7 @@ const MarkdownLink = ({
         return (
             <>
                 <a
-                    className="happy-message__md-link happy-message__md-file"
+                    className={cn("happy-message__md-link happy-message__md-file", linkClass)}
                     data-happy-desktop-ui="message-md-file"
                     data-path={fileLink.path}
                     href={href}
@@ -450,7 +535,7 @@ const MarkdownLink = ({
         return (
             <>
                 <a
-                    className="happy-message__md-link happy-message__md-file"
+                    className={cn("happy-message__md-link happy-message__md-file", linkClass)}
                     data-happy-desktop-ui="message-md-file"
                     data-path={target.path}
                     href={href}
@@ -486,11 +571,19 @@ const MarkdownLink = ({
         onLinkOpen !== undefined &&
         webUrl !== undefined &&
         happyShareLinkParse(webUrl) === undefined;
+    // A footnote reference and its way back keep the paragraph's own type and
+    // line, and never break.
+    const footnote = "data-footnote-ref" in props || "data-footnote-backref" in props;
     return (
         <>
             <a
                 {...props}
-                className={["happy-message__md-link", className].filter(Boolean).join(" ")}
+                className={cn(
+                    "happy-message__md-link",
+                    linkClass,
+                    footnote && "inline-flex align-baseline whitespace-nowrap",
+                    className,
+                )}
                 data-happy-desktop-ui="message-md-link"
                 href={safe}
                 // Cmd-click (Ctrl-click off macOS) opens the link in the other
@@ -549,7 +642,7 @@ function appendTrailingInline(children: ReactNode, trailing: ReactNode): ReactNo
         <>
             {children}
             <span
-                className="happy-message__trailing-inline"
+                className="happy-message__trailing-inline whitespace-nowrap"
                 data-happy-desktop-ui="message-trailing-inline"
             >
                 {"\u00a0"}
@@ -560,12 +653,14 @@ function appendTrailingInline(children: ReactNode, trailing: ReactNode): ReactNo
 }
 const MarkdownParagraph = ({
     children,
+    className,
     node,
     ...props
 }: ComponentPropsWithoutRef<"p"> & ExtraProps) => {
     const trailing = useContext(MarkdownTrailingContext);
+    const place = useContext(MarkdownBlockPlaceContext);
     return (
-        <p {...props}>
+        <p {...props} className={cn("text-base leading-6", BLOCK_STACK[place], className)}>
             {trailing !== null && node?.position?.end.offset === trailing.endOffset
                 ? appendTrailingInline(children, trailing.node)
                 : children}
@@ -579,24 +674,41 @@ const MarkdownPre = ({
 }: ComponentPropsWithoutRef<"pre"> & ExtraProps) => {
     const fence = markdownFence(node);
     const generationStatus = useContext(MarkdownGenerationStatusContext);
+    const place = useContext(MarkdownBlockPlaceContext);
+    const surface = useContext(MessageMarkdownSurfaceContext);
     if (markdownFenceIsMermaid(fence))
         return (
             <MermaidDiagram
+                className={FRAME_STACK[place]}
                 enabled={generationStatus !== "streaming"}
                 source={fence!.text}
                 variant="message"
             />
         );
     return (
-        <div className="happy-message__code-block" data-happy-desktop-ui="message-code-block">
-            <ScrollArea axes="horizontal" viewportClassName="happy-message__code-block-viewport">
-                <pre {...props}>{children}</pre>
+        <div
+            className={cn(
+                "happy-message__code-block group/code",
+                messageCodeWellClass(surface),
+                FRAME_STACK[place],
+            )}
+            data-happy-desktop-ui="message-code-block"
+        >
+            <ScrollArea
+                axes="horizontal"
+                viewportClassName="happy-message__code-block-viewport overflow-x-auto overflow-y-hidden"
+            >
+                <pre {...props} className="m-0 max-w-full">
+                    <MarkdownInPreContext.Provider value>{children}</MarkdownInPreContext.Provider>
+                </pre>
             </ScrollArea>
-            <CopyButton
-                className="happy-message__code-copy"
-                label="Copy code"
-                text={fence?.text ?? ""}
-            />
+            {/* The copy action floats over the code the way the stock CodeBlock's
+                actions do: shown while the block is hovered or holds focus, on
+                a background chip with a faint ring, so it never sits on top of
+                the source it overlaps. */}
+            <div className="absolute top-[9px] right-[9px] rounded-md bg-background text-foreground opacity-0 ring-1 ring-foreground/10 transition-opacity group-focus-within/code:opacity-100 group-hover/code:opacity-100 pointer-coarse:opacity-100">
+                <CopyButton label="Copy code" text={fence?.text ?? ""} />
+            </div>
         </div>
     );
 };
@@ -631,19 +743,37 @@ const MarkdownDiv = ({
     ...props
 }: ComponentPropsWithoutRef<"div"> & ExtraProps) => {
     const layoutRender = useContext(MarkdownLayoutRenderContext);
+    const place = useContext(MarkdownBlockPlaceContext);
+    const surface = useContext(MessageMarkdownSurfaceContext);
     const layout = node?.properties["dataHappyLayout"];
-    if (typeof layout === "string") return layoutRender?.(layout) ?? null;
-    if (node?.properties["dataMath"] !== "display") return <div {...props}>{children}</div>;
+    if (typeof layout === "string") {
+        const drawn = layoutRender?.(layout);
+        return drawn === undefined || drawn === null ? null : (
+            <div className={BLOCK_STACK[place]}>{drawn}</div>
+        );
+    }
+    if (node?.properties["dataMath"] !== "display")
+        return (
+            <div {...props} className={cn(BLOCK_STACK[place], props.className)}>
+                {children}
+            </div>
+        );
     const source = markdownMathSource(node);
     const failed = mathFormulaRender(source, true).kind === "failed";
     return (
         <ScrollArea
             axes="horizontal"
-            className={failed ? "happy-message__code-block" : "happy-message__math-block"}
-            data-happy-desktop-ui={failed ? "message-code-block" : "message-math-block"}
-            viewportClassName={
-                failed ? "happy-message__code-block-viewport" : "happy-message__math-block-viewport"
+            className={
+                failed
+                    ? cn(
+                          "happy-message__code-block",
+                          messageCodeWellClass(surface),
+                          FRAME_STACK[place],
+                      )
+                    : cn("happy-message__math-block max-w-full", BLOCK_STACK[place])
             }
+            data-happy-desktop-ui={failed ? "message-code-block" : "message-math-block"}
+            viewportClassName="overflow-x-auto overflow-y-hidden"
         >
             <MathFormula display source={source} />
         </ScrollArea>
@@ -694,6 +824,7 @@ const MarkdownTable = ({
 }: ComponentPropsWithoutRef<"table"> & ExtraProps) => {
     const source = useContext(MarkdownSourceContext);
     const sized = useContext(MarkdownLayoutCacheContext);
+    const place = useContext(MarkdownBlockPlaceContext);
     const offset = node?.position?.start.offset;
     const columns = markdownTableColumnCount(node);
     const tableRef = (table: HTMLTableElement | null) => {
@@ -739,11 +870,17 @@ const MarkdownTable = ({
     return (
         <ScrollArea
             axes="horizontal"
-            className="happy-message__table-scroll"
+            className={cn("happy-message__table-scroll max-w-full", BLOCK_STACK[place])}
             data-happy-desktop-ui="message-table-scroll"
-            viewportClassName="happy-message__table-scroll-viewport"
+            viewportClassName="happy-message__table-scroll-viewport overflow-x-auto overflow-y-hidden"
         >
-            <table {...props} ref={tableRef}>
+            <table
+                {...props}
+                // Gridlines are an outline and inset shadows, so they take no
+                // room the column solve did not give them.
+                className="min-w-full border-collapse text-base leading-6 outline outline-border -outline-offset-1 data-[layout=solved]:min-w-0 data-[layout=solved]:table-fixed"
+                ref={tableRef}
+            >
                 <colgroup>
                     {Array.from({ length: columns }, (_, index) => (
                         // Columns are positions, not entities: the nth `<col>` is the nth column.
@@ -765,6 +902,8 @@ const MarkdownCode = ({
     ...props
 }: ComponentPropsWithoutRef<"code"> & ExtraProps) => {
     const inTable = useContext(MarkdownTableContext);
+    const inPre = useContext(MarkdownInPreContext);
+    const surface = useContext(MessageMarkdownSurfaceContext);
     const text = node?.children.length === 1 ? node.children[0] : undefined;
     const keepsLine = inTable && text?.type === "text" && markdownTableCodeKeepsLine(text.value);
     return (
@@ -783,11 +922,11 @@ const MarkdownCode = ({
                 selection.removeAllRanges();
                 selection.addRange(range);
             }}
-            className={
-                keepsLine
-                    ? [className, "happy-message__table-code-line"].filter(Boolean).join(" ")
-                    : className
-            }
+            className={cn(
+                inPre ? MESSAGE_BLOCK_CODE_CLASS : messageInlineCodeClass(surface),
+                keepsLine && "happy-message__table-code-line whitespace-nowrap",
+                className,
+            )}
         >
             {children}
         </code>
@@ -803,27 +942,232 @@ const MarkdownSup = ({
 /**
  * Headings render with no generated `id`. Chat bodies are untrusted and appear
  * many-to-a-page, so generated heading anchors would collide across messages.
- * The body has no in-message anchor navigation. Styling is by tag
- * (`.happy-message__body--markdown h1…h6`), so plain elements keep the type
- * ramp without adding global identifiers.
+ * The body has no in-message anchor navigation. Each level carries the chat
+ * heading ramp as its own classes.
  */
+/** The chat heading ramp `messageTextLayout` lays out: h2 is the largest, h3 alone carries a taller line. */
+const HEADING_CLASS = {
+    h1: "text-base leading-6 font-black",
+    h2: "text-xl leading-6 font-semibold",
+    h3: "text-base leading-7 font-semibold",
+    h4: "text-base leading-6 font-semibold",
+    h5: "text-base leading-6 font-semibold",
+    h6: "text-base leading-6 font-semibold",
+} as const;
 const headingOverride = (
     tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6",
 ): NonNullable<Components[typeof tag]> => {
-    const MarkdownHeading = ({ children }: { children?: ReactNode }) =>
-        createElement(tag, undefined, children);
+    const MarkdownHeading = ({ children }: { children?: ReactNode }) => {
+        const place = useContext(MarkdownBlockPlaceContext);
+        return createElement(
+            tag,
+            { className: cn(HEADING_CLASS[tag], BLOCK_STACK[place]) },
+            children,
+        );
+    };
     return MarkdownHeading as NonNullable<Components[typeof tag]>;
+};
+/** Lists: the typography page's `list-disc`, on the model's 24px indent and 16/24 type. */
+const markdownList = <T extends "ul" | "ol">(tag: T): NonNullable<Components[T]> => {
+    const MarkdownList = ({
+        children,
+        className,
+        node: _node,
+        ...props
+    }: ComponentPropsWithoutRef<"ul"> & ExtraProps) => {
+        const place = useContext(MarkdownBlockPlaceContext);
+        return createElement(
+            tag,
+            {
+                ...props,
+                className: cn(
+                    "list-outside pl-6 text-base leading-6",
+                    tag === "ul" ? "list-disc" : "list-decimal",
+                    BLOCK_STACK[place],
+                    className,
+                ),
+            },
+            children,
+        );
+    };
+    return MarkdownList as NonNullable<Components[T]>;
+};
+/** An item: 6px above every item after the first, its blocks 6px apart, a quiet marker. */
+const MarkdownListItem = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"li"> & ExtraProps) => (
+    <li
+        {...props}
+        className={cn(
+            "not-first:pt-1.5 marker:leading-[0] marker:text-muted-foreground",
+            className?.includes("task-list-item") && "list-none",
+            className,
+        )}
+    >
+        <MarkdownBlockPlaceContext.Provider value="item">
+            {children}
+        </MarkdownBlockPlaceContext.Provider>
+    </li>
+);
+/** A GFM task's box: the stock Checkbox, read-only, 6px before its words. */
+const MarkdownInput = ({
+    checked,
+    node: _node,
+    type,
+    ...props
+}: ComponentPropsWithoutRef<"input"> & ExtraProps) =>
+    type === "checkbox" ? (
+        <span className="mr-1.5 inline-flex align-[-3px]">
+            <Checkbox checked={checked === true} disabled />
+        </span>
+    ) : (
+        createElement("input", { ...props, type, checked })
+    );
+const MarkdownBlockquote = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"blockquote"> & ExtraProps) => {
+    const place = useContext(MarkdownBlockPlaceContext);
+    const surface = useContext(MessageMarkdownSurfaceContext);
+    return (
+        <blockquote
+            {...props}
+            className={cn(
+                "border-l-2 pl-2.5",
+                surface === "primary"
+                    ? "border-primary-foreground/60 text-primary-foreground/80"
+                    : "text-muted-foreground",
+                BLOCK_STACK[place],
+                className,
+            )}
+        >
+            <MarkdownBlockPlaceContext.Provider value="quote">
+                {children}
+            </MarkdownBlockPlaceContext.Provider>
+        </blockquote>
+    );
+};
+const MarkdownRule = () => {
+    const place = useContext(MarkdownBlockPlaceContext);
+    return <Separator className={BLOCK_STACK[place]} />;
+};
+/** remark-rehype's footnote section: its generated label is not a visual heading. */
+const MarkdownSection = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"section"> & ExtraProps) => {
+    const place = useContext(MarkdownBlockPlaceContext);
+    return (
+        <section {...props} className={cn("[&>h2]:hidden", BLOCK_STACK[place], className)}>
+            <MarkdownBlockPlaceContext.Provider value="none">
+                {children}
+            </MarkdownBlockPlaceContext.Provider>
+        </section>
+    );
+};
+const MarkdownStrong = ({
+    children,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"strong"> & ExtraProps) => (
+    <strong {...props} className="font-bold">
+        {children}
+    </strong>
+);
+const MarkdownDel = ({
+    children,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"del"> & ExtraProps) => {
+    const surface = useContext(MessageMarkdownSurfaceContext);
+    return (
+        <del
+            {...props}
+            className={
+                surface === "primary" ? "text-primary-foreground/70" : "text-muted-foreground"
+            }
+        >
+            {children}
+        </del>
+    );
+};
+/** Table cells: 8px by 12px, top-aligned, gridlines that take no room. */
+const markdownCell = (tag: "th" | "td"): NonNullable<Components[typeof tag]> => {
+    const MarkdownCell = ({
+        children,
+        className,
+        node: _node,
+        ...props
+    }: ComponentPropsWithoutRef<"td"> & ExtraProps) => {
+        const surface = useContext(MessageMarkdownSurfaceContext);
+        return createElement(
+            tag,
+            {
+                ...props,
+                className: cn(
+                    "px-3 py-2 text-left align-top whitespace-nowrap shadow-[inset_-1px_-1px_var(--border)] in-data-[layout=solved]:whitespace-normal",
+                    tag === "th" &&
+                        cn(
+                            "font-bold",
+                            surface === "primary" ? "bg-primary-foreground/15" : "bg-muted",
+                        ),
+                    className,
+                ),
+            },
+            children,
+        );
+    };
+    return MarkdownCell as NonNullable<Components[typeof tag]>;
+};
+/** Body rows stripe on the muted fill, as the typography page's table does. */
+const MarkdownTableRow = ({
+    children,
+    className,
+    node: _node,
+    ...props
+}: ComponentPropsWithoutRef<"tr"> & ExtraProps) => {
+    const surface = useContext(MessageMarkdownSurfaceContext);
+    return (
+        <tr
+            {...props}
+            className={cn(
+                surface === "primary" ? "even:bg-primary-foreground/10" : "even:bg-muted",
+                className,
+            )}
+        >
+            {children}
+        </tr>
+    );
 };
 const markdownComponents: Components = {
     a: MarkdownLink,
+    blockquote: MarkdownBlockquote,
     code: MarkdownCode,
+    del: MarkdownDel,
     div: MarkdownDiv,
+    hr: MarkdownRule,
     img: MarkdownImage,
+    input: MarkdownInput,
+    li: MarkdownListItem,
+    ol: markdownList("ol"),
     p: MarkdownParagraph,
     pre: MarkdownPre,
+    section: MarkdownSection,
     span: MarkdownSpan,
+    strong: MarkdownStrong,
     sup: MarkdownSup,
     table: MarkdownTable,
+    td: markdownCell("td"),
+    th: markdownCell("th"),
+    tr: MarkdownTableRow,
+    ul: markdownList("ul"),
     h1: headingOverride("h1"),
     h2: headingOverride("h2"),
     h3: headingOverride("h3"),

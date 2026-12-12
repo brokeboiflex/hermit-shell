@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
     calendarDateAdd,
     calendarInstantOf,
@@ -23,6 +23,7 @@ import { HappyAgentCalendarSurfacePage } from "../../src/pages/surfaces/HappyAge
 import { HappyAgentSurfaceCreateDialog } from "../../src/pages/surfaces/HappyAgentSurfaceCreateDialog";
 import type { HappyAgentSurfaceView } from "../../src/pages/surfaces/surfacePresentation";
 import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogScreen, DialogTrigger } from "../specimenDialog";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "P-020";
@@ -341,6 +342,19 @@ function SeriesNoteFrame() {
     );
 }
 
+/**
+ * The editor as the calendar shows it, outside the page: in a frame painted as
+ * the stock PopoverContent paints it (the page opens it in a real Popover
+ * anchored to the occurrence, which a specimen has none of).
+ */
+function PopoverFrame(props: { children: ReactNode }) {
+    return (
+        <div className="flex w-90 flex-col rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10">
+            {props.children}
+        </div>
+    );
+}
+
 export function HappyAgentCalendarBlueprintPage() {
     return (
         <ComponentPage
@@ -369,37 +383,51 @@ export function HappyAgentCalendarBlueprintPage() {
                 <NavigablePage initialView="week" />
             </FullScreenSpecimen>
 
-            <FullScreenSpecimen
-                detail="A drag over Thursday 10:00–11:30 made a draft, drawn where it would go and chosen, with its popover beside it. Saving makes the event; a click beside the popover drops it."
+            <Specimen
+                detail="A drag over Thursday 10:00–11:30 made a draft, drawn where it would go and chosen, with its popover beside it. Saving makes the event; a click beside the popover drops it. The popover opens from a trigger, one at a time, as it does in the app."
                 label="New event"
                 number="03"
-                screen="03-new-event-1100x760"
-                window={{ width: 1100, height: 760 }}
+                stage="app"
             >
-                <HappyAgentCalendarSurfacePage
-                    {...handlers}
-                    calendar={snapshotOf("week", TODAY, { editor: NEW_EDITOR })}
-                    now={NOW}
-                    surface={TEAM}
-                    timeZones={TIME_ZONES}
-                />
-            </FullScreenSpecimen>
+                <DialogScreen label="Open popover" window={{ width: 1100, height: 760 }}>
+                    {(open, close) => (
+                        <HappyAgentCalendarSurfacePage
+                            {...handlers}
+                            calendar={snapshotOf("week", TODAY, open ? { editor: NEW_EDITOR } : {})}
+                            now={NOW}
+                            onClose={close}
+                            onSave={close}
+                            surface={TEAM}
+                            timeZones={TIME_ZONES}
+                        />
+                    )}
+                </DialogScreen>
+            </Specimen>
 
-            <FullScreenSpecimen
-                detail="Thursday’s Team sync opened: one of a weekly series on Mondays and Thursdays, 24 times. The popover says saving changes all events in the series, and Delete deletes the series."
+            <Specimen
+                detail="Thursday’s Team sync opened: one of a weekly series on Mondays and Thursdays, 24 times. The popover says saving changes all events in the series, and Delete deletes the series. The popover opens from a trigger, one at a time, as it does in the app."
                 label="Recurring event"
                 number="04"
-                screen="04-recurring-1100x760"
-                window={{ width: 1100, height: 760 }}
+                stage="app"
             >
-                <HappyAgentCalendarSurfacePage
-                    {...handlers}
-                    calendar={snapshotOf("week", TODAY, { editor: SERIES_EDITOR })}
-                    now={NOW}
-                    surface={TEAM}
-                    timeZones={TIME_ZONES}
-                />
-            </FullScreenSpecimen>
+                <DialogScreen label="Open popover" window={{ width: 1100, height: 760 }}>
+                    {(open, close) => (
+                        <HappyAgentCalendarSurfacePage
+                            {...handlers}
+                            calendar={snapshotOf(
+                                "week",
+                                TODAY,
+                                open ? { editor: SERIES_EDITOR } : {},
+                            )}
+                            now={NOW}
+                            onClose={close}
+                            onSave={close}
+                            surface={TEAM}
+                            timeZones={TIME_ZONES}
+                        />
+                    )}
+                </DialogScreen>
+            </Specimen>
 
             <FullScreenSpecimen
                 detail="Someone else changed the event first. The change made here was not sent over theirs; the calendar shows their version and says so, until dismissed or another change is made."
@@ -426,6 +454,7 @@ export function HappyAgentCalendarBlueprintPage() {
                 label="Month, minimum window"
                 number="06"
                 screen="06-month-720x640"
+                window={{ width: 720, height: 640 }}
             >
                 <HappyAgentCalendarSurfacePage
                     {...handlers}
@@ -436,20 +465,30 @@ export function HappyAgentCalendarBlueprintPage() {
                 />
             </FullScreenSpecimen>
 
-            <FullScreenSpecimen
-                detail="At the minimum window, with the recurring event’s popover open."
+            <Specimen
+                detail="At the minimum window, with the recurring event’s popover open. The popover opens from a trigger, one at a time, as it does in the app."
                 label="Week, minimum window"
                 number="07"
-                screen="07-week-720x640"
+                stage="app"
             >
-                <HappyAgentCalendarSurfacePage
-                    {...handlers}
-                    calendar={snapshotOf("week", TODAY, { editor: SERIES_EDITOR })}
-                    now={NOW}
-                    surface={TEAM}
-                    timeZones={TIME_ZONES}
-                />
-            </FullScreenSpecimen>
+                <DialogScreen label="Open popover" window={{ width: 720, height: 640 }}>
+                    {(open, close) => (
+                        <HappyAgentCalendarSurfacePage
+                            {...handlers}
+                            calendar={snapshotOf(
+                                "week",
+                                TODAY,
+                                open ? { editor: SERIES_EDITOR } : {},
+                            )}
+                            now={NOW}
+                            onClose={close}
+                            onSave={close}
+                            surface={TEAM}
+                            timeZones={TIME_ZONES}
+                        />
+                    )}
+                </DialogScreen>
+            </Specimen>
 
             <FullScreenSpecimen
                 detail="A calendar just made here, not read yet: the grid is already there to click on."
@@ -477,6 +516,7 @@ export function HappyAgentCalendarBlueprintPage() {
                 label="Missing"
                 number="09"
                 screen="09-missing-720x640"
+                window={{ width: 720, height: 640 }}
             >
                 <HappyAgentCalendarSurfacePage
                     {...handlers}
@@ -488,22 +528,26 @@ export function HappyAgentCalendarBlueprintPage() {
             </FullScreenSpecimen>
 
             <Specimen
-                detail="360px wide, at most 560px tall; the body scrolls between the title and the actions. A new event: no Delete."
+                detail="A stock Popover 360px wide; the body scrolls between the title and the actions when the window is short. A new event: no Delete."
                 label="Popover, new"
                 number="10"
                 stage="surface"
             >
                 <div style={{ display: "flex", gap: "24px", alignItems: "flex-start" }}>
-                    <HappyAgentCalendarEventPopover
-                        {...handlers}
-                        editor={NEW_EDITOR}
-                        timeZones={TIME_ZONES}
-                    />
-                    <HappyAgentCalendarEventPopover
-                        {...handlers}
-                        editor={PROBLEM_EDITOR}
-                        timeZones={TIME_ZONES}
-                    />
+                    <PopoverFrame>
+                        <HappyAgentCalendarEventPopover
+                            {...handlers}
+                            editor={NEW_EDITOR}
+                            timeZones={TIME_ZONES}
+                        />
+                    </PopoverFrame>
+                    <PopoverFrame>
+                        <HappyAgentCalendarEventPopover
+                            {...handlers}
+                            editor={PROBLEM_EDITOR}
+                            timeZones={TIME_ZONES}
+                        />
+                    </PopoverFrame>
                 </div>
             </Specimen>
 
@@ -514,16 +558,20 @@ export function HappyAgentCalendarBlueprintPage() {
                 stage="surface"
             >
                 <div style={{ display: "flex", gap: "24px", alignItems: "flex-start" }}>
-                    <HappyAgentCalendarEventPopover
-                        {...handlers}
-                        editor={SERIES_EDITOR}
-                        timeZones={TIME_ZONES}
-                    />
-                    <HappyAgentCalendarEventPopover
-                        {...handlers}
-                        editor={ALL_DAY_EDITOR}
-                        timeZones={TIME_ZONES}
-                    />
+                    <PopoverFrame>
+                        <HappyAgentCalendarEventPopover
+                            {...handlers}
+                            editor={SERIES_EDITOR}
+                            timeZones={TIME_ZONES}
+                        />
+                    </PopoverFrame>
+                    <PopoverFrame>
+                        <HappyAgentCalendarEventPopover
+                            {...handlers}
+                            editor={ALL_DAY_EDITOR}
+                            timeZones={TIME_ZONES}
+                        />
+                    </PopoverFrame>
                 </div>
             </Specimen>
 
@@ -537,22 +585,19 @@ export function HappyAgentCalendarBlueprintPage() {
             </Specimen>
 
             <Specimen
-                detail="The + menu’s New calendar: a name and, if wanted, a picture. Shown in a window-sized frame, which holds the dialog’s fixed overlay."
+                detail="The + menu’s New calendar: a name and, if wanted, a picture. The stock dialog covers the whole window, so it opens from a trigger."
                 label="New calendar"
                 number="12"
             >
-                <div
-                    style={{
-                        background: "var(--groupped-background)",
-                        height: "480px",
-                        overflow: "hidden",
-                        position: "relative",
-                        transform: "translateZ(0)",
-                        width: "720px",
-                    }}
-                >
-                    <HappyAgentSurfaceCreateDialog kind="calendar" onClose={noop} onSubmit={noop} />
-                </div>
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentSurfaceCreateDialog
+                            kind="calendar"
+                            onClose={close}
+                            onSubmit={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
         </ComponentPage>
     );

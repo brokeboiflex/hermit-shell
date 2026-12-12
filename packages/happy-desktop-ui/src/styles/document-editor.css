@@ -1,10 +1,11 @@
 @import "@blocknote/react/style.css";
 
 /*
- * The shared document editor. BlockNote lays out and edits the blocks; this
- * file restates every colour, face, and size it draws in the house tokens, on
- * the same reading measure and type scale as the Markdown reader, so a
- * document reads the same whether it is being written or not.
+ * The shared document editor. BlockNote lays out and edits the blocks and
+ * keeps its internals; this file themes it through BlockNote's own API, the
+ * --bn-* variables on .bn-container, in the shadcn tokens, and puts its blocks
+ * on the same reading measure and type scale as the Markdown reader. The menus
+ * and bars it floats are stock shadcn compositions (DocumentEditorMenus.tsx).
  */
 
 .happy-document-editor {
@@ -16,24 +17,23 @@
 }
 
 .happy-document-editor .bn-container {
-    --bn-font-family: var(--happy-font-ui);
-    --bn-border-radius: var(--happy-radius-sm);
-    --bn-colors-editor-text: var(--text);
+    --bn-font-family: var(--font-sans);
+    --bn-border-radius: var(--radius);
+    --bn-colors-editor-text: var(--foreground);
     --bn-colors-editor-background: transparent;
-    --bn-colors-menu-text: var(--text);
-    --bn-colors-menu-background: var(--surface);
-    --bn-colors-tooltip-text: var(--text);
-    --bn-colors-tooltip-background: var(--surface-high);
-    --bn-colors-hovered-text: var(--text);
-    --bn-colors-hovered-background: var(--surface-ripple);
-    /* Selection is a shade, not a hue, as in the product's own lists. */
-    --bn-colors-selected-text: var(--text);
-    --bn-colors-selected-background: var(--surface-selected);
-    --bn-colors-disabled-text: var(--text-secondary);
-    --bn-colors-disabled-background: var(--input-background);
-    --bn-colors-border: var(--divider);
-    --bn-colors-side-menu: var(--text-secondary);
-    --bn-colors-shadow: var(--shadow-color);
+    --bn-colors-menu-text: var(--popover-foreground);
+    --bn-colors-menu-background: var(--popover);
+    --bn-colors-tooltip-text: var(--background);
+    --bn-colors-tooltip-background: var(--foreground);
+    --bn-colors-hovered-text: var(--accent-foreground);
+    --bn-colors-hovered-background: var(--accent);
+    --bn-colors-selected-text: var(--foreground);
+    --bn-colors-selected-background: var(--muted);
+    --bn-colors-disabled-text: var(--muted-foreground);
+    --bn-colors-disabled-background: var(--muted);
+    --bn-colors-border: var(--border);
+    --bn-colors-side-menu: var(--muted-foreground);
+    --bn-colors-shadow: var(--border);
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
@@ -53,9 +53,9 @@
     padding: 24px 64px 64px;
     border-radius: 0;
     background: transparent;
-    color: var(--text);
-    caret-color: var(--radio-active);
-    font-family: var(--happy-font-ui);
+    color: var(--foreground);
+    caret-color: var(--foreground);
+    font-family: var(--font-sans);
     font-size: 15px;
     font-weight: 400;
     font-synthesis: none;
@@ -63,7 +63,7 @@
 }
 
 .happy-document-editor .bn-default-styles {
-    font-family: var(--happy-font-ui);
+    font-family: var(--font-sans);
     font-size: 15px;
 }
 
@@ -76,10 +76,6 @@
 .happy-document-editor .bn-block-content,
 .happy-document-editor .bn-block-content::before {
     transition: none;
-}
-
-.happy-document-editor ::selection {
-    background: var(--surface-selected);
 }
 
 /* ---- Headings, on the reader's scale ------------------------------------ */
@@ -123,55 +119,61 @@
 .happy-document-editor .bn-inline-content code {
     padding: 1px 5px;
     border-radius: 4px;
-    background: var(--surface-pressed);
-    color: var(--text);
-    font-family: var(--happy-font-mono);
+    background: var(--muted);
+    color: var(--foreground);
+    font-family: var(--font-mono);
     font-size: 13px;
 }
 
 .happy-document-editor .bn-inline-content a {
-    color: var(--text-link);
+    color: var(--primary);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 
 /* Placeholders sit where text will, in the quiet secondary ink. */
 .happy-document-editor .bn-block-content:has(.ProseMirror-trailingBreak:only-child)::after {
-    color: var(--text-secondary);
+    color: var(--muted-foreground);
     font-style: normal;
 }
 
 /* ---- Blocks -------------------------------------------------------------- */
 
 .happy-document-editor [data-content-type="quote"] blockquote {
-    border-left: 2px solid var(--divider);
-    color: var(--text-secondary);
+    border-left: 2px solid var(--border);
+    color: var(--muted-foreground);
 }
 
 .happy-document-editor [data-content-type="divider"] hr {
-    border-top: 1px solid var(--divider);
+    border-top: 1px solid var(--border);
+}
+
+/* BlockNote draws table cells with a fixed light grey, which is a bright grid
+   on the dark face; the rule takes the border token like the divider above. */
+.happy-document-editor .bn-editor [data-content-type="table"] :is(th, td) {
+    border-color: var(--border);
 }
 
 .happy-document-editor .bn-block-content[data-content-type="checkListItem"] > div > input {
-    accent-color: var(--radio-active);
+    accent-color: var(--primary);
 }
 
 .happy-document-editor
     .bn-block-content[data-content-type="checkListItem"][data-checked="true"]
     .bn-inline-content {
-    color: var(--text-secondary);
+    color: var(--muted-foreground);
 }
 
 .happy-document-editor .bn-block-content[data-content-type="codeBlock"] {
     margin-block: 4px;
-    border-radius: var(--happy-radius-sm);
-    background: var(--surface-pressed);
-    color: var(--text);
+    border-radius: var(--radius);
+    background: var(--muted);
+    color: var(--foreground);
 }
 
 .happy-document-editor .bn-block-content[data-content-type="codeBlock"] > pre {
     padding: 12px 16px;
-    font-family: var(--happy-font-mono);
+    font-family: var(--font-mono);
     font-size: 12.5px;
     line-height: 20px;
 }
@@ -183,27 +185,29 @@
 
 .happy-document-editor .bn-block-content.ProseMirror-selectednode > *,
 .happy-document-editor .ProseMirror-selectednode > .bn-block-content > * {
-    outline: 2px solid var(--text-secondary);
+    outline: 2px solid var(--ring);
 }
 
 .happy-document-editor .bn-drag-preview,
 .happy-document-editor .bn-table-drop-cursor,
 .happy-document-editor .ProseMirror-dropcursor {
-    background-color: var(--radio-active);
+    background-color: var(--ring);
 }
 
 /* ---- Other people's carets ----------------------------------------------
-   Each person's caret and name wear their avatar's tone, with its white ink. */
+   Each person's caret and name wear their tone (the --avatar-* domain tokens
+   in theme.css); a tone with no colour of its own is muted ink. The name is
+   drawn in the primary action's ink, as before. */
 
 .happy-document-editor .bn-collaboration-cursor__caret,
 .happy-document-editor .bn-collaboration-cursor__label {
-    background: var(--text-secondary);
+    background: var(--muted-foreground);
 }
 
 .happy-document-editor .bn-collaboration-cursor__label,
 .happy-document-editor .bn-collaboration-cursor__base[data-active] .bn-collaboration-cursor__label {
-    color: var(--button-primary-tint);
-    font-family: var(--happy-font-ui);
+    color: var(--primary-foreground);
+    font-family: var(--font-sans);
 }
 
 .happy-document-editor .bn-collaboration-cursor__base[data-active] .bn-collaboration-cursor__label {
@@ -216,245 +220,41 @@
 .happy-document-editor
     .bn-collaboration-cursor__base[data-tone="violet"]
     :is(.bn-collaboration-cursor__caret, .bn-collaboration-cursor__label) {
-    background: var(--radio-active);
+    background: var(--avatar-violet);
 }
 
 .happy-document-editor
     .bn-collaboration-cursor__base[data-tone="ember"]
     :is(.bn-collaboration-cursor__caret, .bn-collaboration-cursor__label) {
-    background: var(--text-destructive);
+    background: var(--avatar-ember);
 }
 
 .happy-document-editor
     .bn-collaboration-cursor__base[data-tone="mint"]
     :is(.bn-collaboration-cursor__caret, .bn-collaboration-cursor__label) {
-    background: var(--success);
+    background: var(--avatar-mint);
 }
 
 .happy-document-editor
     .bn-collaboration-cursor__base[data-tone="ocean"]
     :is(.bn-collaboration-cursor__caret, .bn-collaboration-cursor__label) {
-    background: var(--text-link);
+    background: var(--avatar-ocean);
 }
 
 .happy-document-editor
     .bn-collaboration-cursor__base[data-tone="rose"]
     :is(.bn-collaboration-cursor__caret, .bn-collaboration-cursor__label) {
-    background: var(--delete-action);
+    background: var(--avatar-rose);
 }
 
 .happy-document-editor
     .bn-collaboration-cursor__base[data-tone="amber"]
     :is(.bn-collaboration-cursor__caret, .bn-collaboration-cursor__label) {
-    background: var(--box-warning-border);
+    background: var(--avatar-amber);
 }
 
 .happy-document-editor
     .bn-collaboration-cursor__base[data-tone="brand"]
     :is(.bn-collaboration-cursor__caret, .bn-collaboration-cursor__label) {
-    background: var(--button-primary-background);
-}
-
-/* ---- Menus and bars ------------------------------------------------------ */
-
-/* The slash menu: the shared menu card, its rows scrolling inside it. */
-.happy-document-editor__menu {
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    width: 220px;
-    max-height: 320px;
-    overflow: hidden;
-    border: 1px solid var(--modal-border);
-    border-radius: var(--happy-radius-md);
-    background: var(--surface);
-    box-shadow: 0 2px 8px var(--shadow-color);
-    color: var(--text);
-    font-family: var(--happy-font-ui);
-    font-synthesis: none;
-    -webkit-user-select: none;
-    user-select: none;
-}
-
-.happy-document-editor__menu-list {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
-.happy-document-editor__menu-rows {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    padding: 4px;
-}
-
-.happy-document-editor__menu-item {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    height: 28px;
-    margin: 0;
-    padding: 0 8px;
-    border: none;
-    /* 10px card radius minus the 5px border-box inset, as the shared menu. */
-    border-radius: 5px;
-    background: transparent;
-    color: var(--text);
-    font-family: var(--happy-font-ui);
-    font-size: 13px;
-    line-height: 18px;
-    text-align: left;
-    appearance: none;
-    cursor: pointer;
-}
-
-.happy-document-editor__menu-item:hover,
-.happy-document-editor__menu-item[data-selected] {
-    background: var(--surface-ripple);
-}
-
-.happy-document-editor__menu-icon {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    color: var(--text-secondary);
-}
-
-.happy-document-editor__menu-label {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-/* A floating bar over the text: square icon buttons on one card. */
-.happy-document-editor__bar {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 4px;
-    border: 1px solid var(--modal-border);
-    border-radius: var(--happy-radius-md);
-    background: var(--surface);
-    box-shadow: 0 2px 8px var(--shadow-color);
-    color: var(--text);
-    font-family: var(--happy-font-ui);
-    font-synthesis: none;
-}
-
-.happy-document-editor__bar-button {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    margin: 0;
-    padding: 0;
-    border: none;
-    /* 10px card radius minus the 5px border-box inset (1px border + 4px padding). */
-    border-radius: 5px;
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-
-.happy-document-editor__bar-button:hover {
-    background: var(--surface-ripple);
-    color: var(--text);
-}
-
-.happy-document-editor__bar-button[aria-pressed="true"] {
-    background: var(--surface-selected);
-    color: var(--text);
-}
-
-.happy-document-editor__bar-button:focus-visible {
-    outline: 2px solid var(--radio-active);
-    outline-offset: -2px;
-}
-
-.happy-document-editor__bar-rule {
-    flex: none;
-    width: 1px;
-    height: 16px;
-    margin: 0 4px;
-    background: var(--divider);
-}
-
-.happy-document-editor__bar-url {
-    flex: 0 1 auto;
-    max-width: 240px;
-    padding: 0 6px;
-    overflow: hidden;
-    color: var(--text-link);
-    font-size: 13px;
-    line-height: 18px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.happy-document-editor__link-form {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin: 0;
-}
-
-.happy-document-editor__link-field {
-    box-sizing: border-box;
-    width: 240px;
-    height: 28px;
-    padding: 0 8px;
-    border: none;
-    border-radius: 5px;
-    outline: none;
-    background: var(--input-background);
-    color: var(--input-text);
-    font-family: var(--happy-font-ui);
-    font-size: 13px;
-}
-
-.happy-document-editor__link-field::placeholder {
-    color: var(--input-placeholder);
-}
-
-/* Beside the block under the pointer: + and the drag handle. */
-.happy-document-editor__side-menu {
-    display: flex;
-    align-items: center;
-    gap: 0;
-    padding-right: 4px;
-}
-
-.happy-document-editor__side-button {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    margin: 0;
-    padding: 0;
-    border: none;
-    border-radius: var(--happy-radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-
-.happy-document-editor__side-button:hover {
-    background: var(--surface-ripple);
-    color: var(--text);
-}
-
-.happy-document-editor__side-button[draggable="true"] {
-    cursor: grab;
+    background: var(--avatar-brand);
 }

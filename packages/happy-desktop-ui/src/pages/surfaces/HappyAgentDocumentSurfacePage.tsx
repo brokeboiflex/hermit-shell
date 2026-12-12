@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type * as Y from "yjs";
 import {
     DocumentEditor,
@@ -6,7 +6,16 @@ import {
     type DocumentEditorPresencePayload,
     type DocumentEditorUser,
 } from "../../DocumentEditor";
-import { EmptyState } from "../../EmptyState";
+import { FileTextIcon } from "lucide-react";
+import { Alert, AlertDescription } from "../../components/ui/alert";
+import { Badge } from "../../components/ui/badge";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
 import { MarkdownDocument } from "../../MarkdownDocument";
 import { ScrollArea } from "../../Scrollbar";
 import {
@@ -95,44 +104,53 @@ export function HappyAgentDocumentSurfacePage(props: HappyAgentDocumentSurfacePa
     const sync = content.kind === "live" && content.sync !== "saved" ? content.sync : undefined;
     const actions =
         sync === undefined ? undefined : (
-            <span
-                className="happy-agent-document-surface__save"
-                data-state={sync}
-                data-testid="happy-agent-document-save"
-            >
+            <Badge data-state={sync} data-testid="happy-agent-document-save" variant="outline">
                 {SYNC_LABELS[sync]}
-            </span>
+            </Badge>
         );
+    // One quiet line on the text's own column, above the text it is about.
+    const notice = (alert: ReactNode) => (
+        <div className="mx-auto mt-2 flex w-full max-w-(--happy-content-measure) flex-none px-(--happy-content-gutter)">
+            {alert}
+        </div>
+    );
     const body = () => {
         switch (content.kind) {
             case "loading":
-                return <div className="happy-agent-document-surface__reading" />;
+                return <div className="flex min-h-0 min-w-0 flex-1 flex-col" />;
             case "missing":
                 return (
-                    <div className="happy-agent-document-surface__missing">
-                        <EmptyState
-                            description="It may belong to a Hermit Agent this one can’t reach."
-                            icon="doc"
-                            size="panel"
-                            title="This document isn’t here"
-                        />
-                    </div>
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <FileTextIcon />
+                            </EmptyMedia>
+                            <EmptyTitle>This document isn’t here</EmptyTitle>
+                            <EmptyDescription>
+                                It may belong to a Hermit Agent this one can’t reach.
+                            </EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
                 );
             case "live":
                 return (
                     <>
-                        {content.failure === undefined ? null : (
-                            <div
-                                className="happy-agent-document-surface__notice"
-                                data-testid="happy-agent-document-failure"
-                                role="alert"
-                            >
-                                That change couldn’t be saved, so it was undone: {content.failure}
-                            </div>
-                        )}
+                        {content.failure === undefined
+                            ? null
+                            : notice(
+                                  <Alert
+                                      data-testid="happy-agent-document-failure"
+                                      variant="destructive"
+                                  >
+                                      <AlertDescription>
+                                          That change couldn’t be saved, so it was undone:{" "}
+                                          {content.failure}
+                                      </AlertDescription>
+                                  </Alert>,
+                              )}
                         <ScrollArea
-                            className="happy-agent-document-surface__scroll"
-                            viewportClassName="happy-agent-document-surface__scroll-viewport"
+                            className="min-h-0 w-full flex-1"
+                            viewportClassName="flex flex-col overflow-y-auto"
                         >
                             <DocumentEditor
                                 data-testid="happy-agent-document-editor"
@@ -154,16 +172,16 @@ export function HappyAgentDocumentSurfacePage(props: HappyAgentDocumentSurfacePa
             case "readOnly":
                 return (
                     <>
-                        <div
-                            className="happy-agent-document-surface__notice"
-                            data-testid="happy-agent-document-read-only"
-                            role="status"
-                        >
-                            Editing this document here needs a newer Hermit Agent.
-                        </div>
+                        {notice(
+                            <Alert data-testid="happy-agent-document-read-only" role="status">
+                                <AlertDescription>
+                                    Editing this document here needs a newer Hermit Agent.
+                                </AlertDescription>
+                            </Alert>,
+                        )}
                         {content.text.trim().length === 0 ? null : (
                             <div
-                                className="happy-agent-document-surface__reading"
+                                className="flex min-h-0 min-w-0 flex-1 flex-col"
                                 data-testid="happy-agent-document-reading"
                             >
                                 <MarkdownDocument text={content.text} />
@@ -175,7 +193,17 @@ export function HappyAgentDocumentSurfacePage(props: HappyAgentDocumentSurfacePa
     };
     return (
         <div
-            className={["happy-agent-document-surface", props.className].filter(Boolean).join(" ")}
+            className={[
+                // The page's text column: the content column widened by the
+                // editor's 64px gutters, which leave room for the side menu
+                // beside each block, so its text and the header's name start on
+                // one line. Across the whole pane, the editor and the reader
+                // take the pane.
+                "flex bg-background text-foreground min-h-0 w-full min-w-0 flex-1 flex-col [--happy-agent-surface-column-inset:64px] [--happy-agent-surface-column:calc(var(--happy-content-measure)_+_2*(var(--happy-agent-surface-column-inset)_-_var(--happy-content-gutter)))] data-[width=expanded]:[--happy-agent-surface-column:100%] data-[width=expanded]:[--happy-document-measure:100%]",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-document-surface"
             data-testid={props["data-testid"]}
             data-width={props.width?.expanded ? "expanded" : "centered"}

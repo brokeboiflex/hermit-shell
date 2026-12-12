@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { FileEditor } from "../../FileEditor";
 import { MarkdownDocument } from "../../MarkdownDocument";
-import { Spinner } from "../../Spinner";
 import { Tabs } from "../../Tabs";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
 import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 
 export type HappyAgentInstructionDocument = {
@@ -78,12 +77,12 @@ export function HappyAgentInstructionsSettings(props: HappyAgentInstructionsSett
                     {active.error}
                 </Banner>
             ) : active.loading ? (
-                <Box className="happy-agent-settings__pending">
-                    <Spinner size={16} />
-                    <span>{`Reading ${active.label}…`}</span>
-                </Box>
+                <HappyAgentSettingsPending label={`Reading ${active.label}…`} />
             ) : (
-                <Box className="happy-agent-settings__editor">
+                // The editor is given a height rather than left to grow: the settings
+                // body is one scrollport, and an editor that grew with its text would
+                // scroll in two places at once.
+                <div className="flex h-130 overflow-hidden rounded-lg border">
                     <FileEditor
                         banner={
                             active.saveError ? (
@@ -114,7 +113,7 @@ export function HappyAgentInstructionsSettings(props: HappyAgentInstructionsSett
                         }
                         value={active.value}
                     />
-                </Box>
+                </div>
             )}
         </HappyAgentSettingsSection>
     );

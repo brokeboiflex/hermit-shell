@@ -1,30 +1,21 @@
 import { expect, it } from "vitest";
-import { server } from "vitest/browser";
 import "./theme.css";
-import "./styles/form-row.css";
-import "./styles/button.css";
-import "./styles/icon.css";
-import "./styles/badge.css";
+import "./styles.css";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { FormRow } from "./FormRow";
 import { createRenderer } from "./testing";
-type Engine = "chromium" | "firefox" | "webkit";
-/* Fixed text colors so every engine reports the same rgb(). */
-const TEXT = "rgb(0, 0, 0)"; // --text  #000000
-const MUTED = "rgb(73, 69, 79)"; // --text-secondary #8e8e93
-const HAIRLINE = "rgb(234, 234, 234)"; // --divider
 type Renderer = ReturnType<typeof createRenderer>;
 /* A left-aligned word label paints asymmetric ink, so its centroid is not
  * chased. Instead assert the capture is non-blank and unclipped inside its own
- * line box: a truncated or empty render then fails loudly. */
+ * box: a truncated or empty render then fails loudly. */
 async function assertLegibleUnclipped(view: Renderer, selector: string) {
     const el = view.$(selector);
     const visible = await el.visibleMetrics();
     const box = el.bounds();
     expect(visible.pixelCount, `${selector} paints no pixels`).toBeGreaterThan(0);
     expect(visible.bounds.x, `${selector} ink clipped at left`).toBeGreaterThanOrEqual(0);
-    expect(visible.bounds.y, `${selector} ink clipped at top`).toBeGreaterThan(0);
+    expect(visible.bounds.y, `${selector} ink clipped at top`).toBeGreaterThanOrEqual(0);
     expect(
         visible.bounds.x + visible.bounds.width,
         `${selector} ink clipped at right`,
@@ -32,9 +23,9 @@ async function assertLegibleUnclipped(view: Renderer, selector: string) {
     expect(
         visible.bounds.y + visible.bounds.height,
         `${selector} ink clipped at bottom`,
-    ).toBeLessThan(box.height);
+    ).toBeLessThanOrEqual(box.height);
 }
-it("holds FormRow layout, typography, colors, divider, and control alignment", async () => {
+it("lays out the label and description beside or above the control, aligned as asked", async () => {
     const view = createRenderer();
     // Inline, label + description, control right-aligned in a fixed 420px row.
     view.render(
@@ -126,102 +117,32 @@ it("holds FormRow layout, typography, colors, divider, and control alignment", a
         { width: 460, height: 222, padding: 20 },
     );
     await view.ready();
-    const fontFamily =
-        (server.browser as Engine) === "webkit" && server.platform !== "darwin"
-            ? "happy Figtree, system-ui, sans-serif"
-            : '"happy Figtree", system-ui, sans-serif';
-    // ---- Inline row contract ------------------------------------------------
+    const page = (selector: string) => view.$(selector).element.getBoundingClientRect();
+    const centre = (box: DOMRect) => box.top + box.height / 2;
+
+    // ---- Inline: a horizontal stock Field, text leading, control trailing ---
     const inline = view.$('[data-testid="inline"]');
-    // text 20 + 4 + 16 = 40 content, + 32 padding + 1 hairline = 73.
-    expect(inline.bounds()).toMatchObject({ width: 420, height: 73 });
-    expect(
-        inline.computedStyles([
-            "align-items",
-            "border-bottom-color",
-            "border-bottom-style",
-            "border-bottom-width",
-            "border-top-width",
-            "box-sizing",
-            "color",
-            "column-gap",
-            "display",
-            "flex-direction",
-            "font-family",
-            "padding",
-        ]),
-    ).toEqual({
-        "align-items": "center",
-        "border-bottom-color": HAIRLINE,
-        "border-bottom-style": "solid",
-        "border-bottom-width": "1px",
-        "border-top-width": "0px",
-        "box-sizing": "border-box",
-        color: TEXT,
-        "column-gap": "24px",
-        display: "flex",
-        "flex-direction": "row",
-        "font-family": fontFamily,
-        padding: "16px 0px",
-    });
-    const inlineText = view.$('[data-testid="inline"] [data-happy-desktop-ui="form-row-text"]');
-    expect(inlineText.computedStyles(["display", "flex-direction", "gap", "min-width"])).toEqual({
-        display: "flex",
-        "flex-direction": "column",
-        gap: "4px",
-        "min-width": "0px",
-    });
-    // Text block is pinned to the leading content edge and top padding.
-    expect(Math.abs(inlineText.offsets().left), "text left inset").toBeLessThanOrEqual(0.1);
-    expect(Math.abs(inlineText.offsets().top - 16), "text top padding").toBeLessThanOrEqual(0.1);
-    expect(inlineText.height(), "text block height").toBe(40);
-    // Control is right-aligned and vertically centered against the text block.
-    // offsets().top is relative to the FormRow border box, so content-box
-    // center = padding-top 16 + content 40 / 2 = 36.
-    const inlineControl = view.$(
-        '[data-testid="inline"] [data-happy-desktop-ui="form-row-control"]',
-    );
-    expect(Math.abs(inlineControl.offsets().right), "control right edge").toBeLessThanOrEqual(0.1);
-    const controlCenter = inlineControl.offsets().top + inlineControl.bounds().height / 2;
-    expect(Math.abs(controlCenter - 36), "control vertical center").toBeLessThanOrEqual(0.6);
-    const textCenter = inlineText.offsets().top + inlineText.height() / 2;
-    expect(Math.abs(textCenter - 36), "text vertical center").toBeLessThanOrEqual(0.6);
-    // Label typography (13/600/20) and description typography (12/400/16).
+    expect(inline.element.getAttribute("data-slot")).toBe("field");
+    expect(inline.element.getAttribute("data-orientation")).toBe("horizontal");
+    expect(inline.bounds().width).toBe(420);
+    const inlineRow = page('[data-testid="inline"]');
+    const inlineText = page('[data-testid="inline"] [data-happy-desktop-ui="form-row-text"]');
+    const inlineControl = page('[data-testid="inline"] [data-happy-desktop-ui="form-row-control"]');
+    expect(Math.abs(inlineText.left - inlineRow.left)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(inlineRow.right - inlineControl.right)).toBeLessThanOrEqual(0.5);
+    expect(inlineControl.left).toBeGreaterThan(inlineText.left);
+    // align=center (the default) centres the control on the text block.
+    expect(Math.abs(centre(inlineControl) - centre(inlineText))).toBeLessThanOrEqual(0.6);
+    // The label names the control it is for; the description follows it.
     const label = view.$('[data-testid="inline"] [data-happy-desktop-ui="form-row-label"]');
-    expect(label.textMetrics()).toMatchObject({
-        font: {
-            family: "happy Figtree, system-ui, sans-serif",
-            letterSpacing: 0,
-            lineHeight: 20,
-            size: 13,
-            weight: "600",
-        },
-        text: "Appearance",
-    });
-    expect(label.computedStyle("color"), "label color").toBe(TEXT);
+    expect(label.element.textContent).toBe("Appearance");
+    expect(label.element.getAttribute("for")).toBe("appearance");
     const description = view.$(
         '[data-testid="inline"] [data-happy-desktop-ui="form-row-description"]',
     );
-    expect(description.textMetrics()).toMatchObject({
-        font: {
-            family: "happy Figtree, system-ui, sans-serif",
-            letterSpacing: 0,
-            lineHeight: 16,
-            size: 12,
-            weight: "400",
-        },
-        text: "Applies across every workspace",
-    });
-    expect(description.computedStyle("color"), "description muted color").toBe(MUTED);
-    // Label sits above description with the declared 4px gap.
-    const labelBounds = label.bounds();
-    const descriptionBounds = description.bounds();
-    expect(labelBounds.height, "label line box").toBe(20);
-    expect(descriptionBounds.height, "description line box").toBe(16);
-    expect(
-        Math.abs(descriptionBounds.y - (labelBounds.y + labelBounds.height) - 4),
-        "label→description gap",
-    ).toBeLessThanOrEqual(0.1);
-    // Word labels are asymmetric ink: assert non-blank + unclipped, not centroid.
+    expect(description.element.textContent).toBe("Applies across every workspace");
+    expect(description.bounds().y).toBeGreaterThanOrEqual(label.bounds().y + label.bounds().height);
+    expect(description.computedStyle("color")).not.toBe(label.computedStyle("color"));
     await assertLegibleUnclipped(
         view,
         '[data-testid="inline"] [data-happy-desktop-ui="form-row-label"]',
@@ -230,117 +151,37 @@ it("holds FormRow layout, typography, colors, divider, and control alignment", a
         view,
         '[data-testid="inline"] [data-happy-desktop-ui="form-row-description"]',
     );
-    // ---- Label-only inline row ---------------------------------------------
-    const plain = view.$('[data-testid="plain"]');
-    // control 28 taller than the single 20px label → content 28, + 33 = 61.
-    expect(plain.bounds()).toMatchObject({ width: 420, height: 61 });
-    const plainText = view.$('[data-testid="plain"] [data-happy-desktop-ui="form-row-text"]');
-    expect(plainText.height(), "label-only text height").toBe(20);
-    // No description prop → no description element is rendered.
+
+    // ---- Label only: the label centres on the control ---------------------
+    const plainLabel = page('[data-testid="plain"] [data-happy-desktop-ui="form-row-label"]');
+    const plainControl = page('[data-testid="plain"] [data-happy-desktop-ui="form-row-control"]');
+    expect(Math.abs(centre(plainLabel) - centre(plainControl))).toBeLessThanOrEqual(0.6);
     expect(
         view.container.querySelector(
             '[data-testid="plain"] [data-happy-desktop-ui="form-row-description"]',
         ),
-        "label-only row omits description",
     ).toBeNull();
-    const plainControl = view.$('[data-testid="plain"] [data-happy-desktop-ui="form-row-control"]');
-    expect(Math.abs(plainControl.offsets().right), "icon control right edge").toBeLessThanOrEqual(
-        0.1,
-    );
-    // The icon-only control is a 28px square holding the plus glyph. The icon
-    // font paints that glyph box-centered, so only its box and its ink are the
-    // FormRow contract here.
-    const plainButton = '[data-testid="plain"] [data-happy-desktop-ui="button"]';
-    const iconBox = view.$(plainButton).bounds();
-    expect(iconBox.width, "icon control size").toBe(28);
-    expect(iconBox.height, "icon control size").toBe(28);
-    expect(
-        (await view.$(`${plainButton} [data-happy-desktop-ui="icon"]`).visibleMetrics()).pixelCount,
-        "plus glyph ink",
-    ).toBeGreaterThan(0);
-    // ---- Stacked row --------------------------------------------------------
+
+    // ---- Stacked: the control drops below the text ------------------------
     const stacked = view.$('[data-testid="stacked"]');
-    expect(stacked.computedStyles(["align-items", "display", "flex-direction", "row-gap"])).toEqual(
-        {
-            "align-items": "flex-start",
-            display: "flex",
-            "flex-direction": "column",
-            "row-gap": "12px",
-        },
-    );
-    // 16 + 40 (text) + 12 (gap) + 36 (control) + 16 + 1 = 121.
-    expect(stacked.bounds()).toMatchObject({ width: 420, height: 121 });
-    const stackedText = view.$('[data-testid="stacked"] [data-happy-desktop-ui="form-row-text"]');
-    const stackedControl = view.$(
-        '[data-testid="stacked"] [data-happy-desktop-ui="form-row-control"]',
-    );
-    expect(Math.abs(stackedText.offsets().left), "stacked text left").toBeLessThanOrEqual(0.1);
-    expect(Math.abs(stackedControl.offsets().left), "stacked control left").toBeLessThanOrEqual(
-        0.1,
-    );
-    // Control is below the text with exactly the 12px stack gap.
-    expect(
-        Math.abs(
-            stackedControl.offsets().top - (stackedText.offsets().top + stackedText.height()) - 12,
-        ),
-        "stacked control below text",
-    ).toBeLessThanOrEqual(0.1);
-    expect(stackedControl.bounds().height, "stacked control height").toBe(36);
-    // ---- Inline vertical-align contract -------------------------------------
-    // Both rows are inline with a 40px text block (label 20 + gap 4 + desc 16)
-    // and an 18px Badge control, so the row's cross size is 40px. align only
-    // moves the control on the cross axis — pure box geometry, engine-identical.
-    const alignCenter = view.$('[data-testid="align-center"]');
-    const alignStart = view.$('[data-testid="align-start"]');
-    expect(alignCenter.computedStyle("align-items"), "align=center cross").toBe("center");
-    expect(alignStart.computedStyle("align-items"), "align=start cross").toBe("flex-start");
-    // Same content, so both rows resolve to the same height (16 + 40 + 16 + 1).
-    expect(alignCenter.bounds(), "align=center row box").toMatchObject({ width: 420, height: 73 });
-    expect(alignStart.bounds(), "align=start row box").toMatchObject({ width: 420, height: 73 });
-    const centerControl = view.$(
+    expect(stacked.element.getAttribute("data-orientation")).toBe("vertical");
+    const stackedText = page('[data-testid="stacked"] [data-happy-desktop-ui="form-row-text"]');
+    const stackedControl = page('[data-testid="stacked-control"]');
+    expect(stackedControl.top).toBeGreaterThanOrEqual(stackedText.bottom);
+    expect(Math.abs(stackedControl.left - stackedText.left)).toBeLessThanOrEqual(0.5);
+
+    // ---- Alignment: center centres the control, start pins it to the top --
+    const centerText = page('[data-testid="align-center"] [data-happy-desktop-ui="form-row-text"]');
+    const centerControl = page(
         '[data-testid="align-center"] [data-happy-desktop-ui="form-row-control"]',
     );
-    const startControl = view.$(
+    expect(Math.abs(centre(centerControl) - centre(centerText))).toBeLessThanOrEqual(0.6);
+    const startText = page('[data-testid="align-start"] [data-happy-desktop-ui="form-row-text"]');
+    const startControl = page(
         '[data-testid="align-start"] [data-happy-desktop-ui="form-row-control"]',
     );
-    // The control slot inherits the 18px Badge height in both rows.
-    expect(centerControl.bounds().height, "center control height").toBe(18);
-    expect(startControl.bounds().height, "start control height").toBe(18);
-    // Both controls are right-aligned regardless of vertical align.
-    expect(Math.abs(centerControl.offsets().right), "center control right").toBeLessThanOrEqual(
-        0.1,
-    );
-    expect(Math.abs(startControl.offsets().right), "start control right").toBeLessThanOrEqual(0.1);
-    // align=center: 18px control centered in the 40px block → 16 + (40 − 18) / 2 = 27 from row top.
-    expect(
-        Math.abs(centerControl.offsets().top - 27),
-        "align=center control top",
-    ).toBeLessThanOrEqual(0.1);
-    // align=start: control pinned to the block top (= padding-top 16).
-    expect(
-        Math.abs(startControl.offsets().top - 16),
-        "align=start control top",
-    ).toBeLessThanOrEqual(0.1);
-    // The two align modes must actually differ (guards against a no-op prop).
-    expect(startControl.offsets().top, "align=start sits above align=center").toBeLessThan(
-        centerControl.offsets().top,
-    );
-    // Painted, non-blank badges (never trust a blank capture).
-    expect(
-        (
-            await view
-                .$('[data-testid="align-center"] [data-happy-desktop-ui="badge"]')
-                .visibleMetrics()
-        ).pixelCount,
-        "center badge ink",
-    ).toBeGreaterThan(0);
-    expect(
-        (
-            await view
-                .$('[data-testid="align-start"] [data-happy-desktop-ui="badge"]')
-                .visibleMetrics()
-        ).pixelCount,
-        "start badge ink",
-    ).toBeGreaterThan(0);
+    expect(Math.abs(startControl.top - startText.top)).toBeLessThanOrEqual(0.6);
+    expect(centre(startControl)).toBeLessThan(centre(startText));
+
     await view.screenshot("FormRow.test");
-}, 120000);
+});

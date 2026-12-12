@@ -1,6 +1,10 @@
 import { partitionComponentProps } from "./componentProps";
-import { type CSSProperties } from "react";
+import { type CSSProperties, type MouseEvent } from "react";
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { Button } from "./components/ui/button";
+import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "./components/ui/trace";
 import { Icon, type IconName } from "./Icon";
+import { cn } from "./lib/utils";
 import { agentTraceMetaStats, agentTraceMetaTitle } from "./agentTraceMeta";
 import { useMessageListDisclosureAnchor } from "./messageListDisclosureAnchor";
 export type AgentTraceRowKind =
@@ -57,15 +61,21 @@ export function agentTraceKindIcon(kind: AgentTraceRowKind): IconName {
 }
 
 /**
- * C-067 AgentTraceRow — a compact, single-line 28px button row rendered inside
- * an assistant message. While the turn runs it shows only the latest activity:
- * a static accent dot (no animation), the kind glyph, a title, and mono detail
- * when that detail is not already visible elsewhere — no counter churn. Once
- * the turn completes or fails it reads as a "View traces" link row with the
- * step count — "Hide traces" while open, when the owner made it a toggle.
+ * C-067 AgentTraceRow — the control that shows or hides one agent turn's trace.
+ *
+ * `meta`, the form a transcript uses: a stock ghost `xs` Button on the
+ * message's meta line reading "View traces" (or "Hide traces" while open, when
+ * the owner made it a toggle) with the turn's tool and token counts. Its
+ * negative margins give the meta line the label's own 16px box and width, so
+ * the line around it keeps its geometry and only the hover fill reaches past
+ * the words.
+ *
+ * `row`: a stock Trace line. While the turn runs it shows only the latest
+ * activity — its kind glyph, title, and detail — and once the turn settles it
+ * reads "View traces" with the step count.
+ *
  * Clicking fires `onOpen`; `aria-expanded` reflects whether the trace is
- * currently shown. Props only — no local state, timers,
- * or animation.
+ * currently shown. Props only — no local state or timers.
  */
 export function AgentTraceRow(props: AgentTraceRowProps) {
     const [local] = partitionComponentProps(props, [
@@ -89,102 +99,94 @@ export function AgentTraceRow(props: AgentTraceRowProps) {
         "disclosureHold",
     ]);
     const disclosureAnchor = useMessageListDisclosureAnchor();
-    const running = () => local.status === "running";
-    const meta = () => local.variant === "meta";
-    const stats = () => agentTraceMetaStats(local.toolCallCount, local.totalTokens);
-    const linkLabel = () =>
-        local.toggleLabels
-            ? local.open
-                ? local.toggleLabels.open
-                : local.toggleLabels.closed
-            : agentTraceMetaTitle(local.toggles && local.open);
-    return (
-        <button
-            aria-expanded={local.open === true ? "true" : "false"}
-            aria-label={
-                local.label ??
-                (meta() && stats()
-                    ? `${linkLabel()}, ${stats()}`
-                    : meta()
-                      ? linkLabel()
-                      : "Agent activity")
-            }
-            className={["happy-agent-trace-row", local.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="agent-trace-row"
-            data-status={local.status}
-            data-variant={meta() ? "meta" : "row"}
-            data-testid={local["data-testid"]}
-            onClick={(event) => {
-                /* A disclosure is a reading action. Its owner chooses the
-                   visible point held while the body opens or closes. */
-                if (local.toggles)
-                    disclosureAnchor?.(
-                        event.currentTarget,
-                        local.disclosureHold ??
-                            (local.foldsAway && local.open ? "above" : undefined),
-                    );
-                local.onOpen?.();
-            }}
-            style={local.style}
-            type="button"
-        >
-            <span
-                aria-hidden="true"
-                className="happy-agent-trace-row__dot"
-                data-happy-desktop-ui="agent-trace-row-dot"
-            />
-            {!meta() && running() && local.kind !== undefined
-                ? ((kind) => (
-                      <span
-                          aria-hidden="true"
-                          className="happy-agent-trace-row__icon"
-                          data-happy-desktop-ui="agent-trace-row-icon"
-                      >
-                          <Icon name={agentTraceKindIcon(kind)} size={14} />
-                      </span>
-                  ))(local.kind)
-                : null}
-            <span
-                className="happy-agent-trace-row__title"
-                data-happy-desktop-ui="agent-trace-row-title"
+    const running = local.status === "running";
+    const meta = local.variant === "meta";
+    const stats = agentTraceMetaStats(local.toolCallCount, local.totalTokens);
+    const linkLabel = local.toggleLabels
+        ? local.open
+            ? local.toggleLabels.open
+            : local.toggleLabels.closed
+        : agentTraceMetaTitle(local.toggles && local.open);
+    const shared = {
+        "aria-expanded": local.open === true,
+        "aria-label":
+            local.label ??
+            (meta && stats ? `${linkLabel}, ${stats}` : meta ? linkLabel : "Agent activity"),
+        "data-happy-desktop-ui": "agent-trace-row",
+        "data-status": local.status,
+        "data-testid": local["data-testid"],
+        "data-variant": meta ? "meta" : "row",
+        onClick: (event: MouseEvent<HTMLButtonElement>) => {
+            /* A disclosure is a reading action. Its owner chooses the visible
+               point held while the body opens or closes. */
+            if (local.toggles)
+                disclosureAnchor?.(
+                    event.currentTarget,
+                    local.disclosureHold ?? (local.foldsAway && local.open ? "above" : undefined),
+                );
+            local.onOpen?.();
+        },
+        style: local.style,
+    } as const;
+    if (meta)
+        return (
+            <Button
+                {...shared}
+                className={cn("-mx-[9px] -my-1", local.className)}
+                size="xs"
+                type="button"
+                variant="ghost"
             >
-                <span data-happy-desktop-ui="agent-trace-row-title-label">
-                    {meta() ? linkLabel() : running() ? (local.title ?? "Working") : linkLabel()}
-                </span>
-            </span>
-            {meta() && stats() ? (
-                <>
-                    <span
-                        aria-hidden="true"
-                        className="happy-agent-trace-row__meta-separator"
-                        data-happy-desktop-ui="agent-trace-row-meta-separator"
-                    />
-                    <span
-                        className="happy-agent-trace-row__meta-stats"
-                        data-happy-desktop-ui="agent-trace-row-meta-stats"
-                    >
+                <span data-happy-desktop-ui="agent-trace-row-title-label">{linkLabel}</span>
+                {stats ? (
+                    <>
+                        <span
+                            aria-hidden="true"
+                            className="happy-agent-trace-row__meta-separator size-0.5 shrink-0 rounded-full bg-current opacity-60"
+                            data-happy-desktop-ui="agent-trace-row-meta-separator"
+                        />
                         <span data-happy-desktop-ui="agent-trace-row-meta-stats-label">
-                            {stats()}
+                            {stats}
                         </span>
-                    </span>
-                </>
-            ) : null}
-            {!meta() && running() && local.detail !== undefined ? (
-                <span
-                    className="happy-agent-trace-row__detail"
-                    data-happy-desktop-ui="agent-trace-row-detail"
+                    </>
+                ) : null}
+            </Button>
+        );
+    return (
+        <Trace className={local.className}>
+            <ButtonPrimitive {...shared}>
+                <TraceLine
+                    status={running ? "running" : local.status === "failed" ? "error" : undefined}
                 >
-                    {local.detail}
-                </span>
-            ) : null}
-            {!meta() && !running() ? (
-                <span
-                    className="happy-agent-trace-row__count"
-                    data-happy-desktop-ui="agent-trace-row-count"
-                >
-                    {`${local.entryCount} steps`}
-                </span>
-            ) : null}
-        </button>
+                    <TraceIcon data-happy-desktop-ui="agent-trace-row-icon">
+                        <Icon
+                            name={
+                                running && local.kind !== undefined
+                                    ? agentTraceKindIcon(local.kind)
+                                    : local.status === "failed"
+                                      ? "alert"
+                                      : "check-circle"
+                            }
+                        />
+                    </TraceIcon>
+                    <TraceTitle data-happy-desktop-ui="agent-trace-row-title">
+                        {running ? (local.title ?? "Working") : linkLabel}
+                    </TraceTitle>
+                    {running && local.detail !== undefined ? (
+                        <TraceDescription
+                            className="min-w-0 flex-1"
+                            data-happy-desktop-ui="agent-trace-row-detail"
+                        >
+                            <span className="block truncate">{local.detail}</span>
+                        </TraceDescription>
+                    ) : null}
+                    {!running ? (
+                        <TraceDescription data-happy-desktop-ui="agent-trace-row-count">
+                            {`${local.entryCount} steps`}
+                        </TraceDescription>
+                    ) : null}
+                </TraceLine>
+            </ButtonPrimitive>
+        </Trace>
     );
 }

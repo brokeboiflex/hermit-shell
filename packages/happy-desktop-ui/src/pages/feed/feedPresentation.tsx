@@ -1,6 +1,12 @@
 import type { HappyAgentArtifactType } from "happy-desktop-state";
 import type { ReactNode } from "react";
 import { Avatar, type AvatarProps } from "../../Avatar";
+import {
+    Avatar as AvatarRoot,
+    AvatarFallback,
+    AvatarGroup,
+    AvatarGroupCount,
+} from "../../components/ui/avatar";
 import { Icon } from "../../Icon";
 import {
     localClockTime,
@@ -167,7 +173,10 @@ export function FeedSubjectGlyph(props: {
     }
 }
 
-/** A subject's avatar, or its glyph on a tile of the same size and shape. */
+/**
+ * A subject's avatar, or, without one, the stock Avatar's fallback holding its
+ * glyph, so every row's leading mark is one size.
+ */
 export function FeedSubjectAvatar(props: {
     face: HappyAgentFeedFace | undefined;
     size: "md" | "sm";
@@ -175,14 +184,13 @@ export function FeedSubjectAvatar(props: {
 }) {
     if (props.face !== undefined) return <Avatar {...props.face} size={props.size} />;
     return (
-        <span
+        <AvatarRoot
             aria-hidden="true"
-            className="happy-agent-feed-tile"
             data-happy-desktop-ui="happy-agent-feed-tile"
-            data-size={props.size}
+            size={props.size === "md" ? "default" : "sm"}
         >
-            {props.children}
-        </span>
+            <AvatarFallback>{props.children}</AvatarFallback>
+        </AvatarRoot>
     );
 }
 
@@ -198,22 +206,17 @@ export function FeedActorFaces(props: { actors: readonly HappyAgentFeedActor[]; 
     return (
         <span
             aria-label={names}
-            className="happy-agent-feed-faces"
+            className="flex flex-none items-center"
             data-happy-desktop-ui="happy-agent-feed-faces"
             role="img"
             title={names}
         >
-            {shown.map((actor) => (
-                <Avatar
-                    {...actor.face}
-                    className="happy-agent-feed-faces__face"
-                    key={actor.key}
-                    size="xs"
-                />
-            ))}
-            {rest > 0 ? (
-                <span className="happy-agent-feed-faces__more">+{String(rest)}</span>
-            ) : null}
+            <AvatarGroup>
+                {shown.map((actor) => (
+                    <Avatar {...actor.face} key={actor.key} size="xs" />
+                ))}
+                {rest > 0 ? <AvatarGroupCount>+{String(rest)}</AvatarGroupCount> : null}
+            </AvatarGroup>
         </span>
     );
 }

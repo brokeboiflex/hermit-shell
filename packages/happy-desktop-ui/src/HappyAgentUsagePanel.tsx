@@ -7,7 +7,29 @@ import {
     type HappyAgentUsageQuota,
     type HappyAgentUsageQuotaWindow,
 } from "happy-desktop-state";
+import { CircleAlertIcon } from "lucide-react";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemTitle,
+} from "./components/ui/item";
+import { Progress, ProgressLabel, ProgressValue } from "./components/ui/progress";
+import { ScrollArea } from "./components/ui/scroll-area";
+import { Separator } from "./components/ui/separator";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "./components/ui/table";
 import { ContextBreakdown } from "./ContextBreakdown";
+import { cn } from "./lib/utils";
 import { USAGE_CRITICAL_PERCENT, usagePercentClamp, usageWindowTone } from "./usageTone";
 
 export type HappyAgentUsagePanelProps = {
@@ -61,33 +83,74 @@ function formatReset(resetsAt: number): string {
     });
 }
 
-function GroupRow(props: { compact: boolean; group: HappyAgentUsageGroup }) {
+/** One model's accounting as a stock TableRow: tokens in full, the cost at the end. */
+function GroupRow(props: { group: HappyAgentUsageGroup }) {
     const { group } = props;
     const cacheTokens = group.cacheReadTokens + group.cacheWriteTokens;
-    const number = (value: number) => formatTokens(value, props.compact);
-    const exactTitle = (value: number) => (props.compact ? formatTokens(value) : undefined);
     return (
-        <tr className="happy-agent-usage__row" data-happy-desktop-ui="happy-agent-usage-group">
-            <th className="happy-agent-usage__model" scope="row" title={group.modelId}>
-                {group.modelId}
-            </th>
-            <td className="happy-agent-usage__num" title={exactTitle(group.inputTokens)}>
-                {number(group.inputTokens)}
-            </td>
-            <td className="happy-agent-usage__num" title={exactTitle(group.outputTokens)}>
-                {number(group.outputTokens)}
-            </td>
-            <td className="happy-agent-usage__num" title={exactTitle(cacheTokens)}>
-                {number(cacheTokens)}
-            </td>
-            <td className="happy-agent-usage__num" title={exactTitle(group.totalTokens)}>
-                {number(group.totalTokens)}
-            </td>
-            <td className="happy-agent-usage__num">{formatCost(group.cost)}</td>
-        </tr>
+        <TableRow data-happy-desktop-ui="happy-agent-usage-group">
+            <TableCell className="font-medium">
+                <span
+                    className="happy-agent-usage__model block max-w-48 truncate"
+                    title={group.modelId}
+                >
+                    {group.modelId}
+                </span>
+            </TableCell>
+            <TableCell className="text-right">{formatTokens(group.inputTokens)}</TableCell>
+            <TableCell className="text-right">{formatTokens(group.outputTokens)}</TableCell>
+            <TableCell className="text-right">{formatTokens(cacheTokens)}</TableCell>
+            <TableCell className="text-right">{formatTokens(group.totalTokens)}</TableCell>
+            <TableCell className="text-right">{formatCost(group.cost)}</TableCell>
+        </TableRow>
     );
 }
 
+/**
+ * One model's accounting at the side panel's narrow width, where six table
+ * columns do not fit: a stock Item with the model and its total, the in / out /
+ * cache split under it, and the cost at the end.
+ */
+function GroupItem(props: { group: HappyAgentUsageGroup }) {
+    const { group } = props;
+    const cacheTokens = group.cacheReadTokens + group.cacheWriteTokens;
+    const compact = (value: number) => formatTokens(value, true);
+    return (
+        <Item
+            data-happy-desktop-ui="happy-agent-usage-group"
+            role="listitem"
+            size="sm"
+            variant="outline"
+        >
+            <ItemContent className="min-w-0">
+                <ItemTitle className="max-w-full">
+                    <span className="happy-agent-usage__model truncate" title={group.modelId}>
+                        {group.modelId}
+                    </span>
+                    <span
+                        className="shrink-0 font-normal text-muted-foreground tabular-nums"
+                        title={`${formatTokens(group.totalTokens)} tokens`}
+                    >
+                        {compact(group.totalTokens)}
+                    </span>
+                </ItemTitle>
+                <ItemDescription>
+                    {`${compact(group.inputTokens)} in · ${compact(group.outputTokens)} out · ${compact(cacheTokens)} cache`}
+                </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+                <span className="text-sm font-medium tabular-nums">{formatCost(group.cost)}</span>
+            </ItemActions>
+        </Item>
+    );
+}
+
+/**
+ * One provider's rate-limit windows, each a stock Progress as its "With Label"
+ * example lays one out: the window and when it starts over, the share spent at
+ * the end of the line, the bar beneath. The share turns destructive once the
+ * window is nearly spent.
+ */
 function QuotaRow(props: { quota: HappyAgentUsageQuota }) {
     const { quota } = props;
     const name = quota.providerName ?? quota.providerId;
@@ -95,43 +158,44 @@ function QuotaRow(props: { quota: HappyAgentUsageQuota }) {
         ? happyAgentProviderServiceName(quota.providerType, name)
         : undefined;
     return (
-        <div className="happy-agent-usage__quota" data-happy-desktop-ui="happy-agent-usage-quota">
-            <span className="happy-agent-usage__quota-provider">
-                {service ? `${service} · ${name}` : name}
-            </span>
+        <div className="flex flex-col gap-3" data-happy-desktop-ui="happy-agent-usage-quota">
+            <h3 className="text-sm font-medium">{service ? `${service} · ${name}` : name}</h3>
             {quota.windows.length === 0 ? (
-                <span className="happy-agent-usage__quota-empty">No limits reported</span>
+                <p className="text-sm text-muted-foreground">No limits reported</p>
             ) : (
                 quota.windows.map((window) => {
                     const percent = usagePercentClamp(window.usedPercent);
+                    const used = `${String(Math.round(percent))}%`;
                     return (
-                        <span
-                            className="happy-agent-usage__quota-window"
+                        <Progress
                             data-happy-desktop-ui="happy-agent-usage-quota-window"
+                            data-full={percent >= USAGE_CRITICAL_PERCENT ? "" : undefined}
                             data-tone={usageWindowTone(percent)}
+                            getAriaValueText={() => `${used} of ${QUOTA_LABELS[window.kind]} used`}
                             key={window.kind}
+                            value={percent}
                         >
-                            <span className="happy-agent-usage__quota-label">
+                            <ProgressLabel>
                                 {QUOTA_LABELS[window.kind]}
-                            </span>
-                            <span className="happy-agent-usage__quota-bar" aria-hidden="true">
-                                <span
-                                    className="happy-agent-usage__quota-fill"
-                                    data-full={percent >= USAGE_CRITICAL_PERCENT ? "" : undefined}
-                                    style={{ width: `${String(percent)}%` }}
-                                />
-                            </span>
-                            <span
-                                aria-label={`${String(Math.round(percent))}% of ${QUOTA_LABELS[window.kind]} used`}
-                                className="happy-agent-usage__quota-percent"
-                                role="img"
-                            >
-                                {Math.round(percent)}%
-                            </span>
-                            <span className="happy-agent-usage__quota-reset">
-                                resets {formatReset(window.resetsAt)}
-                            </span>
-                        </span>
+                                <span className="font-normal text-muted-foreground">
+                                    {" "}
+                                    resets {formatReset(window.resetsAt)}
+                                </span>
+                            </ProgressLabel>
+                            <ProgressValue>
+                                {() => (
+                                    <span
+                                        className={
+                                            percent >= USAGE_CRITICAL_PERCENT
+                                                ? "text-destructive"
+                                                : undefined
+                                        }
+                                    >
+                                        {used}
+                                    </span>
+                                )}
+                            </ProgressValue>
+                        </Progress>
                     );
                 })
             )}
@@ -155,17 +219,18 @@ function QuotaRow(props: { quota: HappyAgentUsageQuota }) {
  * the side-panel tab or other surface that carries it, so it neither repeats
  * that title nor draws a second border inside the first one.
  *
- * A rate-limit window is drawn with the same grammar the provider-usage page
- * uses — name, measure, share, reset, in fixed columns, and monochrome until
- * the share is worth colouring — so the same limit read here and read there is
- * recognisably the same reading rather than two unrelated charts.
+ * Stock parts throughout: the per-model accounting is a Table where there is
+ * room for its six columns and an ItemGroup of one Item per model in the
+ * narrow side panel; each rate-limit window is a Progress laid out as the model
+ * picker draws one (name and reset, share, bar), whose share turns destructive
+ * once the window is nearly spent.
  */
 export function HappyAgentUsagePanel(props: HappyAgentUsagePanelProps) {
     const { contextGauge, usage } = props;
     const panel = props.placement === "panel";
     const content = (
         <section
-            className={["happy-agent-usage", props.className].filter(Boolean).join(" ")}
+            className={cn("flex w-full flex-col gap-4", props.className)}
             data-happy-desktop-ui="happy-agent-usage-panel"
             data-loading={props.loading ? "" : undefined}
             data-placement={panel ? "panel" : undefined}
@@ -173,82 +238,84 @@ export function HappyAgentUsagePanel(props: HappyAgentUsagePanelProps) {
             style={props.style}
         >
             {contextGauge ? (
-                <ContextBreakdown
-                    approximate={contextGauge.approximate}
-                    className="happy-agent-usage__context-breakdown"
-                    compactTokens={contextGauge.compactTokens}
-                    measured={contextGauge.measured}
-                    model={usage?.context?.modelId}
-                    totalTokens={contextGauge.totalTokens}
-                    usedTokens={contextGauge.usedTokens}
-                />
+                <>
+                    <ContextBreakdown
+                        approximate={contextGauge.approximate}
+                        compactTokens={contextGauge.compactTokens}
+                        measured={contextGauge.measured}
+                        model={usage?.context?.modelId}
+                        totalTokens={contextGauge.totalTokens}
+                        usedTokens={contextGauge.usedTokens}
+                    />
+                    <Separator />
+                </>
             ) : null}
             {props.error !== undefined ? (
-                <p
-                    className="happy-agent-usage__error"
-                    data-happy-desktop-ui="happy-agent-usage-error"
-                >
-                    {props.error}
-                </p>
+                <Alert data-happy-desktop-ui="happy-agent-usage-error" variant="destructive">
+                    <CircleAlertIcon />
+                    <AlertDescription>{props.error}</AlertDescription>
+                </Alert>
             ) : usage === undefined ? (
                 <p
-                    className="happy-agent-usage__empty"
+                    className="text-sm text-muted-foreground"
                     data-happy-desktop-ui="happy-agent-usage-empty"
                 >
                     Loading usage…
                 </p>
             ) : (
                 <>
-                    <div
-                        className="happy-agent-usage__totals"
-                        data-happy-desktop-ui="happy-agent-usage-totals"
-                    >
-                        <span className="happy-agent-usage__total">
-                            <span className="happy-agent-usage__total-value">
+                    <div className="flex gap-6" data-happy-desktop-ui="happy-agent-usage-totals">
+                        <div className="flex flex-col gap-0.5">
+                            <span className="text-2xl font-semibold tabular-nums">
                                 {formatTokens(usage.totalTokens)}
                             </span>
-                            <span className="happy-agent-usage__total-label">tokens</span>
-                        </span>
-                        <span className="happy-agent-usage__total">
-                            <span className="happy-agent-usage__total-value">
+                            <span className="text-xs text-muted-foreground">tokens</span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                            <span className="text-2xl font-semibold tabular-nums">
                                 {formatCost(usage.totalCost)}
                             </span>
-                            <span className="happy-agent-usage__total-label">cost</span>
-                        </span>
+                            <span className="text-xs text-muted-foreground">cost</span>
+                        </div>
                     </div>
 
-                    {usage.groups.length > 0 ? (
-                        <table
-                            className="happy-agent-usage__table"
-                            data-happy-desktop-ui="happy-agent-usage-table"
-                        >
-                            <thead>
-                                <tr>
-                                    <th scope="col">Model</th>
-                                    <th scope="col">In</th>
-                                    <th scope="col">Out</th>
-                                    <th scope="col">Cache</th>
-                                    <th scope="col">Total</th>
-                                    <th scope="col">Cost</th>
-                                </tr>
-                            </thead>
-                            <tbody>
+                    {usage.groups.length > 0 && panel ? (
+                        <ItemGroup data-happy-desktop-ui="happy-agent-usage-table">
+                            {usage.groups.map((group) => (
+                                <GroupItem
+                                    group={group}
+                                    key={`${group.providerId}:${group.modelId}`}
+                                />
+                            ))}
+                        </ItemGroup>
+                    ) : usage.groups.length > 0 ? (
+                        <Table data-happy-desktop-ui="happy-agent-usage-table">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Model</TableHead>
+                                    <TableHead className="text-right">In</TableHead>
+                                    <TableHead className="text-right">Out</TableHead>
+                                    <TableHead className="text-right">Cache</TableHead>
+                                    <TableHead className="text-right">Total</TableHead>
+                                    <TableHead className="text-right">Cost</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
                                 {usage.groups.map((group) => (
                                     <GroupRow
-                                        compact={panel}
                                         group={group}
                                         key={`${group.providerId}:${group.modelId}`}
                                     />
                                 ))}
-                            </tbody>
-                        </table>
+                            </TableBody>
+                        </Table>
                     ) : (
-                        <p className="happy-agent-usage__empty">No model usage yet.</p>
+                        <p className="text-sm text-muted-foreground">No model usage yet.</p>
                     )}
 
                     {usage.context && contextGauge === undefined ? (
                         <p
-                            className="happy-agent-usage__context"
+                            className="text-xs text-muted-foreground"
                             data-happy-desktop-ui="happy-agent-usage-context"
                         >
                             Context: {formatTokens(usage.context.totalTokens)} tokens
@@ -258,25 +325,31 @@ export function HappyAgentUsagePanel(props: HappyAgentUsagePanelProps) {
                     ) : null}
 
                     {usage.quotas.length > 0 ? (
-                        <div
-                            className="happy-agent-usage__quotas"
-                            data-happy-desktop-ui="happy-agent-usage-quotas"
-                        >
-                            {usage.quotas.map((quota) => (
-                                <QuotaRow key={quota.providerId} quota={quota} />
-                            ))}
-                        </div>
+                        <>
+                            <Separator />
+                            <div
+                                className="flex flex-col gap-6"
+                                data-happy-desktop-ui="happy-agent-usage-quotas"
+                            >
+                                {usage.quotas.map((quota) => (
+                                    <QuotaRow key={quota.providerId} quota={quota} />
+                                ))}
+                            </div>
+                        </>
                     ) : null}
                 </>
             )}
         </section>
     );
     return panel ? (
-        <div
-            className="happy-agent-usage-panel-scroll"
-            data-happy-desktop-ui="happy-agent-usage-panel-scroll"
-        >
-            <div className="happy-agent-usage-panel-scroll__content">{content}</div>
+        // The tab's whole height: a plain flex item whose one grid cell, sized
+        // minmax(0, 1fr) both ways, stretches the stock ScrollArea to it and
+        // keeps wide rows from widening it (Base UI pins the root's own
+        // position, so the area cannot be placed absolutely).
+        <div className="grid min-h-0 w-full flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
+            <ScrollArea data-happy-desktop-ui="happy-agent-usage-panel-scroll">
+                <div className="flex w-full flex-col px-2 py-3">{content}</div>
+            </ScrollArea>
         </div>
     ) : (
         content

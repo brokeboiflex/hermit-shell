@@ -21,9 +21,22 @@ export interface TypedTextProps {
 }
 
 /**
+ * The typing reveal, in stock utilities: the run masks itself to its own
+ * glyphs and paints none of its own ink, and a box of its colour slides in
+ * behind them from the left, one character step at a time (tw-animate-css's
+ * `animate-in` + `slide-in-from-left`, timed by `steps()`). The label keeps
+ * its natural box for the whole animation, so nothing around it lays out
+ * again while it types, and at rest the box covers the whole run.
+ */
+const TYPING_CLASS =
+    "relative [-webkit-text-fill-color:transparent] [mask-image:linear-gradient(black,black)] [-webkit-mask-clip:text] [mask-clip:text] before:pointer-events-none before:absolute before:inset-0 before:bg-current before:content-[''] before:animate-in before:slide-in-from-left before:animation-duration-[calc(var(--happy-typed-chars)*18ms)] before:ease-[steps(var(--happy-typed-chars),end)] motion-reduce:before:animate-none";
+
+/**
  * TypedText — a live label that retypes itself whenever its text changes: the
  * replacement is written out character by character in monospace, the way the
- * line it describes would have been typed by the terminal it came from.
+ * line it describes would have been typed by the terminal it came from. Every
+ * glyph is the same width, so an even split of the label into one step per
+ * character lands each step on a glyph boundary.
  *
  * The text a label arrives with is never typed, unless `typeInitial` asks for
  * it. Only text that replaced earlier text animates, so opening or reloading a
@@ -41,7 +54,12 @@ export function TypedText(props: TypedTextProps) {
     return (
         <span
             key={props.value}
-            className="happy-typed-text"
+            className={[
+                "happy-typed-text inline-block overflow-hidden align-bottom font-mono whitespace-nowrap",
+                shown.typed ? TYPING_CLASS : undefined,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui={props["data-happy-desktop-ui"]}
             data-testid={props["data-testid"]}
             data-typing={shown.typed ? "" : undefined}

@@ -1,15 +1,23 @@
-import { useId, type ReactNode } from "react";
+import { CircleCheckIcon, CircleIcon, SmartphoneIcon } from "lucide-react";
+import { Fragment, useId, type ReactNode } from "react";
 import type { BadgeVariant } from "./Badge";
 import { Banner } from "./Banner";
-import { HappyAgentSettingsStatus } from "./pages/settings/HappyAgentSettingsStatus";
-import { Box } from "./Box";
 import { Button } from "./Button";
-import { FormRow } from "./FormRow";
-import { IconTile, type IconTileTone } from "./IconTile";
+import { Badge } from "./components/ui/badge";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemMedia,
+    ItemSeparator,
+    ItemTitle,
+} from "./components/ui/item";
+import { Spinner } from "./components/ui/spinner";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
+import { HappyAgentSettingsStatus } from "./pages/settings/HappyAgentSettingsStatus";
 import { relativeTime } from "./relativeTime";
-import { Spinner } from "./Spinner";
 import {
     PairingActions,
     PairingCode,
@@ -18,7 +26,6 @@ import {
     PairingResult,
     pairingCountdown,
 } from "./MobilePairingParts";
-import { Ionicon, type IoniconName } from "./vectorIcons/VectorIcon";
 
 /** What a phone says it runs. Self-reported, so it is shown as a claim. */
 export type MobileDirectPlatform = "ios" | "android" | "other";
@@ -117,23 +124,6 @@ const PLATFORM_LABELS: Record<MobileDirectPlatform, string> = {
     other: "Phone",
 };
 
-const PLATFORM_GLYPHS: Record<MobileDirectPlatform, IoniconName> = {
-    ios: "logo-apple",
-    android: "logo-android",
-    other: "phone-portrait-outline",
-};
-
-/** A paired phone's tile hue, by the kind of phone it is. */
-const PLATFORM_TONES: Record<MobileDirectPlatform, IconTileTone> = {
-    ios: "gray",
-    android: "green",
-    other: "blue",
-};
-
-function PlatformIcon(props: { readonly platform: MobileDirectPlatform; readonly size: number }) {
-    return <Ionicon name={PLATFORM_GLYPHS[props.platform]} size={props.size} />;
-}
-
 export interface MobileDirectPairingPanelProps {
     readonly connector: MobileDirectConnectorState;
     /** The reference time the countdown is drawn against (epoch ms). */
@@ -152,6 +142,10 @@ export interface MobileDirectPairingPanelProps {
     readonly codeCountdown?: boolean;
     /** Drawn beside the code, under its countdown, while the code is on screen. */
     readonly codeAside?: ReactNode;
+    /** The copy link and countdown stand centred under the code, not beside it. */
+    readonly codeStacked?: boolean;
+    /** The column beside the code keeps one width (see `PairingCode`). */
+    readonly codeSideFixed?: boolean;
     /** `compact` fits the emoji step under a setup page's title line. */
     readonly density?: "regular" | "compact";
     readonly "data-testid"?: string;
@@ -175,8 +169,8 @@ export interface MobileDirectPairingPanelProps {
 export function MobileDirectPairingPanel(props: MobileDirectPairingPanelProps) {
     const blocked = props.unavailable !== undefined;
     return (
-        <Box
-            className="happy-mobile-direct-pairing"
+        <div
+            className="flex w-full flex-col items-center gap-3"
             data-happy-desktop-ui="mobile-direct-pairing"
             data-testid={props["data-testid"]}
         >
@@ -186,7 +180,7 @@ export function MobileDirectPairingPanel(props: MobileDirectPairingPanelProps) {
                 </Banner>
             ) : null}
             <DirectPairingBody {...props} blocked={blocked} />
-        </Box>
+        </div>
     );
 }
 
@@ -260,17 +254,17 @@ function DirectPairingBody(props: MobileDirectPairingPanelProps & { readonly blo
         case "waiting":
             if (pairing.device !== null)
                 return (
-                    <Box
-                        className="happy-mobile-direct-pairing__connected"
+                    <div
+                        className="flex flex-col items-center gap-3"
                         data-happy-desktop-ui="mobile-direct-pairing-connected"
                     >
                         <DeviceClaim device={pairing.device} />
-                        <Box className="happy-mobile-direct-pairing__waiting">
-                            <Spinner label="Verifying" size={16} />
-                            <span>Phone connected, verifying…</span>
-                        </Box>
+                        <p className="flex items-center gap-2 text-sm font-medium">
+                            <Spinner aria-label="Verifying" />
+                            Phone connected, verifying…
+                        </p>
                         <PairingCancel {...props} />
-                    </Box>
+                    </div>
                 );
             if (pairing.qr === null)
                 return (
@@ -286,7 +280,9 @@ function DirectPairingBody(props: MobileDirectPairingPanelProps & { readonly blo
                     expiresAt={pairing.expiresAt}
                     label="QR code to connect a phone directly"
                     now={props.now}
+                    sideFixed={props.codeSideFixed}
                     size={props.codeSize ?? 200}
+                    stacked={props.codeStacked}
                     testId="happy-mobile-direct"
                     {...(props.codeAside ? { aside: props.codeAside } : {})}
                 />
@@ -301,20 +297,20 @@ function DirectPairingBody(props: MobileDirectPairingPanelProps & { readonly blo
             // Without them it settles to one line, so the reply after it stays close.
             if (props.density === "compact")
                 return (
-                    <Box
-                        className="happy-mobile-direct-pairing__paired"
+                    <p
+                        className="flex items-center gap-2 text-sm"
                         data-happy-desktop-ui="mobile-direct-pairing-paired"
                     >
-                        <Ionicon name="checkmark-circle" size={18} />
+                        <CircleCheckIcon aria-hidden className="size-4 shrink-0" />
                         <span>
-                            <span className="happy-mobile-direct-pairing__paired-title">
+                            <span className="font-medium">
                                 {pairing.device?.name ?? "Your phone"} is paired
                             </span>
-                            <span className="happy-mobile-direct-pairing__paired-detail">
+                            <span className="text-muted-foreground">
                                 {" · It reaches this computer directly."}
                             </span>
                         </span>
-                    </Box>
+                    </p>
                 );
             return (
                 <PairingResult
@@ -401,7 +397,11 @@ function EmojiVerification(
     return (
         <div
             aria-labelledby={titleId}
-            className="happy-mobile-direct-pairing__verify"
+            className={
+                compact
+                    ? "flex max-w-110 flex-col items-center gap-2 text-center outline-none"
+                    : "flex max-w-110 flex-col items-center gap-3 text-center outline-none"
+            }
             data-density={compact ? "compact" : "regular"}
             data-happy-desktop-ui="mobile-direct-pairing-verify"
             ref={focusOnMount}
@@ -409,7 +409,7 @@ function EmojiVerification(
             tabIndex={-1}
         >
             {compact ? null : (
-                <h3 className="happy-mobile-pairing__title" id={titleId}>
+                <h3 className="text-base font-medium" id={titleId}>
                     Do the emoji match?
                 </h3>
             )}
@@ -418,19 +418,19 @@ function EmojiVerification(
                 <MobileDirectEmoji emoji={pairing.emoji} size={compact ? 48 : 64} />
             ) : null}
             {compact ? (
-                <p className="happy-mobile-direct-pairing__instruction" id={titleId}>
+                <p className="text-sm" id={titleId}>
                     Does your phone show the same four emoji, in this order?
                 </p>
             ) : (
-                <p className="happy-mobile-direct-pairing__instruction">
+                <p className="text-sm text-muted-foreground">
                     Check that your phone shows these four emoji in this order. If any differ,
                     choose Don&apos;t match.
                 </p>
             )}
             {props.paired ? (
                 // The progress row's own one line, so the answer under it stays put.
-                <Box
-                    className="happy-mobile-direct-pairing__progress"
+                <div
+                    className="flex flex-wrap items-center justify-center gap-2"
                     data-happy-desktop-ui="mobile-direct-pairing-progress"
                 >
                     <ConfirmationMark
@@ -438,38 +438,34 @@ function EmojiVerification(
                         label={`${pairing.device?.name ?? "Your phone"} is paired`}
                         plain
                     />
-                    <span className="happy-mobile-pairing__expiry">
+                    <span className="text-xs text-muted-foreground">
                         It reaches this computer directly.
                     </span>
-                </Box>
+                </div>
             ) : answered ? (
-                <Box
-                    className="happy-mobile-direct-pairing__progress"
+                <div
+                    className="flex flex-wrap items-center justify-center gap-2"
                     data-happy-desktop-ui="mobile-direct-pairing-progress"
                 >
-                    <span className="happy-mobile-direct-pairing__progress-note">
-                        <Spinner size={14} />
-                        Waiting for the phone to confirm…
-                    </span>
-                </Box>
+                    <WaitingForPhone />
+                </div>
             ) : (
-                <Box
-                    className="happy-mobile-direct-pairing__progress"
+                <div
+                    className="flex flex-wrap items-center justify-center gap-2"
                     data-happy-desktop-ui="mobile-direct-pairing-progress"
                 >
                     <ConfirmationMark confirmed={pairing.desktopConfirmed} label="This computer" />
                     <ConfirmationMark confirmed={pairing.mobileConfirmed} label="Phone" />
-                    <span className="happy-mobile-pairing__expiry">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                         Expires in {pairingCountdown(pairing.expiresAt, props.now)}
                     </span>
-                </Box>
+                </div>
             )}
             <PairingActions>
                 {answered ? (
                     <>
                         <Button
                             aria-pressed="true"
-                            className="happy-mobile-direct-pairing__chosen"
                             data-chosen=""
                             disabled
                             icon="check"
@@ -484,12 +480,7 @@ function EmojiVerification(
                     </>
                 ) : pairing.desktopConfirmed ? (
                     <>
-                        {waitingForPhone ? (
-                            <span className="happy-mobile-direct-pairing__progress-note">
-                                <Spinner size={14} />
-                                Waiting for the phone to confirm…
-                            </span>
-                        ) : null}
+                        {waitingForPhone ? <WaitingForPhone /> : null}
                         <Button
                             disabled={props.blocked || busy}
                             loading={props.cancelling}
@@ -532,7 +523,16 @@ function EmojiVerification(
     );
 }
 
-/** One screen's answer, in sentence case beside its mark. */
+function WaitingForPhone() {
+    return (
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Spinner />
+            Waiting for the phone to confirm…
+        </span>
+    );
+}
+
+/** One screen's answer, in sentence case: a stock Badge, checked once it is given. */
 function ConfirmationMark(props: {
     readonly confirmed: boolean;
     readonly label: string;
@@ -540,16 +540,20 @@ function ConfirmationMark(props: {
     readonly plain?: boolean;
 }) {
     return (
-        <span
-            className="happy-mobile-direct-pairing__mark"
+        <Badge
             data-confirmed={props.confirmed ? "" : undefined}
             data-happy-desktop-ui="mobile-direct-pairing-mark"
+            variant={props.confirmed ? "secondary" : "outline"}
         >
-            <Ionicon name={props.confirmed ? "checkmark-circle" : "ellipse-outline"} size={14} />
+            {props.confirmed ? (
+                <CircleCheckIcon data-icon="inline-start" />
+            ) : (
+                <CircleIcon data-icon="inline-start" />
+            )}
             {props.plain
                 ? props.label
                 : `${props.label}: ${props.confirmed ? "confirmed" : "not yet"}`}
-        </span>
+        </Badge>
     );
 }
 
@@ -565,16 +569,24 @@ export interface MobileDirectEmojiProps {
  * font size.
  */
 export function MobileDirectEmoji(props: MobileDirectEmojiProps) {
+    const small = props.size === 48;
     return (
         <ol
             aria-label={`Verification emoji: ${props.emoji.join(" ")}`}
-            className="happy-mobile-direct-emoji"
+            className="flex gap-2"
             data-happy-desktop-ui="mobile-direct-emoji"
             data-size={props.size ?? 64}
         >
             {props.emoji.map((glyph, index) => (
                 // A fixed sequence whose order is the content; a glyph may repeat.
-                <li className="happy-mobile-direct-emoji__slot" key={index}>
+                <li
+                    className={
+                        small
+                            ? "flex size-12 flex-none items-center justify-center rounded-lg border bg-background font-(family-name:--happy-font-emoji) text-[30px] leading-none"
+                            : "flex size-16 flex-none items-center justify-center rounded-lg border bg-background font-(family-name:--happy-font-emoji) text-[40px] leading-none"
+                    }
+                    key={index}
+                >
                     {glyph}
                 </li>
             ))}
@@ -585,22 +597,18 @@ export function MobileDirectEmoji(props: MobileDirectEmojiProps) {
 /** The phone's own name and platform, presented as what it says about itself. */
 function DeviceClaim(props: { readonly device: MobileDirectDeviceClaim }) {
     return (
-        <Box
-            className="happy-mobile-direct-pairing__device"
+        <div
+            className="flex max-w-full min-w-0 items-center gap-2 text-sm"
             data-happy-desktop-ui="mobile-direct-pairing-device"
         >
-            <span className="happy-mobile-direct-pairing__device-icon">
-                <PlatformIcon platform={props.device.platform} size={16} />
-            </span>
-            <span className="happy-mobile-direct-pairing__device-text">
-                <span className="happy-mobile-direct-pairing__device-name">
-                    “{props.device.name}”
-                </span>
-                <span className="happy-mobile-direct-pairing__device-claim">
+            <SmartphoneIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <span className="flex min-w-0 items-baseline gap-1.5">
+                <span className="truncate font-medium">“{props.device.name}”</span>
+                <span className="flex-none text-muted-foreground">
                     says it is {PLATFORM_NAMES[props.device.platform]}
                 </span>
             </span>
-        </Box>
+        </div>
     );
 }
 
@@ -704,12 +712,20 @@ export interface MobileDirectConnectionSectionProps {
     onErrorAssist?(): void;
     /** The Chief of Staff bot's live name. Defaults to "Chief of Staff". */
     readonly chiefOfStaffName?: string;
+    /**
+     * The rows follow others in the same ItemGroup, so each starts with an
+     * ItemSeparator. False where the section's rows are the first in their
+     * group. Defaults to true.
+     */
+    readonly separated?: boolean;
 }
 
 /**
  * C-298b MobileDirectConnectionSection — the phones paired directly, each
  * removable after a confirmation, and the connection's state only when it
- * failed or cannot be read.
+ * failed or cannot be read. Its rows are stock Items for the ItemGroup of the
+ * Mobile access card: the troubled connection with a Badge, then each phone
+ * with its ghost Remove.
  */
 export function MobileDirectConnectionSection(props: MobileDirectConnectionSectionProps) {
     const { connector } = props;
@@ -745,67 +761,71 @@ export function MobileDirectConnectionSection(props: MobileDirectConnectionSecti
         connector.kind === "read-failed" ||
         connector.kind === "unsupported" ||
         (connector.kind === "ready" && connector.connector.status === "failed");
+    // Nothing to show is no box at all: an empty child would still take the
+    // gap of the FieldGroup it sits in and leave a blank band under the card.
+    if (!troubled && devices.length === 0 && !(props.removal && removing)) return null;
+    const separated = props.separated !== false;
     return (
-        <Box className="happy-mobile-direct-section" data-happy-desktop-ui="mobile-direct-section">
+        <>
             {troubled ? (
-                <FormRow
-                    control={
-                        <Box className="happy-mobile-direct-section__status-control">
+                <>
+                    {separated ? <ItemSeparator /> : null}
+                    <Item data-happy-desktop-ui="mobile-direct-section" role="listitem">
+                        <ItemMedia variant="icon">
+                            <SmartphoneIcon />
+                        </ItemMedia>
+                        <ItemContent className="min-w-56">
+                            <ItemTitle>Direct connection</ItemTitle>
+                            {state.description || failure ? (
+                                <ItemDescription>
+                                    {[state.description, failure].filter(Boolean).join(" ")}
+                                </ItemDescription>
+                            ) : null}
+                        </ItemContent>
+                        <ItemActions>
                             {failure && props.onErrorAssist ? (
                                 <Button onClick={props.onErrorAssist} size="small" variant="ghost">
                                     Ask {props.chiefOfStaffName ?? "Chief of Staff"}
                                 </Button>
                             ) : null}
                             <HappyAgentSettingsStatus label={state.label} variant={state.variant} />
-                        </Box>
-                    }
-                    {...(state.description || failure
-                        ? { description: [state.description, failure].filter(Boolean).join(" ") }
-                        : {})}
-                    icon={<IconTile icon="mobile" tone="indigo" />}
-                    label="Direct connection"
-                />
+                        </ItemActions>
+                    </Item>
+                </>
             ) : null}
-            {connector.kind === "ready" ? (
-                devices.length === 0 ? null : (
-                    <ul
-                        aria-label="Phones paired directly"
-                        className="happy-mobile-direct-section__devices"
+            {devices.map((device, index) => (
+                <Fragment key={device.id}>
+                    {separated || troubled || index > 0 ? <ItemSeparator /> : null}
+                    <Item
+                        aria-label={device.name}
+                        data-happy-desktop-ui="mobile-direct-device"
+                        role="listitem"
                     >
-                        {devices.map((device) => (
-                            <li
-                                className="happy-mobile-direct-device"
-                                data-happy-desktop-ui="mobile-direct-device"
-                                key={device.id}
+                        <ItemMedia variant="icon">
+                            <SmartphoneIcon />
+                        </ItemMedia>
+                        <ItemContent className="min-w-56">
+                            <ItemTitle>{device.name}</ItemTitle>
+                            <ItemDescription>
+                                Direct · {PLATFORM_LABELS[device.platform]} · Paired{" "}
+                                {pairedDate(device.createdAt)} · Last seen{" "}
+                                {relativeTime(device.lastSeenAt, props.now)}
+                            </ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                            <Button
+                                aria-label={`Remove ${device.name}`}
+                                disabled={props.unavailable !== undefined}
+                                onClick={() => props.onDeviceRemoveRequest(device.id)}
+                                size="small"
+                                variant="ghost"
                             >
-                                <IconTile
-                                    ionicon={PLATFORM_GLYPHS[device.platform]}
-                                    tone={PLATFORM_TONES[device.platform]}
-                                />
-                                <span className="happy-mobile-direct-device__text">
-                                    <span className="happy-mobile-direct-device__name">
-                                        {device.name}
-                                    </span>
-                                    <span className="happy-mobile-direct-device__detail">
-                                        Direct · {PLATFORM_LABELS[device.platform]} · Paired{" "}
-                                        {pairedDate(device.createdAt)} · Last seen{" "}
-                                        {relativeTime(device.lastSeenAt, props.now)}
-                                    </span>
-                                </span>
-                                <Button
-                                    aria-label={`Remove ${device.name}`}
-                                    disabled={props.unavailable !== undefined}
-                                    onClick={() => props.onDeviceRemoveRequest(device.id)}
-                                    size="small"
-                                    variant="ghost"
-                                >
-                                    Remove
-                                </Button>
-                            </li>
-                        ))}
-                    </ul>
-                )
-            ) : null}
+                                Remove
+                            </Button>
+                        </ItemActions>
+                    </Item>
+                </Fragment>
+            ))}
             {props.removal && removing ? (
                 <MobileDirectRemoveConfirmation
                     device={removing}
@@ -814,7 +834,7 @@ export function MobileDirectConnectionSection(props: MobileDirectConnectionSecti
                     onConfirm={props.onDeviceRemoveConfirm}
                 />
             ) : null}
-        </Box>
+        </>
     );
 }
 
@@ -835,10 +855,9 @@ export function MobileDirectRemoveConfirmation(props: MobileDirectRemoveConfirma
     return (
         <ModalOverlay onDismiss={cancel}>
             <Modal
-                className="happy-mobile-direct-remove"
                 data-testid="happy-mobile-direct-remove"
                 footer={
-                    <Box className="happy-mobile-direct-remove__actions">
+                    <>
                         <Button
                             disabled={props.removal.pending}
                             onClick={props.onCancel}
@@ -853,7 +872,7 @@ export function MobileDirectRemoveConfirmation(props: MobileDirectRemoveConfirma
                         >
                             {props.removal.pending ? "Removing…" : "Remove"}
                         </Button>
-                    </Box>
+                    </>
                 }
                 icon="unlink"
                 onClose={cancel}
@@ -861,17 +880,17 @@ export function MobileDirectRemoveConfirmation(props: MobileDirectRemoveConfirma
                 title={`Remove “${props.device.name}”?`}
                 tone="danger"
             >
-                <Box className="happy-mobile-direct-remove__body">
+                <div className="flex flex-col gap-3 text-sm">
                     {props.removal.error ? (
                         <Banner tone="danger" title="Couldn't remove this phone">
                             {props.removal.error}
                         </Banner>
                     ) : null}
-                    <p className="happy-mobile-direct-remove__lead">
+                    <p>
                         This phone can no longer reach this computer directly. Anything it has open
                         stops now. To use it again, pair it again.
                     </p>
-                </Box>
+                </div>
             </Modal>
         </ModalOverlay>
     );

@@ -1,15 +1,19 @@
 import { partitionComponentProps } from "./componentProps";
-import { type CSSProperties, type HTMLAttributes } from "react";
+import { use, type CSSProperties, type HTMLAttributes } from "react";
+import { happyLogoBlackUrl, happyLogoWhiteUrl } from "./assets";
 import { AvatarPlaceholder } from "./AvatarPlaceholder";
+import {
+    Avatar as ShadcnAvatar,
+    AvatarBadge,
+    AvatarFallback,
+    AvatarImage,
+} from "./components/ui/avatar";
 import { Icon, type IconName } from "./Icon";
+import { ThemeSchemeContext } from "./ThemeScope";
 export type AvatarSize = "xs" | "sm" | "md" | "lg";
 export type AvatarType = "human" | "agent";
 export type ToneName = "violet" | "ember" | "mint" | "ocean" | "rose" | "amber" | "slate" | "brand";
-/**
- * The hue of a glyph mark's soft tile: the glyph in the hue, on the same hue
- * very light. One hue per kind of thing, as the phone's home list draws its
- * rows' marks.
- */
+/** @deprecated Ignored: a glyph mark draws on the stock AvatarFallback. */
 export type AvatarTint = "blue" | "green" | "orange" | "indigo" | "purple" | "red" | "teal";
 export type AvatarProps = Omit<HTMLAttributes<HTMLSpanElement>, "style"> & {
     /**
@@ -32,19 +36,32 @@ export type AvatarProps = Omit<HTMLAttributes<HTMLSpanElement>, "style"> & {
      */
     placeholderSeed?: string;
     size?: AvatarSize;
+    /** Layout placement only (margin, position). */
     style?: CSSProperties;
-    /**
-     * Draws an `icon` mark as a coloured glyph on a softly tinted tile instead
-     * of the neutral chip. A picture or a placeholder ignores it.
-     */
+    /** @deprecated Ignored: a glyph mark draws on the stock AvatarFallback. */
     tint?: AvatarTint;
+    /** @deprecated Ignored: initials draw on the stock AvatarFallback. */
     tone?: ToneName;
+    /** Who the avatar stands for. Both draw as shadcn's stock circle. */
     type?: AvatarType;
 };
-/** Glyph size per avatar box, leaving the tile's ink inset on every size. */
-const iconSize = { xs: 12, sm: 16, md: 18, lg: 20 } as const satisfies Record<AvatarSize, number>;
-/** Each size's box in CSS pixels, as avatar.css draws it. */
-const boxSize = { xs: 20, sm: 28, md: 36, lg: 44 } as const satisfies Record<AvatarSize, number>;
+/** Happy's four sizes on shadcn's three stock Avatar sizes (24 / 32 / 40). */
+const stockSize = {
+    xs: "sm",
+    sm: "sm",
+    md: "default",
+    lg: "lg",
+} as const;
+/** The square a placeholder fills, in CSS pixels, per stock size. */
+const placeholderSide = { xs: 24, sm: 24, md: 32, lg: 40 } as const satisfies Record<
+    AvatarSize,
+    number
+>;
+/**
+ * C-004 Avatar — shadcn/ui's stock Avatar: AvatarImage over AvatarFallback,
+ * with AvatarBadge for presence. Without a picture the mark wears the
+ * placeholder its seed picks, a glyph, or the initials on the stock fallback.
+ */
 export function Avatar(props: AvatarProps) {
     const [local, rest] = partitionComponentProps(props, [
         "children",
@@ -61,64 +78,62 @@ export function Avatar(props: AvatarProps) {
         "tone",
         "type",
     ]);
-    const size = () => local.size ?? "md";
-    const type = () => local.type ?? "human";
-    const tone = () => local.tone ?? "slate";
+    const size = local.size ?? "md";
+    const scheme = use(ThemeSchemeContext);
+    // The brand mark is drawn in a black and a white file; the scheme picks one.
+    const imageUrl =
+        local.imageTheme === "brand" && local.imageUrl
+            ? scheme === "dark"
+                ? happyLogoWhiteUrl
+                : happyLogoBlackUrl
+            : local.imageUrl;
     const placeholder =
         !local.imageUrl && !local.icon && local.placeholderSeed !== undefined
             ? local.placeholderSeed
             : undefined;
     return (
-        <span
+        <ShadcnAvatar
             {...rest}
-            className={["happy-avatar", local.className].filter(Boolean).join(" ")}
-            data-image={local.imageUrl ? "" : undefined}
-            data-image-theme={local.imageTheme}
-            data-placeholder={placeholder === undefined ? undefined : ""}
-            data-happy-desktop-ui="avatar"
-            data-size={size()}
-            data-tint={!local.imageUrl && local.icon ? local.tint : undefined}
-            data-tone={tone()}
-            data-type={type()}
-            style={local.style}
-            role={props["aria-label"] ? "img" : undefined}
             aria-hidden={props["aria-label"] ? undefined : "true"}
+            className={local.className}
+            data-happy-desktop-ui="avatar"
+            data-type={local.type ?? "human"}
+            role={props["aria-label"] ? "img" : undefined}
+            size={stockSize[size]}
+            style={local.style}
         >
-            {local.imageUrl ? (
-                <img
-                    className={[
-                        "happy-avatar__image",
-                        local.imageTheme === "brand" ? "happy-brand-logo" : undefined,
-                    ]
-                        .filter(Boolean)
-                        .join(" ")}
-                    data-happy-desktop-ui="avatar-image"
-                    src={local.imageUrl}
-                    alt=""
-                    draggable={false}
-                />
+            {imageUrl ? (
+                <>
+                    <AvatarImage
+                        alt=""
+                        data-happy-desktop-ui="avatar-image"
+                        draggable={false}
+                        src={imageUrl}
+                    />
+                    <AvatarFallback data-happy-desktop-ui="avatar-initials">
+                        {local.initials}
+                    </AvatarFallback>
+                </>
             ) : local.icon ? (
-                <span className="happy-avatar__glyph" data-happy-desktop-ui="avatar-glyph">
-                    <Icon name={local.icon} size={iconSize[size()]} />
-                </span>
+                <AvatarFallback data-happy-desktop-ui="avatar-glyph">
+                    <Icon name={local.icon} />
+                </AvatarFallback>
             ) : placeholder !== undefined ? (
+                // A picture of its own, not a shadcn part: it takes the classes
+                // the stock AvatarImage gives a picture in this box.
                 <AvatarPlaceholder
-                    className="happy-avatar__placeholder"
+                    className="aspect-square size-full rounded-full object-cover"
                     seed={placeholder}
-                    side={boxSize[size()]}
+                    side={placeholderSide[size]}
                 />
             ) : (
-                <span className="happy-avatar__initials" data-happy-desktop-ui="avatar-initials">
+                <AvatarFallback data-happy-desktop-ui="avatar-initials">
                     {local.initials}
-                </span>
+                </AvatarFallback>
             )}
-            {local.online && (
-                <span
-                    className="happy-avatar__presence"
-                    data-happy-desktop-ui="avatar-presence"
-                    aria-hidden="true"
-                />
-            )}
-        </span>
+            {local.online ? (
+                <AvatarBadge aria-hidden="true" data-happy-desktop-ui="avatar-presence" />
+            ) : null}
+        </ShadcnAvatar>
     );
 }

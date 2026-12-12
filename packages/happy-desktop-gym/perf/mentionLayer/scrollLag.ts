@@ -64,7 +64,7 @@ for (const scale of [1, 1.5, 2]) {
         document.querySelector("[data-mention-bench]")!.setAttribute("data-align", "both"),
     );
     // The visible scrollport: the textarea, or the wrapper the mention layer shares with it.
-    const scroller = page.locator(".happy-composer__mention-scroller");
+    const scroller = page.locator('[data-happy-desktop-ui="composer-input"]');
     const box = (await ((await scroller.count()) > 0 ? scroller : textarea).boundingBox())!;
     const clip = { x: box.x, y: box.y, width: box.width, height: box.height };
     const session = await context.newCDPSession(page);

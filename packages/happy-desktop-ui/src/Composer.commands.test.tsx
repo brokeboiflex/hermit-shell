@@ -3,12 +3,8 @@ import { composerStoreCreate } from "happy-desktop-state";
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/button.css";
-import "./styles/command-picker.css";
-import "./styles/composer.css";
-import "./styles/composer-panel.css";
+import "./styles.css";
 import "./styles/conversation.css";
-import "./styles/icon.css";
 import { Composer } from "./Composer";
 import type { CommandPickerItem } from "./CommandPicker";
 import { ComposerPanel } from "./ComposerPanel";
@@ -51,15 +47,22 @@ it("dismisses slash autocomplete as soon as its suggestion is accepted", async (
         .element as HTMLTextAreaElement;
     await userEvent.click(textarea);
     await userEvent.type(textarea, "/ag");
-    expect(view.container.querySelector('[data-happy-desktop-ui="command-picker"]')).not.toBeNull();
+    // The suggestion hangs from the draft in the stock Combobox's portal.
+    const row = () =>
+        textarea.getAttribute("aria-expanded") === "true"
+            ? document
+                  .getElementById(textarea.getAttribute("aria-controls") ?? "")
+                  ?.querySelector<HTMLElement>('[data-happy-desktop-ui="command-picker-row"]')
+            : null;
+    await expect.poll(row).not.toBeNull();
+    expect(row()!.getAttribute("data-command-id")).toBe("agents");
 
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="command-picker-row"]').element as HTMLButtonElement,
-    );
+    await userEvent.click(row()!);
 
     expect(view.$('[data-testid="selected-command"]').element.textContent).toBe("agents");
     expect(textarea.value).toBe("");
-    expect(view.container.querySelector('[data-happy-desktop-ui="command-picker"]')).toBeNull();
+    await expect.poll(row).toBeNull();
+    expect(textarea.getAttribute("aria-expanded")).not.toBe("true");
     expect(document.activeElement).toBe(textarea);
 }, 120_000);
 

@@ -103,8 +103,8 @@ function frame(children: ReactNode, height: number, width: number, screen: strin
         <div
             data-screen={screen}
             style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 borderRadius: "10px",
                 display: "flex",
                 height: `${height}px`,

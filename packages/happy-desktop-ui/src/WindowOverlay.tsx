@@ -58,7 +58,7 @@ export function WindowOverlay(props: { children: ReactNode }) {
     return createPortal(
         retained ? (
             <div
-                className="happy-retained-views__overlay"
+                className="contents"
                 data-happy-desktop-ui="retained-view-overlay"
                 ref={retainedOverlayFrame}
             >
@@ -79,11 +79,7 @@ export function WindowCover(props: { children: ReactNode }) {
     const host = useContext(WindowCoverHostContext);
     if (host === null) return <WindowOverlay>{props.children}</WindowOverlay>;
     return createPortal(
-        <div
-            className="happy-window-cover"
-            data-happy-desktop-ui="window-cover"
-            ref={retainedOverlayFrame}
-        >
+        <div className="contents" data-happy-desktop-ui="window-cover" ref={retainedOverlayFrame}>
             {props.children}
         </div>,
         host,

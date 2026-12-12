@@ -1,6 +1,13 @@
 import { partitionComponentProps } from "./componentProps";
 import { useId, type CSSProperties } from "react";
-import { Checkbox } from "./Checkbox";
+import { Checkbox } from "./components/ui/checkbox";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldGroup,
+    FieldLabel,
+} from "./components/ui/field";
 export type PermissionChecklistOption = {
     id: string;
     /** Short human name of the capability, e.g. "Write files". */
@@ -19,8 +26,9 @@ export type PermissionChecklistProps = {
     disabled?: boolean;
 };
 /**
- * C-067 PermissionChecklist — a closed allow-list editor: one 18px Checkbox per
- * capability with its name and a muted one-line description. Fully controlled —
+ * C-067 PermissionChecklist — a closed allow-list editor, as the field example's
+ * checkbox fields: one stock Checkbox per capability beside its FieldLabel and
+ * a muted FieldDescription. Fully controlled —
  * the selection and every toggle flow through props, so the same checklist edits
  * a role's grants, a member's direct grants, or renders read-only when disabled.
  * Rows keep stable DOM identity per option id so focus survives store updates.
@@ -37,50 +45,42 @@ export function PermissionChecklist(props: PermissionChecklistProps) {
     const prefix = useId();
     const checked = (id: string) => local.selected.includes(id);
     return (
-        <div
+        <FieldGroup
             {...rest}
-            className={["happy-permission-checklist", local.className].filter(Boolean).join(" ")}
+            className={local.className}
             data-happy-desktop-ui="permission-checklist"
             style={local.style}
         >
             {local.options.map((option) => (
-                <div
-                    className="happy-permission-checklist__row"
+                <Field
                     data-checked={checked(option.id) ? "" : undefined}
+                    data-disabled={local.disabled ? true : undefined}
                     data-happy-desktop-ui="permission-row"
                     data-permission-id={option.id}
                     key={option.id}
+                    orientation="horizontal"
                 >
                     <Checkbox
-                        aria-label={option.label}
                         checked={checked(option.id)}
-                        className="happy-permission-checklist__checkbox"
                         disabled={local.disabled}
                         id={`${prefix}-${option.id}`}
-                        onChange={(value) => local.onToggle?.(option.id, value)}
+                        onCheckedChange={(value) => local.onToggle?.(option.id, value)}
                     />
-                    <label
-                        className="happy-permission-checklist__text"
-                        data-happy-desktop-ui="permission-text"
-                        htmlFor={`${prefix}-${option.id}`}
-                    >
-                        <span
-                            className="happy-permission-checklist__label"
+                    <FieldContent data-happy-desktop-ui="permission-text">
+                        <FieldLabel
                             data-happy-desktop-ui="permission-label"
+                            htmlFor={`${prefix}-${option.id}`}
                         >
                             {option.label}
-                        </span>
+                        </FieldLabel>
                         {option.description ? (
-                            <span
-                                className="happy-permission-checklist__description"
-                                data-happy-desktop-ui="permission-description"
-                            >
+                            <FieldDescription data-happy-desktop-ui="permission-description">
                                 {option.description}
-                            </span>
+                            </FieldDescription>
                         ) : null}
-                    </label>
-                </div>
+                    </FieldContent>
+                </Field>
             ))}
-        </div>
+        </FieldGroup>
     );
 }

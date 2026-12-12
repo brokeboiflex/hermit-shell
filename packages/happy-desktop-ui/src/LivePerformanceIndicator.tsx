@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Table, TableBody, TableCell, TableRow } from "./components/ui/table";
 
 /** The small, renderer-local diagnostic sample shown in an explicit debug window. */
 export interface LivePerformanceSnapshot {
@@ -48,9 +49,11 @@ function performanceLabel(snapshot: LivePerformanceSnapshot): string {
 }
 
 /**
- * A quiet readout for the development panel. It subscribes to one external
- * sampler and never opens a product-state subscription or announces each
- * one-second change to assistive technology.
+ * A quiet readout for the development panel: shadcn's Table as its demo draws
+ * one, the metric's name in a font-medium cell and its value right-aligned in
+ * the next, so a changing number keeps one column. It subscribes to one
+ * external sampler, never opens a product-state subscription, and does not
+ * announce each one-second change to assistive technology.
  */
 export function LivePerformanceIndicator(props: { store: LivePerformanceStore }) {
     const snapshot = useSyncExternalStore(props.store.subscribe, props.store.get, props.store.get);
@@ -65,63 +68,49 @@ export function LivePerformanceIndicator(props: { store: LivePerformanceStore })
                       : ` / ${bytesShort(snapshot.jsHeapLimitBytes)}`
               }`;
     const longest = snapshot.longestFrameMs === undefined ? "—" : `${snapshot.longestFrameMs} ms`;
+    const rows: readonly { id: string; name: string; value: string | number }[] = [
+        { id: "fps", name: "FPS", value: fps },
+        { id: "heap", name: "JS heap", value: heap },
+        { id: "longest", name: "Longest frame", value: longest },
+        { id: "dropped", name: "Dropped", value: snapshot.droppedFrames },
+    ];
     return (
         <div
             aria-label={label}
-            className="happy-live-performance"
+            className="tabular-nums"
             data-happy-desktop-ui="live-performance"
             role="group"
             title={label}
         >
-            <span
-                className="happy-live-performance__metric"
-                data-happy-desktop-ui="live-performance-fps-label"
-            >
-                FPS
-            </span>
-            <span
-                className="happy-live-performance__value"
-                data-happy-desktop-ui="live-performance-fps"
-            >
-                {fps}
-            </span>
-            <span
-                className="happy-live-performance__metric"
-                data-happy-desktop-ui="live-performance-heap-label"
-            >
-                JS heap
-            </span>
-            <span
-                className="happy-live-performance__value"
-                data-happy-desktop-ui="live-performance-heap"
-            >
-                {heap}
-            </span>
-            <span
-                className="happy-live-performance__metric"
-                data-happy-desktop-ui="live-performance-longest-label"
-            >
-                Longest frame
-            </span>
-            <span
-                className="happy-live-performance__value"
-                data-happy-desktop-ui="live-performance-longest"
-            >
-                {longest}
-            </span>
-            <span
-                className="happy-live-performance__metric"
-                data-happy-desktop-ui="live-performance-dropped-label"
-            >
-                Dropped
-            </span>
-            <span
-                className="happy-live-performance__value"
-                data-dropped={snapshot.droppedFrames > 0 ? "true" : undefined}
-                data-happy-desktop-ui="live-performance-dropped"
-            >
-                {snapshot.droppedFrames}
-            </span>
+            <Table>
+                <TableBody>
+                    {rows.map((row) => (
+                        <TableRow key={row.id}>
+                            <TableCell
+                                className="font-medium"
+                                data-happy-desktop-ui={`live-performance-${row.id}-label`}
+                            >
+                                {row.name}
+                            </TableCell>
+                            <TableCell
+                                className="text-right"
+                                data-dropped={
+                                    row.id === "dropped" && snapshot.droppedFrames > 0
+                                        ? "true"
+                                        : undefined
+                                }
+                                data-happy-desktop-ui={`live-performance-${row.id}`}
+                            >
+                                {row.id === "dropped" && snapshot.droppedFrames > 0 ? (
+                                    <span className="text-destructive">{row.value}</span>
+                                ) : (
+                                    row.value
+                                )}
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
         </div>
     );
 }

@@ -45,17 +45,24 @@ import {
     messageReferencesSignature,
     type MessageReferences,
 } from "./messageReferences";
-import {
-    MESSAGE_PLAIN_FOLD_LABELS,
-    messageBodyFormat,
-    type MessageBodyFormat,
-} from "./messagePlainText";
+import { messageBodyFormat, type MessageBodyFormat } from "./messagePlainText";
 import {
     INLINE_PAGE_TITLE_HEIGHT,
     inlinePageHeight,
     type InlinePageGeometry,
 } from "./inlinePageFit";
 import { SYSTEM_NOTIFICATION_HEIGHT } from "./systemNotification";
+import {
+    APPROVAL_CARD_ACTION_ROW,
+    APPROVAL_CARD_BADGE_CHROME,
+    APPROVAL_CARD_DETAILS,
+    APPROVAL_CARD_FOOTER,
+    APPROVAL_CARD_HEADER_GAP,
+    APPROVAL_CARD_MAX_WIDTH,
+    APPROVAL_CARD_REASON_LINE,
+    APPROVAL_CARD_SECTION_GAP,
+    APPROVAL_CARD_TITLE_LINE,
+} from "./ApprovalCard";
 import { agentTraceMetaStats, agentTraceMetaTitle } from "./agentTraceMeta";
 import { conversationErrorTitle } from "./conversationErrorTitle";
 import { conversationErrorAssistanceText } from "./conversationErrorAssistanceText";
@@ -88,8 +95,16 @@ import {
     type MessageInlineLayouts,
 } from "./conversationInlineLayouts";
 import { AGENT_WORKING_STATUS_ROW_HEIGHT } from "./AgentWorkingStatus";
+import { RESULT_CARD_HEIGHT } from "./ResultCard";
+import { FILE_ATTACHMENT_CHAT_HEIGHT } from "./FileAttachment";
 import { HAPPY_AGENT_ACTIVITY_CONTROL_TRANSCRIPT_HEIGHT } from "./HappyAgentActivityControl";
 
+/**
+ * A footer that opens its own group is a leading agent Message: its 16px top
+ * inset, the stock MessageHeader's 16px line, MessageContent's `gap-2.5` under
+ * it, then the 32px status line.
+ */
+const WORKING_STATUS_GROUP_HEIGHT = 16 + 16 + 10 + 32;
 /** The same footer geometry for the live row and the room a queued turn will need. */
 export function conversationWorkingStatusHeight(input: {
     readonly visible: boolean;
@@ -100,7 +115,7 @@ export function conversationWorkingStatusHeight(input: {
     return Math.max(
         input.visible
             ? input.startsGroup
-                ? 68
+                ? WORKING_STATUS_GROUP_HEIGHT
                 : input.closesMessage
                   ? 32
                   : AGENT_WORKING_STATUS_ROW_HEIGHT
@@ -124,8 +139,8 @@ export function conversationWorkingStatusHeight(input: {
  * A kind that deliberately has no detailed model returns `undefined` and takes
  * the list's fixed fallback height.
  *
- * Every constant mirrors `styles/message.css`, `styles/conversation.css`,
- * `styles/chat-conversation.css`, and `styles/agent-activity-row.css`. They are
+ * Every constant mirrors `styles/message.css`, `styles/conversation.css` and the
+ * Tailwind geometry of the stock compositions the rows render. They are
  * duplicated deliberately: reading them from the cascade needs the element this
  * module exists to avoid mounting. A change to that CSS must be made here too.
  */
@@ -194,7 +209,7 @@ const FAILURE_ROW_INERT: ConversationFailureRowContext = {
     actions: { retry: false, newChat: false, switch: false },
 };
 function smallButtonWidth(label: string, cache: MessageTextLayoutCache | undefined): number {
-    return controlLabelNaturalWidth(label, 12, 700, 0.12, cache) + SMALL_BUTTON_CHROME;
+    return controlLabelNaturalWidth(label, 12.8, 500, 0, cache) + SMALL_BUTTON_CHROME;
 }
 type CachedRowHeight = { readonly value: number | undefined };
 type Dictionary<T> = Record<string, T | undefined>;
@@ -331,10 +346,17 @@ export function conversationReferencesSignature(
  * neither does its text measure.
  */
 export const CONTENT_MEASURE = 880;
-/** Vertical chrome around a message body, by author treatment and grouping. */
+/**
+ * Vertical chrome around a message body, by author treatment and grouping: the
+ * row padding (`message.css`, and the conversation's own overrides), the stock
+ * `MessageHeader` line (16px) and `MessageContent`'s `gap-2.5` under it on a
+ * leading row, and the stock `BubbleContent` around the body — `py-2` and its
+ * 1px border above and below (18px), or only that border on the ghost bubble
+ * an agent's text sits in (2px).
+ */
 const MESSAGE_CHROME = {
-    conversation: { agent: [57, 4], incoming: [77, 28], own: [52, 28] },
-    chat: { agent: [41, 16], incoming: [77, 28], own: [52, 28] },
+    conversation: { agent: [60, 6], incoming: [76, 26], own: [50, 26] },
+    chat: { agent: [44, 18], incoming: [76, 26], own: [50, 26] },
 } as const;
 /**
  * `.happy-conversation__resumed` raises an agent row's top padding to 8px when
@@ -359,7 +381,7 @@ const CONVERSATION_AGENT_PADDING_BOTTOM = { leading: 16, grouped: 2 } as const;
  * 16px. Only the bottom edge changes.
  */
 const OWN_PADDING_BOTTOM = { leading: 16, grouped: 4 } as const;
-/** Horizontal chrome: row padding, then the 76% bubble cap, then bubble padding. */
+/** Horizontal chrome: row padding, then the stock Bubble's 80% cap, then BubbleContent's `px-3` and 1px border. */
 const AGENT_INSET = 94;
 /** CSS rounds each padding edge separately at native zoom. */
 function agentInset(): number {
@@ -367,8 +389,10 @@ function agentInset(): number {
 }
 const INCOMING_INSET = 50;
 const OWN_INSET = 48;
-const BUBBLE_CAP = 0.76;
-const BUBBLE_PADDING = 24;
+const BUBBLE_CAP = 0.8;
+const BUBBLE_PADDING = 26;
+/** The ghost bubble an agent's text sits in keeps BubbleContent's 1px border on either side. */
+const AGENT_BUBBLE_BORDER = 2;
 /** The transparent-until-hover time that shares an own message's bubble line. */
 const ASIDE_TIME_GAP = 8;
 /** Inline grouped-message metadata: NBSP plus `.happy-message__hover-meta` padding. */
@@ -377,24 +401,41 @@ const GROUPED_TRAILING_META_PADDING = 8;
 const GROUPED_TRAILING_META_GAPS = 12;
 /** Two-pixel dot separating a trace accessory from the timestamp. */
 const GROUPED_TRAILING_META_SEPARATOR = 2;
-/** Gaps around the optional two-pixel separator inside trace metadata. */
-const TRACE_META_GAPS = 12;
+/**
+ * The trace control on a meta line is a stock ghost `xs` Button whose negative
+ * margins cancel its padding and border, so it is as wide as its 12px medium
+ * label, plus the Button's two `gap-1` gaps around the two-pixel separator
+ * before its counts.
+ */
+const TRACE_META_GAPS = 8;
 const TRACE_META_SEPARATOR = 2;
-/** `.happy-message__media` — its top margin under a body, and without one. */
-const MEDIA_MARGIN = 8;
-const MEDIA_MARGIN_BARE = 4;
-/** Linked attachment cards: 64px cards, 4px gaps, and the message slot's top inset. */
-const ATTACHMENT_CARD_HEIGHT = 64;
+const TRACE_META_SIZE = 12;
+const TRACE_META_WEIGHT = 500;
+/**
+ * `MessageContent`'s `gap-2.5` above a message's photos or attachment cards
+ * when anything (the header, the body, the photos) sits above them; the first
+ * part of the content has none.
+ */
+const MEDIA_MARGIN = 10;
+const MEDIA_MARGIN_BARE = 0;
+/** Linked attachment cards: FileAttachment's chat card, `gap-1` between cards. */
+const ATTACHMENT_CARD_HEIGHT = FILE_ATTACHMENT_CHAT_HEIGHT;
 const ATTACHMENT_CARD_GAP = 4;
 /** Collapsed `.happy-agent-activity-row` heights, by activity kind. */
 const ACTIVITY_HEIGHT = { tool: 32, labeled: 32, reasoning: 40, agentMessage: 32 } as const;
-/** Expanded reasoning: outer/header/gap chrome around its Markdown body. */
-const REASONING_ACTIVITY_CHROME = 44;
-/** The same chrome on an agent message, which rests on the tighter tool rhythm. */
-const AGENT_MESSAGE_ACTIVITY_CHROME = 36;
-/** Expanded shell row: outer/header/body chrome around pre-wrapped 12/18 output. */
-const SHELL_ACTIVITY_CHROME = 60;
-const SHELL_ACTIVITY_OUTPUT_INSET = 36;
+/**
+ * Stock TraceCollapsibleContent around an opened row's body: `mt-2` and `mb-1`
+ * above and below it, and `ml-[7px]`, its 1px rule, `pl-4` and `pr-1` beside it.
+ */
+const TRACE_CONTENT_CHROME = 12;
+const TRACE_CONTENT_INSET = 28;
+/** Expanded reasoning: the row's 10px above and below and its 20px line, then the body. */
+const REASONING_ACTIVITY_CHROME = 2 * 10 + 20 + TRACE_CONTENT_CHROME;
+/** The same chrome on an agent message, which rests on the tighter 6px tool rhythm. */
+const AGENT_MESSAGE_ACTIVITY_CHROME = 2 * 6 + 20 + TRACE_CONTENT_CHROME;
+/** Expanded shell row: the reasoning row's chrome around pre-wrapped 12/18 output. */
+const SHELL_ACTIVITY_CHROME = REASONING_ACTIVITY_CHROME;
+const SHELL_ACTIVITY_OUTPUT_INSET = TRACE_CONTENT_INSET;
 const ACTIVITY_ROW_INSET = { detailed: 126, focused: 60 } as const;
 /**
  * The same inset on the row a tool-first turn opens with, inside the Message
@@ -403,29 +444,51 @@ const ACTIVITY_ROW_INSET = { detailed: 126, focused: 60 } as const;
  * keeps its own 30px on top of the message's 30px.
  */
 const ACTIVITY_LEAD_INSET = { detailed: AGENT_INSET, focused: 90 } as const;
-/** Tool-first Message: 16px top inset + 20px identity row, then no lower chrome. */
-const ACTIVITY_LEAD_CHROME = 36;
 /**
- * A lead row holding a run of activity restores the meta row's margin, because
- * the identity line opens its own boundary onto the run beneath it. Only a lead
- * whose content is an activity row pays it.
+ * Tool-first Message: 16px top inset, the 16px identity line and
+ * `MessageContent`'s `gap-2.5` before whatever the turn opens with, then no
+ * lower chrome.
  */
-const ACTIVITY_LEAD_RUN_SEPARATION = 6;
-/** One delegated agent row: 20px call + 20px metadata + 4px vertical inset. */
-const DELEGATION_HEIGHT = 44;
-/** A summary row's toggle, and each detail line it opens onto. */
-const SUMMARY_HEIGHT = 36;
+const ACTIVITY_LEAD_CHROME = 42;
+/**
+ * The gap under the identity line is MessageContent's own, the same whatever
+ * the lead holds, so a run of activity adds nothing to it.
+ */
+const ACTIVITY_LEAD_RUN_SEPARATION = 0;
+/** One delegated agent row: a stock Trace line, 20px with 6px above and below. */
+const DELEGATION_HEIGHT = 32;
+/**
+ * A transcript summary row is ConversationSummaryRow's `batch` form: its toggle
+ * is a stock `sm` Button (`h-7`) with no padding around it. Each detail line it
+ * opens onto is a 20px `text-xs/5` line with the list's `gap-0.5` before the
+ * next, and the list's `pb-2` closes it: n lines take 22n - 2 + 8 = 22n + 6.
+ */
+const SUMMARY_HEIGHT = 28;
 const SUMMARY_DETAIL_HEIGHT = 22;
 const SUMMARY_DETAILS_PADDING = 6;
-/** `.happy-day-divider` — 20px padding around a 20px label that never wraps. */
+/** DayDivider: `p-5` around the separator Marker's 20px label line, which never wraps. */
 export const DIVIDER_HEIGHT = 60;
-/** Centered `.happy-system-notice`: 16px padding above and below. */
+/**
+ * A centred SystemNotice: `py-4` above and below; across, its `px-5` and the
+ * Marker's 16px icon and `gap-2` before the text.
+ */
 const NOTICE_CHROME_CENTER = 32;
-const NOTICE_INSET = 50;
-/** Error card: 14px icon and the 8px gap beside the text. */
-const ERROR_TEXT_INSET = 22;
-/** Error card: 6px vertical padding per side, plus 4px between heading and reason. */
-const ERROR_TEXT_CHROME = 16;
+const NOTICE_INSET = 64;
+/**
+ * Stock Alert with an icon: its 1px border and `px-2.5` on either side, the
+ * 16px icon and the `gap-x-2` after it, all before the text column.
+ */
+const ALERT_TEXT_INSET = 46;
+/** Stock Alert: its 1px border and `py-2` above and below. */
+const ALERT_VERTICAL_CHROME = 18;
+/** Error and failure cards: the row's 6px above and below the Alert. */
+const ERROR_ROW_CHROME = 12;
+/** Error card: the row and the Alert, plus the Alert's `gap-0.5` between title and reason. */
+const ERROR_TEXT_CHROME = ERROR_ROW_CHROME + ALERT_VERTICAL_CHROME + 2;
+/** Error card: Ask Chief of Staff, a stock `xs` link Button. */
+const ERROR_ASSISTANCE_HEIGHT = 24;
+/** Error card: a recovery command's SetupCommand, a stock InputGroup (`h-8`). */
+const ERROR_COMMAND_HEIGHT = 32;
 /**
  * The shared `--happy-chat-frame-outset`: a frame in a transcript stands out
  * from the text column by this much on either side, and what it holds sits
@@ -433,26 +496,34 @@ const ERROR_TEXT_CHROME = 16;
  */
 const CHAT_FRAME_OUTSET = 12;
 /**
- * `--happy-chat-frame-text-inset`: a frame's inset above or below a 20px line
- * of 14px text, whose glyphs sit 3px into the line.
- */
-const CHAT_FRAME_TEXT_INSET = CHAT_FRAME_OUTSET - 3;
-/**
  * Failure card: the row's 6px above and below, then the frame's inset (its
  * border included) above its message line and below a last line of text. A
  * card that ends on the switch button pads by the full outset below it.
  */
-const FAILURE_CHROME = 2 * 6 + 2 * CHAT_FRAME_TEXT_INSET;
-const FAILURE_CONTROL_END = CHAT_FRAME_OUTSET - CHAT_FRAME_TEXT_INSET;
+/*
+ * The failure card's Alert has an icon but no AlertTitle: the stock Alert's
+ * icon spans two grid rows (`*:[svg]:row-span-2`), so the description's row is
+ * followed by an empty one and the grid's `gap-0.5` between them.
+ */
+const ALERT_UNTITLED_ROW_GAP = 2;
+const FAILURE_CHROME = ERROR_ROW_CHROME + ALERT_VERTICAL_CHROME + ALERT_UNTITLED_ROW_GAP;
+/** The Alert pads the same below a control as below text. */
+const FAILURE_CONTROL_END = 0;
 /** Failure card: between the message line and the button row, and below that row. */
 const FAILURE_SECTION_GAP = 12;
 /** Failure card: between the message line and the record of what was done. */
 const FAILURE_RESOLUTION_GAP = 6;
 /** `.happy-conversation-failure-card__line` gap before the line's own button. */
 const FAILURE_LINE_GAP = 8;
-/** A command box: 5px padding per side, the 2px gap and the 20px copy button. */
-const FAILURE_CODE_EXTRA = 32;
-/** Small Button: 28px tall, 10px padding and a 1px border per side, 12/700 at 0.01em. */
+/**
+ * The failure card's message column width (Tailwind's `@sm` container, 24rem)
+ * from which its line buttons sit beside the message; below it they sit under
+ * the message, `gap-2` below its last line.
+ */
+const FAILURE_LINE_INLINE_MIN = 384;
+/** A command box: 4px padding per side, the 2px gap and the stock 24px `icon-xs` copy button. */
+const FAILURE_CODE_EXTRA = 34;
+/** Stock `sm` Button: 28px tall, `px-2.5` and a 1px border per side, 12.8px medium labels. */
 const SMALL_BUTTON_HEIGHT = 28;
 const SMALL_BUTTON_CHROME = 22;
 /** `.happy-conversation-failure-card__line-actions` gap between its quiet buttons. */
@@ -464,51 +535,68 @@ const STEERING_LINE_CHROME = 20;
 const STEERING_QUOTE_MEASURE = 560;
 const STEERING_QUOTE_INSET = 40;
 const STEERING_QUOTE_MARGIN = 16;
-/** Transcript request chrome from happy-agent-chat.css / approval-card.css. */
-/* Questions share the agent's 16px/24px prose and column. Options reserve only
-   the 18px checkbox and its 12px gap; a free-form reply line has no inner padding. */
+/** Transcript request chrome: the question prompt is a small stock Card (`HappyAgentUserInputPrompt`); the permission gate is `ApprovalCard`. */
+/* The prompt's `size="sm"` Card pads 12px above its first section, spaces its
+   sections by 12px and pads 12px below the last one unless its CardFooter closes
+   it. CardContent's 12px inset with the card's 18px/52px transcript margins keeps
+   the questions on the agent's text column. */
 const USER_INPUT_HORIZONTAL_MARGIN = AGENT_INSET;
-/** The prompt's gap after its Markdown context. */
-const USER_INPUT_CONTEXT_GAP = 12;
-const USER_INPUT_OPTION_HORIZONTAL_CHROME = 30;
-/** A 20px label line, followed by 4px before the question's prose. */
-const USER_INPUT_QUESTION_LEGEND_CHROME = 24;
-/** `.happy-agent-input__eyebrow`: name and rule 8px apart, wrapping 8px below. */
-const USER_INPUT_EYEBROW_GAP = 8;
-const USER_INPUT_EYEBROW_LINE = 20;
+const USER_INPUT_CARD_SPACING = 12;
+/** The Markdown context's own CardContent, 12px above the questions. */
+const USER_INPUT_CONTEXT_GAP = USER_INPUT_CARD_SPACING;
+/** FieldGroup's `gap-5` between questions. */
 const USER_INPUT_QUESTION_GAP = 20;
-const USER_INPUT_CONTENT_INSET = 8;
-const USER_INPUT_OPTION_GAP = 4;
-/** `.happy-agent-input__answer-label`: one 24px line, ellipsized. */
-const USER_INPUT_ANSWER_LINE = 24;
-const USER_INPUT_OPTION_VERTICAL_PADDING = 8;
-/** 12px parent gap, 4px padding either side of the 28px button. */
-const USER_INPUT_FOOTER_HEIGHT = 48;
-/** `.happy-agent-input` gap above the failed answer's banner. */
-const USER_INPUT_BANNER_GAP = 12;
-/** `.happy-banner`: 12px padding and a 1px border per side, 44px at the least. */
-const BANNER_VERTICAL_CHROME = 26;
-const BANNER_HORIZONTAL_CHROME = 30;
-const BANNER_MIN_HEIGHT = 44;
-/** `.happy-banner` gap between its text and its action, and between title and message. */
-const BANNER_ACTION_GAP = 12;
-const BANNER_TITLE_GAP = 4;
-const BANNER_LINE = 18;
-/** `.happy-agent-input .happy-banner__content`: the room it keeps before Retry wraps below it. */
-const USER_INPUT_BANNER_TEXT_BASIS = 120;
+/**
+ * The `variant="label"` FieldLegend: one 20px row holding the name and the rule
+ * Badge (`h-5`) as flex items, its `mb-1.5`, and the question
+ * FieldDescription's `-mt-1` under it. A row that cannot hold both wraps the
+ * Badge onto a 20px row of its own.
+ */
+const USER_INPUT_LEGEND_LINE = 20;
+const USER_INPUT_LEGEND_CHROME = USER_INPUT_LEGEND_LINE + 6 - 4;
+/** The rule Badge after the name: the row's `gap-x-2`, then `px-2` and a 1px border per side round its 12px label. */
+const USER_INPUT_RULE_GAP = 8;
+const USER_INPUT_RULE_CHROME = 2 * 8 + 2;
+/** FieldDescription, the question's and an option's: 14px on `leading-normal`'s 21px line. */
+const USER_INPUT_DESCRIPTION_LINE = 21;
+/** FieldSet's `gap-3` before a checkbox group, and the group's `gap-3` between choice cards. */
+const USER_INPUT_OPTIONS_GAP = 12;
+/** Choice card: a 1px border and Field's `p-2.5` per side, the 16px Checkbox and `gap-2` beside the text. */
+const USER_INPUT_OPTION_VERTICAL_CHROME = 2 + 2 * 10;
+const USER_INPUT_OPTION_HORIZONTAL_CHROME = 2 + 2 * 10 + 16 + 8;
+/** FieldTitle: 14px medium on its 20px line; FieldContent's `gap-0.5` before the description. */
+const USER_INPUT_OPTION_TITLE_LINE = 20;
+const USER_INPUT_OPTION_TITLE_GAP = 2;
+/** A free-form question's reply: FieldSet's `gap-4`, then one 20px line, ellipsized. */
+const USER_INPUT_ANSWER_GAP = 16;
+const USER_INPUT_ANSWER_LINE = 20;
+/** CardFooter: its 1px rule, 12px either side, and a 28px `sm` Button. */
+const USER_INPUT_FOOTER_HEIGHT = 1 + 2 * 12 + 28;
+/** The failed answer's banner, in its own CardContent 12px below the questions. */
+const USER_INPUT_BANNER_GAP = USER_INPUT_CARD_SPACING;
+/** Banner is shadcn's Alert: `py-2` and a 1px border above and below. */
+const BANNER_VERTICAL_CHROME = 18;
+/** Alert's 1px border on both sides and its `px-2.5` leading padding. */
+const BANNER_HORIZONTAL_CHROME = 12;
+/** Alert's trailing padding: `px-2.5`, or `pr-18` kept clear for its AlertAction. */
+const BANNER_TRAILING_PADDING = 10;
+const BANNER_ACTION_PADDING = 72;
+/** Alert's `gap-0.5` between AlertTitle and AlertDescription, both `text-sm`. */
+const BANNER_TITLE_GAP = 2;
+const BANNER_LINE = 20;
 /** The title `HappyAgentUserInputPrompt` gives a failed answer's banner. */
 const USER_INPUT_FAILURE_TITLE = "Answer not sent";
-/* The card's own 153px, less 1px above its chip and plus 3px above and below
-   its footer buttons, which the transcript pads by the chat frame outset. */
-const APPROVAL_CARD_FIXED_CHROME = 153 - 1 + 2 * 3;
-const APPROVAL_CARD_EXPANDED_DETAILS = 98;
-const APPROVAL_CARD_MAX_WIDTH = 680;
-/** Compute detail flex row: transcript insets, left detail inset, and row/column gaps. */
-const COMPUTE_DETAIL_INSET = 146;
+/** The type Badge `ConversationRequestView` gives every permission gate. */
+const APPROVAL_CARD_TYPE_LABEL = "Permission";
+/**
+ * Compute details: the transcript's 30px and 96px insets plus the stock
+ * TraceCollapsibleContent's own, then the detail list's row and column gaps.
+ */
+const COMPUTE_DETAIL_INSET = 30 + 96 + TRACE_CONTENT_INSET;
 const COMPUTE_DETAIL_COLUMN_GAP = 16;
 const COMPUTE_DETAIL_ROW_GAP = 4;
 const COMPUTE_DETAIL_LABEL_GAP = 6;
-const COMPUTE_DETAIL_TOP = 4;
+const COMPUTE_DETAIL_TOP = TRACE_CONTENT_CHROME;
 
 /** The list's content measure, after the shared readable maximum. */
 export function contentWidth(width: number): number {
@@ -519,8 +607,8 @@ export function contentWidth(width: number): number {
  * the width the message's content column gives them, up to the bubble-sized
  * `MESSAGE_MEDIA_MAX_WIDTH` — which is also what `Message` paints.
  */
-function mediaHeight(images: readonly MediaFlowImage[], measure: number, hasBody: boolean): number {
-    const margin = hasBody ? MEDIA_MARGIN : MEDIA_MARGIN_BARE;
+function mediaHeight(images: readonly MediaFlowImage[], measure: number, follows: boolean): number {
+    const margin = follows ? MEDIA_MARGIN : MEDIA_MARGIN_BARE;
     return (
         margin +
         mediaFlowHeight(
@@ -535,8 +623,7 @@ function mediaHeight(images: readonly MediaFlowImage[], measure: number, hasBody
  * call's own line.
  */
 const TOOL_MEDIA_GAP = 8;
-/** A file or document presented by a tool is one 64px `ResultCard`. */
-const RESULT_CARD_HEIGHT = 64;
+/* A file or document presented by a tool is one `ResultCard` (RESULT_CARD_HEIGHT). */
 
 /**
  * Painted height of the files one tool call presented, laid out the way
@@ -647,7 +734,7 @@ export function messageBodyMeasure(
     time: string,
     cache?: MessageTextLayoutCache,
 ): number {
-    if (treatment === "agent") return width - agentInset();
+    if (treatment === "agent") return width - agentInset() - AGENT_BUBBLE_BORDER;
     if (treatment === "incoming") return (width - INCOMING_INSET) * BUBBLE_CAP - BUBBLE_PADDING;
     const column = width - OWN_INSET;
     const aside = asideTimeWidth(time, cache);
@@ -696,14 +783,17 @@ export function messageContentMeasure(width: number, treatment: MessageTreatment
     if (treatment === "agent") return width - agentInset();
     return width - (treatment === "incoming" ? INCOMING_INSET : OWN_INSET);
 }
-/** Height of a message's photos at the measure its treatment leaves them. */
+/**
+ * Height of a message's photos at the measure its treatment leaves them;
+ * `follows` when a header or a body sits above them in the message content.
+ */
 export function messageMediaHeight(
     images: readonly MediaFlowImage[],
     width: number,
     treatment: MessageTreatment,
-    hasBody: boolean,
+    follows: boolean,
 ): number {
-    return mediaHeight(images, messageContentMeasure(width, treatment), hasBody);
+    return mediaHeight(images, messageContentMeasure(width, treatment), follows);
 }
 /**
  * Height of a message row: its chrome for the author treatment and grouping,
@@ -741,19 +831,13 @@ function messagePlainBodyHeight(input: MessageRowHeightInput): number {
     );
 }
 /**
- * The measure a folded plain body wraps at. Its fold control is a no-wrap mono
- * link inside the bubble, so a bubble narrower than the link widens to it, up
- * to the bubble cap, and the text wraps at that width.
+ * The measure a folded plain body wraps at: the body's own. The stock Bubble
+ * is a `min-w-0` flex item on its line, beside an own message's time, so its
+ * fold control never widens it; a control wider than a narrow bubble overflows
+ * it and the text still wraps at the bubble's measure.
  */
 function messageFoldedBodyMeasure(input: MessageRowHeightInput): number {
-    const measure = messageBodyMeasure(input.width, input.treatment, input.time, input.textCache);
-    if (input.treatment === "agent") return measure;
-    const control = Math.max(
-        monoTextNaturalWidth(MESSAGE_PLAIN_FOLD_LABELS.closed, 11, input.textCache),
-        monoTextNaturalWidth(MESSAGE_PLAIN_FOLD_LABELS.open, 11, input.textCache),
-    );
-    const cap = messageContentMeasure(input.width, input.treatment) * BUBBLE_CAP - BUBBLE_PADDING;
-    return Math.max(measure, Math.min(control, cap));
+    return messageBodyMeasure(input.width, input.treatment, input.time, input.textCache);
 }
 export function messageRowHeight(input: MessageRowHeightInput): number {
     const [leading, tight] = MESSAGE_CHROME[input.surface][input.treatment];
@@ -921,13 +1005,25 @@ function groupedTrailingMetaWidth(
     let width = GROUPED_TRAILING_META_PADDING + uiTextNaturalWidth("\u00a0", 16, cache);
     if (trace) {
         width += Math.max(
-            monoTextNaturalWidth(agentTraceMetaTitle(false), 11, cache),
-            monoTextNaturalWidth(agentTraceMetaTitle(true), 11, cache),
+            uiTextNaturalWidth(
+                agentTraceMetaTitle(false),
+                TRACE_META_SIZE,
+                cache,
+                TRACE_META_WEIGHT,
+            ),
+            uiTextNaturalWidth(
+                agentTraceMetaTitle(true),
+                TRACE_META_SIZE,
+                cache,
+                TRACE_META_WEIGHT,
+            ),
         );
         const stats = agentTraceMetaStats(trace.toolCallCount, trace.totalTokens);
         if (stats)
             width +=
-                TRACE_META_GAPS + TRACE_META_SEPARATOR + monoTextNaturalWidth(stats, 11, cache);
+                TRACE_META_GAPS +
+                TRACE_META_SEPARATOR +
+                uiTextNaturalWidth(stats, TRACE_META_SIZE, cache, TRACE_META_WEIGHT);
     }
     if (time) {
         if (trace) width += GROUPED_TRAILING_META_GAPS + GROUPED_TRAILING_META_SEPARATOR;
@@ -937,29 +1033,47 @@ function groupedTrailingMetaWidth(
 }
 
 /**
- * What a question's name and rule add beyond their one shared line: a column
- * too narrow for both wraps the rule below the name, and a name or rule wider
- * than the column wraps itself.
+ * What a question's name and rule Badge add beyond their one shared line: a
+ * column too narrow for both drops the Badge, which never wraps, to a line of
+ * its own under the name, and a name wider than the column wraps itself.
  */
-function userInputEyebrowWrap(
+function userInputLegendWrap(
     header: string,
     rule: string,
     measure: number,
     cache?: MessageTextLayoutCache,
 ): number {
-    const headerWidth = uiTextNaturalWidth(header, 13, cache, 500);
-    const ruleWidth = uiTextNaturalWidth(rule, 13, cache);
-    if (headerWidth + USER_INPUT_EYEBROW_GAP + ruleWidth <= measure) return 0;
-    return (
-        (headerWidth <= measure
-            ? USER_INPUT_EYEBROW_LINE
-            : uiTextHeight(header, 13, 20, measure, cache)) +
-        USER_INPUT_EYEBROW_GAP +
-        (ruleWidth <= measure
-            ? USER_INPUT_EYEBROW_LINE
-            : uiTextHeight(rule, 13, 20, measure, cache)) -
-        USER_INPUT_EYEBROW_LINE
-    );
+    const headerWidth = uiTextNaturalWidth(header, 14, cache, 500);
+    const ruleWidth = uiTextNaturalWidth(rule, 12, cache, 500) + USER_INPUT_RULE_CHROME;
+    if (headerWidth + USER_INPUT_RULE_GAP + ruleWidth <= measure) return 0;
+    /* A word wider than the column overflows it on one line rather than break. */
+    return headerWidth <= measure
+        ? 20
+        : uiTextHeight(
+              header,
+              14,
+              20,
+              Math.max(measure, uiTextMinContentWidth(header, 14, cache, 500)),
+              cache,
+              500,
+          );
+}
+
+/**
+ * The widest word of a UI run: the narrowest box it can wrap into. A flex
+ * item keeps `min-width: auto`, so an option's text column never narrows past
+ * it, and a column too narrow for one of its words wraps at this instead.
+ */
+function uiTextMinContentWidth(
+    text: string,
+    size: number,
+    cache?: MessageTextLayoutCache,
+    weight = 400,
+): number {
+    let widest = 0;
+    for (const word of text.split(/\s+/u))
+        if (word) widest = Math.max(widest, uiTextNaturalWidth(word, size, cache, weight));
+    return widest;
 }
 
 /**
@@ -979,68 +1093,90 @@ function userInputRequestHeight(
     /* The shared Markdown context reads above the first question in both
        states, through the same body model as an agent reply. */
     let total = request.context
-        ? USER_INPUT_CONTEXT_GAP +
-          markdownBodyHeight(
+        ? markdownBodyHeight(
               messageReferencesResolve(request.context, undefined, false),
               promptMeasure,
               cache,
-          )
+          ) + USER_INPUT_CONTEXT_GAP
         : 0;
     for (const [questionIndex, question] of request.questions.entries()) {
         if (questionIndex > 0) total += USER_INPUT_QUESTION_GAP;
         total +=
-            USER_INPUT_QUESTION_LEGEND_CHROME +
-            userInputEyebrowWrap(
+            USER_INPUT_LEGEND_CHROME +
+            userInputLegendWrap(
                 question.header,
                 userInputRuleText(question, "card"),
                 promptMeasure,
                 cache,
             ) +
-            uiTextHeight(question.question, 16, 24, promptMeasure, cache);
-        if (question.options.length > 0) total += USER_INPUT_CONTENT_INSET;
-        for (const [optionIndex, option] of question.options.entries()) {
-            if (optionIndex > 0) total += USER_INPUT_OPTION_GAP;
-            const contentHeight =
-                uiTextHeight(option.label, 16, 24, optionMeasure, cache) +
-                (option.description
-                    ? 2 + uiTextHeight(option.description, 14, 20, optionMeasure, cache)
-                    : 0);
-            total += Math.max(32, USER_INPUT_OPTION_VERTICAL_PADDING + contentHeight);
-        }
+            uiTextHeight(question.question, 14, USER_INPUT_DESCRIPTION_LINE, promptMeasure, cache);
         /* A free-form question holds its one reply line in both states. */
-        if (question.options.length === 0)
-            total += USER_INPUT_CONTENT_INSET + USER_INPUT_ANSWER_LINE;
+        if (question.options.length === 0) {
+            total += USER_INPUT_ANSWER_GAP + USER_INPUT_ANSWER_LINE;
+            continue;
+        }
+        for (const option of question.options) {
+            /* The option's text column is a flex item: it holds its widest
+               word even where the card is narrower than that. */
+            const measure = Math.max(
+                optionMeasure,
+                uiTextMinContentWidth(option.label, 14, cache, 500),
+                option.description ? uiTextMinContentWidth(option.description, 14, cache) : 0,
+            );
+            total +=
+                USER_INPUT_OPTIONS_GAP +
+                USER_INPUT_OPTION_VERTICAL_CHROME +
+                uiTextHeight(option.label, 14, USER_INPUT_OPTION_TITLE_LINE, measure, cache, 500) +
+                (option.description
+                    ? USER_INPUT_OPTION_TITLE_GAP +
+                      uiTextHeight(
+                          option.description,
+                          14,
+                          USER_INPUT_DESCRIPTION_LINE,
+                          measure,
+                          cache,
+                      )
+                    : 0);
+        }
     }
     /* A failed answer's banner sits under the questions until it is sent again. */
     if (failure && request.status !== "answered")
         total += USER_INPUT_BANNER_GAP + userInputFailureHeight(failure, contentWidth, cache);
+    /* The CardFooter replaces the card's bottom padding. */
     const submitVisible = request.questions.every((question) => question.options.length > 0);
-    return 2 * CHAT_FRAME_TEXT_INSET + total + (submitVisible ? USER_INPUT_FOOTER_HEIGHT : 0);
+    return (
+        USER_INPUT_CARD_SPACING +
+        total +
+        (submitVisible
+            ? USER_INPUT_CARD_SPACING + USER_INPUT_FOOTER_HEIGHT
+            : USER_INPUT_CARD_SPACING)
+    );
 }
 
 /**
- * The failed answer's danger banner: its title over the message, beside the
- * small Retry button when it offers one, all centered in one row. In a card
- * too narrow for both, Retry wraps onto a row of its own below the text.
+ * The failed answer's destructive Alert: its medium title over the message.
+ * Retry rides AlertAction at the top right, absolutely placed, so it adds no
+ * height; the Alert keeps its trailing padding clear for it instead.
  */
 function userInputFailureHeight(
     failure: ConversationRequestFailureRowContext,
     width: number,
     cache?: MessageTextLayoutCache,
 ): number {
-    const inner = width - BANNER_HORIZONTAL_CHROME;
-    const action = failure.retry ? smallButtonWidth("Retry", cache) : 0;
-    const wrapped =
-        failure.retry && USER_INPUT_BANNER_TEXT_BASIS + BANNER_ACTION_GAP + action > inner;
-    const measure = failure.retry && !wrapped ? inner - BANNER_ACTION_GAP - action : inner;
-    const text =
-        uiTextHeight(USER_INPUT_FAILURE_TITLE, 13, BANNER_LINE, measure, cache, 600) +
+    /* The Alert's text track is a grid `1fr`, which never narrows past its
+       widest word: a card too narrow for it wraps the text at that word. */
+    const measure = Math.max(
+        width -
+            BANNER_HORIZONTAL_CHROME -
+            (failure.retry ? BANNER_ACTION_PADDING : BANNER_TRAILING_PADDING),
+        uiTextMinContentWidth(USER_INPUT_FAILURE_TITLE, 14, cache, 500),
+        uiTextMinContentWidth(failure.message, 14, cache),
+    );
+    return (
+        BANNER_VERTICAL_CHROME +
+        uiTextHeight(USER_INPUT_FAILURE_TITLE, 14, BANNER_LINE, measure, cache, 500) +
         BANNER_TITLE_GAP +
-        uiTextHeight(failure.message, 13, BANNER_LINE, measure, cache);
-    if (wrapped) return BANNER_VERTICAL_CHROME + text + BANNER_ACTION_GAP + SMALL_BUTTON_HEIGHT;
-    return Math.max(
-        BANNER_MIN_HEIGHT,
-        BANNER_VERTICAL_CHROME + Math.max(text, failure.retry ? SMALL_BUTTON_HEIGHT : 0),
+        uiTextHeight(failure.message, 14, BANNER_LINE, measure, cache)
     );
 }
 
@@ -1051,16 +1187,25 @@ function permissionRequestHeight(
     expanded: boolean,
     cache?: MessageTextLayoutCache,
 ): number {
-    /* The frame stands out from the text column by the chat frame outset and
-       caps at the card's maximum; its text keeps the outset inside it. */
-    const measure =
+    /* The small Card stands out from the text column by the chat frame outset
+       and caps at its maximum; its 12px card spacing puts its text back on the
+       column. CardAction's type Badge takes a column of its own beside the
+       title and the reason. */
+    const inner =
         Math.min(width - AGENT_INSET + 2 * CHAT_FRAME_OUTSET, APPROVAL_CARD_MAX_WIDTH) -
-        2 * CHAT_FRAME_OUTSET;
+        2 * APPROVAL_CARD_SECTION_GAP;
+    const measure =
+        inner -
+        APPROVAL_CARD_HEADER_GAP -
+        (uiTextNaturalWidth(APPROVAL_CARD_TYPE_LABEL, 12, cache, 500) + APPROVAL_CARD_BADGE_CHROME);
     return (
-        APPROVAL_CARD_FIXED_CHROME +
-        (expanded ? APPROVAL_CARD_EXPANDED_DETAILS : 0) +
-        uiTextHeight(request.review.action, 15, 20, measure, cache) +
-        uiTextHeight(request.review.reason, 13, 18, measure, cache)
+        3 * APPROVAL_CARD_SECTION_GAP +
+        uiTextHeight(request.review.action, 14, APPROVAL_CARD_TITLE_LINE, measure, cache, 500) +
+        APPROVAL_CARD_HEADER_GAP +
+        uiTextHeight(request.review.reason, 14, APPROVAL_CARD_REASON_LINE, measure, cache) +
+        APPROVAL_CARD_ACTION_ROW +
+        (expanded ? APPROVAL_CARD_DETAILS : 0) +
+        APPROVAL_CARD_FOOTER
     );
 }
 function computeElapsedLabel(elapsedMs: number): string {
@@ -1177,7 +1322,7 @@ export function conversationRowHeight(
                                     context.references,
                                     false,
                                 ),
-                                width - activityInset - 16,
+                                width - activityInset - TRACE_CONTENT_INSET,
                                 cache?.text,
                                 0,
                                 true,
@@ -1191,7 +1336,7 @@ export function conversationRowHeight(
                                       context.references,
                                       false,
                                   ),
-                                  width - activityInset - 16,
+                                  width - activityInset - TRACE_CONTENT_INSET,
                                   cache?.text,
                               )
                             : entry.activity.kind === "tool"
@@ -1257,7 +1402,7 @@ export function conversationRowHeight(
         if (entry.failure !== undefined) {
             const failure = entry.failure;
             /* Led or not, the card's content keeps the agent's text column. */
-            const measure = width - AGENT_INSET - ERROR_TEXT_INSET;
+            const measure = width - AGENT_INSET - ALERT_TEXT_INSET;
             const options = context.failure ?? FAILURE_ROW_INERT;
             const layout = conversationFailureCardLayout(failure, {
                 current: options.current,
@@ -1302,6 +1447,7 @@ export function conversationRowHeight(
                             : FAILURE_LINE_GAP +
                               lineButtons.reduce((total, button) => total + button, 0) +
                               (lineButtons.length - 1) * FAILURE_LINE_ACTIONS_GAP;
+                    const inline = lineActions === 0 || measure >= FAILURE_LINE_INLINE_MIN;
                     let height =
                         lead +
                         FAILURE_CHROME +
@@ -1311,9 +1457,10 @@ export function conversationRowHeight(
                                     ? { code: segment.text, extraWidth: FAILURE_CODE_EXTRA }
                                     : { text: segment.text },
                             ),
-                            measure - lineActions,
+                            inline ? measure - lineActions : measure,
                             cache?.text,
-                        );
+                        ) +
+                        (inline ? 0 : FAILURE_LINE_GAP + SMALL_BUTTON_HEIGHT);
                     if (layout.resolution !== undefined)
                         return (
                             height +
@@ -1333,7 +1480,7 @@ export function conversationRowHeight(
             );
         }
         if (entry.level === "error" || entry.retry !== undefined) {
-            const measure = width - (lead > 0 ? AGENT_INSET : 126) - ERROR_TEXT_INSET;
+            const measure = width - (lead > 0 ? AGENT_INSET : 126) - ALERT_TEXT_INSET;
             const assistance =
                 context.errorAssistance &&
                 (!entry.error || entry.error.recovery.actions.includes("ask_chief"))
@@ -1361,12 +1508,12 @@ export function conversationRowHeight(
                             4 +
                             errorTextHeight(command.label, measure, cache?.text) +
                             4 +
-                            36,
+                            ERROR_COMMAND_HEIGHT,
                         0,
                     ) +
                     (assistance
                         ? 4 +
-                          errorTextHeight(assistance.label, measure, cache?.text) +
+                          ERROR_ASSISTANCE_HEIGHT +
                           (assistance.detail
                               ? 4 + errorTextHeight(assistance.detail, measure, cache?.text)
                               : 0)
@@ -1504,13 +1651,18 @@ export function conversationRowHeight(
                 cards += 1;
             }
         }
-        if (images.length > 0) height += messageMediaHeight(images, width, treatment, hasBody);
+        /* MessageContent's gap sits between its parts: a part has it above
+           when the header, the body or the photos come before it. */
+        const headed = !own && !grouped;
+        if (images.length > 0)
+            height += messageMediaHeight(images, width, treatment, hasBody || headed);
         if (cards > 0)
             height +=
-                (hasBody ? MEDIA_MARGIN : MEDIA_MARGIN_BARE) +
+                (hasBody || headed || images.length > 0 ? MEDIA_MARGIN : MEDIA_MARGIN_BARE) +
                 cards * ATTACHMENT_CARD_HEIGHT +
                 (cards - 1) * ATTACHMENT_CARD_GAP;
-        if (!own && !grouped && entry.contextNote) height += 21;
+        /* The context note's 16px line and the gap under it. */
+        if (headed && entry.contextNote) height += 26;
         return height;
     });
 }

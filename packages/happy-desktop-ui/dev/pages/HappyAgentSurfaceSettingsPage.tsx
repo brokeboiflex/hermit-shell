@@ -118,13 +118,19 @@ export function HappyAgentSurfaceSettingsPage() {
                         onClose={noop}
                         title="Shared"
                     >
-                        <InteractiveSurfaceSettings />
-                        <HappyAgentSurfaceSettings
-                            autoJoinEnabled={false}
-                            connectionLabel="Engineering team"
-                            onAutoJoinChange={noop}
-                            status="ready"
-                        />
+                        {/* Each connection's row under its name, as the settings
+                            window composes them. */}
+                        <HappyAgentConnectionSettingsSection connectionLabel="Design team">
+                            <InteractiveSurfaceSettings />
+                        </HappyAgentConnectionSettingsSection>
+                        <HappyAgentConnectionSettingsSection connectionLabel="Engineering team">
+                            <HappyAgentSurfaceSettings
+                                autoJoinEnabled={false}
+                                connectionLabel="Engineering team"
+                                onAutoJoinChange={noop}
+                                status="ready"
+                            />
+                        </HappyAgentConnectionSettingsSection>
                     </HappyAgentSettingsShell>
                 </FullScreenSpecimen>
             ))}

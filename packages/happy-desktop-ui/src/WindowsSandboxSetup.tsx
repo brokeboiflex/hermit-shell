@@ -41,13 +41,15 @@ export function windowsSandboxSetupPage(props: WindowsSandboxSetupProps): SetupP
             onSelect: props.onContinue,
         },
         backdrop: { appearance: props.appearance, kind: "sky" },
-        className: "happy-windows-sandbox",
         copy: "Hermit’s sandbox lets agents work with fewer interruptions. Auto review helps catch unintended actions when they request access beyond it.",
         "data-testid": "windows-sandbox-setup",
         ...(props.help ? { help: props.help } : {}),
         ...(props.identity ? { identity: props.identity } : {}),
         scene: "spider-catching-bug",
         status: { label: status },
+        // The status line changes length as setup waits and fails; its slot
+        // keeps one height, so the card and its button never move.
+        statusReserved: true,
         steps: props.steps ?? <OnboardingSteps scope="desktop" stage="sandbox" />,
         title: "Set up a safety net for agents",
         transitionKey: "windows-sandbox",

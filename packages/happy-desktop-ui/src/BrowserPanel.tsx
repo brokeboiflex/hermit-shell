@@ -1,10 +1,28 @@
+import {
+    ArrowLeftIcon,
+    ArrowRightIcon,
+    CloudOffIcon,
+    CodeXmlIcon,
+    GlobeIcon,
+    LockIcon,
+    RotateCwIcon,
+    XIcon,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Button } from "./Button";
-import { EmptyState } from "./EmptyState";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import { ButtonGroup } from "./components/ui/button-group";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "./components/ui/input-group";
 import { Icon, type IconName } from "./Icon";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 import type { InlinePageFit } from "./inlinePageFit";
-import { TextField } from "./TextField";
 
 export interface BrowserController {
     browserBack(): void;
@@ -246,101 +264,124 @@ export function BrowserPanel(props: BrowserPanelProps) {
         if (url) load(url);
     };
 
+    const reload = () => {
+        if (framed) {
+            if (view.loading) viewSet((current) => ({ ...current, loading: false }));
+            else if (frame.index >= 0) {
+                frameSet((current) => ({
+                    ...current,
+                    reloads: current.reloads + 1,
+                }));
+                viewSet((current) => ({ ...current, loading: true }));
+            }
+        } else if (view.loading) controller?.browserStop();
+        // A failed navigation may never have committed, so its history entry
+        // cannot be reloaded — load the address again.
+        else if (view.failure) retry();
+        else controller?.browserReload();
+    };
+
     return (
         <section
-            className="happy-browser-panel"
+            className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
             data-unavailable={props.unavailable === undefined ? undefined : ""}
             data-happy-desktop-ui="browser-panel"
             hidden={!props.active}
         >
-            <div className="happy-browser-panel__toolbar" data-happy-desktop-ui="browser-toolbar">
-                <Button
-                    aria-label="Back"
-                    disabled={props.unavailable !== undefined || !canGoBack}
-                    iconOnly
-                    onClick={() => (framed ? frameStep(-1) : controller?.browserBack())}
-                    size="small"
-                    variant="ghost"
-                >
-                    <Ionicon name="arrow-back-outline" size={14} />
-                </Button>
-                <Button
-                    aria-label="Forward"
-                    disabled={props.unavailable !== undefined || !canGoForward}
-                    iconOnly
-                    onClick={() => (framed ? frameStep(1) : controller?.browserForward())}
-                    size="small"
-                    variant="ghost"
-                >
-                    <Ionicon name="arrow-forward-outline" size={14} />
-                </Button>
-                <Button
-                    aria-label={view.loading ? "Stop loading" : "Reload"}
-                    disabled={props.unavailable !== undefined}
-                    iconOnly
-                    onClick={() => {
-                        if (framed) {
-                            if (view.loading)
-                                viewSet((current) => ({ ...current, loading: false }));
-                            else if (frame.index >= 0) {
-                                frameSet((current) => ({
-                                    ...current,
-                                    reloads: current.reloads + 1,
-                                }));
-                                viewSet((current) => ({ ...current, loading: true }));
-                            }
-                        } else if (view.loading) controller?.browserStop();
-                        // A failed navigation may never have committed, so its
-                        // history entry cannot be reloaded — load the address again.
-                        else if (view.failure) retry();
-                        else controller?.browserReload();
-                    }}
-                    size="small"
-                    variant="ghost"
-                >
-                    <Ionicon name={view.loading ? "close-outline" : "reload-outline"} size={14} />
-                </Button>
-                <TextField
-                    aria-label="Address and search"
-                    autoFocus={blank}
-                    className="happy-browser-panel__address"
-                    fullWidth
-                    leadingIcon={view.address.startsWith("https://") ? "lock" : "globe"}
-                    onBlur={() => viewSet((current) => ({ ...current, editing: false }))}
-                    onSubmit={navigate}
-                    onValueChange={(address) =>
-                        viewSet((current) => ({ ...current, address, editing: true }))
-                    }
-                    placeholder="Search or enter a URL"
-                    size="small"
-                    value={view.address}
-                />
-                {props.inspectable ? (
-                    <Button
-                        aria-label="Open developer tools"
-                        disabled={
-                            props.unavailable !== undefined || !controller?.browserDevToolsOpen
-                        }
-                        iconOnly
-                        onClick={() => controller?.browserDevToolsOpen?.()}
-                        size="small"
-                        title="Developer tools"
-                        variant="ghost"
-                    >
-                        <Ionicon name="code-slash-outline" size={14} />
-                    </Button>
-                ) : null}
+            <div
+                className="flex h-10 shrink-0 items-center border-b px-2"
+                data-happy-desktop-ui="browser-toolbar"
+            >
+                <ButtonGroup aria-label="Page" className="w-full">
+                    <ButtonGroup>
+                        <Button
+                            aria-label="Back"
+                            disabled={props.unavailable !== undefined || !canGoBack}
+                            onClick={() => (framed ? frameStep(-1) : controller?.browserBack())}
+                            size="icon"
+                            variant="outline"
+                        >
+                            <ArrowLeftIcon />
+                        </Button>
+                        <Button
+                            aria-label="Forward"
+                            disabled={props.unavailable !== undefined || !canGoForward}
+                            onClick={() => (framed ? frameStep(1) : controller?.browserForward())}
+                            size="icon"
+                            variant="outline"
+                        >
+                            <ArrowRightIcon />
+                        </Button>
+                        <Button
+                            aria-label={view.loading ? "Stop loading" : "Reload"}
+                            disabled={props.unavailable !== undefined}
+                            onClick={reload}
+                            size="icon"
+                            variant="outline"
+                        >
+                            {view.loading ? <XIcon /> : <RotateCwIcon />}
+                        </Button>
+                    </ButtonGroup>
+                    <ButtonGroup className="min-w-0 flex-1">
+                        <InputGroup>
+                            <InputGroupAddon>
+                                {view.address.startsWith("https://") ? <LockIcon /> : <GlobeIcon />}
+                            </InputGroupAddon>
+                            <InputGroupInput
+                                aria-label="Address and search"
+                                autoFocus={blank}
+                                onBlur={() =>
+                                    viewSet((current) => ({ ...current, editing: false }))
+                                }
+                                onChange={(event) => {
+                                    const address = event.currentTarget.value;
+                                    viewSet((current) => ({ ...current, address, editing: true }));
+                                }}
+                                onKeyDown={(event) => {
+                                    if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                                        return;
+                                    event.preventDefault();
+                                    navigate();
+                                }}
+                                placeholder="Search or enter a URL"
+                                spellCheck={false}
+                                value={view.address}
+                            />
+                        </InputGroup>
+                    </ButtonGroup>
+                    {props.inspectable ? (
+                        <ButtonGroup>
+                            <Button
+                                aria-label="Open developer tools"
+                                disabled={
+                                    props.unavailable !== undefined ||
+                                    !controller?.browserDevToolsOpen
+                                }
+                                onClick={() => controller?.browserDevToolsOpen?.()}
+                                size="icon"
+                                title="Developer tools"
+                                variant="outline"
+                            >
+                                <CodeXmlIcon />
+                            </Button>
+                        </ButtonGroup>
+                    ) : null}
+                </ButtonGroup>
             </div>
             {props.unavailable ? (
-                <div
-                    className="happy-browser-panel__unavailable"
+                <Alert
+                    className="m-2 w-auto"
                     data-happy-desktop-ui="browser-unavailable"
                     role="status"
                 >
-                    {props.unavailable}
-                </div>
+                    <CloudOffIcon />
+                    <AlertDescription>{props.unavailable}</AlertDescription>
+                </Alert>
             ) : null}
-            <div className="happy-browser-panel__content" data-happy-desktop-ui="browser-content">
+            <div
+                className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden [&>webview]:flex [&>webview]:min-h-0 [&>webview]:w-full [&>webview]:min-w-0 [&>webview]:flex-1"
+                data-happy-desktop-ui="browser-content"
+            >
                 {props.renderContent ? (
                     props.renderContent({
                         source,
@@ -396,7 +437,7 @@ export function BrowserPanel(props: BrowserPanelProps) {
                     // Without the host's guest the page is framed instead, which
                     // a site may refuse; the frame then stays blank.
                     <iframe
-                        className="happy-browser-panel__frame"
+                        className="min-h-0 w-full flex-1 border-0 bg-background"
                         key={`${String(frame.index)}:${String(frame.reloads)}`}
                         onLoad={() => viewSet((current) => ({ ...current, loading: false }))}
                         referrerPolicy="no-referrer"
@@ -414,29 +455,42 @@ export function BrowserPanel(props: BrowserPanelProps) {
                 ) : null}
                 {view.failure
                     ? ((page) => (
+                          /* A failed navigation leaves the guest blank, so the
+                             error page covers it completely. It overlays rather
+                             than replaces the guest, so the guest keeps its size
+                             and process while the next attempt loads. */
                           <div
-                              className="happy-browser-panel__error"
+                              className="absolute inset-0 flex bg-background"
                               data-happy-desktop-ui="browser-error"
                               role="alert"
                           >
-                              <EmptyState
-                                  {...(props.unavailable === undefined
-                                      ? { action: { label: "Try again", onClick: retry } }
-                                      : {})}
-                                  description={page.description}
-                                  icon={page.icon}
-                                  // Content-sized, so the raw engine code stays
-                                  // grouped under the action instead of being
-                                  // pushed to the bottom of a filled region.
-                                  size="inline"
-                                  title={page.title}
-                              />
-                              <p
-                                  className="happy-browser-panel__error-code"
-                                  data-happy-desktop-ui="browser-error-code"
-                              >
-                                  {page.code}
-                              </p>
+                              <Empty>
+                                  <EmptyHeader>
+                                      <EmptyMedia variant="icon">
+                                          <Icon name={page.icon} />
+                                      </EmptyMedia>
+                                      <EmptyTitle aria-level={2} role="heading">
+                                          {page.title}
+                                      </EmptyTitle>
+                                      <EmptyDescription>{page.description}</EmptyDescription>
+                                  </EmptyHeader>
+                                  <EmptyContent>
+                                      {props.unavailable === undefined ? (
+                                          <Button onClick={retry} size="sm" variant="outline">
+                                              Try again
+                                          </Button>
+                                      ) : null}
+                                      {/* The raw engine code, so a developer
+                                          debugging a local service still sees
+                                          exactly what Chromium reported. */}
+                                      <p
+                                          className="font-mono text-xs text-muted-foreground"
+                                          data-happy-desktop-ui="browser-error-code"
+                                      >
+                                          {page.code}
+                                      </p>
+                                  </EmptyContent>
+                              </Empty>
                           </div>
                       ))(browserFailureDescribe(view.failure))
                     : null}
@@ -445,49 +499,47 @@ export function BrowserPanel(props: BrowserPanelProps) {
     );
 }
 
+/**
+ * A new tab's offers: the tools it can become, then the pages this browser
+ * visited. It covers the blank guest the way the error page does, so the guest
+ * is already mounted when the reader picks a page.
+ */
 function BrowserStart(props: {
     tools: readonly BrowserStartTool[];
     recent: readonly BrowserStartPage[];
     onPageOpen: (url: string) => void;
 }) {
     return (
-        <nav className="happy-browser-panel__start" data-happy-desktop-ui="browser-start">
-            <div className="happy-browser-panel__start-list">
-                {props.tools.map((tool) => (
-                    <button
-                        className="happy-browser-panel__start-row"
-                        key={tool.id}
-                        onClick={tool.onSelect}
-                        type="button"
-                    >
-                        <span className="happy-browser-panel__start-icon">
-                            <Icon name={tool.icon} size={16} />
-                        </span>
-                        <span className="happy-browser-panel__start-label">{tool.label}</span>
-                    </button>
-                ))}
-                {props.recent.length > 0 ? (
-                    <>
-                        <h3 className="happy-browser-panel__start-heading">Recent</h3>
-                        {props.recent.map((page) => (
-                            <button
-                                className="happy-browser-panel__start-row"
-                                key={page.url}
-                                onClick={() => props.onPageOpen(page.url)}
-                                title={page.url}
-                                type="button"
-                            >
-                                <span className="happy-browser-panel__start-icon">
-                                    <Icon name="globe" size={16} />
-                                </span>
-                                <span className="happy-browser-panel__start-label">
-                                    {page.label}
-                                </span>
-                            </button>
-                        ))}
-                    </>
-                ) : null}
-            </div>
+        <nav
+            aria-label="New tab"
+            className="absolute inset-0 flex flex-col gap-0.5 overflow-y-auto bg-background p-2"
+            data-happy-desktop-ui="browser-start"
+        >
+            {props.tools.map((tool) => (
+                <Button className="w-full" key={tool.id} onClick={tool.onSelect} variant="ghost">
+                    <Icon data-icon="inline-start" name={tool.icon} />
+                    <span className="min-w-0 flex-1 truncate text-left">{tool.label}</span>
+                </Button>
+            ))}
+            {props.recent.length > 0 ? (
+                <>
+                    <h3 className="px-2.5 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                        Recent
+                    </h3>
+                    {props.recent.map((page) => (
+                        <Button
+                            className="w-full"
+                            key={page.url}
+                            onClick={() => props.onPageOpen(page.url)}
+                            title={page.url}
+                            variant="ghost"
+                        >
+                            <GlobeIcon data-icon="inline-start" />
+                            <span className="min-w-0 flex-1 truncate text-left">{page.label}</span>
+                        </Button>
+                    ))}
+                </>
+            ) : null}
         </nav>
     );
 }

@@ -1,5 +1,6 @@
+import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import type { HappyAgentArtifactStaticReason } from "happy-desktop-state";
-import { Banner, type BannerTone } from "../../Banner";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
 import { artifactHtmlDocument } from "./artifactHtmlDocument";
 
 export interface HappyAgentArtifactHtmlFrameProps {
@@ -39,12 +40,14 @@ export function HappyAgentArtifactHtmlFrame(props: HappyAgentArtifactHtmlFramePr
     });
     return (
         <div
-            className="happy-agent-artifact-html"
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
             data-happy-desktop-ui="happy-agent-artifact-html"
         >
+            {/* A column, so the notice takes the pane's width and wraps its
+                text rather than running out of the pane. */}
             {props.reason.type === "no-guest" ? null : (
                 <div
-                    className="happy-agent-artifact-html__notice"
+                    className="flex flex-none flex-col px-(--happy-content-inline) py-2"
                     data-reason={props.reason.type}
                     data-testid="happy-agent-artifact-static-notice"
                 >
@@ -52,7 +55,7 @@ export function HappyAgentArtifactHtmlFrame(props: HappyAgentArtifactHtmlFramePr
                 </div>
             )}
             <iframe
-                className="happy-agent-artifact-html__frame"
+                className="min-h-0 w-full flex-1 border-0 border-t"
                 data-happy-desktop-ui="happy-agent-artifact-html-frame"
                 referrerPolicy="no-referrer"
                 // No `allow-scripts` and no `allow-same-origin`: the page is
@@ -75,21 +78,23 @@ function StaticNotice(props: {
         props.omitted > 0
             ? ` ${String(props.omitted)} large ${props.omitted === 1 ? "file is" : "files are"} also left out of it.`
             : "";
-    const notice: { tone: BannerTone; title: string; text: string } =
-        props.reason.type === "app-outdated"
-            ? {
-                  tone: "warning",
-                  title: "Update Hermit to run this app",
-                  text: `This version of Hermit shows the app without running its scripts. Update Hermit and restart it to run the app live.${missing}`,
-              }
-            : {
-                  tone: "danger",
-                  title: "The app could not be run",
-                  text: `${props.reason.error.message} This is a static preview of it, without its scripts.${missing}`,
-              };
+    if (props.reason.type === "app-outdated")
+        return (
+            <Alert role="status">
+                <TriangleAlertIcon />
+                <AlertTitle>Update Hermit to run this app</AlertTitle>
+                <AlertDescription>
+                    {`This version of Hermit shows the app without running its scripts. Update Hermit and restart it to run the app live.${missing}`}
+                </AlertDescription>
+            </Alert>
+        );
     return (
-        <Banner tone={notice.tone} title={notice.title}>
-            {notice.text}
-        </Banner>
+        <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertTitle>The app could not be run</AlertTitle>
+            <AlertDescription>
+                {`${props.reason.error.message} This is a static preview of it, without its scripts.${missing}`}
+            </AlertDescription>
+        </Alert>
     );
 }

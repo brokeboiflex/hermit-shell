@@ -1,6 +1,7 @@
-import { Button } from "./Button";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { Toggle } from "./components/ui/toggle";
 import { CopyButton } from "./CopyButton";
-import { Icon } from "./Icon";
 
 export type ReviewStreamFileActionsProps = {
     readonly path: string;
@@ -28,13 +29,20 @@ export type ReviewStreamFileActionsProps = {
  */
 export function ReviewStreamFileActions(props: ReviewStreamFileActionsProps) {
     return (
+        /* Slotted into the diff renderer's header, whose own text is
+           monospace, so the controls state the page face. */
         <span
-            className="happy-review-file-actions"
+            className="flex flex-none items-center gap-2 [font-family:var(--font-sans)]"
             data-happy-desktop-ui="review-stream-file-actions"
         >
-            <span className="happy-review-file-actions__quiet">
+            {/* Out of the way until the header is under the pointer, which the
+                renderer reports through `--happy-header-pointer` (see
+                `PIERRE_DIFF_HEADER_CSS`). Kept in the layout rather than
+                removed, so the counts beside them do not jump as the pointer
+                travels down a stream of thirty headers; keyboard reach does not
+                depend on the pointer. */}
+            <span className="flex items-center gap-0.5 opacity-[var(--happy-header-pointer,0)] transition-opacity duration-120 focus-within:opacity-100">
                 <CopyButton
-                    className="happy-review-file-actions__copy"
                     data-testid="review-stream-file-copy"
                     label="Copy path"
                     text={props.path}
@@ -43,37 +51,47 @@ export function ReviewStreamFileActions(props: ReviewStreamFileActionsProps) {
                     <Button
                         aria-label={props.collapsed ? "Open this file" : "Close this file"}
                         data-testid="review-stream-file-collapse"
-                        icon={props.collapsed ? "chevron-right" : "chevron-down"}
-                        iconOnly
                         onClick={() => props.onCollapsedToggle?.(props.path)}
-                        size="small"
+                        size="icon-xs"
                         variant="ghost"
-                    />
+                    >
+                        {props.collapsed ? <ChevronRightIcon /> : <ChevronDownIcon />}
+                    </Button>
                 )}
                 {props.onOpen === undefined ? null : (
                     <Button
                         aria-label="Open this file on its own"
                         data-testid="review-stream-file-open"
-                        icon="open-external"
-                        iconOnly
                         onClick={() => props.onOpen?.(props.path)}
-                        size="small"
+                        size="icon-xs"
                         variant="ghost"
-                    />
+                    >
+                        <ExternalLinkIcon />
+                    </Button>
                 )}
             </span>
             {props.onViewedToggle === undefined ? null : (
-                <button
-                    className="happy-review-file-actions__viewed"
-                    data-happy-desktop-ui="review-stream-file-viewed"
-                    data-testid="review-stream-file-viewed"
-                    data-viewed={props.viewed ? "" : undefined}
-                    onClick={() => props.onViewedToggle?.(props.path)}
-                    type="button"
+                /* The reviewer's own record of where they had got to, so once
+                   marked it stays legible without the pointer. */
+                <span
+                    className={
+                        props.viewed
+                            ? "flex"
+                            : "flex opacity-[var(--happy-header-pointer,0)] transition-opacity duration-120 focus-within:opacity-100"
+                    }
                 >
-                    {props.viewed ? <Icon name="check" size={14} /> : null}
-                    {props.viewed ? "Viewed" : "Mark as viewed"}
-                </button>
+                    <Toggle
+                        data-happy-desktop-ui="review-stream-file-viewed"
+                        data-testid="review-stream-file-viewed"
+                        data-viewed={props.viewed ? "" : undefined}
+                        onPressedChange={() => props.onViewedToggle?.(props.path)}
+                        pressed={props.viewed}
+                        size="sm"
+                    >
+                        {props.viewed ? <CheckIcon data-icon="inline-start" /> : null}
+                        {props.viewed ? "Viewed" : "Mark as viewed"}
+                    </Toggle>
+                </span>
             )}
         </span>
     );

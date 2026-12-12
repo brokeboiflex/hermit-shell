@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Button } from "./Button";
+import { ChevronDownIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { cn } from "./lib/utils";
 import {
     INLINE_PAGE_CONTENT_GAP,
     INLINE_PAGE_MAX_HEIGHT,
@@ -100,44 +102,56 @@ export function InlinePage(props: InlinePageProps) {
     const opener = props.onOpenSide ?? toggle;
     const label = (
         <>
-            <span aria-hidden="true" className="happy-inline-page__glyph">
+            <span aria-hidden="true" className="flex">
                 {props.glyph}
             </span>
-            <span className="happy-inline-page__title">{props.title}</span>
+            <span className="truncate">{props.title}</span>
         </>
     );
     return (
         <div
-            className="happy-inline-page"
+            className="flex w-full min-w-0 flex-col"
             data-collapsed={geometry.collapsed ? "" : undefined}
             data-happy-desktop-ui="inline-page"
             data-placement={geometry.placement}
             data-testid={props["data-testid"]}
         >
+            {/* The title line is the 28px `inlinePageHeight` reserves; the
+                controls follow the title and never move when the page under
+                them collapses or expands. */}
             <div
-                className="happy-inline-page__title-line"
+                className="flex h-7 min-w-0 items-center gap-1"
                 data-happy-desktop-ui="inline-page-title"
             >
                 {opener ? (
-                    <button
+                    /* The glyph and the title are one target, a stock link
+                       Button: it reads as the reply's own text until the
+                       pointer finds it. */
+                    <Button
                         aria-label={
                             props.onOpenSide
                                 ? (props.openAriaLabel ?? `Open ${props.title} beside the chat`)
                                 : `${geometry.collapsed ? "Expand" : "Collapse"} ${props.title}`
                         }
-                        className="happy-inline-page__opener"
-                        disabled={props.openDisabled}
+                        className="-ml-2.5 min-w-0 shrink"
                         data-happy-desktop-ui="inline-page-opener"
+                        disabled={props.openDisabled}
                         onClick={(event) => {
                             disclosureAnchor?.(event.currentTarget);
                             opener();
                         }}
-                        type="button"
+                        size="sm"
+                        variant="link"
                     >
                         {label}
-                    </button>
+                    </Button>
                 ) : (
-                    <span className="happy-inline-page__opener">{label}</span>
+                    <span
+                        className="flex min-w-0 items-center gap-1 text-sm font-medium"
+                        data-happy-desktop-ui="inline-page-opener"
+                    >
+                        {label}
+                    </span>
                 )}
                 {toggle ? (
                     <Button
@@ -146,51 +160,54 @@ export function InlinePage(props: InlinePageProps) {
                             geometry.collapsed ? `Expand ${props.title}` : `Collapse ${props.title}`
                         }
                         data-happy-desktop-ui="inline-page-toggle"
-                        icon={geometry.collapsed ? "chevron-right" : "chevron-down"}
-                        iconOnly
                         onClick={(event) => {
                             disclosureAnchor?.(event.currentTarget);
                             toggle();
                         }}
-                        size="small"
+                        size="icon-sm"
                         variant="ghost"
-                    />
+                    >
+                        {geometry.collapsed ? <ChevronRightIcon /> : <ChevronDownIcon />}
+                    </Button>
                 ) : null}
                 {props.onOpenSide ? (
                     <Button
                         aria-label={props.openAriaLabel ?? `Open ${props.title} beside the chat`}
                         data-happy-desktop-ui="inline-page-open"
                         disabled={props.openDisabled}
-                        icon="open-external"
-                        {...(props.openLabel === undefined ? { iconOnly: true } : {})}
                         onClick={(event) => {
                             disclosureAnchor?.(event.currentTarget);
                             props.onOpenSide?.();
                         }}
-                        size="small"
+                        size={props.openLabel === undefined ? "icon-sm" : "sm"}
                         variant="ghost"
                     >
+                        <ExternalLinkIcon
+                            data-icon={props.openLabel === undefined ? undefined : "inline-start"}
+                        />
                         {props.openLabel}
                     </Button>
                 ) : null}
                 {/* After the controls, so a status that changes with the
                     content under it never moves them. */}
                 {props.status && !geometry.statusLine ? (
-                    <span className="happy-inline-page__status">{props.status}</span>
+                    <span className="shrink-0 text-sm text-muted-foreground">{props.status}</span>
                 ) : null}
             </div>
             {geometry.statusLine ? (
                 <div
                     aria-live="polite"
-                    className="happy-inline-page__status-line"
+                    className="flex h-6 flex-none items-center text-sm text-muted-foreground"
                     title={props.statusDescription}
                 >
                     {props.status}
                 </div>
             ) : null}
             {open ? (
+                /* The page sits on the chat's own surface: no frame, no
+                   background unless its author named one, never a scrollport. */
                 <div
-                    className="happy-inline-page__content"
+                    className="relative flex w-full flex-none flex-col overflow-visible"
                     data-happy-desktop-ui="inline-page-content"
                     style={{
                         height,
@@ -202,8 +219,15 @@ export function InlinePage(props: InlinePageProps) {
                         ...(shown && !failed ? [{ frame: shown, measuring: false }] : []),
                         ...(pending ? [{ frame: pending, measuring: true }] : []),
                     ].map(({ frame, measuring }) => (
+                        /* A page still being measured is laid out and running
+                           at the exact width it will be shown at, but unseen
+                           and out of the pointer's way. */
                         <div
-                            className="happy-inline-page__frame"
+                            className={cn(
+                                "flex min-h-0 flex-auto *:size-full *:min-h-0 *:flex-auto *:border-0",
+                                measuring &&
+                                    "pointer-events-none absolute top-0 left-0 w-full opacity-0",
+                            )}
                             data-measuring={measuring ? "" : undefined}
                             key={frame.key}
                             style={measuring ? { height: Math.max(1, height) } : undefined}
@@ -212,7 +236,7 @@ export function InlinePage(props: InlinePageProps) {
                         </div>
                     ))}
                     {failed ? (
-                        <div className="happy-inline-page__failure" role="status">
+                        <div className="text-sm/6 text-muted-foreground" role="status">
                             {failed.message}
                         </div>
                     ) : null}

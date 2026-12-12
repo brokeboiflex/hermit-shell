@@ -254,7 +254,6 @@ function HappyAgentRootContent({ context }: { readonly context: HappyAgentRouter
         <HappyAgentOnboardingBoundary
             store={setup.onboarding}
             welcome={setup.welcome}
-            appearance={context.appearance}
             profile={setup.profile}
             clock={setup.clock}
             online={entry?.status === "connected"}

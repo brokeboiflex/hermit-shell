@@ -1,12 +1,50 @@
-import { useCallback, useId, type CSSProperties, type KeyboardEvent } from "react";
-import { Button } from "./Button";
+import { useRef, useState, type ReactElement } from "react";
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "./components/ui/alert-dialog";
+import { Button } from "./components/ui/button";
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "./components/ui/dialog";
+import {
+    Popover,
+    PopoverContent,
+    PopoverDescription,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverTrigger,
+} from "./components/ui/popover";
+import { modalOpenChange, popupFinalFocus, useModalOverlayHost } from "./ModalOverlay";
 
 export type ConfirmPopoverTone = "default" | "danger" | "warning";
 
 export type ConfirmPopoverProps = {
-    className?: string;
+    /**
+     * The control the question is asked beside, a native button: it becomes
+     * the popover's trigger. Without one, the question is asked as a dialog in
+     * the middle of the window instead.
+     */
+    children?: ReactElement;
     "data-testid"?: string;
-    style?: CSSProperties;
+    /**
+     * Whether the question is being asked. Defaults to true, for a host that
+     * mounts the popover only while it asks.
+     */
+    open?: boolean;
     /** The question, in a few words. */
     title: string;
     /** What confirming does, when the title alone does not say it. */
@@ -15,116 +53,203 @@ export type ConfirmPopoverProps = {
     confirmLabel: string;
     cancelLabel?: string;
     /**
-     * `danger` paints the confirming action in the destructive role; `warning`
-     * paints it amber, for an act worth a pause that is easily taken back.
+     * `danger` gives the confirming action shadcn's destructive button; the
+     * other tones its default button.
      */
     tone?: ConfirmPopoverTone;
     /**
-     * Which action takes focus when the card mounts. `cancel` (the default)
+     * Which action takes focus when the question opens. `cancel` (the default)
      * keeps a stray Enter harmless; `confirm` makes Enter the answer, for a
      * question the person asked for with a keystroke and expects to say yes to.
      */
     initialFocus?: "cancel" | "confirm";
+    /**
+     * Cancel, Escape, or a press outside the popover. An alert dialog ignores a
+     * press outside; a hosting ModalOverlay's `onDismiss` answers it instead.
+     */
     onCancel: () => void;
     onConfirm: () => void;
 };
 
 /**
- * C-310 ConfirmPopover — a small question card asked in place, beside the
- * control that raised it, instead of over the whole window. It is the card
- * alone, on the raised surface the menus use: where it is anchored and what an
- * outside click does belong to the host, the way `MenuButton` hosts `Menu`.
+ * C-310 ConfirmPopover — a small question asked in place, beside the control
+ * that raised it, instead of over the whole window: a stock shadcn Popover
+ * anchored to its child, with the popover header (title over a muted
+ * description) and two small buttons. A question with no control to hang off
+ * is a stock shadcn AlertDialog; inside a ModalOverlay whose `onDismiss` lets
+ * a press outside put it away, it is a stock Dialog instead, because Base UI's
+ * AlertDialog never closes for a press outside.
  *
- * Mounting it moves focus to Cancel, so a stray Enter keeps things as they
- * are, unless the host asks for the confirm action instead. Escape cancels,
- * and Tab cycles between its two actions.
+ * The child is the popover's trigger, so pressing it again while the question
+ * is up does not count as a press outside. Escape, a press anywhere else, or
+ * focus moving out of the popover cancel, as any stock Popover dismisses. The
+ * host moves focus on after an answer; focus it leaves with nowhere to be goes
+ * back to the trigger (or, for a dialog, to what had it when the question was
+ * asked).
  */
 export function ConfirmPopover(props: ConfirmPopoverProps) {
-    const titleId = useId();
-    const messageId = useId();
-    const tone = props.tone ?? "default";
-    const initialFocus = props.initialFocus ?? "cancel";
-    // The card's commit is the moment its actions exist, so focus moves then
-    // rather than after React's own scheduling.
-    const cardRef = useCallback(
-        (node: HTMLDivElement | null): void => {
-            node?.querySelector<HTMLElement>(`button[data-action="${initialFocus}"]`)?.focus();
-        },
-        [initialFocus],
+    // The control that had focus when the question was first asked.
+    const [invoker] = useState(() =>
+        document.activeElement instanceof HTMLElement ? document.activeElement : null,
     );
-    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-        if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            props.onCancel();
-            return;
-        }
-        if (event.key !== "Tab") return;
-        const actions = [...event.currentTarget.querySelectorAll<HTMLElement>("button")];
-        const first = actions[0];
-        const last = actions.at(-1);
-        if (first === undefined || last === undefined) return;
-        if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const cancelRef = useRef<HTMLButtonElement>(null);
+    const confirmRef = useRef<HTMLButtonElement>(null);
+    // A ModalOverlay hosting the question says whether a press outside puts it
+    // away, and closes it while a ModalOverlayPresence around it is leaving.
+    const overlay = useModalOverlayHost();
+    const open = (props.open ?? true) && overlay?.open !== false;
+    const initialFocus = props.initialFocus === "confirm" ? confirmRef : cancelRef;
+    const cancelLabel = props.cancelLabel ?? "Cancel";
+    const confirmVariant = props.tone === "danger" ? "destructive" : "default";
+    /*
+     * Set while an action reports its answer: the host answers by moving focus
+     * on (to the draft, say), which the popover hears as focus leaving it a
+     * moment later, once the press is over; that dismissal is the answer just
+     * given, not a second one.
+     */
+    const answering = useRef(false);
+    const answer = (report: () => void): void => {
+        answering.current = true;
+        try {
+            report();
+        } finally {
+            queueMicrotask(() => {
+                answering.current = false;
+            });
         }
     };
+    // A question already put away has nothing left to cancel.
+    const openChange = (next: boolean): void => {
+        if (!next && open && !answering.current) props.onCancel();
+    };
+    if (props.children === undefined && overlay?.dismiss !== undefined) {
+        return (
+            <Dialog
+                onOpenChange={modalOpenChange({
+                    close: props.onCancel,
+                    dismiss: overlay.dismiss,
+                    escape: props.onCancel,
+                })}
+                open={open}
+            >
+                <DialogContent
+                    data-happy-desktop-ui="confirm-popover"
+                    data-testid={props["data-testid"]}
+                    // As for the alert dialog below.
+                    finalFocus={() => popupFinalFocus(invoker)}
+                    initialFocus={initialFocus}
+                    showCloseButton={false}
+                >
+                    <DialogHeader>
+                        <DialogTitle>{props.title}</DialogTitle>
+                        {props.message === undefined ? null : (
+                            <DialogDescription>{props.message}</DialogDescription>
+                        )}
+                    </DialogHeader>
+                    <DialogFooter>
+                        <DialogClose
+                            data-action="cancel"
+                            ref={cancelRef}
+                            render={<Button variant="outline" />}
+                        >
+                            {cancelLabel}
+                        </DialogClose>
+                        {/* The host answers by closing the question. */}
+                        <Button
+                            data-action="confirm"
+                            onClick={() => props.onConfirm()}
+                            ref={confirmRef}
+                            variant={confirmVariant}
+                        >
+                            {props.confirmLabel}
+                        </Button>
+                    </DialogFooter>
+                    {overlay.exit}
+                </DialogContent>
+            </Dialog>
+        );
+    }
+    if (props.children === undefined) {
+        return (
+            <AlertDialog onOpenChange={openChange} open={open}>
+                <AlertDialogContent
+                    data-happy-desktop-ui="confirm-popover"
+                    data-testid={props["data-testid"]}
+                    // The host answers by moving focus where the person is
+                    // going; only focus left with nowhere to be goes back to
+                    // what had it when the question was asked.
+                    finalFocus={() => popupFinalFocus(invoker)}
+                    initialFocus={initialFocus}
+                    size="sm"
+                >
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>{props.title}</AlertDialogTitle>
+                        {props.message === undefined ? null : (
+                            <AlertDialogDescription>{props.message}</AlertDialogDescription>
+                        )}
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel data-action="cancel" ref={cancelRef}>
+                            {cancelLabel}
+                        </AlertDialogCancel>
+                        {/* The host answers by closing the question. */}
+                        <AlertDialogAction
+                            data-action="confirm"
+                            onClick={() => props.onConfirm()}
+                            ref={confirmRef}
+                            variant={confirmVariant}
+                        >
+                            {props.confirmLabel}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                    {overlay?.exit}
+                </AlertDialogContent>
+            </AlertDialog>
+        );
+    }
     return (
-        <div
-            aria-describedby={props.message === undefined ? undefined : messageId}
-            aria-labelledby={titleId}
-            aria-modal="false"
-            className={["happy-confirm-popover", props.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="confirm-popover"
-            data-testid={props["data-testid"]}
-            data-tone={tone}
-            onKeyDown={onKeyDown}
-            ref={cardRef}
-            role="alertdialog"
-            style={props.style}
-        >
-            <div
-                className="happy-confirm-popover__title"
-                data-happy-desktop-ui="confirm-popover-title"
-                id={titleId}
+        // Focus stays in the question while it is open; a press outside still
+        // answers it, as Cancel.
+        <Popover modal="trap-focus" onOpenChange={openChange} open={open}>
+            <PopoverTrigger ref={triggerRef} render={props.children} />
+            <PopoverContent
+                align="end"
+                data-happy-desktop-ui="confirm-popover"
+                data-testid={props["data-testid"]}
+                // With focus still unclaimed, it goes back to the trigger.
+                finalFocus={() => popupFinalFocus(triggerRef.current)}
+                initialFocus={initialFocus}
+                side="top"
             >
-                {props.title}
-            </div>
-            {props.message === undefined ? null : (
-                <div
-                    className="happy-confirm-popover__message"
-                    data-happy-desktop-ui="confirm-popover-message"
-                    id={messageId}
-                >
-                    {props.message}
+                <PopoverHeader>
+                    <PopoverTitle>{props.title}</PopoverTitle>
+                    {props.message === undefined ? null : (
+                        <PopoverDescription>{props.message}</PopoverDescription>
+                    )}
+                </PopoverHeader>
+                <div className="flex justify-end gap-2">
+                    {/* Cancel is the popover's Close part, which is what lets
+                        the root's `trap-focus` hold focus in the question
+                        (Base UI's Popover docs); closing answers it as Cancel. */}
+                    <PopoverPrimitive.Close
+                        data-action="cancel"
+                        ref={cancelRef}
+                        render={<Button size="sm" variant="outline" />}
+                    >
+                        {cancelLabel}
+                    </PopoverPrimitive.Close>
+                    <Button
+                        data-action="confirm"
+                        onClick={() => answer(props.onConfirm)}
+                        ref={confirmRef}
+                        size="sm"
+                        variant={confirmVariant}
+                    >
+                        {props.confirmLabel}
+                    </Button>
                 </div>
-            )}
-            <div
-                className="happy-confirm-popover__actions"
-                data-happy-desktop-ui="confirm-popover-actions"
-            >
-                <Button
-                    data-action="cancel"
-                    onClick={() => props.onCancel()}
-                    size="small"
-                    variant="ghost"
-                >
-                    {props.cancelLabel ?? "Cancel"}
-                </Button>
-                <Button
-                    data-action="confirm"
-                    onClick={() => props.onConfirm()}
-                    size="small"
-                    variant={
-                        tone === "danger" ? "danger" : tone === "warning" ? "secondary" : "primary"
-                    }
-                >
-                    {props.confirmLabel}
-                </Button>
-            </div>
-        </div>
+            </PopoverContent>
+        </Popover>
     );
 }

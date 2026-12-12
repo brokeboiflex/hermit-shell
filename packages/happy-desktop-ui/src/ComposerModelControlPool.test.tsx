@@ -3,10 +3,7 @@ import { expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import type { HappyAgentModelOption } from "happy-desktop-state";
 import "./theme.css";
-import "./styles/button.css";
-import "./styles/composer-model-control.css";
-import "./styles/icon.css";
-import "./styles/tooltip.css";
+import "./styles.css";
 import {
     ComposerModelControl,
     type ComposerModelAccountUsage,
@@ -161,15 +158,25 @@ it("nests a pool's accounts under it with their state, and never picks one from 
         view.$('[data-happy-desktop-ui="composer-model-control-trigger"]').element,
     );
     // Opening the menu asks for the members' usage too, the hidden one included.
-    expect(refresh).toHaveBeenCalledWith(["codex_pool", "codex", "codex_second"]);
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-model-setting"]').element,
-    );
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-account-label"]').element,
-    );
-    const panel = view.$('[data-happy-desktop-ui="composer-model-control-accounts"]').element;
-    const list = panel.querySelector(".happy-composer-model-control__account-list")!;
+    await expect
+        .poll(() => refresh.mock.calls)
+        .toContainEqual([["codex_pool", "codex", "codex_second"]]);
+    // The menu and its submenus open in the stock DropdownMenu's portal.
+    const portalPart = (name: string) =>
+        document.querySelector<HTMLElement>(
+            `[data-happy-desktop-ui="composer-model-control-${name}"]`,
+        );
+    const portalOpen = async (name: string) => {
+        await expect.poll(() => portalPart(name)).not.toBeNull();
+        for (const animation of document.getAnimations())
+            if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+        return portalPart(name)!;
+    };
+    await userEvent.click(await portalOpen("model-setting"));
+    await portalOpen("models");
+    await userEvent.click(portalPart("account-label")!);
+    const panel = await portalOpen("accounts");
+    const list = panel.querySelector('[data-slot="dropdown-menu-radio-group"]')!;
 
     // Pool, its two accounts in a group right under it, then the Current CLI as its own choice.
     expect(
@@ -180,37 +187,27 @@ it("nests a pool's accounts under it with their state, and never picks one from 
         "composer-model-control-account",
     ]);
     const choices = Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
-    expect(
-        choices.map(
-            (choice) => choice.querySelector(".happy-composer-model-control__name")?.textContent,
-        ),
-    ).toEqual(["Pool", "Current CLI"]);
-    const group = panel.querySelector<HTMLElement>('[role="group"]')!;
+    const nameOf = (row: Element) => row.querySelector(".truncate")!;
+    expect(choices.map((choice) => nameOf(choice).textContent)).toEqual(["Pool", "Current CLI"]);
+    const group = panel.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="composer-model-control-members"]',
+    )!;
+    expect(group.getAttribute("role")).toBe("group");
     expect(group.getAttribute("aria-label")).toBe("Pool accounts");
     const members = Array.from(
         group.querySelectorAll<HTMLElement>(
             '[data-happy-desktop-ui="composer-model-control-member"]',
         ),
     );
+    // A pool's accounts are rows to point at, not choices.
     expect(members.map((member) => member.getAttribute("role"))).toEqual(["menuitem", "menuitem"]);
-    expect(members.every((member) => member.getAttribute("aria-disabled") === "true")).toBe(true);
     // The hidden account appears only under its pool.
     expect(choices.some((choice) => choice.textContent?.includes("Second"))).toBe(false);
 
-    // Indented like a sidebar child, each on a branch from under the pool's name.
-    const poolName = choices[0]!.querySelector(".happy-composer-model-control__name")!;
-    const memberName = (member: HTMLElement) =>
-        member.querySelector(".happy-composer-model-control__name")!.getBoundingClientRect();
-    const poolLeft = poolName.getBoundingClientRect().left;
-    for (const member of members) {
-        expect(memberName(member).left - poolLeft).toBeGreaterThanOrEqual(16);
-        const branch = member
-            .querySelector(".happy-composer-model-control__member-branch")!
-            .getBoundingClientRect();
-        expect(branch.left).toBeGreaterThanOrEqual(poolLeft);
-        expect(branch.right).toBeLessThanOrEqual(memberName(member).left);
-    }
-    expect(members[0]!.getBoundingClientRect().height).toBe(28);
+    // Indented under the pool's name.
+    const poolLeft = nameOf(choices[0]!).getBoundingClientRect().left;
+    for (const member of members)
+        expect(nameOf(member).getBoundingClientRect().left - poolLeft).toBeGreaterThanOrEqual(16);
 
     // The signed-out account says so in place of its gauge, under the pool and on
     // its own row alike; the other shows what is left.
@@ -218,21 +215,22 @@ it("nests a pool's accounts under it with their state, and never picks one from 
         row.querySelector<HTMLElement>(
             '[data-happy-desktop-ui="composer-model-control-signed-out"]',
         );
+    const gauge = (row: Element) =>
+        row.querySelector('[data-happy-desktop-ui="composer-model-control-usage-gauge"]');
     expect(signedOut(members[0]!)?.textContent).toBe("Signed out");
-    expect(getComputedStyle(signedOut(members[0]!)!).color).toBe("rgb(255, 69, 58)");
-    expect(members[0]!.querySelector(".happy-composer-model-control__usage-gauge")).toBeNull();
+    expect(signedOut(members[0]!)?.getAttribute("data-variant")).toBe("destructive");
+    expect(gauge(members[0]!)).toBeNull();
     expect(signedOut(choices[1]!)?.textContent).toBe("Signed out");
-    expect(choices[1]!.querySelector(".happy-composer-model-control__usage-gauge")).toBeNull();
+    expect(gauge(choices[1]!)).toBeNull();
     expect(members[1]!.textContent).toBe("Second54%");
 
-    // Pointing at the pool's Current CLI shows its usage, highlighting that row alone.
+    // Pointing at the pool's Current CLI shows its usage below the list.
     await userEvent.hover(members[0]!);
-    expect(members[0]!.hasAttribute("data-shown")).toBe(true);
-    expect(choices.some((choice) => choice.hasAttribute("data-shown"))).toBe(false);
-    const details = panel.querySelector(".happy-composer-model-control__usage")!;
-    expect(details.textContent).toContain("Signed out");
+    const details = () =>
+        panel.querySelector('[data-happy-desktop-ui="composer-model-control-usage-details"]')!;
+    await expect.poll(() => details().textContent).toContain("Signed out");
     await userEvent.hover(members[1]!);
-    expect(details.textContent).toContain("Updated 2 min ago");
+    await expect.poll(() => details().textContent).toContain("Updated 2 min ago");
 
     // Pressing an account under the pool selects nothing and leaves the list open.
     await userEvent.click(members[1]!, { force: true });

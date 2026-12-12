@@ -4,5 +4,12 @@
         "browser": true,
         "node": true
     },
-    "ignorePatterns": ["dist", "coverage", "node_modules"]
+    "ignorePatterns": [
+        "dist",
+        "coverage",
+        "node_modules",
+        "packages/happy-desktop-ui/src/components/ui/**",
+        "packages/happy-desktop-ui/src/hooks/**",
+        "packages/happy-desktop-ui/src/lib/**"
+    ]
 }

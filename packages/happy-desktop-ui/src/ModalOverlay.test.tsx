@@ -1,383 +1,208 @@
 import { useState, type ReactNode } from "react";
-import { expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { expect, it, onTestFinished } from "vitest";
+import { page, server, userEvent } from "vitest/browser";
 import "./theme.css";
 import "./styles/scrollbar.css";
-import "./styles/modal-overlay.css";
-import "./styles/modal.css";
-import "./styles/button.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { Modal } from "./Modal";
 import { CLOSE_SHORTCUT } from "./keyboardShortcut";
 import { ModalOverlay } from "./ModalOverlay";
 import { createRenderer } from "./testing";
+
 /*
- * The overlay is `position: fixed`; a transformed wrapper establishes a
- * containing block so it fills a bounded, measurable window frame in the test
- * surface instead of escaping to the viewport. No border/padding on the frame,
- * so `inset: 0` resolves to exact edge offsets.
+ * ModalOverlay draws nothing of its own: the Modal it hosts is shadcn's stock
+ * Dialog, portalled to the document body with the stock backdrop, and `top`
+ * hosts a type-ahead in the stock CommandDialog. These tests prove what the
+ * overlay still decides — what a press outside, Escape and the close chord do,
+ * and where focus goes — against those stock parts.
  */
-function WindowFrame(props: { children: ReactNode }): ReactNode {
-    return (
-        <div
-            data-testid="frame"
-            style={{
-                position: "relative",
-                width: "720px",
-                height: "460px",
-                overflow: "hidden",
-                transform: "translateZ(0)",
-            }}
-        >
-            {props.children}
-        </div>
-    );
+
+/* The stock dialog's backdrop and popup. */
+const backdrop = () => document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
+const popup = () => document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function rendered() {
+    const view = createRenderer();
+    onTestFinished(() => view.destroy());
+    return view;
 }
 
-/* Top-placement fixtures use a real-sized, non-transformed host. The inline
- * absolute position keeps the production overlay bounded by that host without
- * introducing a transformed containing block, so cqh resolves from the
- * overlay's own size container. */
-function TopWindowFrame(props: { children: ReactNode; height: number; width: number }): ReactNode {
-    return (
-        <div
-            data-testid="top-frame"
-            style={{
-                position: "relative",
-                width: `${props.width}px`,
-                height: `${props.height}px`,
-                overflow: "hidden",
-            }}
-        >
-            {props.children}
-        </div>
-    );
+/* Saves a capture of a portalled popup beside the test, as view.screenshot does for a surface. */
+async function popupScreenshot(name: string) {
+    await frame();
+    await page.screenshot({
+        element: popup()!,
+        ...(import.meta.env.VITE_HAPPY_DESKTOP_WRITE_SCREENSHOTS === "1"
+            ? { path: `./${name}.${server.browser}.${server.platform}.png` }
+            : {}),
+    });
+}
+
+/* A press on the backdrop at a point of the window, well clear of the popup. */
+async function backdropPress(x: number, y: number) {
+    const target = backdrop()!;
+    expect(document.elementFromPoint(x, y)).toBe(target);
+    await userEvent.click(target, { position: { x, y } });
 }
 
 function TopCard(): ReactNode {
-    return (
-        <div
-            data-testid="top-card"
-            style={{
-                boxSizing: "border-box",
-                flex: "none",
-                height: "461px",
-                maxHeight: "100%",
-                width: "640px",
-                background: "var(--surface-high)",
-                border: "1px solid var(--divider)",
-                borderRadius: "var(--happy-radius-shell)",
-            }}
-        />
-    );
+    return <div data-testid="top-card" style={{ height: "240px" }} />;
 }
-it("holds ModalOverlay backdrop geometry, centering, and backdrop-only dismiss", async () => {
+
+it("centres the hosted dialog in the window and dismisses only on a press outside it", async () => {
     const dismissed: string[] = [];
-    const view = createRenderer();
+    const view = rendered();
     view.render(
         () => (
-            <WindowFrame>
-                <ModalOverlay data-testid="ov" onDismiss={() => dismissed.push("ov")}>
-                    <Modal icon="hash" onClose={() => {}} size="medium" title="Create a channel">
-                        Channels organize conversation around a topic.
-                    </Modal>
-                </ModalOverlay>
-            </WindowFrame>
+            <ModalOverlay onDismiss={() => dismissed.push("ov")}>
+                <Modal
+                    data-testid="md"
+                    icon="hash"
+                    onClose={() => {}}
+                    size="medium"
+                    title="Create a channel"
+                >
+                    Channels organize conversation around a topic.
+                </Modal>
+            </ModalOverlay>
         ),
         { width: 800, height: 540, padding: 40 },
     );
     await view.ready();
-    /* ---- Backdrop layer: one dim, one stacking level, fixed to the window --- */
-    const overlay = view.$('[data-testid="ov"]');
-    expect(overlay.element.getAttribute("data-happy-desktop-ui")).toBe("modal-overlay");
-    expect(
-        overlay.computedStyles([
-            "position",
-            "z-index",
-            "background-color",
-            "display",
-            "align-items",
-            "justify-content",
-            "box-sizing",
-            "padding-top",
-            "padding-right",
-            "padding-bottom",
-            "padding-left",
-        ]),
-    ).toEqual({
-        position: "fixed",
-        "z-index": "1000",
-        "background-color": "rgba(15, 15, 15, 0.75)",
-        display: "flex",
-        "align-items": "center",
-        "justify-content": "center",
-        "box-sizing": "border-box",
-        "padding-top": "24px",
-        "padding-right": "24px",
-        "padding-bottom": "24px",
-        "padding-left": "24px",
+    await wait(200);
+
+    /* ---- One backdrop over the whole window ---------------------------- */
+    const overlay = backdrop()!;
+    expect(overlay.getBoundingClientRect()).toMatchObject({
+        x: 0,
+        y: 0,
+        width: window.innerWidth,
+        height: window.innerHeight,
     });
-    /* Fixed inset:0 fills the containing frame exactly. */
-    const inset = overlay.offsets();
-    expect(inset.top).toBe(0);
-    expect(inset.right).toBe(0);
-    expect(inset.bottom).toBe(0);
-    expect(inset.left).toBe(0);
-    expect(overlay.bounds().width).toBe(720);
-    expect(overlay.bounds().height).toBe(460);
-    /* ---- Hosted card is centered inside the 24px safe-area gutter --------- */
-    const dialog = view.$('[data-testid="ov"] [data-happy-desktop-ui="modal-dialog"]');
-    const overlayBounds = overlay.bounds();
-    const dialogBounds = dialog.bounds();
-    const leftGap = dialogBounds.x - overlayBounds.x;
-    const rightGap = overlayBounds.x + overlayBounds.width - (dialogBounds.x + dialogBounds.width);
-    const topGap = dialogBounds.y - overlayBounds.y;
-    const bottomGap =
-        overlayBounds.y + overlayBounds.height - (dialogBounds.y + dialogBounds.height);
-    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(topGap - bottomGap)).toBeLessThanOrEqual(0.5);
-    expect(leftGap).toBeGreaterThanOrEqual(24);
-    expect(topGap).toBeGreaterThanOrEqual(24);
+
+    /* ---- The dialog is centred in the window --------------------------- */
+    const dialog = popup()!;
+    expect(dialog.dataset.testid).toBe("md");
+    expect(dialog.getAttribute("role")).toBe("dialog");
+    const bounds = dialog.getBoundingClientRect();
+    const leftGap = bounds.left;
+    const rightGap = window.innerWidth - bounds.right;
+    const topGap = bounds.top;
+    const bottomGap = window.innerHeight - bounds.bottom;
+    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(1);
+    expect(Math.abs(topGap - bottomGap)).toBeLessThanOrEqual(1);
+
     /* ---- Dismiss is backdrop-only -------------------------------------- */
-    /* A click inside the card must not dismiss (target !== the backdrop). */
-    (dialog.element as HTMLElement).click();
+    /* A press inside the dialog never dismisses. */
+    await userEvent.click(dialog, { position: { x: 20, y: bounds.height - 20 } });
     expect(dismissed).toEqual([]);
-    /* A click on the dim outside the card dismisses. */
-    (overlay.element as HTMLElement).click();
+    /* A press on the backdrop outside the dialog dismisses. */
+    await backdropPress(10, 10);
     expect(dismissed).toEqual(["ov"]);
-    await view.screenshot("ModalOverlay.test");
+    await popupScreenshot("ModalOverlay.test");
 }, 120000);
-it("caps a taller-than-window card inside the gutter so its body scrolls, not the window", async () => {
-    const view = createRenderer();
-    /* A card whose content far exceeds the 460px window: without a height cap it
-     * would grow past the overlay and clip its header/footer at the window edge. */
-    const tall = Array.from({ length: 40 }, (_, i) => (
+
+it("caps a taller-than-window dialog so its body scrolls, not the window", async () => {
+    const view = rendered();
+    /* Content far taller than the window: without a cap the dialog would grow
+     * past the window and clip its header at the window edge. */
+    const tall = Array.from({ length: 160 }, (_, i) => (
         <p data-line={i} key={i}>
             Preference row {i + 1}
         </p>
     ));
     view.render(
         () => (
-            <WindowFrame>
-                <ModalOverlay data-testid="ov">
-                    <Modal
-                        icon="settings"
-                        onClose={() => {}}
-                        size="large"
-                        title="Profile and settings"
-                    >
-                        {tall}
-                    </Modal>
-                </ModalOverlay>
-            </WindowFrame>
-        ),
-        { width: 800, height: 540, padding: 40 },
-    );
-    await view.ready();
-    const overlay = view.$('[data-testid="ov"]');
-    const dialog = view.$('[data-testid="ov"] [data-happy-desktop-ui="modal-dialog"]');
-    const header = view.$('[data-testid="ov"] [data-happy-desktop-ui="modal-header"]');
-    const body = view.$(
-        '[data-testid="ov"] [data-happy-desktop-ui="modal-body"] [data-scrollbar-viewport]',
-    );
-    /* ---- Card keeps a clear margin; it never fills the window height ------ */
-    const overlayBounds = overlay.bounds();
-    const dialogBounds = dialog.bounds();
-    const topGap = dialogBounds.y - overlayBounds.y;
-    const bottomGap =
-        overlayBounds.y + overlayBounds.height - (dialogBounds.y + dialogBounds.height);
-    /* The card is centered with equal gutters well beyond the 24px minimum, so
-     * it reads as a floating dialog rather than a full-height panel. */
-    expect(Math.abs(topGap - bottomGap)).toBeLessThanOrEqual(0.5);
-    expect(topGap).toBeGreaterThan(36);
-    /* Capped 80px under the safe box (460 - 48 = 412 → 332): a clear slice
-     * stays free, and the resolved height is a whole pixel for an integer
-     * window so the card's hairlines land on physical pixels at 2×. */
-    const safeBox = overlayBounds.height - 48;
-    expect(dialogBounds.height).toBe(safeBox - 80);
-    expect(Number.isInteger(dialogBounds.height)).toBe(true);
-    /* ---- The body scrolls; the header/footer stay pinned and unclipped ---- */
-    const bodyEl = body.element as HTMLElement;
-    /* Overflowing content lives in the body's scroll region, not off-window. */
-    expect(bodyEl.scrollHeight).toBeGreaterThan(bodyEl.clientHeight);
-    /* Header sits fully inside the (capped) dialog — its top is not clipped. */
-    expect(header.bounds().height).toBe(60);
-    expect(header.bounds().y).toBeGreaterThanOrEqual(dialogBounds.y);
-    expect(header.bounds().y + header.bounds().height).toBeLessThanOrEqual(
-        dialogBounds.y + dialogBounds.height + 0.5,
-    );
-    await view.screenshot("ModalOverlay.tall.test");
-}, 120000);
-it("does not dismiss when no onDismiss is wired (a click-away-safe surface)", async () => {
-    const view = createRenderer();
-    view.render(
-        () => (
-            <WindowFrame>
-                <ModalOverlay data-testid="fixed">
-                    <Modal icon="doc" size="large" title="Editing file.ts">
-                        Unsaved work must not be lost to a stray backdrop click.
-                    </Modal>
-                </ModalOverlay>
-            </WindowFrame>
-        ),
-        { width: 800, height: 540, padding: 40 },
-    );
-    await view.ready();
-    const overlay = view.$('[data-testid="fixed"]');
-    /* No throw, no handler: clicking the backdrop is inert. */
-    (overlay.element as HTMLElement).click();
-    expect(overlay.element.getAttribute("data-happy-desktop-ui")).toBe("modal-overlay");
-}, 120000);
-
-it("keeps explicit center byte-identical to the attribute-free default placement", async () => {
-    const view = createRenderer();
-    const centeredModal = (overlay: "default" | "explicit") => (
-        <WindowFrame>
-            <ModalOverlay
-                data-testid={overlay}
-                placement={overlay === "explicit" ? "center" : undefined}
-            >
-                <Modal icon="hash" size="medium" title="Create a channel">
-                    Channels organize conversation around a topic.
+            <ModalOverlay>
+                <Modal icon="settings" onClose={() => {}} size="large" title="Profile and settings">
+                    {tall}
                 </Modal>
             </ModalOverlay>
-        </WindowFrame>
+        ),
+        { width: 800, height: 540, padding: 40 },
     );
-    view.render(() => centeredModal("default"), { width: 800, height: 540, padding: 40 });
-    view.render(() => centeredModal("explicit"), { width: 800, height: 540, padding: 40 });
     await view.ready();
+    await wait(200);
 
-    const defaultOverlay = view.$('[data-testid="default"]');
-    const explicitOverlay = view.$('[data-testid="explicit"]');
-    expect(defaultOverlay.element.getAttribute("data-placement")).toBeNull();
-    expect(explicitOverlay.element.getAttribute("data-placement")).toBeNull();
-    expect(
-        explicitOverlay.computedStyles([
-            "align-items",
-            "container-type",
-            "justify-content",
-            "padding-top",
-        ]),
-    ).toEqual(
-        defaultOverlay.computedStyles([
-            "align-items",
-            "container-type",
-            "justify-content",
-            "padding-top",
-        ]),
-    );
-    expect(
-        view.$('[data-testid="explicit"] [data-happy-desktop-ui="modal-dialog"]').bounds(),
-    ).toEqual(view.$('[data-testid="default"] [data-happy-desktop-ui="modal-dialog"]').bounds());
+    /* ---- The dialog keeps a clear margin inside the window ------------- */
+    const dialog = popup()!;
+    const bounds = dialog.getBoundingClientRect();
+    expect(bounds.top).toBeGreaterThan(0);
+    expect(window.innerHeight - bounds.bottom).toBeGreaterThan(0);
+    expect(Math.abs(bounds.top - (window.innerHeight - bounds.bottom))).toBeLessThanOrEqual(1);
+
+    /* ---- The body scrolls; the header stays whole inside the dialog ---- */
+    const body = dialog.querySelector<HTMLElement>('[data-line="0"]')!.parentElement!;
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    const header = dialog.querySelector<HTMLElement>('[data-slot="dialog-header"]')!;
+    const headerBounds = header.getBoundingClientRect();
+    expect(headerBounds.height).toBeGreaterThan(0);
+    expect(headerBounds.top).toBeGreaterThanOrEqual(bounds.top);
+    expect(headerBounds.bottom).toBeLessThanOrEqual(bounds.bottom);
+    await popupScreenshot("ModalOverlay.tall.test");
 }, 120000);
 
-it("anchors top placement in a constrained 720x480 host and dismisses from real backdrop coordinates", async () => {
-    const dismissed: string[] = [];
-    const view = createRenderer();
+it("does not dismiss when no onDismiss is wired (a click-away-safe surface)", async () => {
+    const view = rendered();
     view.render(
         () => (
-            <TopWindowFrame height={480} width={720}>
-                <ModalOverlay
-                    data-testid="top-minimum"
-                    onDismiss={() => dismissed.push("dismissed")}
-                    placement="top"
-                    style={{ position: "absolute" }}
-                >
-                    <TopCard />
-                </ModalOverlay>
-            </TopWindowFrame>
+            <ModalOverlay>
+                <Modal icon="doc" size="large" title="Editing file.ts">
+                    Unsaved work must not be lost to a stray backdrop click.
+                </Modal>
+            </ModalOverlay>
+        ),
+        { width: 800, height: 540, padding: 40 },
+    );
+    await view.ready();
+    await wait(200);
+    const dialog = popup()!;
+    /* No handler: a press on the backdrop is inert, and the dialog stays. */
+    await backdropPress(10, 10);
+    await wait(200);
+    expect(popup()).toBe(dialog);
+    expect(dialog.hasAttribute("data-open")).toBe(true);
+}, 120000);
+
+it("hangs top placement from the top third and dismisses from real backdrop coordinates", async () => {
+    const dismissed: string[] = [];
+    const view = rendered();
+    view.render(
+        () => (
+            <ModalOverlay onDismiss={() => dismissed.push("dismissed")} placement="top">
+                <TopCard />
+            </ModalOverlay>
         ),
         { width: 720, height: 480 },
     );
     await view.ready();
+    await wait(200);
 
-    const overlay = view.$('[data-testid="top-minimum"]');
-    const layout = view.$(
-        '[data-testid="top-minimum"] [data-happy-desktop-ui="modal-overlay-top-layout"]',
-    );
-    const card = view.$('[data-testid="top-card"]');
-    expect(overlay.element.getAttribute("data-placement")).toBe("top");
-    expect(overlay.bounds()).toEqual({ x: 0, y: 0, width: 720, height: 480 });
-    expect(
-        overlay.computedStyles(["align-items", "container-type", "justify-content", "padding-top"]),
-    ).toEqual({
-        "align-items": "flex-start",
-        "container-type": "size",
-        "justify-content": "center",
-        "padding-top": "0px",
-    });
-    expect(
-        layout.computedStyles([
-            "align-items",
-            "justify-content",
-            "padding-bottom",
-            "padding-left",
-            "padding-right",
-            "padding-top",
-        ]),
-    ).toEqual({
-        "align-items": "flex-start",
-        "justify-content": "center",
-        "padding-bottom": "24px",
-        "padding-left": "24px",
-        "padding-right": "24px",
-        "padding-top": "24px",
-    });
-    expect(card.bounds()).toEqual({ x: 40, y: 24, width: 640, height: 432 });
-    expect(card.bounds().x).toBeGreaterThanOrEqual(24);
-    expect(overlay.bounds().height - card.bounds().y - card.bounds().height).toBe(24);
+    /* The stock CommandDialog: horizontally centred, its top a third of the
+     * way down the window. */
+    const dialog = popup()!;
+    expect(dialog.contains(document.querySelector('[data-testid="top-card"]'))).toBe(true);
+    const bounds = dialog.getBoundingClientRect();
+    expect(Math.abs(bounds.left - (window.innerWidth - bounds.right))).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds.top - window.innerHeight / 3)).toBeLessThanOrEqual(1);
 
-    const realPointerClick = async (x: number, y: number) => {
-        const rect = layout.element.getBoundingClientRect();
-        expect(document.elementFromPoint(rect.left + x, rect.top + y)).toBe(layout.element);
-        await userEvent.click(layout.element, { position: { x, y } });
-    };
-    await realPointerClick(360, 12); // above
-    await realPointerClick(20, 252); // beside
-    await realPointerClick(360, 468); // below
+    /* Presses above, beside and below the dialog land on the backdrop. */
+    await backdropPress(window.innerWidth / 2, bounds.top / 2); // above
+    await backdropPress(bounds.left / 2, bounds.top + bounds.height / 2); // beside
+    await backdropPress(window.innerWidth / 2, (bounds.bottom + window.innerHeight) / 2); // below
     expect(dismissed).toEqual(["dismissed", "dismissed", "dismissed"]);
-
-    await view.screenshot("ModalOverlay.top.minimum.test");
-}, 120000);
-
-it("anchors top placement at the 1024x704 design reference", async () => {
-    const view = createRenderer();
-    view.render(
-        () => (
-            <TopWindowFrame height={704} width={1024}>
-                <ModalOverlay
-                    data-testid="top-reference"
-                    placement="top"
-                    style={{ position: "absolute" }}
-                >
-                    <TopCard />
-                </ModalOverlay>
-            </TopWindowFrame>
-        ),
-        { width: 1024, height: 704 },
-    );
-    await view.ready();
-
-    const overlay = view.$('[data-testid="top-reference"]');
-    const layout = view.$(
-        '[data-testid="top-reference"] [data-happy-desktop-ui="modal-overlay-top-layout"]',
-    );
-    const card = view.$('[data-testid="top-card"]');
-    expect(overlay.element.getAttribute("data-placement")).toBe("top");
-    expect(overlay.bounds()).toEqual({ x: 0, y: 0, width: 1024, height: 704 });
-    expect(overlay.computedStyle("container-type")).toBe("size");
-    expect(layout.computedStyle("padding-top")).toBe("128px");
-    expect(card.bounds()).toEqual({ x: 192, y: 128, width: 640, height: 461 });
-    expect(card.bounds().x).toBeGreaterThanOrEqual(24);
-    expect(overlay.bounds().height - card.bounds().y - card.bounds().height).toBe(115);
-
-    await view.screenshot("ModalOverlay.top.reference.test");
+    /* A press on the dialog itself never dismisses. */
+    await userEvent.click(dialog);
+    expect(dismissed).toHaveLength(3);
+    await popupScreenshot("ModalOverlay.top.minimum.test");
 }, 120000);
 
 function FocusHarness(props: { onDismiss(): void; selfFocusing?: boolean }): ReactNode {
     const [open, setOpen] = useState(false);
     return (
-        <WindowFrame>
+        <div>
             <button data-testid="opener" onClick={() => setOpen(true)} type="button">
                 Open
             </button>
@@ -397,16 +222,26 @@ function FocusHarness(props: { onDismiss(): void; selfFocusing?: boolean }): Rea
                     </Modal>
                 </ModalOverlay>
             ) : null}
-        </WindowFrame>
+        </div>
     );
+}
+
+/* Resolves once the popup is gone, failing if that takes longer than `ms`. */
+async function goneWithin(ms: number) {
+    const started = performance.now();
+    while (popup() !== null) {
+        if (performance.now() - started > ms) throw new Error(`popup still mounted after ${ms}ms`);
+        await frame();
+    }
 }
 
 it("moves focus into the dialog on open, closes on Escape without a click, and restores the opener", async () => {
     let dismissed = 0;
-    const view = createRenderer().render(
-        () => <FocusHarness onDismiss={() => (dismissed += 1)} />,
-        { width: 760, height: 500, padding: 20 },
-    );
+    const view = rendered().render(() => <FocusHarness onDismiss={() => (dismissed += 1)} />, {
+        width: 760,
+        height: 500,
+        padding: 20,
+    });
     await view.ready();
     const opener = view.$('[data-testid="opener"]').element as HTMLButtonElement;
     // Open via keyboard: WebKit blurs buttons on pointer click, so keyboard
@@ -415,33 +250,35 @@ it("moves focus into the dialog on open, closes on Escape without a click, and r
     opener.focus();
     await userEvent.keyboard("{Enter}");
     // The browser synthesises the opener's click from the key press, so the
-    // overlay is not in the DOM the instant the key press resolves; wait for the
-    // open to land before reading it.
+    // dialog is not in the DOM the instant the key press resolves; wait for
+    // the open to land before reading it.
     await view.ready();
-    // Focus lands on the dialog's first focusable control at open, so keyboard
-    // dismissal works immediately — no preparatory click inside the card.
-    const overlay = view.container.querySelector('[data-happy-desktop-ui="modal-overlay"]')!;
-    expect(overlay.contains(document.activeElement)).toBe(true);
+    await frame();
+    // Focus is inside the dialog at open, so keyboard dismissal works
+    // immediately — no preparatory click inside the card.
+    expect(popup()!.contains(document.activeElement)).toBe(true);
     await userEvent.keyboard("{Escape}");
     expect(dismissed).toBe(1);
-    expect(view.container.querySelector('[data-happy-desktop-ui="modal-overlay"]')).toBeNull();
+    await goneWithin(500);
     // Closing hands focus back to the control that opened the dialog.
+    await wait(50);
     expect(document.activeElement).toBe(opener);
 });
 
 it("closes on the close chord as on Escape, and keeps that press from the window behind it", async () => {
     let dismissed = 0;
-    const view = createRenderer().render(
-        () => <FocusHarness onDismiss={() => (dismissed += 1)} />,
-        { width: 760, height: 500, padding: 20 },
-    );
+    const view = rendered().render(() => <FocusHarness onDismiss={() => (dismissed += 1)} />, {
+        width: 760,
+        height: 500,
+        padding: 20,
+    });
     await view.ready();
     const opener = view.$('[data-testid="opener"]').element as HTMLButtonElement;
     opener.focus();
     await userEvent.keyboard("{Enter}");
     await view.ready();
-    const overlay = view.container.querySelector('[data-happy-desktop-ui="modal-overlay"]')!;
-    expect(overlay.contains(document.activeElement)).toBe(true);
+    await frame();
+    expect(popup()!.contains(document.activeElement)).toBe(true);
 
     // The window's own close command listens where this one does; it must
     // find the press already claimed, or one press would close two things.
@@ -464,117 +301,18 @@ it("closes on the close chord as on Escape, and keeps that press from the window
 
     expect(dismissed).toBe(1);
     expect(reached).toEqual([true]);
-    expect(view.container.querySelector('[data-happy-desktop-ui="modal-overlay"]')).toBeNull();
+    await goneWithin(500);
+    await wait(50);
     expect(document.activeElement).toBe(opener);
 });
 
 it("does not steal focus from a card that already focused itself", async () => {
-    const view = createRenderer().render(
+    const view = rendered().render(
         () => <FocusHarness onDismiss={() => undefined} selfFocusing />,
         { width: 760, height: 500, padding: 20 },
     );
     await view.ready();
     await userEvent.click(view.$('[data-testid="opener"]').element);
-    expect(document.activeElement).toBe(view.$('[data-testid="field"]').element);
+    await frame();
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="field"]'));
 });
-
-it("leaves the window as it is behind a clear backdrop and dismisses on a press outside the card", async () => {
-    const dismissed: number[] = [];
-    const behindClicks: number[] = [];
-    const view = createRenderer();
-    view.render(
-        () => (
-            <div style={{ display: "flex", gap: "8px" }}>
-                {/* Chrome outside the overlay, as the connection rail is. */}
-                <button data-testid="rail" type="button">
-                    Rail
-                </button>
-                <WindowFrame>
-                    <button
-                        data-testid="behind"
-                        onClick={() => behindClicks.push(1)}
-                        style={{ position: "absolute", left: "8px", top: "8px" }}
-                        type="button"
-                    >
-                        Behind
-                    </button>
-                    <ModalOverlay
-                        backdrop="clear"
-                        data-testid="clear"
-                        onDismiss={() => dismissed.push(1)}
-                    >
-                        <div data-testid="clear-card" style={{ width: "200px", height: "120px" }}>
-                            <button data-testid="inside" type="button">
-                                Inside
-                            </button>
-                        </div>
-                    </ModalOverlay>
-                </WindowFrame>
-            </div>
-        ),
-        { width: 800, height: 540, padding: 20 },
-    );
-    await view.ready();
-    const overlay = view.$('[data-testid="clear"]');
-    expect(overlay.element.getAttribute("data-backdrop")).toBe("clear");
-    expect(overlay.computedStyles(["background-color", "pointer-events"])).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "pointer-events": "none",
-    });
-
-    await userEvent.click(view.$('[data-testid="inside"]').element);
-    expect(dismissed).toEqual([]);
-
-    // A press on the app behind the card reaches it, and dismisses.
-    await userEvent.click(view.$('[data-testid="behind"]').element);
-    expect(behindClicks).toEqual([1]);
-    expect(dismissed).toEqual([1]);
-
-    // So does one on chrome outside the overlay altogether.
-    await userEvent.click(view.$('[data-testid="rail"]').element);
-    expect(dismissed).toEqual([1, 1]);
-}, 120000);
-
-it("dims the window lightly behind a soft backdrop, which still dismisses on a press beside the card", async () => {
-    const dismissed: number[] = [];
-    const view = createRenderer();
-    view.render(
-        () => (
-            <TopWindowFrame height={704} width={1024}>
-                <ModalOverlay
-                    backdrop="soft"
-                    data-testid="soft"
-                    onDismiss={() => dismissed.push(1)}
-                    placement="top"
-                    style={{ position: "absolute" }}
-                >
-                    <TopCard />
-                </ModalOverlay>
-            </TopWindowFrame>
-        ),
-        { width: 1024, height: 704 },
-    );
-    await view.ready();
-    const overlay = view.$('[data-testid="soft"]');
-    expect(overlay.element.getAttribute("data-backdrop")).toBe("soft");
-    // A fraction of the full dim, and the overlay is still what a press lands on.
-    expect(overlay.computedStyles(["background-color", "pointer-events"])).toEqual({
-        "background-color": "rgba(15, 15, 15, 0.12)",
-        "pointer-events": "auto",
-    });
-    // The card hangs from the same top gutter the other placements measure.
-    expect(view.$('[data-testid="top-card"]').bounds()).toEqual({
-        x: 192,
-        y: 128,
-        width: 640,
-        height: 461,
-    });
-
-    await userEvent.click(view.$('[data-testid="top-card"]').element);
-    expect(dismissed).toEqual([]);
-    const layout = view.$(
-        '[data-testid="soft"] [data-happy-desktop-ui="modal-overlay-top-layout"]',
-    );
-    await userEvent.click(layout.element, { position: { x: 60, y: 300 } });
-    expect(dismissed).toEqual([1]);
-}, 120000);

@@ -1,12 +1,12 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type ReactNode } from "react";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "./components/ui/field";
+import { cn } from "./lib/utils";
 export type FormRowLayout = "inline" | "stacked";
 export type FormRowAlign = "start" | "center";
 /**
- * `regular` is the settings page's own rhythm. `compact` keeps the same type,
- * gaps, and divider with half the vertical padding, for a list that holds
- * settings rows among others — the command palette — where a full settings row
- * would stand taller than everything around it.
+ * Kept for callers. A stock Field has one density, so both render the same
+ * row.
  */
 export type FormRowDensity = "regular" | "compact";
 export type FormRowProps = {
@@ -24,12 +24,14 @@ export type FormRowProps = {
     density?: FormRowDensity;
 };
 /**
- * C-029 FormRow — a settings row. An optional leading mark and a left-aligned
- * label + optional muted description on the leading side and a trailing control
- * slot (a TextField, Select, Switch, Button, …). `inline` places the control to
- * the right of the text; `stacked` places it on its own line below the text. A
- * hairline bottom divider lets rows stack into a settings list without extra
- * chrome.
+ * C-029 FormRow — a settings row, stock shadcn: a Field holding the
+ * FieldLabel (inside a FieldContent with the FieldDescription when there is
+ * one), followed by the control, as in shadcn's horizontal field docs. `inline` is the horizontal
+ * Field, the control after the words; `stacked` is the vertical one, the
+ * control below them. An optional leading mark sits before the words.
+ * `align` places an inline row's control on the words' first line or their
+ * middle. Rows carry no divider or padding of their own: they stack in
+ * whatever group holds them.
  */
 export function FormRow(props: FormRowProps) {
     const [local, rest] = partitionComponentProps(props, [
@@ -44,50 +46,58 @@ export function FormRow(props: FormRowProps) {
         "layout",
         "style",
     ]);
-    const layout = () => local.layout ?? "inline";
-    const align = () => local.align ?? "center";
-    const text = (
-        <div className="happy-form-row__text" data-happy-desktop-ui="form-row-text">
-            <label
-                className="happy-form-row__label"
-                data-happy-desktop-ui="form-row-label"
-                htmlFor={local.htmlFor}
-            >
-                {local.label}
-            </label>
-            {local.description ? (
-                <span
-                    className="happy-form-row__description"
-                    data-happy-desktop-ui="form-row-description"
-                >
-                    {local.description}
-                </span>
-            ) : null}
-        </div>
+    const layout = local.layout ?? "inline";
+    const align = local.align ?? "center";
+    const label = (
+        <FieldLabel data-happy-desktop-ui="form-row-label" htmlFor={local.htmlFor}>
+            {local.label}
+        </FieldLabel>
+    );
+    /* A label alone is a bare FieldLabel, so the horizontal Field centres it on
+       the control; a label with a description is a FieldContent, which the
+       Field tops-aligns, as in shadcn's field docs. */
+    const text = local.description ? (
+        <FieldContent data-happy-desktop-ui="form-row-text">
+            {label}
+            <FieldDescription data-happy-desktop-ui="form-row-description">
+                {local.description}
+            </FieldDescription>
+        </FieldContent>
+    ) : (
+        label
     );
     return (
-        <div
+        <Field
             {...rest}
-            className={["happy-form-row", local.className].filter(Boolean).join(" ")}
-            data-align={align()}
-            data-density={local.density === "compact" ? "compact" : undefined}
-            data-layout={layout()}
+            className={local.className}
             data-happy-desktop-ui="form-row"
+            orientation={layout === "inline" ? "horizontal" : "vertical"}
             style={local.style}
         >
             {local.icon === undefined ? (
                 text
             ) : (
-                <div className="happy-form-row__lead" data-happy-desktop-ui="form-row-lead">
-                    <span className="happy-form-row__icon" data-happy-desktop-ui="form-row-icon">
+                <div
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                    data-happy-desktop-ui="form-row-lead"
+                >
+                    <div className="flex shrink-0" data-happy-desktop-ui="form-row-icon">
                         {local.icon}
-                    </span>
+                    </div>
                     {text}
                 </div>
             )}
-            <div className="happy-form-row__control" data-happy-desktop-ui="form-row-control">
+            <div
+                className={cn(
+                    "flex items-center",
+                    layout === "stacked"
+                        ? "min-w-0 *:min-w-0 *:flex-1"
+                        : cn("shrink-0", align === "center" ? "self-center" : "self-start"),
+                )}
+                data-happy-desktop-ui="form-row-control"
+            >
                 {local.control}
             </div>
-        </div>
+        </Field>
     );
 }

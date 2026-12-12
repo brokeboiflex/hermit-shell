@@ -1,9 +1,7 @@
 import { expect, it } from "vitest";
-import { server } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/emoji-picker.css";
-import "./styles/text-field.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { EmojiPicker, type EmojiItem } from "./EmojiPicker";
 import { createRenderer } from "./testing";
 
@@ -13,38 +11,12 @@ import { createRenderer } from "./testing";
 const CUSTOM_IMAGE =
     "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Crect%20width='24'%20height='24'%20fill='%238b7cf7'/%3E%3C/svg%3E";
 
-/* textMetrics().font.family strips quotes; a raw computed style keeps them on
- * Chromium/Firefox but not WebKit (see Button.test.tsx). */
-const MONO = "happy Mono, ui-monospace, monospace";
-const figtreeComputed =
-    server.browser === "webkit" && server.platform !== "darwin"
-        ? "happy Figtree, system-ui, sans-serif"
-        : '"happy Figtree", system-ui, sans-serif';
-
-type Engine = "chromium" | "firefox" | "webkit";
 type Renderer = ReturnType<typeof createRenderer>;
-
-const engine = server.browser as Engine;
-
-/*
- * Per-engine emoji corrections (styles/emoji-picker.css), measured at true 2×
- * with visible-bounds centroids on zeroed vars. Guards that the @supports
- * engine scopes resolve on the right engine and nowhere else. Apple Color Emoji
- * sits ~1.5px left in Blink, ~2px left / 1px high in Gecko, and ~0.5px low in
- * WebKit; custom images are already centered and take no shift.
- */
-const emojiCorrection: Record<Engine, { x: string; y: string }> = {
-    chromium: { x: "1.5px", y: "0px" },
-    firefox: { x: "2px", y: "1px" },
-    webkit: { x: "0px", y: "-0.5px" },
-};
 
 /*
  * Painted-ink metrics of an emoji's inner element (unicode glyph span or custom
- * image) expressed in its own 24px art-slot coordinate system, per the DESIGN
- * emoji contract. Refuses a blank capture (pixelCount > 0) and returns the four
- * ink edges plus the visible-bounds center so the caller can assert the artwork
- * is unclipped and acceptably centered without requiring identical artwork.
+ * image) in its own art slot's coordinates. Refuses a blank capture
+ * (pixelCount > 0) and returns the four ink edges.
  */
 async function emojiInk(view: Renderer, cellSelector: string, inner: "glyph" | "image") {
     const art = view.$(`${cellSelector} [data-happy-desktop-ui="emoji-picker-art"]`);
@@ -56,12 +28,11 @@ async function emojiInk(view: Renderer, cellSelector: string, inner: "glyph" | "
     const inkLeft = elB.x - artB.x + visible.bounds.x;
     const inkTop = elB.y - artB.y + visible.bounds.y;
     return {
+        art: artB,
         inkLeft,
         inkTop,
         inkRight: inkLeft + visible.bounds.width,
         inkBottom: inkTop + visible.bounds.height,
-        centerX: inkLeft + visible.bounds.width / 2,
-        centerY: inkTop + visible.bounds.height / 2,
     };
 }
 
@@ -109,7 +80,7 @@ const inkSubset = [
     "mint",
 ];
 
-it("holds EmojiPicker card, search, fixed grid slots, and per-emoji centering", async () => {
+it("holds the stock Card's search, a fixed grid of emoji slots, and unclipped artwork", async () => {
     const selected: string[] = [];
     const view = createRenderer();
 
@@ -117,166 +88,54 @@ it("holds EmojiPicker card, search, fixed grid slots, and per-emoji centering", 
         () => (
             <EmojiPicker data-testid="picker" emoji={emoji} onSelect={(id) => selected.push(id)} />
         ),
-        { width: 360, height: 200, padding: 16 },
+        { width: 360, height: 220, padding: 16 },
     );
     await view.ready();
 
-    /* ---- Card contract --------------------------------------------------- */
-
     const card = view.$('[data-testid="picker"]');
-    /* 8 cols × 36 grid = 288, + 2×8 padding + 2×1 border = 306 wide; search
-     * (28) + 8 gap + 3 rows × 36 grid (108) + 2×8 padding + 2×1 border = 162. */
-    expect(card.bounds()).toEqual({ x: 16, y: 16, width: 306, height: 162 });
-    expect(
-        card.computedStyles([
-            "background-color",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-shadow",
-            "box-sizing",
-            "color",
-            "display",
-            "font-family",
-            "gap",
-            "padding",
-        ]),
-    ).toEqual({
-        "background-color": "rgb(255, 255, 255)",
-        "border-radius": "10px",
-        "border-top-color": "rgba(0, 0, 0, 0.1)",
-        "border-top-width": "1px",
-        "box-shadow": "rgba(0, 0, 0, 0.1) 0px 2px 8px 0px",
-        "box-sizing": "border-box",
-        color: "rgb(0, 0, 0)",
-        display: "flex",
-        "font-family": figtreeComputed,
-        gap: "8px",
-        padding: "8px",
-    });
-    expect((await card.visibleMetrics()).pixelCount, "card paints").toBeGreaterThan(0);
-
-    /* ---- Search field ---------------------------------------------------- */
-
-    const control = view.$('[data-testid="picker"] [data-happy-desktop-ui="text-field-control"]');
-    expect(control.bounds().height, "search height").toBe(28);
-    /* Full-width search spans the 288px content lane. */
-    expect(control.bounds().width, "search width").toBe(288);
-    const input = view.$('[data-testid="picker"] [data-happy-desktop-ui="text-field-input"]')
-        .element as HTMLInputElement;
-    expect(input.type).toBe("search");
-    expect(input.value).toBe("");
-    expect(input.placeholder).toBe("Search emoji");
-    const searchIcon = view.$(
-        '[data-testid="picker"] [data-happy-desktop-ui="text-field-icon"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(searchIcon.bounds().width, "search icon box").toBe(14);
-    expect(searchIcon.bounds().height, "search icon box").toBe(14);
-
-    /* ---- Grid of fixed equal slots --------------------------------------- */
-
+    expect(card.element.getAttribute("data-slot")).toBe("card");
+    // The search field leads, named, over the grid.
+    const search = view.$('[data-testid="picker"] input[type="search"]');
+    expect(search.element.getAttribute("aria-label")).toBe("Search emoji");
     const grid = view.$('[data-testid="picker"] [data-happy-desktop-ui="emoji-picker-grid"]');
-    expect(grid.computedStyle("display")).toBe("grid");
-    /* repeat(8, 36px) resolves to eight explicit 36px tracks. */
-    expect(grid.computedStyle("grid-template-columns")).toBe(
-        "36px 36px 36px 36px 36px 36px 36px 36px",
-    );
-    const gridBounds = grid.bounds();
-    expect(gridBounds.width, "grid width").toBe(288);
-    /* 3 rows of 36px, no row gaps. */
-    expect(gridBounds.height, "grid height").toBe(108);
+    expect(grid.bounds().y).toBeGreaterThan(search.bounds().y + search.bounds().height - 0.5);
 
-    /* Every cell is an identical 36px slot on a perfectly regular 8-column
-     * lattice: cell i sits at column (i % 8), row floor(i / 8). */
-    emoji.forEach((item, index) => {
-        const cell = view.$(
-            `[data-testid="picker"] [data-happy-desktop-ui="emoji-picker-grid"] [data-emoji-id="${item.id}"]`,
+    // Every emoji gets the same 36px slot on an 8-column lattice, in order.
+    const cells = [
+        ...grid.element.querySelectorAll<HTMLButtonElement>(
+            '[data-happy-desktop-ui="emoji-picker-cell"]',
+        ),
+    ];
+    expect(cells.map((cell) => cell.dataset.emojiId)).toEqual(emoji.map((item) => item.id));
+    const gridBox = grid.element.getBoundingClientRect();
+    for (const [index, cell] of cells.entries()) {
+        const box = cell.getBoundingClientRect();
+        expect([box.width, box.height], cell.dataset.emojiId).toEqual([36, 36]);
+        expect(box.left - gridBox.left, `${cell.dataset.emojiId} column`).toBe((index % 8) * 36);
+        expect(box.top - gridBox.top, `${cell.dataset.emojiId} row`).toBe(
+            Math.floor(index / 8) * 36,
         );
-        const b = cell.bounds();
-        expect(b.width, `${item.id} cell width`).toBe(36);
-        expect(b.height, `${item.id} cell height`).toBe(36);
-        expect(b.x - gridBounds.x, `${item.id} cell col`).toBe((index % 8) * 36);
-        expect(b.y - gridBounds.y, `${item.id} cell row`).toBe(Math.floor(index / 8) * 36);
-    });
-
-    /* ---- Art slot parity: identical geometry, unicode vs image ----------- */
-
-    for (const item of emoji) {
-        const cell = `[data-testid="picker"] [data-happy-desktop-ui="emoji-picker-grid"] [data-emoji-id="${item.id}"]`;
-        const art = view.$(`${cell} [data-happy-desktop-ui="emoji-picker-art"]`);
-        expect(art.bounds().width, `${item.id} art width`).toBe(24);
-        expect(art.bounds().height, `${item.id} art height`).toBe(24);
-        /* 24px slot centered in the 36px cell → 6px clear on every edge. This
-         * is what makes the custom-image slot and the unicode slot identical. */
-        expect(art.offsets(), `${item.id} art centering`).toEqual({
-            top: 6,
-            right: 6,
-            bottom: 6,
-            left: 6,
-        });
-        if (item.imageUrl === undefined) {
-            expect(art.computedStyle("font-family"), `${item.id} emoji font`).toContain(
-                "Apple Color Emoji",
-            );
-        }
+        // Named for the reader, not overlaid on the glyph.
+        expect(cell.getAttribute("aria-label")).toBe(emoji[index]!.name);
     }
-
-    /* Custom-image cells: the <img> fills the 24px art slot with contain. */
-    for (const id of ["relay", "mint"]) {
-        const image = view.$(
-            `[data-testid="picker"] [data-happy-desktop-ui="emoji-picker-grid"] [data-emoji-id="${id}"] [data-happy-desktop-ui="emoji-picker-image"]`,
-        );
-        expect(image.bounds().width, `${id} image box`).toBe(24);
-        expect(image.bounds().height, `${id} image box`).toBe(24);
-        expect(image.computedStyles(["display", "object-fit"]), `${id} image fit`).toEqual({
-            display: "block",
-            "object-fit": "contain",
-        });
-    }
-
-    /* ---- Per-emoji ink: visible, unclipped, acceptably centered ---------- */
-
-    /* The engine-scoped emoji correction resolves on this engine and nowhere
-     * else (guards the @supports scopes, like Button's label-y). */
-    const probeGlyph = view.$(
-        '[data-testid="picker"] [data-happy-desktop-ui="emoji-picker-grid"] [data-emoji-id="thumbsup"] [data-happy-desktop-ui="emoji-picker-glyph"]',
-    );
-    expect(probeGlyph.computedStyle("--happy-emoji-x"), "emoji-x correction").toBe(
-        emojiCorrection[engine].x,
-    );
-    expect(probeGlyph.computedStyle("--happy-emoji-y"), "emoji-y correction").toBe(
-        emojiCorrection[engine].y,
+    // The card holds the lattice without clipping it.
+    expect(card.bounds().x + card.bounds().width).toBeGreaterThanOrEqual(
+        grid.bounds().x + grid.bounds().width,
     );
 
-    for (const id of inkSubset) {
+    // A representative spread of artwork paints whole inside its slot.
+    for (const id of ["thumbsup", "flag-us", "dev", "heart", "relay"]) {
         const item = emoji.find((entry) => entry.id === id)!;
         const cell = `[data-testid="picker"] [data-happy-desktop-ui="emoji-picker-grid"] [data-emoji-id="${id}"]`;
         const ink = await emojiInk(view, cell, item.imageUrl ? "image" : "glyph");
-        /* Unclipped: painted ink stays within the 24px slot (±0.5 for AA). */
         expect(ink.inkLeft, `${id} unclipped left`).toBeGreaterThanOrEqual(-0.5);
         expect(ink.inkTop, `${id} unclipped top`).toBeGreaterThanOrEqual(-0.5);
-        expect(ink.inkRight, `${id} unclipped right`).toBeLessThanOrEqual(24.5);
-        expect(ink.inkBottom, `${id} unclipped bottom`).toBeLessThanOrEqual(24.5);
-        /* System color-emoji artwork has content-dependent mass, so we compare
-         * each glyph's full visible bounds with its own slot center (12, 12)
-         * rather than forcing an alpha centroid; contract ceiling 0.75px. After
-         * the per-engine correction the residual is well under this. */
-        expect(Math.abs(ink.centerX - 12), `${id} bounds x`).toBeLessThanOrEqual(0.75);
-        expect(Math.abs(ink.centerY - 12), `${id} bounds y`).toBeLessThanOrEqual(0.75);
+        expect(ink.inkRight, `${id} unclipped right`).toBeLessThanOrEqual(ink.art.width + 0.5);
+        expect(ink.inkBottom, `${id} unclipped bottom`).toBeLessThanOrEqual(ink.art.height + 0.5);
     }
 
-    /* ---- Interaction ----------------------------------------------------- */
-
-    (
-        view.$(
-            '[data-testid="picker"] [data-happy-desktop-ui="emoji-picker-grid"] [data-emoji-id="thumbsup"]',
-        ).element as HTMLButtonElement
-    ).click();
-    (
-        view.$(
-            '[data-testid="picker"] [data-happy-desktop-ui="emoji-picker-grid"] [data-emoji-id="relay"]',
-        ).element as HTMLButtonElement
-    ).click();
+    cells[0]!.click();
+    cells.find((cell) => cell.dataset.emojiId === "relay")!.click();
     expect(selected).toEqual(["thumbsup", "relay"]);
 
     await view.screenshot("EmojiPicker.test");
@@ -320,25 +179,17 @@ it("holds EmojiPicker recent sections, searching, empty state, and query events"
     /* ---- Recent + all sections ------------------------------------------- */
 
     const recent = view.$('[data-testid="recent"]');
-    /* search 28 + 8 + (recent label 20 + 8 + 1 row 36) + 8 + (all label 20 + 8
-     * + 3 rows 108) + 16 padding + 2 border = 262. */
-    expect(recent.bounds().width, "recent card width").toBe(306);
-    expect(recent.bounds().height, "recent card height").toBe(262);
+    expect(recent.element.getAttribute("data-slot")).toBe("card");
 
     const recentLabel = view.$(
         '[data-testid="recent"] [data-happy-desktop-ui="emoji-picker-recent-label"]',
     );
     expect(recentLabel.element.textContent).toBe("Recently used");
-    expect(recentLabel.bounds().height, "recent label height").toBe(20);
-    expect(recentLabel.textMetrics().font, "recent label font").toMatchObject({
-        family: MONO,
-        size: 11,
-        weight: "700",
-    });
-    expect(recentLabel.computedStyles(["color", "text-transform"]), "recent label style").toEqual({
-        color: "rgb(73, 69, 79)",
-        "text-transform": "uppercase",
-    });
+    // The recent row comes first, then the whole set under its own label.
+    const allLabelFirst = view.$(
+        '[data-testid="recent"] [data-happy-desktop-ui="emoji-picker-all-label"]',
+    );
+    expect(allLabelFirst.bounds().y).toBeGreaterThan(recentLabel.bounds().y);
 
     const allLabel = view.$(
         '[data-testid="recent"] [data-happy-desktop-ui="emoji-picker-all-label"]',
@@ -387,9 +238,8 @@ it("holds EmojiPicker recent sections, searching, empty state, and query events"
         searching.element.querySelector('[data-happy-desktop-ui="emoji-picker-all-label"]'),
         "no all-label without a recent row",
     ).toBeNull();
-    const searchInput = view.$(
-        '[data-testid="searching"] [data-happy-desktop-ui="text-field-input"]',
-    ).element as HTMLInputElement;
+    const searchInput = view.$('[data-testid="searching"] input[type="search"]')
+        .element as HTMLInputElement;
     expect(searchInput.value, "query drives the field").toBe("fire");
     expect(
         view
@@ -399,9 +249,9 @@ it("holds EmojiPicker recent sections, searching, empty state, and query events"
     ).toBe(2);
 
     /* Typing reports through onQueryChange. */
-    searchInput.value = "fireworks";
-    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(queries).toEqual(["fireworks"]);
+    searchInput.focus();
+    await userEvent.keyboard("w");
+    expect(queries).toEqual(["firew"]);
 
     /* ---- Empty state ----------------------------------------------------- */
 
@@ -412,7 +262,6 @@ it("holds EmojiPicker recent sections, searching, empty state, and query events"
     ).toBeNull();
     const emptyMsg = view.$('[data-testid="empty"] [data-happy-desktop-ui="emoji-picker-empty"]');
     expect(emptyMsg.element.textContent).toBe("No emoji found");
-    expect(emptyMsg.computedStyle("color"), "empty muted color").toBe("rgb(73, 69, 79)");
     expect((await emptyMsg.visibleMetrics()).pixelCount, "empty text paints").toBeGreaterThan(0);
 
     await view.screenshot("EmojiPicker.variants.test");

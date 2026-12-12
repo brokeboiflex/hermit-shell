@@ -15,22 +15,22 @@ const row = {
     display: "flex",
     alignItems: "center",
     gap: "4px",
-    fontFamily: "var(--happy-font-ui)",
+    fontFamily: "var(--font-sans)",
     fontSize: "12px",
     lineHeight: "16px",
     fontVariantNumeric: "tabular-nums",
-    color: "var(--text-secondary)",
+    color: "var(--muted-foreground)",
 };
 
 export function UsageRingPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="How much of a usage window is left, read like a battery: the arc runs clockwise from twelve o'clock and drains as the window is spent. Quiet while there is room, the warning colour under 25% left, red under 10% left or while the account is blocked."
+            summary="How much of a usage window is left, read like a battery: a stock Progress whose value is the share left, so it drains as the window is spent. It carries no colour of its own; how close the window is to running out (under 25% left, under 10%, or blocked) is said by the badge of the row it sits in."
             title="Usage ring"
         >
             <Specimen
-                detail="12px box · 2px stroke · the number sits 4px before its ring"
+                detail="stock Progress · 32px wide · the number sits before its bar"
                 label="Across a window"
                 number="01"
                 stage="surface"
@@ -45,7 +45,7 @@ export function UsageRingPage() {
                 </div>
             </Specimen>
             <Specimen
-                detail="A blocked account is red whatever is left; an unread window is the bare track"
+                detail="A blocked account drains like any other, its row's badge says it is blocked; an unread window is the indeterminate bar"
                 label="Blocked and unknown"
                 number="02"
                 stage="surface"

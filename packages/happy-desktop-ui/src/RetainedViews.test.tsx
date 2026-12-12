@@ -403,14 +403,12 @@ it("takes what a view hung off the window with it when it hides, and the focus i
     const view = createRenderer().render(() => <Harness />, size);
     await view.ready();
     await frame();
-    const lane = view.container.querySelector<HTMLElement>(
-        '[data-happy-desktop-ui="app-shell-overlays"]',
-    )!;
+    // The stock menus are portalled to the document body.
     const itemOf = (id: string) =>
-        [...lane.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
             item.textContent?.includes(`Copy ${id}`),
         );
-    // The menus really hang off the shell, outside every view's frame.
+    // The menus really hang off the window, outside every view's frame.
     expect(itemOf("a")).toBeDefined();
     expect(itemOf("a")!.closest('[data-happy-desktop-ui="retained-view"]')).toBeNull();
     expect(itemOf("a")!.checkVisibility()).toBe(true);

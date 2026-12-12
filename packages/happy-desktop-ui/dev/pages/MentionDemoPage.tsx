@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { commandPickerItems } from "../../src/CommandPicker";
 import { Composer, type Mentionable } from "../../src/Composer";
 import { renderMessageMarkdown } from "../../src/MessageMarkdown";
 import type { MessageReferences } from "../../src/messageReferences";
@@ -29,6 +30,13 @@ const people: Mentionable[] = TEAM.filter((person) => person.id !== VIEWER).map(
     person: true,
 }));
 
+/** Slash commands, so the `/` list can be recorded beside the `@` one. */
+const COMMANDS = commandPickerItems([
+    { id: "usage", label: "/usage", description: "Token usage for the session." },
+    { id: "tasks", label: "/tasks", description: "Show the session task list." },
+    { id: "compact", label: "/compact", description: "Summarize older messages." },
+]);
+
 const references: MessageReferences = {
     view(reference) {
         const person = TEAM.find((candidate) => candidate.id === reference.id);
@@ -52,6 +60,12 @@ export function MentionDemoPage() {
         "[Alice](happy://users/u_alice) can you sign off on the annual discount?",
     ]);
     const typed = value.trim();
+    /* While the whole draft is one command word, the commands it still matches. */
+    const commandQuery = /^\/(\S*)$/u.exec(value)?.[1];
+    const commands =
+        commandQuery === undefined
+            ? []
+            : COMMANDS.filter((item) => item.slash.slice(1).startsWith(commandQuery));
     return (
         <div data-mention-demo="" style={{ display: "flex", gap: 32, padding: 32 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 16, width: 640 }}>
@@ -75,7 +89,12 @@ export function MentionDemoPage() {
                 ))}
                 <div style={{ marginTop: 160 }}>
                     <Composer
+                        commands={commands}
                         mentionPickerLabel="People"
+                        onCommandSelect={(id) => {
+                            const command = COMMANDS.find((item) => item.id === id);
+                            if (command) setValue(`${command.slash} `);
+                        }}
                         mentions={people}
                         onSend={() => {
                             if (typed.length === 0) return;

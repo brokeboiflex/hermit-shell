@@ -1,10 +1,15 @@
-import { useState } from "react";
-import { Banner } from "./Banner";
-import { Button } from "./Button";
+import { CircleAlertIcon } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Field, FieldLabel } from "./components/ui/field";
+import { Input } from "./components/ui/input";
+import { Item, ItemContent, ItemGroup, ItemMedia } from "./components/ui/item";
+import { Spinner } from "./components/ui/spinner";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
 import { SetupCommand } from "./SetupCommand";
-import { TextField } from "./TextField";
 
 const SETUP_TOKEN_COMMAND = "claude setup-token";
 
@@ -39,7 +44,25 @@ export interface ClaudeSetupTokenDialogProps {
  * Props only: whether Claude Code is installed, and what saving does, belong
  * to setup.
  */
+/** One numbered step: a stock Item with its number as a Badge, the words, and what to type under them. */
+function Step(props: { number: number; title: ReactNode; children?: ReactNode }) {
+    return (
+        <Item role="listitem" size="sm">
+            <ItemMedia className="self-start">
+                <Badge variant="secondary">{props.number}</Badge>
+            </ItemMedia>
+            {/* The words run to as many lines as they need, so they are plain
+                text in the content column rather than a one-line ItemTitle. */}
+            <ItemContent className="min-w-0">
+                <p className="text-sm leading-snug">{props.title}</p>
+                {props.children}
+            </ItemContent>
+        </Item>
+    );
+}
+
 export function ClaudeSetupTokenDialog(props: ClaudeSetupTokenDialogProps) {
+    const tokenId = useId();
     const [token, tokenSet] = useState("");
     const saving = props.phase === "saving";
     const trimmed = token.trim();
@@ -51,19 +74,14 @@ export function ClaudeSetupTokenDialog(props: ClaudeSetupTokenDialogProps) {
     return (
         <ModalOverlay onDismiss={props.onClose}>
             <Modal
-                className="happy-claude-setup-token"
                 data-testid="claude-setup-token-dialog"
                 footer={
                     <>
-                        <Button disabled={saving} onClick={props.onClose} variant="ghost">
+                        <Button disabled={saving} onClick={props.onClose} variant="outline">
                             Cancel
                         </Button>
-                        <Button
-                            disabled={!trimmed || saving}
-                            loading={saving}
-                            onClick={submit}
-                            variant="primary"
-                        >
+                        <Button disabled={!trimmed || saving} onClick={submit}>
+                            {saving ? <Spinner data-icon="inline-start" /> : null}
                             Connect Claude
                         </Button>
                     </>
@@ -72,69 +90,72 @@ export function ClaudeSetupTokenDialog(props: ClaudeSetupTokenDialogProps) {
                 size="medium"
                 title="Connect Claude"
             >
-                <div className="happy-claude-setup-token__body">
-                    <p className="happy-claude-setup-token__lead">
+                <div className="flex flex-col gap-4" data-happy-desktop-ui="claude-setup-token">
+                    <p className="text-sm text-muted-foreground">
                         Hermit connects to Claude with a setup token: a key Claude Code makes for
                         your own Claude account. It takes about a minute.
                     </p>
-                    <ol className="happy-claude-setup-token__steps">
+                    <ItemGroup>
                         {props.installCommand === undefined ? null : (
-                            <li className="happy-claude-setup-token__step">
-                                <span className="happy-claude-setup-token__number">1</span>
-                                <span className="happy-claude-setup-token__words">
-                                    <span>Install Claude Code. In Terminal, run:</span>
-                                    <SetupCommand
-                                        command={props.installCommand}
-                                        label="Claude Code install command"
-                                        {...(props.onCommandCopy
-                                            ? { onCopy: () => props.onCommandCopy?.("install") }
-                                            : {})}
-                                    />
-                                </span>
-                            </li>
-                        )}
-                        <li className="happy-claude-setup-token__step">
-                            <span className="happy-claude-setup-token__number">{first}</span>
-                            <span className="happy-claude-setup-token__words">
-                                <span>In Terminal, run:</span>
+                            <Step number={1} title="Install Claude Code. In Terminal, run:">
                                 <SetupCommand
-                                    command={SETUP_TOKEN_COMMAND}
-                                    label="Claude setup token command"
+                                    command={props.installCommand}
+                                    label="Claude Code install command"
                                     {...(props.onCommandCopy
-                                        ? { onCopy: () => props.onCommandCopy?.("setup-token") }
+                                        ? { onCopy: () => props.onCommandCopy?.("install") }
                                         : {})}
                                 />
-                            </span>
-                        </li>
-                        <li className="happy-claude-setup-token__step">
-                            <span className="happy-claude-setup-token__number">{first + 1}</span>
-                            <span className="happy-claude-setup-token__words">
-                                Your browser opens Claude. Sign in with the account Hermit should
-                                use, and allow access.
-                            </span>
-                        </li>
-                        <li className="happy-claude-setup-token__step">
-                            <span className="happy-claude-setup-token__number">{first + 2}</span>
-                            <span className="happy-claude-setup-token__words">
+                            </Step>
+                        )}
+                        <Step number={first} title="In Terminal, run:">
+                            <SetupCommand
+                                command={SETUP_TOKEN_COMMAND}
+                                label="Claude setup token command"
+                                {...(props.onCommandCopy
+                                    ? { onCopy: () => props.onCommandCopy?.("setup-token") }
+                                    : {})}
+                            />
+                        </Step>
+                        <Step
+                            number={first + 1}
+                            title="Your browser opens Claude. Sign in with the account Hermit should use, and allow access."
+                        />
+                        <Step
+                            number={first + 2}
+                            title={
                                 <span>
                                     Back in Terminal, copy the token it prints. It starts with{" "}
-                                    <code>sk-ant-oat01-</code>. Paste it here:
+                                    <code className="font-mono">sk-ant-oat01-</code>. Paste it here:
                                 </span>
-                                <TextField
-                                    aria-label="Claude setup token"
+                            }
+                        >
+                            <Field>
+                                <FieldLabel className="sr-only" htmlFor={tokenId}>
+                                    Claude setup token
+                                </FieldLabel>
+                                <Input
                                     autoComplete="off"
                                     disabled={saving}
-                                    onSubmit={submit}
-                                    onValueChange={tokenSet}
+                                    id={tokenId}
+                                    onChange={(event) => tokenSet(event.currentTarget.value)}
+                                    onKeyDown={(event) => {
+                                        if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                                            return;
+                                        event.preventDefault();
+                                        submit();
+                                    }}
                                     placeholder="sk-ant-oat01-…"
                                     type="password"
                                     value={token}
                                 />
-                            </span>
-                        </li>
-                    </ol>
+                            </Field>
+                        </Step>
+                    </ItemGroup>
                     {props.phase === "failed" && props.error ? (
-                        <Banner tone="danger">{props.error}</Banner>
+                        <Alert variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertDescription>{props.error}</AlertDescription>
+                        </Alert>
                     ) : null}
                 </div>
             </Modal>

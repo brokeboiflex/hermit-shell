@@ -24,9 +24,9 @@ function column(children: ReactNode) {
                 display: "flex",
                 flexDirection: "column",
                 width: "620px",
-                border: "1px solid var(--divider)",
-                borderRadius: "var(--happy-radius-md)",
-                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius)",
+                background: "var(--background)",
             }}
         >
             {children}
@@ -36,9 +36,9 @@ function column(children: ReactNode) {
                     alignItems: "center",
                     height: "96px",
                     padding: "0 12px",
-                    borderTop: "1px solid var(--divider)",
-                    color: "var(--text-secondary)",
-                    fontFamily: "var(--happy-font-ui)",
+                    borderTop: "1px solid var(--border)",
+                    color: "var(--muted-foreground)",
+                    fontFamily: "var(--font-sans)",
                     fontSize: "13px",
                 }}
             >

@@ -116,7 +116,6 @@ import {
 import { HappyAgentBrowser } from "./happyAgentBrowser";
 import { guestFitHeight, guestFitScript } from "../shared/guestFitScript";
 import { desktopConfigPath, DesktopConfigStore } from "./desktopConfig";
-import { customThemeEmpty } from "happy-desktop-state";
 import { DesktopDebugController } from "./desktopDebugController";
 import { desktopMainInspectorStart } from "./desktopInspector";
 import { desktopDiagnosticsRequestValidate, desktopDiagnosticsWrite } from "./desktopDiagnostics";
@@ -287,53 +286,27 @@ function errorMessage(error: unknown): string {
 
 /*
  * The window's own paint, drawn before and around the renderer: the grouped
- * background, and on Windows the caption overlay's header colours. These match
- * happy-desktop-ui/src/theme.css for each built-in palette.
+ * background, and on Windows the caption overlay's header colours, for light
+ * and for dark. The renderer's colour palette is its own business; the shell
+ * only follows the scheme.
  */
 const windowPaletteColors = {
     light: { background: "#f5f5f5", header: "#ffffff", symbol: "#18171c" },
     dark: { background: "#1e1e1e", header: "#212121", symbol: "#ffffff" },
-    midnight: { background: "#0b0b0b", header: "#121212", symbol: "#ececec" },
 } as const;
 
-/** The selection the window last published. Chromium only ever hears its scheme. */
-let appearanceMode: DesktopAppearanceMode = "system";
-
-/** Midnight is a dark palette, and a custom theme takes its base's scheme. */
-function appearanceThemeSource(mode: DesktopAppearanceMode): "dark" | "light" | "system" {
-    if (mode === "custom")
-        return (desktopConfigStore?.get().customTheme?.base ?? "midnight") === "light"
-            ? "light"
-            : "dark";
-    return mode === "midnight" ? "dark" : mode;
-}
-
+/**
+ * The mode the renderer's ThemeProvider published, as Chromium's colour scheme
+ * source. The shell keeps no copy: until the window publishes, it follows the
+ * system.
+ */
 function appearanceApply(mode: DesktopAppearanceMode): void {
-    appearanceMode = mode;
-    nativeTheme.themeSource = appearanceThemeSource(mode);
+    nativeTheme.themeSource = mode;
     windowAppearanceApply();
 }
 
 function windowColors(): { background: string; header: string; symbol: string } {
-    const palette =
-        appearanceMode === "system"
-            ? nativeTheme.shouldUseDarkColors
-                ? "dark"
-                : "light"
-            : appearanceMode === "custom"
-              ? (desktopConfigStore?.get().customTheme?.base ?? "midnight")
-              : appearanceMode;
-    const base = windowPaletteColors[palette];
-    if (appearanceMode !== "custom") return base;
-    const colors = (desktopConfigStore?.get().customTheme ?? customThemeEmpty).colors;
-    // Native window colours read alpha differently from CSS; only opaque ones carry over.
-    const opaque = (value: string | undefined) =>
-        value !== undefined && (value.length === 4 || value.length === 7) ? value : undefined;
-    return {
-        background: opaque(colors["groupped-background"]) ?? base.background,
-        header: opaque(colors["header-background"]) ?? base.header,
-        symbol: opaque(colors["header-tint"]) ?? base.symbol,
-    };
+    return windowPaletteColors[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
 }
 
 function windowBackgroundColor(): string {
@@ -1716,12 +1689,8 @@ void app
         desktopConfigStore = await DesktopConfigStore.create(desktopConfigPath(), (message) =>
             desktopDebugError(message),
         );
-        // Apply the remembered source before the first window is created, so
-        // its native background and Chromium guests start in the chosen theme.
-        appearanceApply(desktopConfigStore.get().appearance);
         nativeTheme.on("updated", windowAppearanceApply);
         desktopConfigStore.subscribe((config) => {
-            appearanceApply(config.appearance);
             for (const window of BrowserWindow.getAllWindows())
                 if (!window.isDestroyed())
                     window.webContents.send(desktopIpc.desktopConfigChanged, config);
@@ -2124,14 +2093,7 @@ void app
         ipcMain.on(desktopIpc.appearanceSet, (event, raw: unknown) => {
             const presenting = windowLifecycle.get();
             if (!presenting || presenting.webContents !== event.sender) return;
-            if (
-                raw !== "custom" &&
-                raw !== "dark" &&
-                raw !== "light" &&
-                raw !== "midnight" &&
-                raw !== "system"
-            )
-                return;
+            if (raw !== "dark" && raw !== "light" && raw !== "system") return;
             appearanceApply(raw);
         });
         // One-way: the window states what is waiting and the shell marks the

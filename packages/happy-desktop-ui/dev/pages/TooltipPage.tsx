@@ -1,5 +1,4 @@
-import { type CSSProperties } from "react";
-import { Button } from "../../src/Button";
+import { Button } from "../../src/components/ui/button";
 import { Tooltip } from "../../src/Tooltip";
 import { TurnSummary } from "../../src/TurnSummary";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
@@ -7,21 +6,15 @@ import { ComponentPage, DimensionRule, Specimen } from "../kit";
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-179";
 
-const label: CSSProperties = {
-    fontFamily: "var(--happy-font-ui)",
-    fontSize: "13px",
-    color: "var(--text)",
-};
-
 export function TooltipPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Secondary detail held behind a trigger and revealed on hover or focus — the house replacement for the native title attribute. The bubble is an overlay anchored to its trigger, so the row it explains never changes size. Specimens force it open; in the product it waits out a 180 ms dwell on hover and appears at once on keyboard focus."
+            summary="Secondary detail held behind a trigger and revealed on hover or keyboard focus — the house replacement for the native title attribute, as a stock shadcn Tooltip with its stock delay, animation, and portal. A shortcut follows the text as a stock Kbd. Specimens force it open."
             title="Tooltip"
         >
             <Specimen
-                detail="24px bubble · 12/16 Figtree in 3/8 padding inside a 1px hairline · 6px control radius · held 4px clear of the trigger and centered on it"
+                detail="stock TooltipContent · side top or bottom · arrow toward the trigger, centered on it"
                 label="Placement"
                 number="01"
                 stage="surface"
@@ -29,45 +22,47 @@ export function TooltipPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "48px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "64px" }}>
                         <Tooltip label="Used 42,781 tokens" open placement="top">
-                            <Button size="small" variant="secondary">
+                            <Button size="sm" variant="secondary">
                                 Above
                             </Button>
                         </Tooltip>
                         <Tooltip label="Used 42,781 tokens" open placement="bottom">
-                            <Button size="small" variant="secondary">
+                            <Button size="sm" variant="secondary">
                                 Below
                             </Button>
                         </Tooltip>
                     </div>
-                    <DimensionRule label="bubble 24 px high · 4 px clear of the trigger · centered on it" />
+                    <DimensionRule label="arrow toward the trigger · centered on it" />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="The bubble takes its content width up to 320px, then wraps. It leaves the flow entirely, so neither trigger moves when it opens."
+                detail="The bubble takes its content width up to the stock max-w-xs, then wraps. It leaves the flow entirely, so neither trigger moves when it opens."
                 label="Length"
                 number="02"
                 stage="surface"
             >
                 <div style={{ display: "flex", flexDirection: "column", gap: "56px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "96px" }}>
+                    {/* Far enough apart that the wrapped bubble, centred on its
+                        trigger at up to max-w-xs, clears the short one. */}
+                    <div style={{ display: "flex", alignItems: "center", gap: "240px" }}>
                         <Tooltip label="42,781" open placement="bottom">
-                            <span style={label}>Short</span>
+                            <span className="text-sm">Short</span>
                         </Tooltip>
                         <Tooltip
-                            label="Used 42,781 tokens · Final context 184,320 tokens · The bubble caps at 320 px and wraps rather than running off the surface."
+                            label="Used 42,781 tokens · Final context 184,320 tokens · The bubble caps at max-w-xs and wraps rather than running off the surface."
                             open
                             placement="bottom"
                         >
-                            <span style={label}>Wrapped</span>
+                            <span className="text-sm">Wrapped</span>
                         </Tooltip>
                     </div>
-                    <DimensionRule label="content width · 320 px cap before wrapping" />
+                    <DimensionRule label="content width · max-w-xs cap before wrapping" />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="Its first use: exact token counts behind a settled turn. Hover the words rather than the row — the row runs the full transcript width and is mostly empty. Hover this specimen to see the real dwell."
+                detail="Its first use: exact token counts behind a settled turn. Hover the words rather than the row — the row runs the full transcript width and is mostly empty."
                 label="In a turn summary"
                 number="03"
                 stage="surface"
@@ -87,7 +82,7 @@ export function TooltipPage() {
             </Specimen>
 
             <Specimen
-                detail="A trigger at the window's leading edge, such as the sidebar toggle in full screen, starts its bubble at its own leading edge, so the bubble never runs off the window."
+                detail="A trigger at the window's leading edge, such as the sidebar toggle in full screen, starts its bubble at its own leading edge, so the bubble never runs off the window. A shortcut follows the text as a stock Kbd."
                 label="Start alignment"
                 number="04"
                 stage="surface"
@@ -101,12 +96,12 @@ export function TooltipPage() {
                             placement="bottom"
                             shortcut={{ aria: "Meta+B", caps: "⌘B" }}
                         >
-                            <Button size="small" variant="secondary">
+                            <Button size="sm" variant="secondary">
                                 Start
                             </Button>
                         </Tooltip>
                     </div>
-                    <DimensionRule label="bubble starts at the trigger's leading edge · 4 px clear below it" />
+                    <DimensionRule label="bubble starts at the trigger's leading edge · Kbd after the text" />
                 </div>
             </Specimen>
         </ComponentPage>

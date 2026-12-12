@@ -1,8 +1,8 @@
+import { ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Banner } from "./Banner";
-import { Box } from "./Box";
 import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { Slider } from "./components/ui/slider";
 import {
     IMAGE_CROP_MAX_ZOOM,
     imageCropInitial,
@@ -48,7 +48,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not
  *
  * The picture starts centred at the smallest zoom that fills the square, and
  * can never be moved or zoomed so far that the square shows anything but the
- * picture. It is dragged to move, and zoomed with the slider, the wheel, or a
+ * picture. It is dragged to move, and zoomed with the stock Slider, the wheel, or a
  * trackpad pinch around the pointer. From the keyboard the arrows move it, +
  * and − zoom, Enter confirms, and Escape cancels; Tab stays inside the dialog.
  *
@@ -86,16 +86,14 @@ export function ProfilePhotoCropDialog(props: ProfilePhotoCropDialogProps) {
     const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         const target = event.target as HTMLElement;
         if (event.key === "Tab") {
-            const focusables = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
-            const first = focusables[0];
-            const last = focusables.at(-1);
-            if (!first || !last) return;
-            if (event.shiftKey && (target === first || !focusables.includes(target))) {
+            // Tab stays inside the dialog by the stock dialog's own focus
+            // trap. Shift+Tab from its first control is taken here, so it
+            // lands on the last one in every engine rather than on the dialog.
+            const dialog = event.currentTarget.closest('[role="dialog"]');
+            const focusables = dialog ? [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)] : [];
+            if (event.shiftKey && target === focusables[0]) {
                 event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && (target === last || !focusables.includes(target))) {
-                event.preventDefault();
-                first.focus();
+                focusables.at(-1)?.focus();
             }
             return;
         }
@@ -172,110 +170,111 @@ export function ProfilePhotoCropDialog(props: ProfilePhotoCropDialogProps) {
     const scale = PROFILE_PHOTO_CROP_FRAME / region.size;
     return (
         <ModalOverlay onDismiss={saving ? undefined : props.onCancel}>
-            <div
-                className="happy-photo-crop-dialog"
-                data-happy-desktop-ui="photo-crop-dialog"
-                onKeyDown={keyDown}
-            >
-                <Modal
-                    data-testid="photo-crop-dialog"
-                    footer={
-                        <>
-                            <Button
-                                data-testid="photo-crop-cancel"
-                                disabled={saving}
-                                onClick={props.onCancel}
-                                variant="ghost"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                data-testid="photo-crop-confirm"
-                                loading={saving}
-                                onClick={confirm}
-                                variant="primary"
-                            >
-                                Save photo
-                            </Button>
-                        </>
-                    }
-                    size="small"
-                    title="Crop photo"
-                >
-                    <Box className="happy-photo-crop">
-                        {props.error ? (
-                            <Banner
-                                data-testid="photo-crop-error"
-                                tone="danger"
-                                title="Photo not changed"
-                            >
-                                {props.error}
-                            </Banner>
-                        ) : null}
-                        <div
-                            aria-label="Photo crop. Drag or use the arrow keys to move the photo, and plus or minus to zoom."
-                            aria-roledescription="crop area"
-                            className="happy-photo-crop__stage"
-                            data-happy-desktop-ui="photo-crop-stage"
-                            data-testid="photo-crop-stage"
-                            onLostPointerCapture={pointerEnd}
-                            onPointerCancel={pointerEnd}
-                            onPointerDown={pointerDown}
-                            onPointerMove={pointerMove}
-                            onPointerUp={pointerEnd}
-                            ref={(element) => {
-                                stage.current = element;
-                                return wheelListen(element);
-                            }}
-                            role="group"
-                            // The stage is where the picture moves and zooms, so it
-                            // takes keyboard focus for the arrows and +/- to reach it.
-                            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable pan and zoom surface
-                            tabIndex={0}
+            <Modal
+                data-testid="photo-crop-dialog"
+                footer={
+                    <>
+                        <Button
+                            data-testid="photo-crop-cancel"
+                            disabled={saving}
+                            onClick={props.onCancel}
+                            variant="ghost"
                         >
-                            <img
-                                alt=""
-                                className="happy-photo-crop__image"
-                                data-happy-desktop-ui="photo-crop-image"
-                                draggable={false}
-                                src={source.imageUrl}
-                                style={{
-                                    width: `${source.width * scale}px`,
-                                    height: `${source.height * scale}px`,
-                                    transform: `translate(${INSET - region.x * scale}px, ${INSET - region.y * scale}px)`,
-                                }}
-                            />
-                            <span
-                                aria-hidden="true"
-                                className="happy-photo-crop__mask"
-                                data-happy-desktop-ui="photo-crop-mask"
-                            />
-                            <span
-                                aria-hidden="true"
-                                className="happy-photo-crop__frame"
-                                data-happy-desktop-ui="photo-crop-frame"
-                            />
-                        </div>
-                        <Box className="happy-photo-crop__zoom">
-                            <Icon name="image" size={14} />
-                            <input
-                                aria-label="Zoom"
-                                className="happy-photo-crop__slider"
-                                data-happy-desktop-ui="photo-crop-zoom"
-                                data-testid="photo-crop-zoom"
-                                disabled={saving}
-                                max={Math.log2(IMAGE_CROP_MAX_ZOOM)}
-                                min={0}
-                                onChange={(event) => zoomTo(2 ** Number(event.currentTarget.value))}
-                                step={0.01}
-                                type="range"
-                                value={Math.log2(view.zoom)}
-                            />
-                            <Icon name="image" size={20} />
-                        </Box>
-                    </Box>
-                </Modal>
-            </div>
+                            Cancel
+                        </Button>
+                        <Button
+                            data-testid="photo-crop-confirm"
+                            loading={saving}
+                            onClick={confirm}
+                            variant="primary"
+                        >
+                            Save photo
+                        </Button>
+                    </>
+                }
+                size="small"
+                title="Crop photo"
+            >
+                {/* The keys reach the crop here, inside the stock dialog's
+                        popup: the popup keeps arrow keys from going past it. */}
+                <div
+                    className="flex flex-col items-center gap-4"
+                    data-happy-desktop-ui="photo-crop-dialog"
+                    onKeyDown={keyDown}
+                >
+                    {props.error ? (
+                        <Banner
+                            data-testid="photo-crop-error"
+                            tone="danger"
+                            title="Photo not changed"
+                        >
+                            {props.error}
+                        </Banner>
+                    ) : null}
+                    <div
+                        aria-label="Photo crop. Drag or use the arrow keys to move the photo, and plus or minus to zoom."
+                        aria-roledescription="crop area"
+                        className="happy-photo-crop__stage"
+                        data-happy-desktop-ui="photo-crop-stage"
+                        data-testid="photo-crop-stage"
+                        onLostPointerCapture={pointerEnd}
+                        onPointerCancel={pointerEnd}
+                        onPointerDown={pointerDown}
+                        onPointerMove={pointerMove}
+                        onPointerUp={pointerEnd}
+                        ref={(element) => {
+                            stage.current = element;
+                            return wheelListen(element);
+                        }}
+                        role="group"
+                        // The stage is where the picture moves and zooms, so it
+                        // takes keyboard focus for the arrows and +/- to reach it.
+                        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable pan and zoom surface
+                        tabIndex={0}
+                    >
+                        <img
+                            alt=""
+                            className="happy-photo-crop__image"
+                            data-happy-desktop-ui="photo-crop-image"
+                            draggable={false}
+                            src={source.imageUrl}
+                            style={{
+                                width: `${source.width * scale}px`,
+                                height: `${source.height * scale}px`,
+                                transform: `translate(${INSET - region.x * scale}px, ${INSET - region.y * scale}px)`,
+                            }}
+                        />
+                        <span
+                            aria-hidden="true"
+                            className="happy-photo-crop__mask"
+                            data-happy-desktop-ui="photo-crop-mask"
+                        />
+                        <span
+                            aria-hidden="true"
+                            className="happy-photo-crop__frame"
+                            data-happy-desktop-ui="photo-crop-frame"
+                        />
+                    </div>
+                    <div className="flex items-center gap-3 self-stretch text-muted-foreground">
+                        <ZoomOutIcon aria-hidden className="size-4 shrink-0" />
+                        <Slider
+                            aria-label="Zoom"
+                            className="flex-1"
+                            data-happy-desktop-ui="photo-crop-zoom"
+                            data-testid="photo-crop-zoom"
+                            disabled={saving}
+                            max={Math.log2(IMAGE_CROP_MAX_ZOOM)}
+                            min={0}
+                            onValueChange={(value) =>
+                                zoomTo(2 ** (Array.isArray(value) ? (value[0] ?? 0) : value))
+                            }
+                            step={0.01}
+                            value={[Math.log2(view.zoom)]}
+                        />
+                        <ZoomInIcon aria-hidden className="size-4 shrink-0" />
+                    </div>
+                </div>
+            </Modal>
         </ModalOverlay>
     );
 }

@@ -1,11 +1,20 @@
 import { type CSSProperties, type ReactNode } from "react";
+import { CircleAlertIcon, MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { Avatar } from "./Avatar";
-import { Box } from "./Box";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
-import { Spinner } from "./Spinner";
+import { Button } from "./components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
+import { Spinner } from "./components/ui/spinner";
+import { cn } from "./lib/utils";
 import { SidebarKeepAwakeMenu, type SidebarKeepAwakeMode } from "./SidebarKeepAwakeMenu";
-import { MenuButton } from "./MenuButton";
+import type { ThemeMode } from "./themes";
 
 export type SidebarFooterProps = {
     /**
@@ -49,10 +58,10 @@ export type SidebarFooterProps = {
     bugReport?: ReactNode;
     /** The theme menu; omit it to leave the control out of the status bar. */
     theme?: {
+        /** The ThemeProvider's mode. */
         readonly mode: SidebarThemeMode;
         /** The appearance on screen; picks the sun or moon glyph. */
         readonly appearance: "dark" | "light";
-        readonly supportedModes?: readonly SidebarThemeMode[];
         readonly onModeSelect: (mode: SidebarThemeMode) => void;
     };
     /** The keep-awake menu; omit it where hidden or where the host cannot hold the machine awake. */
@@ -70,15 +79,14 @@ export type SidebarFooterProps = {
     style?: CSSProperties;
 };
 
-export type SidebarThemeMode = "system" | "dark" | "light" | "midnight" | "custom";
+/** The modes shadcn-theme-provider's ThemeProvider has. */
+export type SidebarThemeMode = ThemeMode;
 
-/** Theme choices, in the order the status bar menu and Settings both show them. */
+/** Mode choices, in the order the status bar menu and Settings both show them. */
 export const SIDEBAR_THEME_OPTIONS: readonly { mode: SidebarThemeMode; label: string }[] = [
-    { mode: "system", label: "System" },
-    { mode: "dark", label: "Dark" },
     { mode: "light", label: "Light" },
-    { mode: "midnight", label: "Midnight" },
-    { mode: "custom", label: "Custom" },
+    { mode: "dark", label: "Dark" },
+    { mode: "system", label: "System" },
 ];
 
 export type SidebarFooterConnection = {
@@ -100,94 +108,82 @@ export type SidebarFooterConnection = {
  * handler removes its control entirely instead of rendering a disabled one, so
  * there is no mode flag here and no control wired to nothing.
  *
- * The row is also the anchor for a panel one of its controls opens upward. A
- * 28px glyph in the middle of the row is far too narrow to hang a readable card
- * from — measured against the glyph, the card leaves the window — so
- * `.happy-sidebar-footer` is positioned and such a panel measures itself against
- * the footer's own gutters instead.
+ * The row sits in the stock SidebarFooter. The person is sidebar-07's nav-user
+ * (an Avatar beside a truncating name in a ghost row); the controls are stock
+ * ghost icon Buttons and DropdownMenus, the theme menu the ModeToggle's three
+ * modes as a DropdownMenuRadioGroup. The row is positioned, so a card one of
+ * its controls keeps open above it (the Hermit Agent update) measures itself
+ * against the whole row rather than against a 28px glyph.
  */
 export function SidebarFooter(props: SidebarFooterProps) {
     const name = props.name;
-    const identity =
+    const avatar =
         name === undefined ? undefined : (
-            <>
-                <Avatar
-                    aria-label={props.online ? `${name} — online` : name}
-                    imageUrl={props.imageUrl}
-                    initials={props.initials ?? ""}
-                    online={props.online}
-                    size="sm"
-                    tone="brand"
-                />
-                <span className="happy-sidebar__profile-name">{name}</span>
-            </>
+            <Avatar
+                aria-label={props.online ? `${name} — online` : name}
+                imageUrl={props.imageUrl}
+                initials={props.initials ?? ""}
+                online={props.online}
+                size="sm"
+                tone="brand"
+            />
         );
     return (
-        <Box
-            className={["happy-sidebar-footer", props.className].filter(Boolean).join(" ")}
+        <div
+            className={cn("relative flex w-full min-w-0 items-center gap-1", props.className)}
             data-happy-desktop-ui="sidebar-footer"
             data-testid={props["data-testid"]}
-            style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "4px",
-                width: "100%",
-                ...props.style,
-            }}
+            style={props.style}
         >
-            {identity !== undefined ? (
-                props.onProfileOpen ? (
-                    <button
-                        aria-label="Open profile"
-                        className="happy-sidebar__profile"
-                        data-happy-desktop-ui="sidebar-profile"
-                        onClick={props.onProfileOpen}
-                        type="button"
-                    >
-                        {identity}
-                    </button>
-                ) : (
-                    <span
-                        className="happy-sidebar__profile happy-sidebar__profile--static"
-                        data-happy-desktop-ui="sidebar-profile"
-                    >
-                        {identity}
-                    </span>
-                )
-            ) : null}
+            {name === undefined ? null : props.onProfileOpen ? (
+                /* A stock ghost Button holding the Avatar and a name that fills
+                   the rest of the row and truncates, the way sidebar-07's
+                   nav-user lays out the person in a sidebar footer. */
+                <Button
+                    aria-label="Open profile"
+                    className="min-w-0 flex-1"
+                    data-happy-desktop-ui="sidebar-profile"
+                    onClick={props.onProfileOpen}
+                    variant="ghost"
+                >
+                    {avatar}
+                    <span className="flex-1 truncate text-left">{name}</span>
+                </Button>
+            ) : (
+                <span
+                    className="flex min-w-0 flex-1 items-center gap-2 px-2.5 text-sm font-medium"
+                    data-happy-desktop-ui="sidebar-profile"
+                >
+                    {avatar}
+                    <span className="flex-1 truncate">{name}</span>
+                </span>
+            )}
             {props.connection !== undefined ? (
+                /* The machine being out of reach takes the row's free space
+                   and truncates inside it, so the trailing controls never move. */
                 <span
                     aria-live="polite"
-                    className="happy-sidebar-connection"
+                    className="flex h-7 min-w-0 flex-1 items-center gap-1.5 px-1 text-xs text-sidebar-foreground/70"
                     data-happy-desktop-ui="sidebar-connection"
                     data-retrying={props.connection.retrying ? "" : undefined}
                     role="status"
                     title={props.connection.message}
                 >
-                    <span aria-hidden="true" className="happy-sidebar-connection__icon">
-                        {props.connection.retrying ? (
-                            <Spinner size={14} tone="muted" />
-                        ) : (
-                            <Icon name="alert" size={14} />
-                        )}
-                    </span>
-                    <span className="happy-sidebar-connection__label">
-                        {props.connection.message}
-                    </span>
+                    {props.connection.retrying ? (
+                        <Spinner aria-hidden="true" />
+                    ) : (
+                        <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0" />
+                    )}
+                    <span className="min-w-0 truncate">{props.connection.message}</span>
                 </span>
             ) : null}
-            {identity === undefined &&
-            props.devMenu === undefined &&
-            props.connection === undefined ? (
+            {name === undefined && props.devMenu === undefined && props.connection === undefined ? (
                 // No identity to show: the controls keep their trailing position
                 // rather than sliding to the left of an empty row.
-                <span style={{ flex: "1 1 auto" }} />
+                <span className="flex-1" />
             ) : null}
             {props.devMenu !== undefined ? (
-                <span
-                    className="happy-sidebar__dev-build"
-                    data-happy-desktop-ui="sidebar-dev-build"
-                >
+                <span className="flex shrink-0" data-happy-desktop-ui="sidebar-dev-build">
                     {props.devMenu}
                 </span>
             ) : null}
@@ -195,30 +191,8 @@ export function SidebarFooter(props: SidebarFooterProps) {
             {props.voice}
             {props.bugReport}
             {props.theme ? (
-                <span className="happy-sidebar-theme" data-happy-desktop-ui="sidebar-theme-menu">
-                    <MenuButton
-                        align="end"
-                        icon={props.theme.appearance === "dark" ? "moon" : "sun"}
-                        items={SIDEBAR_THEME_OPTIONS.filter(
-                            (option) => props.theme?.supportedModes?.includes(option.mode) ?? true,
-                        ).map((option) => ({
-                            kind: "item" as const,
-                            id: option.mode,
-                            label: option.label,
-                            ...(option.mode === props.theme?.mode
-                                ? { icon: "check" as const }
-                                : {}),
-                        }))}
-                        label="Theme"
-                        menuLabel="Theme"
-                        menuWidth={160}
-                        onSelect={(id) => {
-                            const option = SIDEBAR_THEME_OPTIONS.find((entry) => entry.mode === id);
-                            if (option) props.theme?.onModeSelect(option.mode);
-                        }}
-                        overlay
-                        placement="above"
-                    />
+                <span className="flex shrink-0" data-happy-desktop-ui="sidebar-theme-menu">
+                    <SidebarThemeMenu theme={props.theme} />
                 </span>
             ) : null}
             {props.keepAwake ? (
@@ -231,23 +205,68 @@ export function SidebarFooter(props: SidebarFooterProps) {
             {props.onAdminOpen ? (
                 <Button
                     aria-label={props.adminLabel ?? "Administration"}
-                    icon="settings"
-                    iconOnly
                     onClick={props.onAdminOpen}
-                    size="small"
+                    size="icon-sm"
+                    title={props.adminLabel ?? "Administration"}
                     variant="ghost"
-                />
+                >
+                    <SettingsIcon />
+                </Button>
             ) : null}
             {props.onSettingsOpen ? (
                 <Button
                     aria-label={props.settingsLabel ?? "Settings"}
-                    icon="settings"
-                    iconOnly
                     onClick={props.onSettingsOpen}
-                    size="small"
+                    size="icon-sm"
+                    title={props.settingsLabel ?? "Settings"}
                     variant="ghost"
-                />
+                >
+                    <SettingsIcon />
+                </Button>
             ) : null}
-        </Box>
+        </div>
+    );
+}
+
+/**
+ * The theme menu: the ThemeProvider's three modes as the dropdown-menu docs'
+ * "Radio Group" example, behind a ghost icon Button showing the sun or the
+ * moon of the appearance on screen.
+ */
+function SidebarThemeMenu(props: { theme: NonNullable<SidebarFooterProps["theme"]> }) {
+    const { theme } = props;
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                render={<Button aria-label="Mode" size="icon-sm" title="Mode" variant="ghost" />}
+            >
+                {theme.appearance === "dark" ? <MoonIcon /> : <SunIcon />}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40" side="top">
+                <DropdownMenuGroup>
+                    <DropdownMenuLabel>Mode</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                        onValueChange={(value: unknown) => {
+                            const option = SIDEBAR_THEME_OPTIONS.find(
+                                (entry) => entry.mode === value,
+                            );
+                            if (option) theme.onModeSelect(option.mode);
+                        }}
+                        value={theme.mode}
+                    >
+                        {SIDEBAR_THEME_OPTIONS.map((option) => (
+                            <DropdownMenuRadioItem
+                                closeOnClick
+                                data-item-id={option.mode}
+                                key={option.mode}
+                                value={option.mode}
+                            >
+                                {option.label}
+                            </DropdownMenuRadioItem>
+                        ))}
+                    </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }

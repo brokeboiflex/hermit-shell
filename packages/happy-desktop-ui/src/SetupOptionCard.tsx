@@ -1,5 +1,19 @@
-import { Badge, type BadgeVariant } from "./Badge";
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { CircleCheckIcon } from "lucide-react";
+import type { BadgeVariant } from "./Badge";
+import { Badge } from "./components/ui/badge";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
+import { Spinner } from "./components/ui/spinner";
 import { Icon, type IconName } from "./Icon";
+import { cn } from "./lib/utils";
+
 export type SetupOptionStatus = {
     readonly label: string;
     readonly variant: BadgeVariant;
@@ -22,128 +36,97 @@ export type SetupOptionCardProps = {
     pending?: boolean;
     onSelect?: () => void;
 };
+
+/** The house badge tones on the stock Badge variants. */
+const statusVariant = {
+    neutral: "secondary",
+    accent: "default",
+    success: "secondary",
+    warning: "outline",
+    danger: "destructive",
+    info: "outline",
+    outline: "outline",
+} as const satisfies Record<BadgeVariant, "default" | "secondary" | "outline" | "destructive">;
+
 /*
- * Full-width selectable onboarding option. The whole card is a real
- * <button type="button">, so selection is entirely props-driven; the component
- * holds no internal state. Disabled and pending both block the native control.
+ * Full-width selectable onboarding option: the item example's outline Item
+ * (icon media, title with its badges, description lines, a trailing mark),
+ * pressed as one button rendered through Base UI's Button, the way ResultCard
+ * presses its Item. Selection is entirely props-driven: the component holds no
+ * state. Disabled and pending both block the press.
  */
 export function SetupOptionCard(props: SetupOptionCardProps) {
-    const hintTone = () => props.hintTone ?? "muted";
-    const isDisabled = () => props.disabled === true;
-    const isPending = () => props.pending === true;
-    // A title-only card is a single-line body: the icon chip and the title row
-    // share one horizontal line, so it centers instead of top-aligning. Any
-    // secondary body line (description, meta, or hint) makes the body taller
-    // than the icon, so the card keeps the icon pinned to the title at the top.
-    const isCompact = () => !props.description && !props.meta && !props.hint;
+    const pending = props.pending === true;
+    const hintTone = props.hintTone ?? "muted";
     return (
-        <button
-            className={["happy-setup-option", props.className].filter(Boolean).join(" ")}
-            data-compact={isCompact() ? "" : undefined}
-            data-disabled={isDisabled() ? "" : undefined}
+        <Item
+            aria-pressed={props.selected === true}
+            className={props.className}
+            data-disabled={props.disabled ? "" : undefined}
             data-happy-desktop-ui="setup-option"
-            data-pending={isPending() ? "" : undefined}
+            data-pending={pending ? "" : undefined}
             data-recommended={props.recommended ? "" : undefined}
             data-selected={props.selected ? "" : undefined}
             data-testid={props["data-testid"]}
-            disabled={isDisabled() || isPending()}
             onClick={() => props.onSelect?.()}
-            type="button"
+            render={<ButtonPrimitive disabled={props.disabled === true || pending} />}
+            variant="outline"
         >
-            {props.icon
-                ? ((name) => (
-                      <span
-                          className="happy-setup-option__icon"
-                          data-happy-desktop-ui="setup-option-icon"
-                      >
-                          <Icon name={name} size={18} />
-                      </span>
-                  ))(props.icon)
-                : null}
-            <span className="happy-setup-option__body" data-happy-desktop-ui="setup-option-body">
-                <span
-                    className="happy-setup-option__title-row"
-                    data-happy-desktop-ui="setup-option-title-row"
-                >
-                    <span
-                        className="happy-setup-option__title"
-                        data-happy-desktop-ui="setup-option-title"
-                    >
-                        {props.title}
-                    </span>
+            {props.icon ? (
+                <ItemMedia data-happy-desktop-ui="setup-option-icon" variant="icon">
+                    <Icon name={props.icon} size={16} />
+                </ItemMedia>
+            ) : null}
+            <ItemContent data-happy-desktop-ui="setup-option-body">
+                <ItemTitle data-happy-desktop-ui="setup-option-title">
+                    {props.title}
                     {props.recommended ? (
-                        <span
-                            className="happy-setup-option__recommended"
-                            data-happy-desktop-ui="setup-option-recommended"
-                        >
+                        <Badge data-happy-desktop-ui="setup-option-recommended" variant="secondary">
                             Recommended
-                        </span>
+                        </Badge>
                     ) : null}
-                    {props.status
-                        ? ((status) => (
-                              <span
-                                  className="happy-setup-option__status"
-                                  data-happy-desktop-ui="setup-option-status"
-                              >
-                                  <Badge
-                                      icon={status.icon}
-                                      label={status.label}
-                                      variant={status.variant}
-                                  />
-                              </span>
-                          ))(props.status)
-                        : null}
-                </span>
-                {props.description
-                    ? ((description) => (
-                          <span
-                              className="happy-setup-option__description"
-                              data-happy-desktop-ui="setup-option-description"
-                          >
-                              {description}
-                          </span>
-                      ))(props.description)
-                    : null}
-                {props.meta
-                    ? ((meta) => (
-                          <span
-                              className="happy-setup-option__meta"
-                              data-happy-desktop-ui="setup-option-meta"
-                          >
-                              {meta}
-                          </span>
-                      ))(props.meta)
-                    : null}
-                {props.hint
-                    ? ((hint) => (
-                          <span
-                              className="happy-setup-option__hint"
-                              data-happy-desktop-ui="setup-option-hint"
-                              data-tone={hintTone()}
-                          >
-                              {hint}
-                          </span>
-                      ))(props.hint)
-                    : null}
-            </span>
-            <span
-                className="happy-setup-option__trailing"
-                data-happy-desktop-ui="setup-option-trailing"
-            >
-                {isPending() ? (
-                    <span
-                        className="happy-setup-option__spinner"
-                        data-happy-desktop-ui="setup-option-spinner"
-                    />
-                ) : props.selected ? (
-                    <span
-                        className="happy-setup-option__check"
-                        data-happy-desktop-ui="setup-option-check"
-                    >
-                        <Icon name="check-circle" size={20} />
-                    </span>
+                    {props.status ? (
+                        <Badge
+                            data-happy-desktop-ui="setup-option-status"
+                            variant={statusVariant[props.status.variant]}
+                        >
+                            {props.status.icon ? (
+                                <Icon data-icon="inline-start" name={props.status.icon} />
+                            ) : null}
+                            {props.status.label}
+                        </Badge>
+                    ) : null}
+                </ItemTitle>
+                {props.description ? (
+                    <ItemDescription data-happy-desktop-ui="setup-option-description">
+                        {props.description}
+                    </ItemDescription>
                 ) : null}
-            </span>
-        </button>
+                {props.meta ? (
+                    <ItemDescription data-happy-desktop-ui="setup-option-meta">
+                        {props.meta}
+                    </ItemDescription>
+                ) : null}
+                {props.hint ? (
+                    <p
+                        className={cn(
+                            "text-left text-sm",
+                            hintTone === "muted" ? "text-muted-foreground" : "text-destructive",
+                        )}
+                        data-happy-desktop-ui="setup-option-hint"
+                        data-tone={hintTone}
+                    >
+                        {props.hint}
+                    </p>
+                ) : null}
+            </ItemContent>
+            <ItemActions data-happy-desktop-ui="setup-option-trailing">
+                {pending ? (
+                    <Spinner data-happy-desktop-ui="setup-option-spinner" />
+                ) : props.selected ? (
+                    <CircleCheckIcon data-happy-desktop-ui="setup-option-check" />
+                ) : null}
+            </ItemActions>
+        </Item>
     );
 }

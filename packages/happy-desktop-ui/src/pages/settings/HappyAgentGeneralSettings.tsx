@@ -6,29 +6,40 @@ import type {
     HappyAgentPermissionMode,
 } from "happy-desktop-state";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
 import { ChatWallpaperPicker } from "../../ChatWallpaperPicker";
+import { ButtonGroup } from "../../components/ui/button-group";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldLabel,
+    FieldTitle,
+} from "../../components/ui/field";
 import { ComposerModelControl, type ComposerModelControlProps } from "../../ComposerModelControl";
 import { FormRow } from "../../FormRow";
 import { HappyAgentSessionControls } from "../../HappyAgentSessionControls";
 import { SegmentedControl } from "../../SegmentedControl";
 import { Select, type SelectOption } from "../../Select";
-import { Spinner } from "../../Spinner";
-import { SIDEBAR_THEME_OPTIONS } from "../../SidebarFooter";
 import { SIDEBAR_KEEP_AWAKE_OPTIONS, type SidebarKeepAwakeMode } from "../../SidebarKeepAwakeMenu";
 import { Switch } from "../../Switch";
+import type { ThemeMode, ThemePalette } from "../../themes";
 import { HappyAgentProductAnalyticsSettings } from "./HappyAgentProductAnalyticsSettings";
+import { HappyAgentSettingsPendingInline } from "./HappyAgentSettingsPending";
 import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
+import { HappyAgentThemeSettings } from "./HappyAgentThemeSettings";
 
-export type HappyAgentAppearanceChoice = "system" | "light" | "dark" | "midnight" | "custom";
+/** The window's mode: shadcn-theme-provider's light, dark, or following the system. */
+export type HappyAgentAppearanceChoice = ThemeMode;
 export type HappyAgentScrollbarVisibilityChoice = "always" | "automatic";
 /** Where a clicked web link opens: the side panel's browser tab, or the machine's browser. */
 export type HappyAgentLinkOpenPlacementChoice = "panel" | "browser";
 
 export type HappyAgentGeneralSettingsProps = {
+    /** The window's mode, as the ThemeProvider has it. */
     appearance: HappyAgentAppearanceChoice;
-    appearanceModes?: readonly HappyAgentAppearanceChoice[];
+    /** The window's colour palette, as the ThemeProvider has it. */
+    palette: ThemePalette;
     scrollbarVisibility: HappyAgentScrollbarVisibilityChoice;
     linkOpenPlacement: HappyAgentLinkOpenPlacementChoice;
     /**
@@ -134,6 +145,7 @@ export type HappyAgentGeneralSettingsProps = {
         }[];
     };
     onAppearanceChange: (appearance: HappyAgentAppearanceChoice) => void;
+    onPaletteChange: (palette: ThemePalette) => void;
     onScrollbarVisibilityChange: (visibility: HappyAgentScrollbarVisibilityChoice) => void;
     onLinkOpenPlacementChange: (placement: HappyAgentLinkOpenPlacementChoice) => void;
     onTitleShimmerChange: (enabled: boolean) => void;
@@ -144,8 +156,6 @@ export type HappyAgentGeneralSettingsProps = {
     /** Drains and restarts the agent on the version it is already running. */
     onAgentRestart?: () => void;
 };
-
-const appearanceSegments = SIDEBAR_THEME_OPTIONS.map(({ mode, label }) => ({ value: mode, label }));
 
 const keepAwakeOptions = SIDEBAR_KEEP_AWAKE_OPTIONS.map(({ mode, label }) => ({
     value: mode,
@@ -216,25 +226,16 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                 </Banner>
             ) : null}
             <HappyAgentSettingsSection title="Appearance">
-                <FormRow
-                    control={
-                        <SegmentedControl
-                            onChange={(value) =>
-                                props.onAppearanceChange(value as HappyAgentAppearanceChoice)
-                            }
-                            segments={appearanceSegments.filter(
-                                (option) => props.appearanceModes?.includes(option.value) ?? true,
-                            )}
-                            size="small"
-                            value={props.appearance}
-                        />
-                    }
-                    label="Theme"
+                <HappyAgentThemeSettings
+                    mode={props.appearance}
+                    onModeChange={props.onAppearanceChange}
+                    onPaletteChange={props.onPaletteChange}
+                    palette={props.palette}
                 />
                 {props.statusBar
                     ? statusBarRow(
                           "theme",
-                          "Theme switch in status bar",
+                          "Mode switch in status bar",
                           props.statusBar.themeShown,
                           props.statusBar.onThemeShownChange,
                       )
@@ -322,7 +323,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                 <HappyAgentSettingsSection title="Keep awake">
                     <FormRow
                         control={
-                            <Box width={280}>
+                            <div className="w-70">
                                 <Select
                                     aria-label="Keep computer awake"
                                     fullWidth
@@ -334,7 +335,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                                     size="small"
                                     value={props.keepAwake}
                                 />
-                            </Box>
+                            </div>
                         }
                         description="Only agents on this computer count. The display can still sleep."
                         htmlFor="happy-agent-settings-keep-awake"
@@ -418,10 +419,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                 <FormRow
                     control={
                         props.loading ? (
-                            <Box className="happy-agent-settings__pending">
-                                <Spinner size={16} />
-                                <span>Reading the model catalog…</span>
-                            </Box>
+                            <HappyAgentSettingsPendingInline label="Reading the model catalog…" />
                         ) : props.defaultModel ? (
                             <ComposerModelControl
                                 {...props.defaultModel}
@@ -464,111 +462,24 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
             {props.agent || props.onPreviewUpdatesChange || props.desktopUpdate ? (
                 <HappyAgentSettingsSection title="Hermit Agent">
                     {props.agent ? (
-                        <FormRow
-                            control={
-                                <Box className="happy-agent-settings__agent-control">
-                                    {/* Downloading says so right here and nowhere else.
-                                        It interrupts nobody, so it gets a line in the
-                                        row it belongs to rather than the window. */}
-                                    {props.agent.managed &&
-                                    (props.agent.operation === "checking" ||
-                                        props.agent.operation === "downloading") ? (
-                                        <Box className="happy-agent-settings__pending">
-                                            <Spinner size={16} />
-                                            <span>
-                                                {props.agent.operation === "checking"
-                                                    ? "Checking…"
-                                                    : "Downloading…"}
-                                            </span>
-                                        </Box>
-                                    ) : null}
-                                    {props.agent.managed && props.onAgentVersionSelect ? (
-                                        <Box width={220}>
-                                            <Select
-                                                aria-label="Hermit Agent version"
-                                                disabled={
-                                                    props.agent.operation !== "idle" ||
-                                                    props.agent.versions.length === 0
-                                                }
-                                                fullWidth
-                                                id="happy-agent-settings-agent-version"
-                                                onValueChange={props.onAgentVersionSelect}
-                                                options={agentVersionOptions(
-                                                    props.agent.versions,
-                                                    props.agent.availableVersion,
-                                                )}
-                                                placeholder={
-                                                    props.agent.versions.length === 0
-                                                        ? "No versions read yet"
-                                                        : "Choose a version"
-                                                }
-                                                size="small"
-                                                value={props.agent.installedVersion}
-                                            />
-                                        </Box>
-                                    ) : (
-                                        <span className="happy-agent-settings__agent-version">
-                                            {!props.agent.managed
-                                                ? "External"
-                                                : props.agent.installedVersion
-                                                  ? `v${props.agent.installedVersion}`
-                                                  : "Not installed"}
-                                        </span>
-                                    )}
-                                    {props.agent.managed &&
-                                    props.agent.updateAvailable &&
-                                    props.onAgentUpgrade ? (
-                                        <Button
-                                            loading={props.agent.operation === "upgrading"}
-                                            onClick={props.onAgentUpgrade}
-                                            size="small"
-                                            variant="secondary"
-                                        >
-                                            {/* "Install" once the bytes are already here,
-                                                which is the ordinary case: the fetch
-                                                happened on its own, and what is left to
-                                                agree to is the interruption. */}
-                                            {props.agent.readyVersion
-                                                ? `Install v${props.agent.readyVersion}`
-                                                : props.agent.availableVersion
-                                                  ? `Update to ${props.agent.availableVersion}`
-                                                  : "Update"}
-                                        </Button>
-                                    ) : null}
-                                    {props.agent.managed && props.onAgentCheck ? (
-                                        <Button
-                                            disabled={props.agent.operation !== "idle"}
-                                            onClick={props.onAgentCheck}
-                                            size="small"
-                                            variant="ghost"
-                                        >
-                                            Check for updates
-                                        </Button>
-                                    ) : null}
-                                    {props.agent.managed && props.onAgentRestart ? (
-                                        <Button
-                                            disabled={props.agent.operation !== "idle"}
-                                            onClick={props.onAgentRestart}
-                                            size="small"
-                                            variant="secondary"
-                                        >
-                                            Restart
-                                        </Button>
-                                    ) : null}
-                                </Box>
-                            }
-                            description={`${agentRuntimeLabel(
-                                props.agent.runtime,
-                                props.agent.runningVersion,
-                            )}. ${agentDescription(props.agent)} Switching or restarting lets running work finish first.`}
-                            label="Version"
-                            layout="stacked"
+                        <HappyAgentVersionRow
+                            agent={props.agent}
+                            {...(props.onAgentCheck ? { onAgentCheck: props.onAgentCheck } : {})}
+                            {...(props.onAgentRestart
+                                ? { onAgentRestart: props.onAgentRestart }
+                                : {})}
+                            {...(props.onAgentUpgrade
+                                ? { onAgentUpgrade: props.onAgentUpgrade }
+                                : {})}
+                            {...(props.onAgentVersionSelect
+                                ? { onAgentVersionSelect: props.onAgentVersionSelect }
+                                : {})}
                         />
                     ) : null}
                     {props.desktopUpdate ? (
                         <FormRow
                             control={
-                                <Box className="happy-agent-settings__agent-control">
+                                <div className="flex items-center gap-3 text-sm">
                                     <span aria-live="polite" role="status">
                                         {props.desktopUpdate.status === "downloaded"
                                             ? `Ready to ${props.desktopUpdate.action}`
@@ -588,7 +499,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                                                 : "Restart"}
                                         </Button>
                                     ) : null}
-                                </Box>
+                                </div>
                             }
                             description={
                                 props.desktopUpdate.version
@@ -624,6 +535,118 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                 />
             ) : null}
         </>
+    );
+}
+
+type HappyAgentAgent = NonNullable<HappyAgentGeneralSettingsProps["agent"]>;
+
+/**
+ * The Hermit Agent's version: a stock vertical Field whose words lead and whose
+ * controls (the version Select, then the update, check and restart buttons as
+ * a ButtonGroup) wrap under them, so the row fits any width.
+ */
+function HappyAgentVersionRow(props: {
+    readonly agent: HappyAgentAgent;
+    readonly onAgentCheck?: () => void;
+    readonly onAgentRestart?: () => void;
+    readonly onAgentUpgrade?: () => void;
+    readonly onAgentVersionSelect?: (version: string) => void;
+}) {
+    const { agent } = props;
+    const picker = agent.managed && props.onAgentVersionSelect !== undefined;
+    const check = agent.managed && props.onAgentCheck !== undefined;
+    const restart = agent.managed && props.onAgentRestart !== undefined;
+    const description = `${agentRuntimeLabel(agent.runtime, agent.runningVersion)}. ${agentDescription(agent)} Switching or restarting lets running work finish first.`;
+    return (
+        <Field data-happy-desktop-ui="form-row">
+            <FieldContent>
+                {picker ? (
+                    <FieldLabel htmlFor="happy-agent-settings-agent-version">Version</FieldLabel>
+                ) : (
+                    <FieldTitle>Version</FieldTitle>
+                )}
+                <FieldDescription>{description}</FieldDescription>
+            </FieldContent>
+            <div className="flex flex-wrap items-center gap-2">
+                {/* Downloading says so right here and nowhere else. It interrupts
+                    nobody, so it gets a line in the row it belongs to rather than
+                    the window. */}
+                {agent.managed &&
+                (agent.operation === "checking" || agent.operation === "downloading") ? (
+                    <HappyAgentSettingsPendingInline
+                        label={agent.operation === "checking" ? "Checking…" : "Downloading…"}
+                    />
+                ) : null}
+                {picker ? (
+                    <div className="w-56">
+                        <Select
+                            aria-label="Hermit Agent version"
+                            disabled={agent.operation !== "idle" || agent.versions.length === 0}
+                            fullWidth
+                            id="happy-agent-settings-agent-version"
+                            onValueChange={(version) => props.onAgentVersionSelect?.(version)}
+                            options={agentVersionOptions(agent.versions, agent.availableVersion)}
+                            placeholder={
+                                agent.versions.length === 0
+                                    ? "No versions read yet"
+                                    : "Choose a version"
+                            }
+                            size="small"
+                            value={agent.installedVersion}
+                        />
+                    </div>
+                ) : (
+                    <span className="font-mono text-sm">
+                        {!agent.managed
+                            ? "External"
+                            : agent.installedVersion
+                              ? `v${agent.installedVersion}`
+                              : "Not installed"}
+                    </span>
+                )}
+                {agent.managed && agent.updateAvailable && props.onAgentUpgrade ? (
+                    <Button
+                        loading={agent.operation === "upgrading"}
+                        onClick={props.onAgentUpgrade}
+                        size="small"
+                        variant="secondary"
+                    >
+                        {/* "Install" once the bytes are already here, which is the
+                            ordinary case: the fetch happened on its own, and what is
+                            left to agree to is the interruption. */}
+                        {agent.readyVersion
+                            ? `Install v${agent.readyVersion}`
+                            : agent.availableVersion
+                              ? `Update to ${agent.availableVersion}`
+                              : "Update"}
+                    </Button>
+                ) : null}
+                {check || restart ? (
+                    <ButtonGroup aria-label="Hermit Agent">
+                        {check ? (
+                            <Button
+                                disabled={agent.operation !== "idle"}
+                                onClick={props.onAgentCheck}
+                                size="small"
+                                variant="secondary"
+                            >
+                                Check for updates
+                            </Button>
+                        ) : null}
+                        {restart ? (
+                            <Button
+                                disabled={agent.operation !== "idle"}
+                                onClick={props.onAgentRestart}
+                                size="small"
+                                variant="secondary"
+                            >
+                                Restart
+                            </Button>
+                        ) : null}
+                    </ButtonGroup>
+                ) : null}
+            </div>
+        </Field>
     );
 }
 

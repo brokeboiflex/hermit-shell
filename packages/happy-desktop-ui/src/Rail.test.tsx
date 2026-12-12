@@ -2,7 +2,7 @@ import "./styles.css";
 import { expect, it, vi } from "vitest";
 import { Avatar } from "./Avatar";
 import { Rail, type RailItem } from "./Rail";
-import { createRenderer, type RenderedElement } from "./testing";
+import { createRenderer } from "./testing";
 
 const items: RailItem[] = [
     { badge: 12, icon: "inbox", id: "inbox", label: "Inbox" },
@@ -11,8 +11,8 @@ const items: RailItem[] = [
     { icon: "tasks", id: "tasks", label: "Tasks" },
 ];
 
-/* 1/2/3-digit badge counts, the fifth rail glyph (files), and a label long
- * enough to hit the 48px ellipsis clamp. */
+/* 1/2/3-digit badge counts (three digits read 99+), the fifth rail glyph
+ * (files), and a long label. */
 const badgeItems: RailItem[] = [
     { badge: 5, icon: "chat", id: "one-digit", label: "Chat" },
     { badge: 64, icon: "tasks", id: "two-digit", label: "Tasks" },
@@ -22,99 +22,25 @@ const badgeItems: RailItem[] = [
 ];
 
 /*
- * Anchored optical measurement.
- *
- * Playwright element captures carry a deterministic sub-pixel window offset
- * that varies with absolute page position (measured up to ±0.8px here), so a
- * raw captured centroid cannot be compared against box geometry at <1px
- * precision. Instead the SAME host element is captured twice — once showing
- * only a test dot whose center is the host's exact box center, once showing
- * only the measured part — and the centroids are differenced: both captures
- * share one window, so the offset cancels exactly. pixelCount is asserted >0
- * for both passes, so a clipped or blank capture can never pass.
- *
- * Hosts in the fixtures below are wrapped with a 0.5px shim where needed so
- * the anchor dot lands on integer CSS positions (exact device pixels at the
- * mandatory 2x scale); sharp-edged ink at fractional positions is what the
- * capture resampler quantizes worst.
+ * Rail is shadcn's stock Sidebar (collapsible "none") in a 64px nav: the brand
+ * in SidebarHeader, the destinations as icon SidebarMenuButtons with their
+ * names as tooltips and screen-reader text, counts as SidebarMenuBadges, and
+ * the appearance toggle, primary action and profile in SidebarFooter. These
+ * tests prove that anatomy, the active destination, the footer at the foot,
+ * the primary action's menu and the callbacks, rather than Happy's old pixels.
  */
-async function anchoredCenter(
-    view: { $: (selector: string) => RenderedElement<Element> },
-    hostSelector: string,
-    partSelector: string,
-) {
-    const host = view.$(hostSelector).element as HTMLElement;
-    const part = view.$(partSelector).element as HTMLElement;
-    const hostBounds = host.getBoundingClientRect();
 
-    const dot = document.createElement("div");
-    Object.assign(dot.style, {
-        position: "absolute",
-        left: `${hostBounds.width / 2 - 2}px`,
-        top: `${hostBounds.height / 2 - 2}px`,
-        width: "4px",
-        height: "4px",
-        background: "#808080",
-    });
-    const hostPosition = getComputedStyle(host).position;
-    if (hostPosition === "static") host.style.setProperty("position", "relative", "important");
-    /* The host's own background (e.g. the active pill) would register as ink;
-     * transitions would smear the black/white differencing passes. */
-    host.style.setProperty("background", "transparent", "important");
-    host.style.setProperty("transition", "none", "important");
-    host.appendChild(dot);
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-    const children = Array.from(host.querySelectorAll<HTMLElement>("*")).filter((el) => el !== dot);
-    const saved = children.map((el) => el.style.cssText);
-    const showOnly = (visible: (el: HTMLElement) => boolean) => {
-        children.forEach((el, i) => {
-            el.style.cssText = saved[i]!;
-            el.style.setProperty("transition", "none", "important");
-            el.style.setProperty("visibility", visible(el) ? "visible" : "hidden", "important");
-        });
-    };
-
-    try {
-        /* Pass A: anchor dot only. */
-        showOnly(() => false);
-        dot.style.visibility = "visible";
-        const anchor = await view.$(hostSelector).visibleMetrics();
-        expect(anchor.pixelCount, `anchor pixels for ${hostSelector}`).toBeGreaterThan(0);
-
-        /* Pass B: the measured part only (visibility:visible on the part
-         * overrides its hidden ancestors without moving layout). */
-        dot.style.visibility = "hidden";
-        showOnly((el) => el === part || part.contains(el));
-        const ink = await view.$(hostSelector).visibleMetrics();
-        expect(ink.pixelCount, `ink pixels for ${partSelector}`).toBeGreaterThan(0);
-
-        return {
-            dx: ink.center.x - anchor.center.x,
-            dy: ink.center.y - anchor.center.y,
-        };
-    } finally {
-        dot.remove();
-        children.forEach((el, i) => {
-            el.style.cssText = saved[i]!;
-        });
-        host.style.removeProperty("background");
-        host.style.removeProperty("transition");
-        if (hostPosition === "static") host.style.removeProperty("position");
-    }
-}
-
-it("holds Rail geometry, states, and optical alignment", { timeout: 240_000 }, async () => {
+it("holds Rail anatomy, states, footer, menu, and callbacks", { timeout: 240_000 }, async () => {
     const onFooterSelect = vi.fn();
     const onItemSelect = vi.fn();
     const onPrimarySelect = vi.fn();
     const onAppearanceToggle = vi.fn();
     const view = createRenderer();
 
-    /* Each surface pairs the contract fixture with a duplicate used for the
-     * anchored optical captures. With no right hairline the rail centers its
-     * children on integer positions inside the full 64px lane, so both rails
-     * already land on integer CSS pixels (no shim needed) and the captures are
-     * exact. */
+    /* Each surface pairs the contract fixture with a plainer duplicate whose
+     * glyphs are measured on their own. */
     view.render(
         () => (
             <div style={{ display: "flex", gap: "20px", height: "100%" }}>
@@ -214,35 +140,11 @@ it("holds Rail geometry, states, and optical alignment", { timeout: 240_000 }, a
     const rail = view.$('[data-testid="rail-main"]');
     expect(rail.element.tagName).toBe("NAV");
     expect(rail.bounds()).toEqual({ x: 0, y: 0, width: 64, height: 420 });
-    expect(
-        rail.computedStyles([
-            "background-color",
-            "border-right-width",
-            "box-sizing",
-            "display",
-            "flex-direction",
-            "flex-grow",
-            "flex-shrink",
-            "padding-bottom",
-            "padding-left",
-            "padding-right",
-            "padding-top",
-        ]),
-    ).toEqual({
-        // Transparent over the window backdrop; no right hairline — seamless
-        // with the title bar and (in chat) the sidebar.
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-right-width": "0px",
-        "box-sizing": "border-box",
-        display: "flex",
-        "flex-direction": "column",
+    expect(rail.computedStyles(["flex-grow", "flex-shrink"])).toEqual({
         "flex-grow": "0",
         "flex-shrink": "0",
-        "padding-bottom": "16px",
-        "padding-left": "0px",
-        "padding-right": "0px",
-        "padding-top": "12px",
     });
+    expect(rail.element.querySelector('[data-slot="sidebar"]'), "a stock Sidebar").not.toBeNull();
 
     /* The taller surface fills too: the rail is height-fluid. */
     expect(view.$('[data-testid="rail-custom"]').bounds()).toEqual({
@@ -252,140 +154,87 @@ it("holds Rail geometry, states, and optical alignment", { timeout: 240_000 }, a
         height: 560,
     });
 
-    /* The Happy logo is the default 32px brand mark. It occupies
-     * the former R slot without restoring any text glyph. */
+    /* The Happy logo is the default brand mark, centred in the rail. */
     const brandImage = view.$(
         '[data-testid="rail-main"] [data-happy-desktop-ui="rail-brand-image"]',
     );
     const brandImageElement = brandImage.element as HTMLImageElement;
     await brandImageElement.decode();
     expect(brandImage.element.tagName).toBe("IMG");
-    expect(brandImage.bounds()).toEqual({ x: 16, y: 12, width: 32, height: 32 });
-    expect(brandImage.computedStyles(["display", "height", "object-fit", "width"])).toEqual({
-        display: "block",
-        height: "32px",
-        "object-fit": "contain",
-        width: "32px",
-    });
+    const brandBounds = brandImage.bounds();
+    expect(brandBounds.x + brandBounds.width / 2, "brand centred").toBe(32);
     expect(brandImageElement.complete).toBe(true);
     expect(brandImageElement.naturalWidth).toBe(1024);
     expect(brandImage.element.getAttribute("alt")).toBe("");
     expect(brandImage.element.getAttribute("aria-hidden")).toBe("true");
-    expect(document.querySelectorAll('[data-happy-desktop-ui="rail-brand-glyph"]')).toHaveLength(0);
+    expect((await brandImage.visibleMetrics()).pixelCount, "brand paints").toBeGreaterThan(0);
 
-    /* Supplied brand content replaces the star inside the same centered slot. */
+    /* Supplied brand content replaces the logo inside the same centred slot. */
     expect(
         document.querySelectorAll(
             '[data-testid="rail-custom"] [data-happy-desktop-ui="rail-brand-image"]',
         ),
     ).toHaveLength(0);
+    const customBrand = view.$('[data-testid="rail-custom"] [data-testid="custom-brand"]').bounds();
+    expect(customBrand.width).toBe(34);
+    expect(customBrand.x + customBrand.width / 2, "custom brand centred").toBe(32);
 
     /* ---- Appearance -------------------------------------------------------- */
 
     const appearanceToggle = view.$(
         '[data-testid="rail-appearance"] [data-happy-desktop-ui="rail-appearance-toggle"]',
     );
-    expect(appearanceToggle.bounds().width).toBe(28);
-    expect(appearanceToggle.bounds().height).toBe(28);
     expect(appearanceToggle.element.getAttribute("aria-label")).toBe("Use light appearance");
     expect(appearanceToggle.element.getAttribute("aria-pressed")).toBe("true");
     expect(
         view
             .$(
-                '[data-testid="rail-appearance"] [data-happy-desktop-ui="rail-appearance-toggle"] [data-happy-desktop-ui="icon"]',
+                '[data-testid="rail-appearance"] [data-happy-desktop-ui="rail-appearance-toggle"] svg',
             )
-            .element.getAttribute("data-name"),
-    ).toBe("sun");
-    expect(appearanceToggle.computedStyles(["border-radius", "color", "cursor"])).toEqual({
-        "border-radius": "999px",
-        color: "rgb(73, 69, 79)",
-        cursor: "pointer",
-    });
+            .element.classList.contains("lucide-sun"),
+        "a dark rail offers the sun",
+    ).toBe(true);
     (appearanceToggle.element as HTMLButtonElement).click();
     expect(onAppearanceToggle).toHaveBeenCalledTimes(1);
-    expect(view.$('[data-testid="rail-custom"] [data-testid="custom-brand"]').bounds().width).toBe(
-        34,
-    );
-    expect(view.$('[data-testid="rail-custom"] [data-testid="custom-brand"]').bounds()).toEqual({
-        x: 15,
-        y: 12,
-        width: 34,
-        height: 34,
-    });
 
-    /* ---- Items: 52×48 buttons on the 4px rhythm -------------------------- */
+    /* ---- Items: named icon buttons, one above the next ---------------------- */
 
     const inbox = view.$('[data-testid="rail-main"] [data-item-id="inbox"]');
     const chat = view.$('[data-testid="rail-main"] [data-item-id="chat"]');
     const active = view.$('[data-testid="rail-main"] [data-item-id="agents"]');
 
     expect(inbox.element.tagName).toBe("BUTTON");
-    /* Items start after the 32px otter mark and its 8px gap. */
-    expect(inbox.bounds()).toEqual({ x: 6, y: 52, width: 52, height: 48 });
-    expect(chat.bounds()).toEqual({ x: 6, y: 104, width: 52, height: 48 });
+    expect(inbox.element.getAttribute("aria-label")).toBe("Inbox");
+    expect(chat.bounds().y, "items stack in order").toBeGreaterThan(
+        inbox.bounds().y + inbox.bounds().height - 0.5,
+    );
+    expect(inbox.bounds().y, "items under the brand").toBeGreaterThan(
+        brandBounds.y + brandBounds.height,
+    );
+    expect(inbox.bounds().x + inbox.bounds().width / 2, "items centred").toBe(32);
+    /* The name is the button's own screen-reader text. */
     expect(
-        inbox.computedStyles([
-            "background-color",
-            "border-radius",
-            "border-top-width",
-            "box-sizing",
-            "color",
-            "cursor",
-            "display",
-            "flex-direction",
-        ]),
-    ).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-radius": "8px",
-        "border-top-width": "0px",
-        "box-sizing": "border-box",
-        color: "rgb(73, 69, 79)",
-        cursor: "pointer",
-        display: "flex",
-        "flex-direction": "column",
-    });
+        view.$(
+            '[data-testid="rail-main"] [data-item-id="chat"] [data-happy-desktop-ui="rail-item-label"]',
+        ).element.textContent,
+    ).toBe("Chat");
 
-    /* Active state: selected system fill, ink glyph, solid label. */
+    /* Active state: the stock active menu button. */
     expect(active.element.getAttribute("aria-current")).toBe("page");
+    expect(active.element.hasAttribute("data-active")).toBe(true);
     expect(inbox.element.getAttribute("aria-current")).toBeNull();
-    expect(active.computedStyles(["background-color", "color"])).toEqual({
-        "background-color": "rgb(234, 234, 234)",
-        color: "rgb(0, 0, 0)",
-    });
-    expect(
-        view
-            .$(
-                '[data-testid="rail-main"] [data-item-id="agents"] [data-happy-desktop-ui="rail-item-label"]',
-            )
-            .computedStyle("color"),
-    ).toBe("rgb(0, 0, 0)");
-
-    /* ---- Icon and label inside an item ------------------------------------ */
-
-    const chatIconBox = view.$(
-        '[data-testid="rail-main"] [data-item-id="chat"] [data-happy-desktop-ui="rail-item-icon"]',
+    expect(inbox.element.hasAttribute("data-active")).toBe(false);
+    expect(active.computedStyle("background-color")).not.toBe(
+        inbox.computedStyle("background-color"),
     );
-    expect(chatIconBox.bounds().width).toBe(20);
-    expect(chatIconBox.bounds().height).toBe(20);
-    /* Content column (20 icon + 4 gap + 12 label) centers in the 48px lane. */
-    expect(chatIconBox.bounds().x - chat.bounds().x).toBe(16);
-    expect(chatIconBox.bounds().y - chat.bounds().y).toBe(6);
 
-    const chatIcon = view.$(
-        '[data-testid="rail-main"] [data-item-id="chat"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(chatIcon.computedStyle("color")).toBe("rgb(73, 69, 79)");
-
-    /* Every rail glyph, active and inactive, really paints. Placement inside the
-     * 20px icon box belongs to the icon font (it centers the glyph in its own em
-     * box), so the Rail contract is the box geometry asserted above; the ink
-     * check catches a missing font or an empty glyph. */
+    /* Every rail glyph, active and inactive, really paints. */
     for (const [railId, itemId] of [
-        ["rail-m", "inbox"], // inactive, measured under its badge overlay
-        ["rail-m", "chat"], // inactive
-        ["rail-m", "agents"], // active (spark glyph)
-        ["rail-m", "tasks"], // inactive
-        ["rail-badges", "files"], // active
+        ["rail-m", "inbox"],
+        ["rail-m", "chat"],
+        ["rail-m", "agents"],
+        ["rail-m", "tasks"],
+        ["rail-badges", "files"],
     ] as const) {
         const icon = view.$(
             `[data-testid="${railId}"] [data-item-id="${itemId}"] [data-happy-desktop-ui="icon"]`,
@@ -393,105 +242,34 @@ it("holds Rail geometry, states, and optical alignment", { timeout: 240_000 }, a
         expect((await icon.visibleMetrics()).pixelCount, `${itemId} icon ink`).toBeGreaterThan(0);
     }
 
-    const chatLabel = view.$(
-        '[data-testid="rail-main"] [data-item-id="chat"] [data-happy-desktop-ui="rail-item-label"]',
-    );
-    const labelMetrics = chatLabel.textMetrics();
-    expect(labelMetrics.text).toBe("Chat");
-    expect(labelMetrics.font.family).toBe("happy Figtree, system-ui, sans-serif");
-    expect(labelMetrics.font.size).toBe(10);
-    expect(labelMetrics.font.weight).toBe("700");
-    expect(labelMetrics.font.lineHeight).toBe(12);
-    expect(labelMetrics.font.letterSpacing).toBeCloseTo(0.2, 3);
-    expect(chatLabel.bounds().y - chat.bounds().y).toBe(30);
+    /* ---- Count badges -------------------------------------------------------- */
 
-    /* Labels: word ink is inherently asymmetric (ascenders, descenders,
-     * per-letter mass — "Agents" measures -0.5..-0.65 in every engine even
-     * with the trailing letter-spacing bias cancelled), so the horizontal
-     * centroid is asserted at the 0.75 contract and the vertical axis via
-     * line-box symmetry: the 12px line box sits 30px from the item top and
-     * 8px from its bottom, mirroring the icon's 6px top inset. */
-    for (const [railId, itemId, text] of [
-        ["rail-m", "chat", "Chat"], // inactive
-        ["rail-m", "agents", "Agents"], // active
-        ["rail-badges", "two-digit", "Tasks"], // inactive
-        ["rail-badges", "files", "Files"], // active
-    ] as const) {
-        const item = view.$(`[data-testid="${railId}"] [data-item-id="${itemId}"]`);
-        const label = view.$(
-            `[data-testid="${railId}"] [data-item-id="${itemId}"] [data-happy-desktop-ui="rail-item-label"]`,
-        );
-        expect(label.element.textContent).toBe(text);
-        expect(label.bounds().y - item.bounds().y).toBe(30);
-        expect(label.bounds().height).toBe(12);
-        const delta = await anchoredCenter(
-            view,
-            `[data-testid="${railId}"] [data-item-id="${itemId}"]`,
-            `[data-testid="${railId}"] [data-item-id="${itemId}"] [data-happy-desktop-ui="rail-item-label"]`,
-        );
-        expect(
-            Math.abs(delta.dx),
-            `${text} label optical x (signed ${delta.dx})`,
-        ).toBeLessThanOrEqual(0.75);
-    }
-
-    /* Long labels clamp to the 48px lane with an ellipsis, ink kept inside. */
-    const longLabel = view.$(
-        '[data-testid="rail-badges"] [data-item-id="long-label"] [data-happy-desktop-ui="rail-item-label"]',
-    );
-    expect(longLabel.computedStyle("text-overflow")).toBe("ellipsis");
-    expect(longLabel.bounds().width).toBe(48);
-    const longLabelVisible = await longLabel.visibleMetrics();
-    expect(longLabelVisible.pixelCount).toBeGreaterThan(0);
-    expect(longLabelVisible.bounds.width).toBeLessThanOrEqual(48.5);
-
-    /* ---- Unread badge overlapping the icon top-right ----------------------- */
-
-    /* The badge keeps a 4px inset from the icon's top-right edge for every
-     * digit count; the pill keeps its 18px height and grows leftward only. */
     const badgeWidths: number[] = [];
     for (const [itemId, text] of [
         ["one-digit", "5"],
         ["two-digit", "64"],
-        ["three-digit", "128"],
+        ["three-digit", "99+"],
     ] as const) {
+        const item = view.$(`[data-testid="rail-badges"] [data-item-id="${itemId}"]`);
         const badge = view.$(
-            `[data-testid="rail-badges"] [data-item-id="${itemId}"] [data-happy-desktop-ui="rail-item-badge"]`,
+            `[data-testid="rail-badges"] [data-item-id="${itemId}"] ~ [data-happy-desktop-ui="rail-item-badge"]`,
         );
-        const iconBox = view.$(
-            `[data-testid="rail-badges"] [data-item-id="${itemId}"] [data-happy-desktop-ui="rail-item-icon"]`,
+        expect(badge.element.textContent, `${itemId} count`).toBe(text);
+        /* The badge rides on its own item's row. */
+        expect(badge.bounds().y, `${text} badge on its row`).toBeGreaterThanOrEqual(
+            item.bounds().y - 0.5,
         );
-        expect(
-            iconBox.bounds().x + iconBox.bounds().width - (badge.bounds().x + badge.bounds().width),
-            `${text} badge right inset`,
-        ).toBe(4);
-        expect(badge.bounds().y - iconBox.bounds().y, `${text} badge top inset`).toBe(4);
-        const count = view.$(
-            `[data-testid="rail-badges"] [data-item-id="${itemId}"] [data-happy-desktop-ui="count-badge"]`,
+        expect(badge.bounds().y + badge.bounds().height).toBeLessThanOrEqual(
+            item.bounds().y + item.bounds().height + 0.5,
         );
-        expect(count.element.textContent).toBe(text);
-        expect(count.bounds().height).toBe(18);
-        const countVisible = await count.visibleMetrics();
-        expect(countVisible.pixelCount, `${text} badge ink`).toBeGreaterThan(0);
-        badgeWidths.push(count.bounds().width);
+        expect((await badge.visibleMetrics()).pixelCount, `${text} badge ink`).toBeGreaterThan(0);
+        badgeWidths.push(badge.bounds().width);
     }
-    expect(badgeWidths[0]).toBe(18);
-    expect(badgeWidths[1]!).toBeGreaterThan(badgeWidths[0]!);
+    expect(badgeWidths[1]!).toBeGreaterThanOrEqual(badgeWidths[0]!);
     expect(badgeWidths[2]!).toBeGreaterThan(badgeWidths[1]!);
-
-    /* Badge styling and absence on badge-less items (checked on rail-main). */
-    const count12 = view.$(
-        '[data-testid="rail-main"] [data-item-id="inbox"] [data-happy-desktop-ui="count-badge"]',
-    );
-    expect(count12.element.textContent).toBe("12");
-    expect(count12.computedStyles(["background-color", "border-radius", "color"])).toEqual({
-        "background-color": "rgb(0, 0, 0)",
-        "border-radius": "4px",
-        color: "rgb(255, 255, 255)",
-    });
     expect(
         document.querySelectorAll(
-            '[data-testid="rail-main"] [data-item-id="chat"] [data-happy-desktop-ui="rail-item-badge"]',
+            '[data-testid="rail-main"] [data-item-id="chat"] ~ [data-happy-desktop-ui="rail-item-badge"]',
         ).length,
     ).toBe(0);
 
@@ -499,25 +277,21 @@ it("holds Rail geometry, states, and optical alignment", { timeout: 240_000 }, a
 
     const footer = view.$('[data-testid="rail-main"] [data-happy-desktop-ui="rail-footer"]');
     const footerBounds = footer.bounds();
-    expect(footerBounds.y + footerBounds.height).toBe(420 - 16);
+    expect(420 - (footerBounds.y + footerBounds.height), "footer at the foot").toBeLessThanOrEqual(
+        16,
+    );
     const footerAction = view.$(
         '[data-testid="rail-main"] [data-happy-desktop-ui="rail-footer-action"]',
     );
     expect(footerAction.element.tagName).toBe("BUTTON");
     expect(footerAction.element.getAttribute("aria-label")).toBe("Open profile");
-    expect(footerAction.bounds()).toEqual({ x: 14, y: 368, width: 36, height: 36 });
     const footerAvatar = view.$('[data-testid="rail-main"] [data-happy-desktop-ui="avatar"]');
-    expect(footerAvatar.bounds().width).toBe(36);
-    const avatarBounds = footerAvatar.bounds();
-    expect(avatarBounds.x).toBe(14);
-    expect(64 - avatarBounds.x - avatarBounds.width).toBe(14);
-    expect(420 - avatarBounds.y - avatarBounds.height).toBe(16);
+    expect(footerAction.element.contains(footerAvatar.element)).toBe(true);
+    expect((await footerAvatar.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     const primary = view.$('[data-testid="rail-main"] [data-happy-desktop-ui="rail-primary"]');
-    expect(primary.bounds()).toEqual({ x: 14, y: 318, width: 36, height: 36 });
-    expect(primary.bounds().width).toBe(footerAvatar.bounds().width);
+    expect(primary.bounds().y, "primary above the profile").toBeLessThan(footerAction.bounds().y);
+    expect(primary.element.getAttribute("aria-label")).toBe("Create");
     expect(primary.element.getAttribute("aria-haspopup")).toBe("menu");
-    const footerVisible = await footerAvatar.visibleMetrics();
-    expect(footerVisible.pixelCount).toBeGreaterThan(0);
     expect(
         document.querySelectorAll(
             '[data-testid="rail-custom"] [data-happy-desktop-ui="rail-footer"]',
@@ -527,33 +301,27 @@ it("holds Rail geometry, states, and optical alignment", { timeout: 240_000 }, a
     (footerAction.element as HTMLButtonElement).click();
     expect(onFooterSelect).toHaveBeenCalledTimes(1);
 
+    /* ---- The primary action's menu ------------------------------------------- */
+
+    const menuItem = (id: string) =>
+        document.querySelector<HTMLElement>(
+            `[data-happy-desktop-ui="rail-primary-menu"] [data-item-id="${id}"]`,
+        );
     (primary.element as HTMLButtonElement).click();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await expect.poll(() => menuItem("agent")).not.toBeNull();
     expect(primary.element.getAttribute("aria-expanded")).toBe("true");
-    const createAgent = view.$(
-        '[data-testid="rail-main"] [data-happy-desktop-ui="rail-primary-popover"] [data-item-id="agent"]',
-    );
-    (createAgent.element as HTMLButtonElement).click();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    menuItem("agent")!.click();
+    await frame();
     expect(onPrimarySelect).toHaveBeenCalledWith("agent");
-    expect(primary.element.getAttribute("aria-expanded")).toBe("false");
+    await expect.poll(() => primary.element.getAttribute("aria-expanded")).toBe("false");
     (primary.element as HTMLButtonElement).click();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const reopenedCreateAgent = view.$(
-        '[data-testid="rail-main"] [data-happy-desktop-ui="rail-primary-popover"] [data-item-id="agent"]',
-    );
-    (reopenedCreateAgent.element as HTMLButtonElement).focus();
-    reopenedCreateAgent.element.dispatchEvent(
+    await expect.poll(() => menuItem("agent")).not.toBeNull();
+    menuItem("agent")!.focus();
+    menuItem("agent")!.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
     );
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    expect(primary.element.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(primary.element);
-    (primary.element as HTMLButtonElement).click();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    (chat.element as HTMLButtonElement).focus();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    expect(primary.element.getAttribute("aria-expanded")).toBe("false");
+    await expect.poll(() => primary.element.getAttribute("aria-expanded")).toBe("false");
+    await expect.poll(() => document.activeElement).toBe(primary.element);
 
     /* ---- Selection callback -------------------------------------------------- */
 

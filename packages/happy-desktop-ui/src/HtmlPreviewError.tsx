@@ -1,8 +1,16 @@
 import type { CSSProperties } from "react";
 import { partitionComponentProps } from "./componentProps";
-import { EmptyState } from "./EmptyState";
-import type { IconName } from "./Icon";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
+import { Icon, type IconName } from "./Icon";
 import type { HtmlPreviewFailure } from "./htmlPreview";
+import { cn } from "./lib/utils";
 
 export type HtmlPreviewErrorProps = {
     className?: string;
@@ -36,30 +44,40 @@ export function HtmlPreviewError(props: HtmlPreviewErrorProps) {
     ]);
     const page = htmlPreviewFailureDescribe(local.failure);
     return (
+        /* A load that failed leaves the guest blank or on the engine's own
+           error document, so this covers the whole region in the page colour.
+           It overlays rather than replaces the guest, so the guest keeps its
+           size and its process while the page comes back. */
         <div
-            className={["happy-html-preview__error", local.className].filter(Boolean).join(" ")}
+            className={cn("absolute inset-0 flex bg-background", local.className)}
             data-happy-desktop-ui="html-preview-error"
             data-testid={local["data-testid"]}
             role="alert"
             style={local.style}
         >
-            <EmptyState
-                description={page.description}
-                icon={page.icon}
-                /* Content-sized, so the raw engine detail stays grouped under
-                   the words instead of being pushed to the bottom of a filled
-                   region. */
-                size="inline"
-                title={page.title}
-            />
-            {page.detail ? (
-                <p
-                    className="happy-html-preview__error-detail"
-                    data-happy-desktop-ui="html-preview-error-detail"
-                >
-                    {page.detail}
-                </p>
-            ) : null}
+            <Empty>
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        <Icon name={page.icon} />
+                    </EmptyMedia>
+                    <EmptyTitle aria-level={2} role="heading">
+                        {page.title}
+                    </EmptyTitle>
+                    <EmptyDescription>{page.description}</EmptyDescription>
+                </EmptyHeader>
+                {page.detail ? (
+                    <EmptyContent>
+                        {/* The engine's own words, so a developer looking at a
+                            local document still sees exactly what it reported. */}
+                        <p
+                            className="font-mono text-xs break-words text-muted-foreground"
+                            data-happy-desktop-ui="html-preview-error-detail"
+                        >
+                            {page.detail}
+                        </p>
+                    </EmptyContent>
+                ) : null}
+            </Empty>
         </div>
     );
 }

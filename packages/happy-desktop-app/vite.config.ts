@@ -6,6 +6,8 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
     plugins: [tailwindcss(), react(), babel({ presets: [reactCompilerPreset()] })],
+    // happy-desktop-ui's vendored shadcn files import through `@/`, as the CLI writes them.
+    resolve: { alias: { "@": resolve(import.meta.dirname, "../happy-desktop-ui/src") } },
     build: {
         lib: {
             entry: resolve(import.meta.dirname, "sources/index.ts"),

@@ -1,56 +1,32 @@
 import { expect, it } from "vitest";
-import { server } from "vitest/browser";
 import "./theme.css";
-import "./styles/switch.css";
-import { Switch, type SwitchSize } from "./Switch";
+import "./styles.css";
+import { Switch } from "./Switch";
 import { createRenderer } from "./testing";
 
-type Engine = "chromium" | "firefox" | "webkit";
-
-const engine = () => server.browser as Engine;
-
 /*
- * Integer track/thumb geometry per size. `travel` is the free space the thumb
- * slides across when checked (track − 2×inset − thumb); `onLeft = inset + travel`
- * is the thumb's local left edge in the on state, `inset` (2) in the off state.
+ * Switch is shadcn's stock Switch in a horizontal Field, with a FieldLabel and
+ * an optional FieldDescription. These tests prove its state and wiring — the
+ * switch role and its checked state, the thumb sliding along the track only,
+ * the label and description belonging to the control, the theme tokens each
+ * part resolves to, and the disabled state — rather than Happy's old pixels.
  */
-const sizeSpecs = {
-    medium: { trackW: 36, trackH: 20, thumb: 16, inset: 2, travel: 16 },
-    small: { trackW: 28, trackH: 16, thumb: 12, inset: 2, travel: 12 },
-} satisfies Record<
-    SwitchSize,
-    { trackW: number; trackH: number; thumb: number; inset: number; travel: number }
->;
 
-const OFF_TRACK = "rgb(221, 221, 221)";
-const ON_TRACK = "rgb(25, 118, 210)";
-const OFF_RING = "rgb(234, 234, 234) 0px 0px 0px 1px inset";
-const THUMB = "rgb(255, 255, 255)";
-const TEXT = "rgb(0, 0, 0)";
-const MUTED = "rgb(73, 69, 79)";
-
-type Renderer = ReturnType<typeof createRenderer>;
-
-/*
- * Alpha-weighted optical center of the thumb, expressed as an offset from the
- * center of the thumb's own border box. The thumb is a solid white circle
- * (bilaterally symmetric), so its centroid must sit on the box center. Refuses
- * a blank capture: the thumb must paint pixels. Returns signed drift so a
- * failure says whether the ink is high/low or left/right.
- */
-async function thumbDrift(view: Renderer, testId: string) {
-    const thumb = view.$(`[data-testid="${testId}"] [data-happy-desktop-ui="switch-thumb"]`);
-    const box = thumb.bounds();
-    const visible = await thumb.visibleMetrics();
-    expect(visible.pixelCount, `${testId} thumb paints no pixels`).toBeGreaterThan(0);
-    return {
-        visible,
-        dx: visible.center.x - box.width / 2,
-        dy: visible.center.y - box.height / 2,
-    };
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
 }
 
-it("holds Switch track/thumb geometry, on/off colors, and thumb optical centering", async () => {
+const track = (testId: string) =>
+    `[data-testid="${testId}"] [data-happy-desktop-ui="switch-track"]`;
+const thumb = (testId: string) => `${track(testId)} [data-slot="switch-thumb"]`;
+
+it("holds Switch state, track colours per state, and a thumb that only slides along the track", async () => {
     const view = createRenderer();
 
     const cases = [
@@ -62,19 +38,7 @@ it("holds Switch track/thumb geometry, on/off colors, and thumb optical centerin
 
     view.render(
         () => (
-            <div
-                style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "40px",
-                    padding: "24px 32px",
-                    // Relay is a dark theme: the off-well, hairline ring, and
-                    // white thumb only read against the app surface. Repainted
-                    // away during visibleMetrics, so it never skews measurement.
-                    background: "#f5f5f5",
-                    borderRadius: "10px",
-                }}
-            >
+            <div style={{ display: "flex", alignItems: "center", gap: "40px", padding: "24px" }}>
                 {cases.map((c) => (
                     <Switch
                         aria-label={c.id}
@@ -88,176 +52,68 @@ it("holds Switch track/thumb geometry, on/off colors, and thumb optical centerin
         ),
         { width: 380, height: 96, padding: 16 },
     );
-    // A standalone switch (no flex/grid parent) keeps its natural inline-flex.
-    view.render(
-        () => (
-            <div style={{ padding: "18px 22px", background: "#f5f5f5", borderRadius: "10px" }}>
-                <Switch aria-label="solo" checked data-testid="solo" />
-            </div>
-        ),
-        { width: 120, height: 72, padding: 16 },
-    );
     await view.ready();
 
-    expect(view.$('[data-testid="solo"]').computedStyle("display"), "solo display").toBe(
-        "inline-flex",
-    );
-
     for (const c of cases) {
-        const spec = sizeSpecs[c.size];
-        const root = view.$(`[data-testid="${c.id}"]`);
-        const track = view.$(`[data-testid="${c.id}"] [data-happy-desktop-ui="switch-track"]`);
-        const thumb = view.$(`[data-testid="${c.id}"] [data-happy-desktop-ui="switch-thumb"]`);
-
-        // Root button collapses to exactly the track box when there is no label.
-        expect(root.bounds(), `${c.id} root box`).toMatchObject({
-            width: spec.trackW,
-            height: spec.trackH,
-        });
-        expect(
-            root.computedStyles([
-                "align-items",
-                "background-color",
-                "border-top-width",
-                "cursor",
-                "display",
-                "margin",
-                "padding",
-            ]),
-            `${c.id} root styles`,
-        ).toEqual({
-            "align-items": "flex-start",
-            "background-color": "rgba(0, 0, 0, 0)",
-            "border-top-width": "0px",
-            cursor: "pointer",
-            // inline-flex blockified to flex: these switches are flex items in
-            // the row above. The natural inline-flex is asserted on `solo`.
-            display: "flex",
-            margin: "0px",
-            padding: "0px",
-        });
-        expect((root.element as HTMLButtonElement).getAttribute("role"), c.id).toBe("switch");
-        expect((root.element as HTMLButtonElement).getAttribute("aria-checked"), c.id).toBe(
-            String(c.checked),
+        const control = view.$(track(c.id));
+        expect(control.element.getAttribute("role"), c.id).toBe("switch");
+        expect(control.element.getAttribute("aria-checked"), c.id).toBe(String(c.checked));
+        expect(control.element.getAttribute("aria-label"), c.id).toBe(c.id);
+        expect(control.computedStyle("background-color"), `${c.id} track fill`).toBe(
+            tokenColor(c.checked ? "--primary" : "--input"),
         );
 
-        // Track: integer pill box, box-sizing border-box, accent-on / inset-off.
-        expect(track.bounds(), `${c.id} track box`).toMatchObject({
-            width: spec.trackW,
-            height: spec.trackH,
-        });
-        expect(
-            track.computedStyles([
-                "background-color",
-                "border-radius",
-                "box-shadow",
-                "box-sizing",
-                "position",
-            ]),
-            `${c.id} track styles`,
-        ).toEqual({
-            "background-color": c.checked ? ON_TRACK : OFF_TRACK,
-            "border-radius": "999px",
-            "box-shadow": c.checked ? "none" : OFF_RING,
-            "box-sizing": "border-box",
-            position: "relative",
-        });
-
-        // Thumb: integer circle, white fill, inset 2px, travels by `travel`.
-        const trackBounds = track.bounds();
-        const thumbBounds = thumb.bounds();
-        expect(thumbBounds.width, `${c.id} thumb width`).toBe(spec.thumb);
-        expect(thumbBounds.height, `${c.id} thumb height`).toBe(spec.thumb);
-        expect(thumbBounds.y - trackBounds.y, `${c.id} thumb top inset`).toBe(spec.inset);
-        expect(thumbBounds.x - trackBounds.x, `${c.id} thumb left`).toBe(
-            c.checked ? spec.inset + spec.travel : spec.inset,
+        // The thumb is a circle inside the track, on the track's middle line.
+        const trackBounds = control.bounds();
+        const thumbBounds = view.$(thumb(c.id)).bounds();
+        expect(thumbBounds.width, `${c.id} thumb is round`).toBe(thumbBounds.height);
+        expect(thumbBounds.x, `${c.id} thumb inside`).toBeGreaterThanOrEqual(trackBounds.x);
+        expect(thumbBounds.x + thumbBounds.width, `${c.id} thumb inside`).toBeLessThanOrEqual(
+            trackBounds.x + trackBounds.width,
         );
         expect(
-            thumb.computedStyles([
-                "background-color",
-                "border-radius",
-                "box-sizing",
-                "left",
-                "position",
-                "top",
-            ]),
-            `${c.id} thumb styles`,
-        ).toEqual({
-            "background-color": THUMB,
-            "border-radius": "999px",
-            "box-sizing": "border-box",
-            left: "2px",
-            position: "absolute",
-            top: "2px",
-        });
-
-        // The thumb is a symmetric filled circle: its ink fills the box and its
-        // alpha-weighted centroid sits on the box center (held to the tuned
-        // 0.4px; a solid circle measures far tighter than the 0.75 ceiling).
-        const drift = await thumbDrift(view, c.id);
-        expect(
-            Math.abs(drift.visible.bounds.width - spec.thumb),
-            `${c.id} thumb ink width`,
-        ).toBeLessThanOrEqual(1);
-        expect(
-            Math.abs(drift.visible.bounds.height - spec.thumb),
-            `${c.id} thumb ink height`,
-        ).toBeLessThanOrEqual(1);
-        expect(Math.abs(drift.dx), `${c.id} thumb centroid x (${drift.dx})`).toBeLessThanOrEqual(
-            0.4,
-        );
-        expect(Math.abs(drift.dy), `${c.id} thumb centroid y (${drift.dy})`).toBeLessThanOrEqual(
-            0.4,
-        );
+            Math.abs(
+                thumbBounds.y + thumbBounds.height / 2 - (trackBounds.y + trackBounds.height / 2),
+            ),
+            `${c.id} thumb on the track's middle`,
+        ).toBeLessThanOrEqual(0.5);
+        expect((await view.$(thumb(c.id)).visibleMetrics()).pixelCount).toBeGreaterThan(0);
     }
 
-    // Thumb-in-track local offsets: on differs from off by exactly one travel
-    // on x and shares the same y — the thumb only slides horizontally.
-    for (const size of ["medium", "small"] as const) {
-        const spec = sizeSpecs[size];
-        const offThumb = view.$(
-            `[data-testid="${size[0]}-off"] [data-happy-desktop-ui="switch-thumb"]`,
-        );
-        const offTrack = view.$(
-            `[data-testid="${size[0]}-off"] [data-happy-desktop-ui="switch-track"]`,
-        );
-        const onThumb = view.$(
-            `[data-testid="${size[0]}-on"] [data-happy-desktop-ui="switch-thumb"]`,
-        );
-        const onTrack = view.$(
-            `[data-testid="${size[0]}-on"] [data-happy-desktop-ui="switch-track"]`,
-        );
-        const offLocalX = offThumb.bounds().x - offTrack.bounds().x;
-        const onLocalX = onThumb.bounds().x - onTrack.bounds().x;
-        const offLocalY = offThumb.bounds().y - offTrack.bounds().y;
-        const onLocalY = onThumb.bounds().y - onTrack.bounds().y;
-        expect(onLocalX - offLocalX, `${size} travel`).toBeCloseTo(spec.travel, 3);
-        expect(onLocalY - offLocalY, `${size} vertical travel`).toBeCloseTo(0, 3);
+    // The small switch is smaller than the medium one.
+    expect(view.$(track("s-off")).bounds().width).toBeLessThan(
+        view.$(track("m-off")).bounds().width,
+    );
+
+    // On sits further along than off, on the same line: the thumb only slides.
+    for (const size of ["m", "s"] as const) {
+        const local = (id: string) => {
+            const thumbBounds = view.$(thumb(id)).bounds();
+            const trackBounds = view.$(track(id)).bounds();
+            return { x: thumbBounds.x - trackBounds.x, y: thumbBounds.y - trackBounds.y };
+        };
+        const off = local(`${size}-off`);
+        const on = local(`${size}-on`);
+        expect(on.x - off.x, `${size} travel`).toBeGreaterThan(0);
+        expect(on.y - off.y, `${size} vertical travel`).toBeCloseTo(0, 3);
     }
 
     await view.screenshot("Switch.test");
 }, 120_000);
 
-it("holds Switch label typography, layout, and disabled state", async () => {
+it("holds Switch label and description wiring, layout, and disabled state", async () => {
     const view = createRenderer();
+    const changes: boolean[] = [];
 
     view.render(
         () => (
-            <div
-                style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "20px",
-                    padding: "24px 28px",
-                    background: "#f5f5f5",
-                    borderRadius: "10px",
-                }}
-            >
+            <div style={{ display: "flex", flexDirection: "column", gap: "20px", padding: "24px" }}>
                 <Switch
                     checked
                     data-testid="lab-m"
                     description="Push alerts to this device"
                     label="Notifications"
+                    onChange={(checked) => changes.push(checked)}
                 />
                 <Switch
                     checked={false}
@@ -280,87 +136,57 @@ it("holds Switch label typography, layout, and disabled state", async () => {
     );
     await view.ready();
 
-    const fontFamily = "happy Figtree, system-ui, sans-serif";
-
-    // Medium labeled: label 13/20, description 12/16 muted, 10px gap, track
-    // top-aligned with the label line (track height 20 = label line-height 20,
-    // so the two vertical centers coincide).
-    const labMTrack = view.$('[data-testid="lab-m"] [data-happy-desktop-ui="switch-track"]');
-    const labMText = view.$('[data-testid="lab-m"] [data-happy-desktop-ui="switch-text"]');
-    const labMLabel = view.$('[data-testid="lab-m"] [data-happy-desktop-ui="switch-label"]');
-    const labMDesc = view.$('[data-testid="lab-m"] [data-happy-desktop-ui="switch-description"]');
-    const labMTrackBounds = labMTrack.bounds();
-    expect(labMTrackBounds).toMatchObject({ width: 36, height: 20 });
-    expect(labMText.bounds().x - (labMTrackBounds.x + labMTrackBounds.width), "lab-m gap").toBe(10);
+    for (const id of ["lab-m", "lab-s"]) {
+        const control = view.$(track(id));
+        const label = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="switch-label"]`);
+        const description = view.$(
+            `[data-testid="${id}"] [data-happy-desktop-ui="switch-description"]`,
+        );
+        // The label is the control's own label (the stock switch's form
+        // input, beside it); the description describes it.
+        expect(label.element.tagName, id).toBe("LABEL");
+        const labelled = document.getElementById(label.element.getAttribute("for")!);
+        expect(labelled, `${id} labelled control`).not.toBeNull();
+        expect(
+            labelled === control.element || labelled!.previousElementSibling === control.element,
+            `${id} label names the switch`,
+        ).toBe(true);
+        expect(control.element.getAttribute("aria-describedby"), id).toBe(description.element.id);
+        // The control leads; the label and its description follow it, one
+        // under the other.
+        expect(label.bounds().x, `${id} label after the control`).toBeGreaterThan(
+            control.bounds().x + control.bounds().width,
+        );
+        expect(description.bounds().y, `${id} description below label`).toBeGreaterThan(
+            label.bounds().y + label.bounds().height - 1,
+        );
+        expect(label.computedStyle("color"), `${id} label colour`).toBe(tokenColor("--foreground"));
+        expect(description.computedStyle("color"), `${id} description colour`).toBe(
+            tokenColor("--muted-foreground"),
+        );
+        expect((await label.visibleMetrics()).pixelCount).toBeGreaterThan(0);
+    }
     expect(
-        Math.abs(labMLabel.bounds().y - labMTrackBounds.y),
-        "lab-m track/label top",
-    ).toBeLessThanOrEqual(0.5);
-    expect(labMLabel.textMetrics(), "lab-m label").toMatchObject({
-        font: { family: fontFamily, lineHeight: 20, size: 13, weight: "500" },
-        text: "Notifications",
-    });
-    expect(labMLabel.computedStyle("color"), "lab-m label color").toBe(TEXT);
-    expect(labMDesc.textMetrics(), "lab-m description").toMatchObject({
-        font: { family: fontFamily, lineHeight: 16, size: 12, weight: "400" },
-        text: "Push alerts to this device",
-    });
-    expect(labMDesc.computedStyle("color"), "lab-m description color").toBe(MUTED);
-    // Description sits below the label, not on the same line.
-    expect(labMDesc.bounds().y, "lab-m description below label").toBeGreaterThan(
-        labMLabel.bounds().y + labMLabel.bounds().height - 1,
-    );
+        view.$('[data-testid="lab-m"] [data-happy-desktop-ui="switch-label"]').element.textContent,
+    ).toBe("Notifications");
 
-    // Small labeled: label 12/16, description 11/16, 8px gap.
-    const labSTrack = view.$('[data-testid="lab-s"] [data-happy-desktop-ui="switch-track"]');
-    const labSText = view.$('[data-testid="lab-s"] [data-happy-desktop-ui="switch-text"]');
-    const labSLabel = view.$('[data-testid="lab-s"] [data-happy-desktop-ui="switch-label"]');
-    const labSDesc = view.$('[data-testid="lab-s"] [data-happy-desktop-ui="switch-description"]');
-    const labSTrackBounds = labSTrack.bounds();
-    expect(labSTrackBounds).toMatchObject({ width: 28, height: 16 });
-    expect(labSText.bounds().x - (labSTrackBounds.x + labSTrackBounds.width), "lab-s gap").toBe(8);
-    expect(labSLabel.textMetrics(), "lab-s label").toMatchObject({
-        font: { family: fontFamily, lineHeight: 16, size: 12, weight: "500" },
-        text: "Compact mode",
-    });
-    expect(labSDesc.textMetrics(), "lab-s description").toMatchObject({
-        font: { family: fontFamily, lineHeight: 16, size: 11, weight: "400" },
-        text: "Show a denser message layout",
-    });
+    // Pressing the words toggles the switch, as its own label does.
+    (
+        view.$('[data-testid="lab-m"] [data-happy-desktop-ui="switch-label"]')
+            .element as HTMLElement
+    ).click();
+    expect(changes).toEqual([false]);
 
-    // Off track still carries the inset well + hairline ring even beside a label.
-    expect(labSTrack.computedStyles(["background-color", "box-shadow"]), "lab-s off track").toEqual(
-        { "background-color": OFF_TRACK, "box-shadow": OFF_RING },
-    );
-
-    // Disabled: dimmed and non-interactive, geometry and role preserved.
+    // Disabled: refused, with its checked state kept.
     for (const [id, checked] of [
         ["dis-on", true],
         ["dis-off", false],
     ] as const) {
-        const root = view.$(`[data-testid="${id}"]`);
-        expect(root.computedStyles(["cursor", "opacity"]), `${id} disabled styles`).toEqual({
-            cursor: "not-allowed",
-            opacity: "0.48",
-        });
-        expect((root.element as HTMLButtonElement).disabled, id).toBe(true);
-        expect((root.element as HTMLButtonElement).getAttribute("aria-checked"), id).toBe(
-            String(checked),
-        );
-        const track = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="switch-track"]`);
-        expect(track.bounds(), `${id} track box`).toMatchObject({ width: 36, height: 20 });
-        expect(track.computedStyle("background-color"), `${id} track fill`).toBe(
-            checked ? ON_TRACK : OFF_TRACK,
-        );
+        const control = view.$(track(id));
+        expect(control.element.hasAttribute("data-disabled"), `${id} disabled`).toBe(true);
+        expect(control.element.getAttribute("aria-checked"), id).toBe(String(checked));
+        expect(control.computedStyle("cursor"), `${id} cursor`).toBe("not-allowed");
     }
-
-    // The disabled-on thumb is still an optically centered circle at 0.48 alpha.
-    const drift = await thumbDrift(view, "dis-on");
-    expect(Math.abs(drift.dx), `dis-on thumb centroid x (${drift.dx})`).toBeLessThanOrEqual(0.4);
-    expect(Math.abs(drift.dy), `dis-on thumb centroid y (${drift.dy})`).toBeLessThanOrEqual(0.4);
-
-    // Guard: engine tag resolves so per-engine failures are attributable.
-    expect(["chromium", "firefox", "webkit"]).toContain(engine());
 
     await view.screenshot("Switch.labeled.test");
 }, 120_000);

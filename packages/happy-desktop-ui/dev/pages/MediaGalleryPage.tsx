@@ -1,3 +1,5 @@
+import { ImagesIcon } from "lucide-react";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../../src/components/ui/empty";
 import type { MediaItem } from "../../src/MediaGallery";
 import { MediaGallery } from "../../src/MediaGallery";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
@@ -100,7 +102,7 @@ export function MediaGalleryPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Media grid tiles — 4:3 thumbnail or file-glyph medallion, kind badge and duration overlays, and a name + size footer on an equal-track grid."
+            summary="Media grid tiles — a 4:3 stock AspectRatio holding the thumbnail, or the kind's lucide glyph on the muted fill, with secondary Badges for kind and duration over it and the name and size beneath, on an equal-track grid."
             title="Media gallery"
         >
             <div className="specimen-grid">
@@ -132,7 +134,7 @@ export function MediaGalleryPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="kind badge top-left · duration chip bottom-right · 48px glyph medallion"
+                    detail="kind Badge top-left · duration Badge bottom-right · glyph on the muted fill"
                     label="Tile anatomy"
                     number="C-038·C"
                     stage="surface"
@@ -143,7 +145,7 @@ export function MediaGalleryPage() {
                             <MediaGallery columns={1} items={[kinds[1]!]} onOpen={noop} />
                         </div>
                         <div style={{ display: "grid", gap: "6px", width: "160px" }}>
-                            <DimensionRule label="file — glyph medallion" />
+                            <DimensionRule label="file — glyph on muted" />
                             <MediaGallery columns={1} items={[kinds[3]!]} onOpen={noop} />
                         </div>
                     </div>
@@ -152,7 +154,7 @@ export function MediaGalleryPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="2-column density · long-name truncation · empty slot"
+                    detail="2-column density · long-name truncation · the host's empty slot (stock Empty)"
                     label="Layout states"
                     number="C-038·D"
                     stage="surface"
@@ -177,20 +179,14 @@ export function MediaGalleryPage() {
                             <MediaGallery
                                 columns={2}
                                 empty={
-                                    <div
-                                        style={{
-                                            display: "grid",
-                                            placeItems: "center",
-                                            height: "120px",
-                                            border: "1px dashed var(--surface-pressed-overlay)",
-                                            borderRadius: "10px",
-                                            color: "var(--text-secondary)",
-                                            fontFamily: "var(--happy-font-ui)",
-                                            fontSize: "13px",
-                                        }}
-                                    >
-                                        No files shared yet
-                                    </div>
+                                    <Empty className="border">
+                                        <EmptyHeader>
+                                            <EmptyMedia variant="icon">
+                                                <ImagesIcon />
+                                            </EmptyMedia>
+                                            <EmptyTitle>No files shared yet</EmptyTitle>
+                                        </EmptyHeader>
+                                    </Empty>
                                 }
                                 items={[]}
                             />

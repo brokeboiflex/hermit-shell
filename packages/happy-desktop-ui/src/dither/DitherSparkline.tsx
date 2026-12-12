@@ -11,7 +11,7 @@ export function DitherSparkline(props: {
 }) {
     return (
         <DitherChart
-            className="happy-dither-sparkline"
+            className="h-5"
             label={props.label}
             interactive={false}
             maximum={100}

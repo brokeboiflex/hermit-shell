@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Button } from "../../src/components/ui/button";
+import { Input } from "../../src/components/ui/input";
 import { ConnectionSurface } from "../../src/ConnectionSurface";
 import { ComponentPage, Specimen } from "../kit";
 export const componentNumber = "C-281";
@@ -25,11 +27,15 @@ export function ConnectionSurfacePage() {
                         gap: 16,
                     }}
                 >
-                    <button type="button" onClick={() => select(!active)}>
+                    <Button className="w-fit" onClick={() => select(!active)} variant="outline">
                         Toggle connection
-                    </button>
+                    </Button>
                     <ConnectionSurface active={active}>
-                        <input aria-label="Retained draft" defaultValue="Draft" />
+                        <Input
+                            aria-label="Retained draft"
+                            className="max-w-sm"
+                            defaultValue="Draft"
+                        />
                     </ConnectionSurface>
                 </div>
             </Specimen>

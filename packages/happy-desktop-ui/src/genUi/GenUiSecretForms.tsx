@@ -1,8 +1,16 @@
+import { LockIcon } from "lucide-react";
 import { useState } from "react";
 import type { HappyAgentGenUiSource } from "happy-desktop-state";
-import { Button } from "../Button";
-import { Modal } from "../Modal";
-import { ModalOverlay } from "../ModalOverlay";
+import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogMedia,
+    AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import {
     HappyAgentSecretCreateDialog,
     happyAgentSecretCreateDraftValid,
@@ -51,24 +59,35 @@ export type GenUiSecretFormOpen = {
     readonly finish: (saved: boolean) => void;
 };
 
-/** The form a secret action opened, or why it could not open. */
+/**
+ * The form a secret action opened, or why it could not open: a stock
+ * AlertDialog with the reason and one Close.
+ */
 export function GenUiSecretFormView(props: { readonly open: GenUiSecretFormOpen }) {
     const open = props.open;
     const { finish } = open;
     const error = "error" in open.opened ? open.opened.error : undefined;
     if (error !== undefined)
         return (
-            <ModalOverlay onDismiss={() => finish(false)}>
-                <Modal
-                    footer={<Button onClick={() => finish(false)}>Close</Button>}
-                    icon="lock"
-                    onClose={() => finish(false)}
-                    size="small"
-                    title="This form can’t open"
-                >
-                    {error}
-                </Modal>
-            </ModalOverlay>
+            <AlertDialog
+                onOpenChange={(open) => {
+                    if (!open) finish(false);
+                }}
+                open
+            >
+                <AlertDialogContent size="sm">
+                    <AlertDialogHeader>
+                        <AlertDialogMedia>
+                            <LockIcon />
+                        </AlertDialogMedia>
+                        <AlertDialogTitle>This form can’t open</AlertDialogTitle>
+                        <AlertDialogDescription>{error}</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Close</AlertDialogCancel>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         );
     if ("form" in open.opened)
         return <SecretForm finish={finish} form={open.opened.form} prefill={open.prefill} />;

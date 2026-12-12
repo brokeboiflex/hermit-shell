@@ -1,10 +1,12 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import { KeyCap } from "./Badge";
+import { SearchIcon } from "lucide-react";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "./components/ui/input-group";
+import { Kbd } from "./components/ui/kbd";
 import type { Dimension } from "./dimensions";
 import { toCssDimension } from "./dimensions";
-import { Icon } from "./Icon";
 import { commandShortcut } from "./keyboardShortcut";
+import { cn } from "./lib/utils";
 type SearchFieldSharedProps = {
     placeholder?: string;
     /**
@@ -41,66 +43,74 @@ export type WindowDragRegionProps = Omit<HTMLAttributes<HTMLDivElement>, "childr
     height?: Dimension;
     style?: CSSProperties;
 };
-/** Transparent window-drag overlay for full-window states without a TitleBar. */
+/**
+ * Transparent window-drag overlay for full-window states without a TitleBar.
+ * It is the header's hit target, so it takes the pointer; a screen whose top
+ * lane holds controls uses TitleBar instead. It sits one layer above the
+ * screen it heads (z-1), so a full-window backdrop never covers it.
+ */
 export function WindowDragRegion(props: WindowDragRegionProps) {
     const [local, rest] = partitionComponentProps(props, ["className", "height", "style"]);
     return (
         <div
             {...rest}
             aria-hidden="true"
-            className={["happy-window-drag-region", local.className].filter(Boolean).join(" ")}
+            className={cn(
+                "happy-window-drag-region absolute top-0 left-0 z-1 w-full select-none [-webkit-app-region:drag] [app-region:drag]",
+                local.className,
+            )}
             data-happy-desktop-ui="window-drag-region"
             style={{ height: toCssDimension(local.height ?? 56), ...local.style }}
         />
     );
 }
 /**
- * Global search well: 32px inset field with a leading search icon and a
- * trailing shortcut KeyCap. Fills its container unless `width` is given.
+ * Global search field: shadcn's InputGroup as its Kbd example composes it, a
+ * search icon addon, the input, and the shortcut's Kbd at the trailing edge.
+ * Fills its container unless `width` is given. As an opener it is read-only
+ * and a click, Enter or Space opens the palette instead of editing in place.
  */
 export function SearchField(props: SearchFieldProps) {
     return (
         <div
-            className="happy-search-field"
+            className="flex min-w-0 flex-auto [-webkit-app-region:no-drag] [app-region:no-drag]"
             data-happy-desktop-ui="search-field"
             style={props.width === undefined ? undefined : { width: toCssDimension(props.width) }}
         >
-            <span
-                aria-hidden="true"
-                className="happy-search-field__icon"
-                data-happy-desktop-ui="search-field-icon"
-            >
-                <Icon name="search" size={14} />
-            </span>
-            <input
-                aria-label={props.placeholder ?? "Search"}
-                className="happy-search-field__input"
-                data-happy-desktop-ui="search-field-input"
-                onClick={() => props.onOpen?.()}
-                onInput={(event) => {
-                    if (!props.onOpen) props.onChange?.(event.currentTarget.value);
-                }}
-                onKeyDown={(event) => {
-                    if (props.onOpen) {
-                        if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            props.onOpen();
+            <InputGroup>
+                <InputGroupInput
+                    aria-label={props.placeholder ?? "Search"}
+                    data-happy-desktop-ui="search-field-input"
+                    onClick={() => props.onOpen?.()}
+                    onInput={(event) => {
+                        if (!props.onOpen) props.onChange?.(event.currentTarget.value);
+                    }}
+                    onKeyDown={(event) => {
+                        if (props.onOpen) {
+                            if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                props.onOpen();
+                            }
+                            return;
                         }
-                        return;
-                    }
-                    if (event.key === "Enter") props.onSubmit?.(event.currentTarget.value);
-                }}
-                placeholder={props.placeholder ?? "Search"}
-                readOnly={props.onOpen !== undefined}
-                type="text"
-                value={props.value}
-            />
-            {props.shortcutHint === false ? null : (
-                <KeyCap
-                    className="happy-search-field__hint"
-                    keys={props.shortcutHint ?? commandShortcut("k").caps}
+                        if (event.key === "Enter") props.onSubmit?.(event.currentTarget.value);
+                    }}
+                    placeholder={props.placeholder ?? "Search"}
+                    readOnly={props.onOpen !== undefined}
+                    type="text"
+                    value={props.value}
                 />
-            )}
+                <InputGroupAddon data-happy-desktop-ui="search-field-icon">
+                    <SearchIcon />
+                </InputGroupAddon>
+                {props.shortcutHint === false ? null : (
+                    <InputGroupAddon align="inline-end">
+                        <Kbd data-happy-desktop-ui="key-cap">
+                            {props.shortcutHint ?? commandShortcut("k").caps}
+                        </Kbd>
+                    </InputGroupAddon>
+                )}
+            </InputGroup>
         </div>
     );
 }
@@ -136,9 +146,11 @@ export type TitleBarPlainProps = TitleBarBaseProps & {
 /** The search well is editable, a palette opener, or omitted entirely. */
 export type TitleBarProps = TitleBarEditableProps | TitleBarOpenerProps | TitleBarPlainProps;
 /**
- * 56px window title bar: draggable app-owned chrome under the transparent
- * native title bar, with an optional centered 420px-max SearchField between
- * two 1fr slots.
+ * 56px window title bar, laid out as shadcn's site-header rows are: a plain
+ * draggable header with a leading slot, an optional centred SearchField (at
+ * most 420px) between two equal side lanes, and a trailing slot. With window
+ * controls it reserves the macOS traffic lights' lane at its leading edge and
+ * the caption buttons' inset at its trailing one.
  */
 export function TitleBar(props: TitleBarProps) {
     const searchOpen = "onSearchOpen" in props ? props.onSearchOpen : undefined;
@@ -147,22 +159,33 @@ export function TitleBar(props: TitleBarProps) {
     const hasSearch = searchOpen !== undefined || searchChange !== undefined;
     return (
         <header
-            className="happy-title-bar"
+            className={cn(
+                "happy-title-bar flex h-14 w-full items-center gap-x-3 text-sm select-none [-webkit-app-region:drag] [app-region:drag]",
+                props.showWindowControls
+                    ? "pr-[calc(12px+var(--happy-window-caption-right,0px))]"
+                    : "px-3",
+            )}
             data-happy-desktop-ui="title-bar"
             data-window-controls={props.showWindowControls ? "" : undefined}
         >
-            <div className="happy-title-bar__leading" data-happy-desktop-ui="title-bar-leading">
+            <div
+                className="flex h-full min-w-0 flex-1 basis-0 items-center gap-2 *:not-data-[happy-desktop-ui=title-bar-controls]:[-webkit-app-region:no-drag] *:not-data-[happy-desktop-ui=title-bar-controls]:[app-region:no-drag]"
+                data-happy-desktop-ui="title-bar-leading"
+            >
                 {props.showWindowControls ? (
                     <span
                         aria-hidden="true"
-                        className="happy-title-bar__controls"
+                        className="block h-full w-[env(titlebar-area-x,78px)] flex-none"
                         data-happy-desktop-ui="title-bar-controls"
                     />
                 ) : null}
                 {props.leading}
             </div>
             {hasSearch ? (
-                <div className="happy-title-bar__center" data-happy-desktop-ui="title-bar-center">
+                <div
+                    className="flex max-w-105 min-w-0 flex-[0_1_420px] items-center"
+                    data-happy-desktop-ui="title-bar-center"
+                >
                     {searchOpen ? (
                         <SearchField
                             onOpen={searchOpen}
@@ -178,7 +201,10 @@ export function TitleBar(props: TitleBarProps) {
                     )}
                 </div>
             ) : null}
-            <div className="happy-title-bar__trailing" data-happy-desktop-ui="title-bar-trailing">
+            <div
+                className="flex h-full min-w-0 flex-1 basis-0 items-center justify-end gap-2 *:[-webkit-app-region:no-drag] *:[app-region:no-drag]"
+                data-happy-desktop-ui="title-bar-trailing"
+            >
                 {props.trailing}
             </div>
         </header>

@@ -196,7 +196,11 @@ it.each(["setup", "settings", "dialog"] as const)(
         const select = (method: MobilePairingMethod) => selected.push(method);
         const view = render(<>{options(layout, "relay", select).view}</>);
         const control = view.getByTestId("mobile-pairing-method");
-        const slotsBox = view.container.querySelector(".happy-mobile-pairing-options__slots");
+        // The box the slots sit in, side by side or stacked.
+        const slotsBox = () =>
+            view.container.querySelector('[data-happy-desktop-ui="mobile-pairing-options-slot"]')!
+                .parentElement;
+        const relayBox = slotsBox();
         const direct = options(layout, "direct", select);
         expect(desktopMobilePairingOptionsCopy(direct)).toBe(copy.direct);
         view.rerender(<>{direct.view}</>);
@@ -205,7 +209,7 @@ it.each(["setup", "settings", "dialog"] as const)(
         expect(view.getByLabelText("QR code to connect a phone directly")).toBeTruthy();
         // Switching swaps the slot in place: the control and the slots stay.
         expect(view.getByTestId("mobile-pairing-method")).toBe(control);
-        expect(view.container.querySelector(".happy-mobile-pairing-options__slots")).toBe(slotsBox);
+        expect(slotsBox()).toBe(relayBox);
         expect(view.queryByLabelText("QR code to pair through Happy relay")).toBeNull();
         fireEvent.click(segment(view.container, "relay"));
         // Setup's control already names Relay for older apps; elsewhere the
@@ -264,7 +268,8 @@ it("offers a linked computer only the direct code, without touching its Happy se
         />,
     );
     const dialog = linked.getByRole("dialog", { name: "Connect a phone directly" });
-    expect(linked.getByRole("button", { name: "Show QR code" })).toBeTruthy();
+    // The stock dialog is modal: the rows stay behind it, out of reach.
+    expect(linked.getByRole("button", { name: "Show QR code", hidden: true })).toBeTruthy();
     expect(slots(dialog)).toEqual(["direct"]);
     expect(linked.queryByTestId("mobile-pairing-method")).toBeNull();
     expect(linked.queryByText("Older phone app?")).toBeNull();

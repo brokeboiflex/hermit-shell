@@ -1,25 +1,10 @@
 /*
- * C-290 ProfilePhotoCropDialog — a square crop seen through the avatar's
- * circle. The stage is a fixed 312px square; the crop frame is the 248px square
- * centred in it, and the circle inscribed in the frame is what the avatar will
- * show. Everything outside the circle is dimmed with the overlay's own scrim.
+ * C-290 ProfilePhotoCropDialog — the crop stage, a custom pan and zoom surface
+ * inside the stock Dialog. The stage is a fixed 312px square; the crop frame is
+ * the 248px square centred in it, and the circle inscribed in the frame is what
+ * the avatar will show. Everything outside the circle is dimmed with the
+ * overlay's own scrim. The zoom row under it is a stock Slider.
  */
-
-/* The keyboard boundary around the card; it adds no box of its own. */
-.happy-photo-crop-dialog {
-    display: contents;
-}
-
-.happy-photo-crop {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 16px;
-}
-
-.happy-photo-crop > .happy-banner {
-    align-self: stretch;
-}
 
 .happy-photo-crop__stage {
     position: relative;
@@ -27,8 +12,8 @@
     width: 312px;
     height: 312px;
     overflow: hidden;
-    border-radius: 8px;
-    background: var(--groupped-background);
+    border-radius: var(--radius-lg);
+    background: var(--muted);
     cursor: grab;
     touch-action: none;
     outline: none;
@@ -39,7 +24,7 @@
 }
 
 .happy-photo-crop__stage:focus-visible {
-    outline: 2px solid var(--radio-active);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
 }
 
@@ -56,13 +41,14 @@
     user-select: none;
 }
 
-/* The circle the avatar shows; its spread shadow dims the rest of the stage. */
+/* The circle the avatar shows; its spread shadow dims the rest of the stage.
+   Its edge is a white line, as a photo editor draws it over any picture. */
 .happy-photo-crop__mask {
     position: absolute;
     inset: 32px;
-    border-radius: var(--happy-radius-pill);
+    border-radius: 9999px;
     box-shadow:
-        0 0 0 1px var(--button-primary-tint),
+        0 0 0 1px white,
         0 0 0 312px var(--overlay-backdrop);
     pointer-events: none;
 }
@@ -71,28 +57,6 @@
 .happy-photo-crop__frame {
     position: absolute;
     inset: 32px;
-    border: 1px dashed var(--button-primary-tint);
+    border: 1px dashed white;
     pointer-events: none;
-}
-
-.happy-photo-crop__zoom {
-    display: flex;
-    align-items: center;
-    align-self: stretch;
-    gap: 12px;
-    color: var(--text-secondary);
-}
-
-.happy-photo-crop__slider {
-    flex: 1 1 auto;
-    min-width: 0;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--text);
-    cursor: pointer;
-}
-
-.happy-photo-crop__slider:focus-visible {
-    outline: 2px solid var(--radio-active);
-    outline-offset: 2px;
 }

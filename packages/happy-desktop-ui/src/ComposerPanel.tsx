@@ -1,6 +1,14 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Button } from "./Button";
-import { ScrollArea } from "./Scrollbar";
+import { XIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from "./components/ui/card";
 
 export type ComposerPanelProps = {
     /** What the reading is, said in the words the command that opened it uses. */
@@ -16,12 +24,16 @@ export type ComposerPanelProps = {
     children: ReactNode;
     className?: string;
     "data-testid"?: string;
+    /** Layout placement only (margin, position). */
     style?: CSSProperties;
 };
 
 /**
  * ComposerPanel — a bounded, dismissible card the write end carries directly
- * above the composer.
+ * above the composer: a stock Card size="sm" whose CardHeader names the
+ * reading (CardTitle, CardDescription) and holds the close Button in its
+ * CardAction, and whose CardContent scrolls inside a capped native scroller,
+ * as card-example's scrollable content does.
  *
  * It exists because a reading about the session — what its subagents are doing,
  * what it has spent — is not a place to go. Given the whole surface it replaces
@@ -36,48 +48,46 @@ export type ComposerPanelProps = {
 export function ComposerPanel(props: ComposerPanelProps) {
     return (
         <section
-            className={["happy-composer-panel", props.className].filter(Boolean).join(" ")}
+            className={["flex w-full flex-none flex-col", props.className]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="composer-panel"
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            <header
-                className="happy-composer-panel__header"
-                data-happy-desktop-ui="composer-panel-header"
-            >
-                <div className="happy-composer-panel__heading">
-                    <span
-                        className="happy-composer-panel__title"
-                        data-happy-desktop-ui="composer-panel-title"
-                    >
+            <Card size="sm">
+                <CardHeader data-happy-desktop-ui="composer-panel-header">
+                    <CardTitle data-happy-desktop-ui="composer-panel-title">
                         {props.title}
-                    </span>
+                    </CardTitle>
                     {props.status === undefined ? null : (
-                        <span
-                            className="happy-composer-panel__status"
-                            data-happy-desktop-ui="composer-panel-status"
-                        >
+                        <CardDescription data-happy-desktop-ui="composer-panel-status">
                             {props.status}
-                        </span>
+                        </CardDescription>
                     )}
-                </div>
-                <Button
-                    aria-label={`Close ${props.title}`}
-                    icon="close"
-                    iconOnly
-                    onClick={props.onClose}
-                    size="small"
-                    variant="ghost"
-                />
-            </header>
-            <ScrollArea
-                axes="both"
-                className="happy-composer-panel__body"
-                data-happy-desktop-ui="composer-panel-body"
-                viewportClassName="happy-composer-panel__body-viewport"
-            >
-                <div className="happy-composer-panel__content">{props.children}</div>
-            </ScrollArea>
+                    <CardAction>
+                        <Button
+                            aria-label={`Close ${props.title}`}
+                            onClick={props.onClose}
+                            size="icon-sm"
+                            variant="ghost"
+                        >
+                            <XIcon />
+                        </Button>
+                    </CardAction>
+                </CardHeader>
+                <CardContent data-happy-desktop-ui="composer-panel-body">
+                    {/* Capped so a long reading never pushes the transcript off
+                        the surface it is a reading about; the viewport term keeps
+                        that promise in the smallest window. */}
+                    <div
+                        className="flex max-h-[min(15rem,35vh)] flex-col overflow-auto"
+                        data-scrollbar-always=""
+                    >
+                        {props.children}
+                    </div>
+                </CardContent>
+            </Card>
         </section>
     );
 }

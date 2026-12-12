@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Progress, ProgressLabel, ProgressValue } from "./components/ui/progress";
 import {
     contextCompactFraction,
     contextCompactTokens,
@@ -54,8 +55,8 @@ function shareFormat(tokens: number, total: number, approximate: boolean): strin
  *
  * It is the long form of `ContextMeter`. The meter answers "does one more
  * message fit" from the composer; this answers "where did the window go" in a
- * side panel, as one stacked bar with a row per part beneath it. Both read the
- * same measurement and take colour at the same points.
+ * side panel, as one stock Progress per part, labelled with its tokens and its
+ * share. Both read the same measurement and speak up at the same points.
  *
  * The parts are the ones the daemon reports. It measures the conversation as
  * one number, so the spent share is one part rather than a guess at what is
@@ -105,23 +106,30 @@ export function ContextBreakdown(props: ContextBreakdownProps) {
     return (
         <section
             aria-label="Context window"
-            className={["happy-context-breakdown", props.className].filter(Boolean).join(" ")}
+            className={["flex w-full min-w-0 flex-col gap-3", props.className]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="context-breakdown"
             data-testid={props["data-testid"]}
             data-tone={tone}
             style={props.style}
         >
-            <div className="happy-context-breakdown__heading">
-                <div className="happy-context-breakdown__header">
-                    <span className="happy-context-breakdown__title">Context window</span>
+            <div className="flex flex-col gap-0.5">
+                {/* The name and the share read as one line, so they share a baseline. */}
+                <div className="flex items-baseline justify-between gap-3 text-sm font-medium">
+                    <span>Context window</span>
                     <span
-                        className="happy-context-breakdown__percent"
+                        className={
+                            tone === "critical" ? "text-destructive tabular-nums" : "tabular-nums"
+                        }
                         data-happy-desktop-ui="context-breakdown-percent"
                     >
                         {measured ? `${shareFormat(used, total, approximate)} used` : "—"}
                     </span>
                 </div>
-                <p className="happy-context-breakdown__caption">
+                {/* The model's name is the reader's own text and may be any
+                    length; it wraps rather than widening the panel. */}
+                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {measured
                         ? `${count(used, approximate)} of ${contextTokensFormat(total)} tokens`
                         : `${contextTokensFormat(total)} tokens`}
@@ -129,50 +137,30 @@ export function ContextBreakdown(props: ContextBreakdownProps) {
                     {measured ? "" : ", not measured yet"}
                 </p>
             </div>
-            {/* The rows below say everything the bar shows, in words. */}
-            <div
-                aria-hidden="true"
-                className="happy-context-breakdown__bar"
-                data-happy-desktop-ui="context-breakdown-bar"
-            >
-                {parts.map((part) =>
-                    part.tokens > 0 ? (
-                        <span
-                            className="happy-context-breakdown__segment"
-                            data-happy-desktop-ui="context-breakdown-segment"
-                            data-part={part.id}
-                            key={part.id}
-                            style={{ flexGrow: part.tokens }}
-                        />
-                    ) : null,
-                )}
-            </div>
-            <ul className="happy-context-breakdown__legend">
+            {/* One stock Progress per part, labelled and valued as
+                progress-example's "Label and value" draws it: the bar is the
+                part's share of the window. */}
+            <div className="flex flex-col gap-3">
                 {parts.map((part) => (
-                    <li
-                        className="happy-context-breakdown__row"
+                    <Progress
                         data-happy-desktop-ui="context-breakdown-row"
                         data-part={part.id}
                         key={part.id}
+                        value={part.known && total > 0 ? (part.tokens / total) * 100 : null}
                     >
-                        <span
-                            aria-hidden="true"
-                            className="happy-context-breakdown__swatch"
-                            data-part={part.id}
-                        />
-                        <span className="happy-context-breakdown__label">{part.label}</span>
-                        <span
-                            className="happy-context-breakdown__tokens"
+                        <ProgressLabel>{part.label}</ProgressLabel>
+                        <ProgressValue
                             title={part.known ? `${TOKENS.format(part.tokens)} tokens` : undefined}
                         >
-                            {part.known ? count(part.tokens, part.approximate) : "—"}
-                        </span>
-                        <span className="happy-context-breakdown__share">
-                            {part.known ? shareFormat(part.tokens, total, part.approximate) : "—"}
-                        </span>
-                    </li>
+                            {() =>
+                                part.known
+                                    ? `${count(part.tokens, part.approximate)} · ${shareFormat(part.tokens, total, part.approximate)}`
+                                    : "—"
+                            }
+                        </ProgressValue>
+                    </Progress>
                 ))}
-            </ul>
+            </div>
         </section>
     );
 }

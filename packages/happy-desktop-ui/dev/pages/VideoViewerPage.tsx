@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
-import { Button } from "../../src/Button";
+import { ExternalLinkIcon } from "lucide-react";
+import { Button } from "../../src/components/ui/button";
 import { VideoViewer } from "../../src/VideoViewer";
-import { Ionicon } from "../../src/vectorIcons/VectorIcon";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 import { videoClipOpen, videoClipPortrait, videoClipWide } from "./videoClips";
 
@@ -10,15 +10,11 @@ export const componentNumber = "C-236";
 
 function frame(children: ReactNode, height = 340, width = 560) {
     return (
+        // The host region the viewer fills: the page's own background inside
+        // a hairline, as a file panel or preview window draws it.
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                height: `${String(height)}px`,
-                overflow: "hidden",
-                width: `${String(width)}px`,
-            }}
+            className="flex overflow-hidden rounded-xl border bg-background"
+            style={{ height: `${String(height)}px`, width: `${String(width)}px` }}
         >
             {children}
         </div>
@@ -33,7 +29,7 @@ export function VideoViewerPage() {
             title="VideoViewer"
         >
             <Specimen
-                detail="Buffers while paused · the timeline shows received data before playback · 12 px panel inset · 6 px radius"
+                detail="Buffers while paused · the timeline shows received data before playback · 12 px panel inset · the panel is a stock Card"
                 label="At rest"
                 number="01"
                 stage="surface"
@@ -107,11 +103,10 @@ export function VideoViewerPage() {
                         actions={
                             <Button
                                 aria-label="Open in a new window"
-                                iconOnly
-                                size="small"
+                                size="icon-sm"
                                 variant="ghost"
                             >
-                                <Ionicon name="open-outline" size={14} />
+                                <ExternalLinkIcon />
                             </Button>
                         }
                         content={{ type: "url", url: videoClipWide }}
@@ -162,13 +157,13 @@ export function VideoViewerPage() {
             </Specimen>
 
             <Specimen
-                detail='tone="immersive" · nothing painted under the recording — the room it is set on, here an artifact slot painted its own colour, is the letterbox'
+                detail='tone="immersive" · nothing painted under the recording — the room it is set on, here a slot painted the sidebar colour, is the letterbox'
                 label="Immersive tone"
                 number="08"
                 stage="surface"
             >
                 {frame(
-                    <div style={{ background: "#10161c", display: "flex", height: "100%" }}>
+                    <div className="flex size-full bg-sidebar">
                         <VideoViewer
                             content={{ type: "url", url: videoClipPortrait }}
                             name="handheld.webm"

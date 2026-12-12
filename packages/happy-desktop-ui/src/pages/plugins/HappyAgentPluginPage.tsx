@@ -1,3 +1,4 @@
+import { ArrowLeftIcon, CircleAlertIcon, Trash2Icon } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import type {
     HappyAgentPlugin,
@@ -5,17 +6,43 @@ import type {
     HappyAgentPluginInstallation,
     HappyAgentPluginsSnapshot,
 } from "happy-desktop-state";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogMedia,
+    AlertDialogTitle,
+} from "../../components/ui/alert-dialog";
+import { Button } from "../../components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from "../../components/ui/card";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemTitle,
+} from "../../components/ui/item";
+import { Spinner } from "../../components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { EmptyState } from "../../EmptyState";
-import { Modal } from "../../Modal";
-import { ModalOverlay } from "../../ModalOverlay";
-import { ScrollArea } from "../../Scrollbar";
+import { cn } from "../../lib/utils";
 import { SecretValueField } from "../../SecretValueField";
-import { SegmentedControl } from "../../SegmentedControl";
 import { TextField } from "../../TextField";
-import { Ionicon } from "../../vectorIcons/VectorIcon";
 import { ArtifactHeader } from "../artifacts/ArtifactHeader";
+import { PluginsColumn, PluginsNote, PluginsSection } from "./HappyAgentPluginsPage";
 import {
     PluginInstallationStatus,
     PluginMark,
@@ -56,6 +83,10 @@ export interface HappyAgentPluginPageProps {
 /**
  * HappyAgentPluginPage — one plugin: what it is and the tools it gives agents,
  * then each of the team's installations of it, with the way to set each up.
+ *
+ * The plugin is an Item (its picture, what it does, Install); each
+ * installation a stock Card (card-example "Meeting Notes": title, status in
+ * the description, Sign out and Remove as its action); the tools an Item list.
  */
 export function HappyAgentPluginPage(props: HappyAgentPluginPageProps) {
     const snapshot = props.plugins;
@@ -67,19 +98,21 @@ export function HappyAgentPluginPage(props: HappyAgentPluginPageProps) {
     const back = props.onBack ? (
         <Button
             aria-label="Back"
-            iconOnly
             onClick={props.onBack}
-            size="small"
+            size="icon-sm"
             title="Back"
             variant="ghost"
         >
-            <Ionicon name="arrow-back" size={14} />
+            <ArrowLeftIcon />
         </Button>
     ) : undefined;
     const name = plugin?.name ?? installations[0]?.name ?? props.pluginId;
     return (
         <div
-            className={["happy-agent-plugins", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="happy-agent-plugin"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -90,114 +123,109 @@ export function HappyAgentPluginPage(props: HappyAgentPluginPageProps) {
                 {...(plugin ? { subtitle: `Version ${plugin.version}` } : {})}
                 title={name}
             />
-            <ScrollArea
-                className="happy-agent-plugins__scroll"
-                viewportClassName="happy-agent-plugins__scroll-viewport"
-            >
-                <div className="happy-agent-plugins__content">
-                    {snapshot.error ? (
-                        <Banner tone="danger" title="Plugins may be out of date">
-                            {snapshot.error.message}
-                        </Banner>
-                    ) : null}
-                    {plugin === undefined && installations.length === 0 ? (
-                        <EmptyState
-                            description={
-                                snapshot.loading
-                                    ? "Reading the plugins this server offers."
-                                    : "This server does not offer this plugin."
-                            }
-                            icon={snapshot.loading ? "clock" : "plugin"}
-                            size="panel"
-                            title={snapshot.loading ? "Loading plugin…" : "Plugin not found"}
-                        />
-                    ) : (
-                        <>
-                            <section
-                                className="happy-agent-plugin__summary"
-                                data-happy-desktop-ui="happy-agent-plugin-summary"
-                            >
-                                <PluginMark
-                                    image={plugin?.image ?? installations[0]?.image ?? null}
-                                    size="hero"
-                                />
-                                <div className="happy-agent-plugin__summary-text">
-                                    <p className="happy-agent-plugin__description">
-                                        {plugin?.description ||
-                                            "This server no longer offers this plugin."}
-                                    </p>
-                                    {install.error ? (
-                                        <p className="happy-agent-plugin__error">{install.error}</p>
-                                    ) : plugin?.installRefusal ? (
-                                        <p className="happy-agent-plugins__note">
-                                            {plugin.installRefusal}
-                                        </p>
-                                    ) : null}
-                                </div>
-                                {plugin &&
-                                snapshot.manage &&
-                                (plugin.multiInstance || installations.length === 0) ? (
+            <PluginsColumn>
+                {snapshot.error ? (
+                    <Alert variant="destructive">
+                        <CircleAlertIcon />
+                        <AlertTitle>Plugins may be out of date</AlertTitle>
+                        <AlertDescription>{snapshot.error.message}</AlertDescription>
+                    </Alert>
+                ) : null}
+                {plugin === undefined && installations.length === 0 ? (
+                    <EmptyState
+                        description={
+                            snapshot.loading
+                                ? "Reading the plugins this server offers."
+                                : "This server does not offer this plugin."
+                        }
+                        icon={snapshot.loading ? "clock" : "plugin"}
+                        size="panel"
+                        title={snapshot.loading ? "Loading plugin…" : "Plugin not found"}
+                    />
+                ) : (
+                    <>
+                        <Item data-happy-desktop-ui="happy-agent-plugin-summary">
+                            <PluginMark
+                                image={plugin?.image ?? installations[0]?.image ?? null}
+                                size="hero"
+                            />
+                            <ItemContent className="min-w-0">
+                                {/* The whole of what it does, not clamped as an
+                                    ItemDescription would be. */}
+                                <p className="m-0 text-sm">
+                                    {plugin?.description ||
+                                        "This server no longer offers this plugin."}
+                                </p>
+                                {install.error ? (
+                                    <p className="m-0 text-sm text-destructive">{install.error}</p>
+                                ) : plugin?.installRefusal ? (
+                                    <ItemDescription>{plugin.installRefusal}</ItemDescription>
+                                ) : null}
+                            </ItemContent>
+                            {plugin &&
+                            snapshot.manage &&
+                            (plugin.multiInstance || installations.length === 0) ? (
+                                <ItemActions>
                                     <Button
-                                        disabled={plugin.installRefusal !== null}
-                                        loading={install.pending}
+                                        disabled={plugin.installRefusal !== null || install.pending}
                                         onClick={() =>
                                             void install.run(() => props.onInstall(plugin.id))
                                         }
-                                        size="small"
-                                        variant={installations.length > 0 ? "secondary" : "primary"}
+                                        size="sm"
+                                        variant={installations.length > 0 ? "outline" : "default"}
                                     >
+                                        {install.pending ? (
+                                            <Spinner data-icon="inline-start" />
+                                        ) : null}
                                         {installations.length > 0 ? "Install again" : "Install"}
                                     </Button>
-                                ) : null}
-                            </section>
-                            {installations.length > 0 ? (
-                                <section className="happy-agent-plugins__section">
-                                    <h2 className="happy-agent-plugins__heading">Installed</h2>
-                                    <div className="happy-agent-plugins__cards">
-                                        {installations.map((installation) => (
-                                            <InstallationCard
-                                                installation={installation}
-                                                key={installation.id}
-                                                manage={snapshot.manage}
-                                                onConfigure={props.onConfigure}
-                                                onConnect={props.onConnect}
-                                                onDisconnect={props.onDisconnect}
-                                                onRemove={props.onRemove}
-                                                plugin={plugin}
-                                            />
-                                        ))}
-                                    </div>
-                                </section>
+                                </ItemActions>
                             ) : null}
-                            {snapshot.manage ? null : (
-                                <p className="happy-agent-plugins__note">
-                                    Only people who manage plugins can install and set them up.
-                                </p>
-                            )}
-                            {plugin && plugin.tools.length > 0 ? (
-                                <section className="happy-agent-plugins__section">
-                                    <h2 className="happy-agent-plugins__heading">Tools</h2>
-                                    <ul className="happy-agent-plugin__tools">
-                                        {plugin.tools.map((tool) => (
-                                            <li
-                                                className="happy-agent-plugin__tool"
-                                                key={tool.name}
-                                            >
-                                                <code className="happy-agent-plugin__tool-name">
-                                                    {tool.name}
-                                                </code>
-                                                <span className="happy-agent-plugin__tool-summary">
-                                                    {tool.summary}
-                                                </span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </section>
-                            ) : null}
-                        </>
-                    )}
-                </div>
-            </ScrollArea>
+                        </Item>
+                        {installations.length > 0 ? (
+                            <PluginsSection title="Installed">
+                                <div className="flex flex-col gap-3">
+                                    {installations.map((installation) => (
+                                        <InstallationCard
+                                            installation={installation}
+                                            key={installation.id}
+                                            manage={snapshot.manage}
+                                            onConfigure={props.onConfigure}
+                                            onConnect={props.onConnect}
+                                            onDisconnect={props.onDisconnect}
+                                            onRemove={props.onRemove}
+                                            plugin={plugin}
+                                        />
+                                    ))}
+                                </div>
+                            </PluginsSection>
+                        ) : null}
+                        {snapshot.manage ? null : (
+                            <PluginsNote>
+                                Only people who manage plugins can install and set them up.
+                            </PluginsNote>
+                        )}
+                        {plugin && plugin.tools.length > 0 ? (
+                            <PluginsSection title="Tools">
+                                <ItemGroup>
+                                    {plugin.tools.map((tool) => (
+                                        <Item key={tool.name} role="listitem" size="xs">
+                                            <ItemContent className="min-w-0">
+                                                <ItemTitle>
+                                                    <code className="font-mono text-xs">
+                                                        {tool.name}
+                                                    </code>
+                                                </ItemTitle>
+                                                <ItemDescription>{tool.summary}</ItemDescription>
+                                            </ItemContent>
+                                        </Item>
+                                    ))}
+                                </ItemGroup>
+                            </PluginsSection>
+                        ) : null}
+                    </>
+                )}
+            </PluginsColumn>
         </div>
     );
 }
@@ -218,101 +246,104 @@ function InstallationCard(props: {
     const remove = usePluginAct();
     const disconnect = usePluginAct();
     const signedIn = installation.status === "active" && installation.authMethod !== null;
+    const title = pluginInstallationTitle(installation);
+    const failed = installation.status === "failed" && installation.error;
+    const problem = remove.error ?? disconnect.error;
+    const setup = props.manage && installation.available && !signedIn && methods.length > 0;
     return (
-        <article
-            className="happy-agent-plugin-card"
-            data-happy-desktop-ui="happy-agent-plugin-card"
-        >
-            <header className="happy-agent-plugin-card__header">
-                <span className="happy-agent-plugin-card__title">
-                    {pluginInstallationTitle(installation)}
-                </span>
-                <PluginInstallationStatus installation={installation} />
+        <Card data-happy-desktop-ui="happy-agent-plugin-card" size="sm">
+            <CardHeader>
+                <CardTitle>{title}</CardTitle>
+                <CardDescription>
+                    <PluginInstallationStatus installation={installation} />
+                </CardDescription>
                 {props.manage ? (
-                    <span className="happy-agent-plugin-card__actions">
+                    <CardAction className="flex items-center gap-2">
                         {signedIn ? (
                             <Button
-                                disabled={!installation.available}
-                                loading={disconnect.pending}
+                                disabled={!installation.available || disconnect.pending}
                                 onClick={() =>
                                     void disconnect.run(() => props.onDisconnect(installation.id))
                                 }
-                                size="small"
-                                variant="secondary"
+                                size="sm"
+                                variant="outline"
                             >
+                                {disconnect.pending ? <Spinner data-icon="inline-start" /> : null}
                                 Sign out
                             </Button>
                         ) : null}
                         <Button
-                            disabled={!installation.available}
-                            loading={remove.pending}
+                            disabled={!installation.available || remove.pending}
                             onClick={() => setConfirming(true)}
-                            size="small"
-                            variant="secondary"
+                            size="sm"
+                            variant="outline"
                         >
+                            {remove.pending ? <Spinner data-icon="inline-start" /> : null}
                             Remove
                         </Button>
-                    </span>
+                    </CardAction>
                 ) : null}
-            </header>
-            {installation.status === "failed" && installation.error ? (
-                <p className="happy-agent-plugin__error">{installation.error}</p>
+            </CardHeader>
+            {failed || installation.toolPrefix !== null || problem || setup ? (
+                <CardContent>
+                    <div className="flex flex-col gap-3">
+                        {failed ? (
+                            <p className="m-0 text-sm text-destructive">{installation.error}</p>
+                        ) : null}
+                        {installation.toolPrefix === null ? null : (
+                            <p className="m-0 text-sm text-muted-foreground">
+                                Agents call its tools as{" "}
+                                <code className="font-mono text-xs">
+                                    {installation.toolPrefix}…
+                                </code>
+                            </p>
+                        )}
+                        {problem ? <p className="m-0 text-sm text-destructive">{problem}</p> : null}
+                        {setup ? (
+                            <HappyAgentPluginSetup
+                                installation={installation}
+                                methods={methods}
+                                onConfigure={props.onConfigure}
+                                onConnect={props.onConnect}
+                            />
+                        ) : null}
+                    </div>
+                </CardContent>
             ) : null}
-            {installation.toolPrefix === null ? null : (
-                <p className="happy-agent-plugin-card__meta">
-                    Agents call its tools as <code>{installation.toolPrefix}…</code>
-                </p>
-            )}
-            {remove.error || disconnect.error ? (
-                <p className="happy-agent-plugin__error">{remove.error ?? disconnect.error}</p>
-            ) : null}
-            {confirming ? (
-                <ModalOverlay onDismiss={() => setConfirming(false)}>
-                    <Modal
-                        footer={
-                            <>
-                                <Button onClick={() => setConfirming(false)} variant="ghost">
-                                    Cancel
-                                </Button>
-                                <Button
-                                    onClick={() => {
-                                        setConfirming(false);
-                                        void remove.run(() => props.onRemove(installation.id));
-                                    }}
-                                    variant="danger"
-                                >
-                                    Remove plugin
-                                </Button>
-                            </>
-                        }
-                        onClose={() => setConfirming(false)}
-                        size="small"
-                        title={`Remove ${pluginInstallationTitle(installation)}?`}
-                        tone="danger"
-                    >
-                        <p className="happy-agent-plugins__note">
+            <AlertDialog onOpenChange={setConfirming} open={confirming}>
+                <AlertDialogContent size="sm">
+                    <AlertDialogHeader>
+                        <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+                            <Trash2Icon />
+                        </AlertDialogMedia>
+                        <AlertDialogTitle>{`Remove ${title}?`}</AlertDialogTitle>
+                        <AlertDialogDescription>
                             Its sign-in and everything it stored are deleted, and agents lose the
                             tools and skills it gave them.
-                        </p>
-                    </Modal>
-                </ModalOverlay>
-            ) : null}
-            {props.manage && installation.available && !signedIn && methods.length > 0 ? (
-                <HappyAgentPluginSetup
-                    installation={installation}
-                    methods={methods}
-                    onConfigure={props.onConfigure}
-                    onConnect={props.onConnect}
-                />
-            ) : null}
-        </article>
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel variant="ghost">Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                setConfirming(false);
+                                void remove.run(() => props.onRemove(installation.id));
+                            }}
+                            variant="destructive"
+                        >
+                            Remove plugin
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </Card>
     );
 }
 
 /**
- * One installation's sign-in: a choice of methods when there are several,
- * then the method's fields with each field's refusal under it, or the way to
- * its OAuth sign-in. Onboarding's plugins step shows it too.
+ * One installation's sign-in: a choice of methods when there are several (a
+ * stock Tabs list), then the method's fields with each field's refusal under
+ * it, or the way to its OAuth sign-in. Onboarding's plugins step shows it too.
  */
 export function HappyAgentPluginSetup(props: {
     readonly installation: HappyAgentPluginInstallation;
@@ -329,22 +360,28 @@ export function HappyAgentPluginSetup(props: {
         method.type === "fields" &&
         method.fields.some((field) => field.required && !(values.get(field.key) ?? "").trim());
     return (
-        <div className="happy-agent-plugin-setup" data-happy-desktop-ui="happy-agent-plugin-setup">
+        <div
+            className="flex max-w-120 flex-col items-stretch gap-3"
+            data-happy-desktop-ui="happy-agent-plugin-setup"
+        >
             {props.methods.length > 1 ? (
-                <SegmentedControl
-                    aria-label="How to sign in"
-                    onChange={(value) => {
+                <Tabs
+                    onValueChange={(value) => {
+                        if (typeof value !== "string" || value === method.id) return;
                         setMethodId(value);
                         setRefusal(undefined);
                         act.errorClear();
                     }}
-                    segments={props.methods.map((entry) => ({
-                        value: entry.id,
-                        label: entry.label,
-                    }))}
-                    size="small"
                     value={method.id}
-                />
+                >
+                    <TabsList aria-label="How to sign in">
+                        {props.methods.map((entry) => (
+                            <TabsTrigger key={entry.id} value={entry.id}>
+                                {entry.label}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </Tabs>
             ) : null}
             {method.type === "fields" ? (
                 method.fields.map((field) => {
@@ -367,17 +404,16 @@ export function HappyAgentPluginSetup(props: {
                     );
                 })
             ) : (
-                <p className="happy-agent-plugins__note">
+                <p className="m-0 text-sm text-muted-foreground">
                     Opens {method.label} in your browser. You come back here once it is done.
                 </p>
             )}
             {act.error || (refusal && refusal.fields.size === 0) ? (
-                <p className="happy-agent-plugin__error">{act.error ?? refusal?.message}</p>
+                <p className="m-0 text-sm text-destructive">{act.error ?? refusal?.message}</p>
             ) : null}
-            <div className="happy-agent-plugin-setup__actions">
+            <div className="flex justify-start gap-2">
                 <Button
-                    disabled={missing}
-                    loading={act.pending}
+                    disabled={missing || act.pending}
                     onClick={() =>
                         void act.run(async () => {
                             if (method.type === "oauth") {
@@ -393,9 +429,9 @@ export function HappyAgentPluginSetup(props: {
                             if (!refused) setValues(new Map());
                         })
                     }
-                    size="small"
-                    variant="primary"
+                    size="sm"
                 >
+                    {act.pending ? <Spinner data-icon="inline-start" /> : null}
                     {method.type === "oauth" ? `Continue with ${method.label}` : "Save"}
                 </Button>
             </div>

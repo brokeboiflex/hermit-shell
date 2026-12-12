@@ -14,6 +14,12 @@
  * scrollport or it has keyboard focus; the thumb itself darkens under the
  * pointer and while it is dragged. Always-visible bars keep a quiet thumb at
  * rest. Geometry never changes between the two.
+ *
+ * Stock shadcn/ui elements (anything carrying `data-slot`) are left out: a
+ * scrolling menu, table or textarea keeps the browser's default bar, as it
+ * does in shadcn itself. So is the scrolling body a stock Dialog or
+ * AlertDialog lays out as its content's own child, as in shadcn's scrollable
+ * dialog example (`Modal`'s body).
  */
 
 [data-scrollbar-visibility="automatic"] {
@@ -31,23 +37,23 @@
     --happy-scrollbar-rest-color: var(--happy-scrollbar-quiet-color);
 }
 
-::-webkit-scrollbar {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar {
     width: var(--happy-scrollbar-track);
     height: var(--happy-scrollbar-track);
     background: transparent;
 }
 
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-track,
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-corner {
     background: transparent;
 }
 
 /* The window's rounded corner: a panel can hold its bar off the end. */
-::-webkit-scrollbar-track:vertical {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-track:vertical {
     margin-bottom: var(--happy-scrollbar-end-inset, 0px);
 }
 
-::-webkit-scrollbar-button {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-button {
     display: none;
     width: 0;
     height: 0;
@@ -55,7 +61,7 @@
 
 /* The ink is the padding box; the transparent border is the clear space between
    it and the scrollport's outer edge, so the track is ink plus edge inset. */
-::-webkit-scrollbar-thumb {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-thumb {
     --happy-scrollbar-cap: calc(var(--happy-scrollbar-ink) / 2);
     --happy-scrollbar-outer-cap: calc(
         var(--happy-scrollbar-cap) + var(--happy-scrollbar-edge-inset)
@@ -65,38 +71,44 @@
     border: 0 solid transparent;
 }
 
-::-webkit-scrollbar-thumb:vertical {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-thumb:vertical {
     min-height: 24px;
     border-right-width: var(--happy-scrollbar-edge-inset);
     border-radius: var(--happy-scrollbar-cap) var(--happy-scrollbar-outer-cap)
         var(--happy-scrollbar-outer-cap) var(--happy-scrollbar-cap) / var(--happy-scrollbar-cap);
 }
 
-::-webkit-scrollbar-thumb:horizontal {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-thumb:horizontal {
     min-width: 24px;
     border-bottom-width: var(--happy-scrollbar-edge-inset);
     border-radius: var(--happy-scrollbar-cap) / var(--happy-scrollbar-cap)
         var(--happy-scrollbar-cap) var(--happy-scrollbar-outer-cap) var(--happy-scrollbar-outer-cap);
 }
 
-:hover::-webkit-scrollbar-thumb,
-:focus-visible::-webkit-scrollbar-thumb {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *)):hover::-webkit-scrollbar-thumb,
+:where(
+    :not([data-slot], [data-slot$="dialog-content"] > *)
+):focus-visible::-webkit-scrollbar-thumb {
     background-color: var(--happy-scrollbar-surface-color, transparent);
 }
 
-::-webkit-scrollbar-thumb:hover,
-::-webkit-scrollbar-thumb:active {
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-thumb:hover,
+:where(:not([data-slot], [data-slot$="dialog-content"] > *))::-webkit-scrollbar-thumb:active {
     background-color: var(--happy-scrollbar-interaction-color);
 }
 
 @supports not selector(::-webkit-scrollbar) {
-    * {
+    :where(:not([data-slot], [data-slot$="dialog-content"] > *)) {
         scrollbar-color: var(--happy-scrollbar-rest-color, transparent) transparent;
         scrollbar-width: thin;
     }
+    [data-slot],
+    [data-slot$="dialog-content"] > * {
+        scrollbar-color: auto;
+    }
 
-    :hover,
-    :focus-visible {
+    :where(:not([data-slot], [data-slot$="dialog-content"] > *)):hover,
+    :where(:not([data-slot], [data-slot$="dialog-content"] > *)):focus-visible {
         scrollbar-color: var(--happy-scrollbar-surface-color, transparent) transparent;
     }
 }

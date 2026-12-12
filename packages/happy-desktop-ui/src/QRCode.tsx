@@ -1,5 +1,6 @@
+import { AppleIcon, MonitorSmartphoneIcon, PlayIcon } from "lucide-react";
 import { create } from "qrcode";
-import { Ionicon } from "./vectorIcons/VectorIcon";
+import { cn } from "./lib/utils";
 
 /**
  * What sits in the cleared centre of a symbol: the store a download code leads
@@ -131,7 +132,15 @@ export function QRCode(props: QRCodeProps) {
     return (
         <div
             aria-label={props.label ?? "QR code"}
-            className={["happy-qr-code", props.className].filter(Boolean).join(" ")}
+            // A QR symbol is dark modules on white paper in every appearance, so
+            // the tile paints the paper and ink tokens rather than a card. The
+            // paper's own padding sits on top of the symbol's four-module quiet
+            // zone, so a dense code's finder eyes clear the rounded corners.
+            // `happy-qr-code` stays as the hook the pairing layouts size it by.
+            className={cn(
+                "happy-qr-code relative box-border block max-w-full flex-none overflow-hidden rounded-xl bg-(--page-canvas) p-2.5 text-(--qr-code-ink) shadow-lg @container-size",
+                props.className,
+            )}
             data-happy-desktop-ui="qr-code"
             data-testid={props["data-testid"]}
             role="img"
@@ -142,7 +151,7 @@ export function QRCode(props: QRCodeProps) {
                 width: `var(--happy-qr-code-size, ${String(size)}px)`,
             }}
         >
-            <svg aria-hidden className="happy-qr-code__symbol" viewBox={viewBox}>
+            <svg aria-hidden className="block size-full fill-current" viewBox={viewBox}>
                 <path d={geometry.modules} shapeRendering="crispEdges" />
                 <path d={geometry.finders} fillRule="evenodd" />
             </svg>
@@ -151,46 +160,51 @@ export function QRCode(props: QRCodeProps) {
     );
 }
 
-/** Lucide `monitor-smartphone` (ISC), the approved pairing mark. */
-function LinkMarkIcon() {
-    return (
-        <svg
-            className="happy-qr-code__mark-devices"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            // 1.4px at the 22px reference size, the weight of an Ionicons outline.
-            strokeWidth={(1.4 * 24) / 22}
-            viewBox="0 0 24 24"
-        >
-            <path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8" />
-            <path d="M10 19v-3.96 3.15" />
-            <path d="M7 19h5" />
-            <rect height="10" rx="2" width="6" x="16" y="12" />
-        </svg>
-    );
-}
+/*
+ * The mark, centred in the cleared modules. Every length is a share of the
+ * code's width, drawn to the 176px reference (`--unit`), so the mark keeps the
+ * approved proportions at any size the layout gives the code. Text is trimmed
+ * to its cap height and baseline, so the gaps are the visible gaps between
+ * glyph, name and action, and the stack centres on its ink. The grey is the
+ * same in both appearances, far enough from the modules that a camera never
+ * takes it for one.
+ */
+const markClassName =
+    "pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-(--qr-code-mark) whitespace-nowrap select-none [--unit:calc(100cqw/176)]";
+const markTextClassName = "block leading-none [text-box:trim-both_cap_alphabetic]";
 
 function QRCodeMarkView(props: { readonly mark: QRCodeMark }) {
     if (props.mark === "link")
         return (
-            <span aria-hidden className="happy-qr-code__mark" data-mark="link">
-                <LinkMarkIcon />
+            <span aria-hidden className={markClassName} data-mark="link">
+                {/* 22px on a 136px pairing code. */}
+                <MonitorSmartphoneIcon
+                    className="block size-[calc(22/136*100cqw)]"
+                    strokeWidth={(1.4 * 24) / 22}
+                />
             </span>
         );
+    // lucide draws no store logos, so each store is a plain glyph over its name.
+    const Glyph = props.mark === "app-store" ? AppleIcon : PlayIcon;
     return (
-        <span aria-hidden className="happy-qr-code__mark" data-mark={props.mark}>
-            <Ionicon
-                className="happy-qr-code__mark-glyph"
-                name={props.mark === "app-store" ? "logo-apple-appstore" : "logo-google-playstore"}
-                // The glyph scales with the code rather than at a fixed pixel size.
-                style={{ fontSize: "var(--happy-qr-code-mark-glyph)", height: "1em", width: "1em" }}
-            />
-            <span className="happy-qr-code__mark-name">
+        <span aria-hidden className={markClassName} data-mark={props.mark}>
+            <Glyph className="block size-[calc(16*var(--unit))]" />
+            <span
+                className={cn(
+                    markTextClassName,
+                    "mt-[calc(4*var(--unit))] text-[length:calc(9.5*var(--unit))] font-semibold tracking-[-0.005em]",
+                )}
+            >
                 {props.mark === "app-store" ? "App Store" : "Google Play"}
             </span>
-            <span className="happy-qr-code__mark-action">Download</span>
+            <span
+                className={cn(
+                    markTextClassName,
+                    "mt-[calc(3.5*var(--unit))] text-[length:calc(8*var(--unit))] font-medium",
+                )}
+            >
+                Download
+            </span>
         </span>
     );
 }

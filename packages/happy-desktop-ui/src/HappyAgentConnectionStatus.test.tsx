@@ -1,11 +1,6 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/title-bar.css";
-import "./styles/icon.css";
-import "./styles/button.css";
-import "./styles/spinner.css";
-import "./styles/spinner-braille.css";
-import "./styles/happy-agent-connection-status.css";
+import "./styles.css";
 import { HappyAgentConnectionStatus } from "./HappyAgentConnectionStatus";
 import { createRenderer } from "./testing";
 
@@ -168,9 +163,7 @@ it("offers an explicit retry control when a reachable daemon reports an error", 
     ).toBe("No provider is authenticated.");
     const button = view.$('[data-happy-desktop-ui="happy-agent-connection-status-body"] button')
         .element as HTMLButtonElement;
-    expect(button.querySelector('[data-happy-desktop-ui="button-label"]')?.textContent).toBe(
-        "Retry now",
-    );
+    expect(button.textContent).toBe("Retry now");
     button.click();
     expect(retried).toBe(1);
 

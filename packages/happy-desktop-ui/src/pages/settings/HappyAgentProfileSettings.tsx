@@ -1,14 +1,14 @@
 import { useRef } from "react";
 import { Avatar } from "../../Avatar";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
+import { Field } from "../../components/ui/field";
 import { FormRow } from "../../FormRow";
 import type { ImageCropRegion } from "../../imageCrop";
 import { ProfilePhotoCropDialog, type ProfilePhotoCropSource } from "../../ProfilePhotoCropDialog";
-import { Spinner } from "../../Spinner";
 import { TextField } from "../../TextField";
 import { thumbhashDataUrl } from "../../thumbhashDataUrl";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
 import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 
 /** The stored photo: its ThumbHash, and the address of its bytes once they are read. */
@@ -117,13 +117,10 @@ export function HappyAgentProfileSettings(props: HappyAgentProfileSettingsProps)
                 </Banner>
             ) : null}
             {props.loading ? (
-                <Box className="happy-agent-settings__pending">
-                    <Spinner size={16} />
-                    <span>Reading the profile…</span>
-                </Box>
+                <HappyAgentSettingsPending label="Reading the profile…" />
             ) : (
                 <form
-                    className="happy-agent-profile"
+                    className="flex flex-col gap-3"
                     data-happy-desktop-ui="happy-agent-profile"
                     onSubmit={(event) => {
                         event.preventDefault();
@@ -143,7 +140,7 @@ export function HappyAgentProfileSettings(props: HappyAgentProfileSettingsProps)
                     <HappyAgentSettingsGroup>
                         <FormRow
                             control={
-                                <Box className="happy-agent-profile__photo-actions">
+                                <div className="flex shrink-0 items-center gap-2">
                                     <Avatar
                                         data-testid="happy-agent-profile-avatar"
                                         imageUrl={photoUrl}
@@ -193,7 +190,7 @@ export function HappyAgentProfileSettings(props: HappyAgentProfileSettingsProps)
                                         ref={photoInput}
                                         type="file"
                                     />
-                                </Box>
+                                </div>
                             }
                             description={
                                 props.photoUnavailable ?? "PNG, JPEG, or WebP, up to 8 MiB"
@@ -203,7 +200,7 @@ export function HappyAgentProfileSettings(props: HappyAgentProfileSettingsProps)
                         <FormRow
                             control={
                                 <TextField
-                                    className="happy-agent-profile__field"
+                                    className="w-65"
                                     disabled={blocked}
                                     onValueChange={props.onNameChange}
                                     placeholder="Your name"
@@ -217,7 +214,7 @@ export function HappyAgentProfileSettings(props: HappyAgentProfileSettingsProps)
                         <FormRow
                             control={
                                 <TextField
-                                    className="happy-agent-profile__field"
+                                    className="w-65"
                                     disabled={blocked}
                                     onValueChange={props.onEmailChange}
                                     placeholder="you@example.com"
@@ -234,8 +231,9 @@ export function HappyAgentProfileSettings(props: HappyAgentProfileSettingsProps)
                         the fields differ from what is stored, so the pair
                         already says whether there is anything unsaved, and Save
                         carries its own spinner while the write is in flight. */}
-                    <Box className="happy-agent-profile__actions">
+                    <Field orientation="horizontal">
                         <Button
+                            className="ml-auto"
                             disabled={!props.dirty || props.saving}
                             onClick={props.onRevert}
                             size="small"
@@ -252,7 +250,7 @@ export function HappyAgentProfileSettings(props: HappyAgentProfileSettingsProps)
                         >
                             Save
                         </Button>
-                    </Box>
+                    </Field>
                 </form>
             )}
             {props.photoCrop ? (

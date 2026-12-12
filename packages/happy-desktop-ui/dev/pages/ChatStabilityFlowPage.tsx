@@ -10,6 +10,7 @@ import {
 } from "happy-desktop-state";
 import type { AgentWorkingPhase } from "../../src/AgentWorkingStatus";
 import { ConversationDock } from "../../src/ConversationDock";
+import { Button } from "../../src/components/ui/button";
 import { ConversationView } from "../../src/ConversationView";
 import { ComponentPage, FullScreenSpecimen } from "../kit";
 
@@ -363,21 +364,28 @@ function ChatStabilityPlayer() {
             style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%" }}
         >
             <div style={{ display: "flex", gap: 8, padding: 8, alignItems: "center" }}>
-                <button data-testid="chat-stability-play" onClick={play} type="button">
+                <Button
+                    data-testid="chat-stability-play"
+                    onClick={play}
+                    size="sm"
+                    variant="outline"
+                >
                     Play
-                </button>
-                <button
+                </Button>
+                <Button
                     onClick={() => setIndex((current) => Math.max(0, current - 1))}
-                    type="button"
+                    size="sm"
+                    variant="outline"
                 >
                     Back
-                </button>
-                <button
+                </Button>
+                <Button
                     onClick={() => setIndex((current) => Math.min(all.length - 1, current + 1))}
-                    type="button"
+                    size="sm"
+                    variant="outline"
                 >
                     Next
-                </button>
+                </Button>
                 <span>{`Step ${String(index + 1)} / ${String(all.length)}`}</span>
             </div>
             <div
@@ -385,7 +393,7 @@ function ChatStabilityPlayer() {
                     display: "flex",
                     flex: "1 1 auto",
                     minHeight: 0,
-                    background: "var(--surface)",
+                    background: "var(--background)",
                 }}
             >
                 <ConversationView

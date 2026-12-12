@@ -35,7 +35,7 @@ function column(children: ReactNode, screen: string) {
     return (
         <div
             data-screen={screen}
-            style={{ background: "var(--surface)", padding: "16px 24px", width: "672px" }}
+            style={{ background: "var(--background)", padding: "16px 24px", width: "672px" }}
         >
             {children}
         </div>
@@ -188,7 +188,7 @@ function dialogColumn(children: ReactNode, screen: string) {
         <div
             data-screen={screen}
             style={{
-                background: "var(--surface-high)",
+                background: "var(--card)",
                 boxSizing: "border-box",
                 padding: "4px 20px 20px",
                 width: "480px",

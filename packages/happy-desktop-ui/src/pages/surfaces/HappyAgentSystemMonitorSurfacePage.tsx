@@ -1,9 +1,12 @@
+import { BoxIcon, CpuIcon, HardDriveIcon, MemoryStickIcon, type LucideIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import type {
     HappyAgentSystemMonitorSnapshot,
     HappyAgentSystemMonitorProcessColumn,
 } from "happy-desktop-state";
-import { Ionicon } from "../../vectorIcons/VectorIcon";
+import { Alert, AlertDescription } from "../../components/ui/alert";
+import { Badge } from "../../components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { ScrollArea } from "../../Scrollbar";
 import {
     HappyAgentSurfaceHeader,
@@ -43,48 +46,68 @@ function uptime(seconds: number): string {
     return days > 0 ? `${days}d ${hours}h` : `${hours}h ${minutes}m`;
 }
 
+/** One reading in a card: its name, and its value with an optional meter. */
 function Detail(props: { label: string; value: string; meter?: number | null }) {
     return (
-        <div className="system-monitor__detail">
-            <span>{props.label}</span>
+        <div className="flex flex-1 justify-between gap-3 text-xs">
+            <span className="wrap-anywhere text-muted-foreground">{props.label}</span>
             {props.meter === undefined ? (
-                <span>{props.value}</span>
+                <span className="text-right tabular-nums">{props.value}</span>
             ) : (
-                <div className="system-monitor__detail-metric">
+                <div className="flex items-center gap-2">
                     <Meter value={props.meter} label={props.label} compact />
-                    <span>{props.value}</span>
+                    <span className="text-right tabular-nums">{props.value}</span>
                 </div>
             )}
         </div>
     );
 }
 
-function Card(props: {
+/**
+ * One resource as a stock Card, as card-example and dashboard-01's section
+ * cards draw a metric: its name with a glyph in the header, then its reading
+ * beside its history, then the details.
+ */
+function ResourceCard(props: {
     title: string;
-    icon: "hardware-chip-outline" | "layers-outline" | "cube-outline" | "server-outline";
+    icon: LucideIcon;
     tone: string;
     value: string;
     subtitle: string;
     chart: ReactNode;
     children: ReactNode;
 }) {
+    const Glyph = props.icon;
     return (
-        <section className="system-monitor__card" data-tone={props.tone}>
-            <div className="system-monitor__card-heading">
-                <span className="system-monitor__glyph">
-                    <Ionicon name={props.icon} size={18} />
-                </span>
-                <h2>{props.title}</h2>
-            </div>
-            <div className="system-monitor__summary">
-                <div className="system-monitor__reading">
-                    <strong>{props.value}</strong>
-                    <span title={props.subtitle}>{props.subtitle}</span>
+        <Card className="min-w-74 grow basis-[calc(50%-8px)]" data-tone={props.tone}>
+            <CardHeader>
+                <CardTitle>
+                    <span className="flex items-center gap-2">
+                        <Glyph className="size-4 text-muted-foreground" />
+                        {props.title}
+                    </span>
+                </CardTitle>
+            </CardHeader>
+            <CardContent>
+                <div className="flex flex-col gap-3">
+                    <div className="flex items-center gap-4">
+                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <strong className="text-3xl font-medium tracking-tight whitespace-nowrap tabular-nums">
+                                {props.value}
+                            </strong>
+                            <span
+                                className="text-xs wrap-anywhere text-muted-foreground"
+                                title={props.subtitle}
+                            >
+                                {props.subtitle}
+                            </span>
+                        </div>
+                        {props.chart}
+                    </div>
+                    <div className="flex flex-col gap-2">{props.children}</div>
                 </div>
-                {props.chart}
-            </div>
-            <div className="system-monitor__details">{props.children}</div>
-        </section>
+            </CardContent>
+        </Card>
     );
 }
 
@@ -108,7 +131,15 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
     };
     return (
         <div
-            className={["system-monitor", props.className].filter(Boolean).join(" ")}
+            className={[
+                // A dashboard of side-by-side panels, so it keeps a column of
+                // its own, wider than the content column; its header lines up
+                // with that column instead.
+                "flex bg-background text-foreground h-full min-h-0 min-w-0 flex-1 flex-col [--happy-agent-surface-column-inset:24px] [--happy-agent-surface-column:1360px]",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="system-monitor"
             style={props.style}
         >
@@ -117,36 +148,45 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                 {...(props.chat ? { chat: props.chat } : {})}
             />
             <ScrollArea
-                className="system-monitor__scroll"
-                viewportClassName="system-monitor__viewport"
+                className="flex min-h-0 flex-1"
+                viewportClassName="flex flex-col overflow-y-auto"
             >
-                <div className="system-monitor__content">
-                    <div className="system-monitor__host">
-                        <div className="system-monitor__host-copy">
-                            <span className="system-monitor__eyebrow">Machine overview</span>
-                            <h1>{sample?.host.hostname ?? "System Monitor"}</h1>
-                            <span className="system-monitor__host-meta">
+                <div className="mx-auto box-border flex w-full max-w-(--happy-agent-surface-column) flex-col gap-4 p-(--happy-agent-surface-column-inset)">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex min-w-0 flex-col gap-1">
+                            <span className="text-xs font-medium text-muted-foreground">
+                                Machine overview
+                            </span>
+                            <h1 className="m-0 text-3xl font-semibold tracking-tight wrap-anywhere">
+                                {sample?.host.hostname ?? "System Monitor"}
+                            </h1>
+                            <span className="text-xs text-muted-foreground">
                                 {sample
                                     ? `${sample.host.osName} · ${sample.host.arch} · Uptime ${uptime(sample.host.uptimeSeconds)}`
                                     : "CPU, graphics, memory, and storage at a glance"}
                             </span>
                         </div>
-                        <span
-                            className="system-monitor__status"
-                            data-live={status === "ready"}
-                            role="status"
-                        >
-                            <span />
+                        <Badge data-live={status === "ready"} role="status" variant="outline">
+                            <span
+                                aria-hidden="true"
+                                className={
+                                    status === "ready"
+                                        ? "size-1.5 rounded-full bg-(--success)"
+                                        : "size-1.5 rounded-full bg-muted-foreground"
+                                }
+                            />
                             {notices[status]}
-                        </span>
+                        </Badge>
                     </div>
                     {props.monitor.error ? (
-                        <p className="system-monitor__notice">{props.monitor.error}</p>
+                        <Alert>
+                            <AlertDescription>{props.monitor.error}</AlertDescription>
+                        </Alert>
                     ) : null}
-                    <div className="system-monitor__cards">
-                        <Card
+                    <div className="flex flex-wrap gap-4">
+                        <ResourceCard
                             title="CPU"
-                            icon="hardware-chip-outline"
+                            icon={CpuIcon}
                             tone="cpu"
                             value={sample ? percent(sample.cpu.usagePercent) : "—"}
                             subtitle={sample?.cpu.model ?? "Waiting for processor data"}
@@ -180,10 +220,10 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                                 label="Temperature"
                                 value={temperature(sample?.cpu.temperatureCelsius ?? null)}
                             />
-                        </Card>
-                        <Card
+                        </ResourceCard>
+                        <ResourceCard
                             title="GPU"
-                            icon="cube-outline"
+                            icon={BoxIcon}
                             tone="gpu"
                             value={percent(gpuUsage)}
                             subtitle={
@@ -207,7 +247,7 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                             {sample?.gpus.length ? (
                                 sample.gpus.map((gpu, index) => (
                                     <div
-                                        className="system-monitor__device"
+                                        className="flex flex-col gap-2"
                                         key={`${gpu.name}-${index}`}
                                     >
                                         {sample.gpus.length > 1 ? (
@@ -239,16 +279,16 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                                     </div>
                                 ))
                             ) : (
-                                <p className="system-monitor__empty">
+                                <p className="m-0 text-xs text-muted-foreground">
                                     {sample
                                         ? "Graphics metrics are unavailable on this machine."
                                         : "Graphics metrics will appear here."}
                                 </p>
                             )}
-                        </Card>
-                        <Card
+                        </ResourceCard>
+                        <ResourceCard
                             title="Memory"
-                            icon="layers-outline"
+                            icon={MemoryStickIcon}
                             tone="memory"
                             value={sample ? bytes(sample.memory.usedBytes) : "—"}
                             subtitle={
@@ -307,10 +347,10 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                                         : `${bytes(sample.memory.swapUsedBytes)} / ${bytes(sample.memory.swapTotalBytes)}`
                                 }
                             />
-                        </Card>
-                        <Card
+                        </ResourceCard>
+                        <ResourceCard
                             title="Disk"
-                            icon="server-outline"
+                            icon={HardDriveIcon}
                             tone="disk"
                             value={sample?.disks.length ? percent(ratio(diskUsed, diskTotal)) : "—"}
                             subtitle={
@@ -319,10 +359,10 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                                     : "No volumes available"
                             }
                             chart={
-                                <div className="system-monitor__io-history">
-                                    <div className="system-monitor__io-legend">
-                                        <span>Read I/O</span>
-                                        <span>Write I/O</span>
+                                <div className="flex min-w-33 flex-1 flex-col gap-0.5">
+                                    <div className="flex gap-3 font-mono text-[9px] leading-3 text-muted-foreground">
+                                        <span className="text-(--status-info)">Read I/O</span>
+                                        <span className="text-(--status-warning)">Write I/O</span>
                                     </div>
                                     <DitherChart
                                         label="Disk read and write I/O history"
@@ -352,7 +392,7 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                                 </div>
                             }
                         >
-                            <div className="system-monitor__throughput">
+                            <div className="flex flex-wrap gap-6">
                                 <Detail
                                     label="Read"
                                     value={rate(sample?.diskIo?.readBytesPerSecond ?? null)}
@@ -364,7 +404,7 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                             </div>
                             {sample?.disks.map((disk) => (
                                 <div
-                                    className="system-monitor__volume"
+                                    className="flex flex-col gap-2"
                                     key={`${disk.device}:${disk.mountPoint}`}
                                 >
                                     <Detail
@@ -375,20 +415,20 @@ export function HappyAgentSystemMonitorSurfacePage(props: HappyAgentSystemMonito
                                         value={ratio(disk.usedBytes, disk.totalBytes)}
                                         label={`${disk.mountPoint} storage used`}
                                     />
-                                    <span className="system-monitor__volume-meta">
+                                    <span className="text-xs text-muted-foreground">
                                         {disk.fileSystem ?? "Unknown filesystem"} ·{" "}
                                         {bytes(disk.totalBytes)}
                                     </span>
                                 </div>
                             ))}
-                        </Card>
+                        </ResourceCard>
                     </div>
                     <HappyAgentSystemMonitorProcessesPanel
                         monitor={props.monitor}
                         onProcessFilterChange={props.onProcessFilterChange}
                         onProcessSortChange={props.onProcessSortChange}
                     />
-                    <div className="system-monitor__footer">
+                    <div className="flex flex-wrap justify-between gap-4 text-xs text-muted-foreground">
                         <span>
                             {history.length > 1
                                 ? `${Math.round(((history.at(-1)?.sampledAt ?? 0) - (history[0]?.sampledAt ?? 0)) / 1000)} seconds of activity`

@@ -32,18 +32,18 @@ export function EmptyStatePage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Centered icon medallion + title + description + action. Panel fills and vertically centers its host region; inline is a compact content-sized block. Replaces the app's raw .feature-empty."
+            summary="shadcn's Empty, used as its docs use it: EmptyMedia icon, EmptyTitle, EmptyDescription, and an outline Button in EmptyContent. Panel keeps Empty's fill of its flex host and the default button; inline is content-sized with the small button."
             title="Empty state"
         >
             <div className="specimen-grid">
                 <Specimen
-                    detail="panel · 48px medallion · title 15/20 · description 13/18 · medium action"
+                    detail="panel · EmptyMedia icon · default outline action"
                     label="Panel — full"
                     number="E-01"
                     stage="app"
                 >
                     <div style={panelStage}>
-                        <div style={{ width: "440px", height: "320px" }}>
+                        <div style={{ display: "flex", width: "440px", height: "320px" }}>
                             <EmptyState
                                 action={{
                                     icon: "compose",
@@ -56,7 +56,7 @@ export function EmptyStatePage() {
                                 title="No messages yet"
                             />
                         </div>
-                        <DimensionRule label="440 × 320 host · content vertically centered" />
+                        <DimensionRule label="440 × 320 flex host · Empty fills and centers" />
                     </div>
                 </Specimen>
 
@@ -67,17 +67,17 @@ export function EmptyStatePage() {
                     stage="app"
                 >
                     <div style={panelStage}>
-                        <div style={{ width: "440px", height: "320px" }}>
+                        <div style={{ display: "flex", width: "440px", height: "320px" }}>
                             <EmptyState icon="search" size="panel" title="No results found" />
                         </div>
-                        <DimensionRule label="medallion 48 · title only" />
+                        <DimensionRule label="EmptyMedia icon · title only" />
                     </div>
                 </Specimen>
             </div>
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="inline · 40px medallion · title 14/18 · small action"
+                    detail="inline · EmptyMedia icon · small outline action"
                     label="Inline — full"
                     number="E-03"
                     stage="surface"
@@ -90,7 +90,7 @@ export function EmptyStatePage() {
                             size="inline"
                             title="No subchannels"
                         />
-                        <DimensionRule label="content-sized · 24px padding" />
+                        <DimensionRule label="content-sized · Empty’s own padding" />
                     </div>
                 </Specimen>
 
@@ -109,7 +109,7 @@ export function EmptyStatePage() {
                 </Specimen>
             </div>
             <Specimen
-                detail="128px silent MP4 · plays once · thumbhash preview · 14px rounded border · title 24/32"
+                detail="128px silent MP4 in the default EmptyMedia · plays once · thumbhash preview"
                 label="Chief of Staff conversation"
                 number="E-05"
                 stage="surface"

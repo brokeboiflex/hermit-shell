@@ -1,6 +1,8 @@
+import { ExpandIcon, MessageCircleIcon, ShrinkIcon, SparklesIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge } from "../../Badge";
-import { Button } from "../../Button";
+import { Badge } from "../../components/ui/badge";
+import { Spinner } from "../../components/ui/spinner";
+import { Toggle } from "../../components/ui/toggle";
 import { PanelHeader } from "../../PanelHeader";
 import { SurfaceMemberStack, type HappyAgentSurfaceView } from "./surfacePresentation";
 
@@ -45,11 +47,13 @@ export interface HappyAgentSurfaceChatToggle {
  * column every page of the main lane shares, unless the page states its own in
  * `--happy-agent-surface-column` (and how far into it its text starts,
  * `--happy-agent-surface-column-inset`), or `100%` when it is drawn across the
- * whole pane.
+ * whole pane. That inset is the one rule left in happy-agent-surfaces.css,
+ * because the shell restates it beside the window controls.
  *
  * It is the window's shared header band (`PanelHeader`), so it is a chat
  * header's height and the row the window is dragged by. Who made it is
- * secondary text, dropped first when the band is narrow.
+ * secondary text, dropped first when the band is narrow. The band's controls
+ * are stock Toggles, pressed while the page is wide or the chat is open.
  */
 export function HappyAgentSurfaceHeader(props: HappyAgentSurfaceHeaderProps) {
     const creator = props.surface.creator;
@@ -61,53 +65,47 @@ export function HappyAgentSurfaceHeader(props: HappyAgentSurfaceHeaderProps) {
     // is named for the agent rather than as a second chat.
     const agentChat = kind === "chat";
     return (
-        <PanelHeader className="happy-agent-surface-header">
-            <div className="happy-agent-surface-header__lead">
-                <h1 className="happy-agent-surface-header__title">{props.surface.name}</h1>
+        <PanelHeader className="happy-agent-surface-header @container">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+                <h1 className="m-0 min-w-0 truncate text-base font-semibold">
+                    {props.surface.name}
+                </h1>
                 {props.marker ? (
-                    <Badge
-                        className="happy-agent-surface-header__marker"
-                        label={props.marker}
-                        variant="outline"
-                    />
+                    <Badge className="shrink-0" variant="outline">
+                        {props.marker}
+                    </Badge>
                 ) : null}
                 {creator ? (
-                    <>
-                        <span aria-hidden="true" className="happy-agent-surface-header__dot" />
-                        <span className="happy-agent-surface-header__creator">
-                            {credit} {creator.name}
-                        </span>
-                    </>
+                    <span className="min-w-0 shrink-[4] truncate text-xs text-muted-foreground @max-[479px]:hidden">
+                        <span aria-hidden="true">· </span>
+                        {credit} {creator.name}
+                    </span>
                 ) : null}
             </div>
             {props.actions === undefined ? null : (
-                <div className="happy-agent-surface-header__actions">{props.actions}</div>
+                <div className="flex flex-none items-center gap-2">{props.actions}</div>
             )}
             {props.width ? (
-                <Button
+                <Toggle
                     aria-label={props.width.expanded ? "Center the page" : "Use the full width"}
-                    aria-pressed={props.width.expanded}
-                    className="happy-agent-surface-header__width"
                     data-testid="happy-agent-surface-width-toggle"
-                    icon={props.width.expanded ? "width-center" : "width-expand"}
-                    iconOnly
-                    onClick={props.width.onToggle}
-                    size="small"
+                    onPressedChange={props.width.onToggle}
+                    pressed={props.width.expanded}
+                    size="sm"
                     title={props.width.expanded ? "Center the page" : "Use the full width"}
-                    variant="ghost"
-                />
+                >
+                    {props.width.expanded ? <ShrinkIcon /> : <ExpandIcon />}
+                </Toggle>
             ) : null}
             <SurfaceMemberStack members={props.surface.members} />
             {/* At the edge the chat opens from. */}
             {props.chat ? (
-                <Button
-                    aria-pressed={props.chat.open}
-                    className="happy-agent-surface-header__chat"
+                <Toggle
                     data-testid="happy-agent-surface-chat-toggle"
-                    icon={agentChat ? "spark" : "chat"}
-                    onClick={props.chat.onToggle}
-                    size="small"
-                    working={props.chat.working === true}
+                    data-working={props.chat.working === true ? "" : undefined}
+                    onPressedChange={props.chat.onToggle}
+                    pressed={props.chat.open}
+                    size="sm"
                     title={
                         props.chat.open
                             ? "Close the chat"
@@ -115,10 +113,16 @@ export function HappyAgentSurfaceHeader(props: HappyAgentSurfaceHeaderProps) {
                               ? "Open the chat with the agent everyone here shares"
                               : "Open the chat everyone here shares"
                     }
-                    variant="ghost"
                 >
+                    {props.chat.working === true ? (
+                        <Spinner data-icon="inline-start" />
+                    ) : agentChat ? (
+                        <SparklesIcon data-icon="inline-start" />
+                    ) : (
+                        <MessageCircleIcon data-icon="inline-start" />
+                    )}
                     {agentChat ? "Agent" : "Chat"}
-                </Button>
+                </Toggle>
             ) : null}
         </PanelHeader>
     );

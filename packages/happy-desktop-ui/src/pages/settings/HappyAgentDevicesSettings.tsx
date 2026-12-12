@@ -1,14 +1,21 @@
-import { useState } from "react";
+import { LockIcon, MonitorIcon, PlusIcon } from "lucide-react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
+import { Card, CardContent } from "../../components/ui/card";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemFooter,
+    ItemGroup,
+    ItemMedia,
+    ItemSeparator,
+    ItemTitle,
+} from "../../components/ui/item";
 import { EmptyState } from "../../EmptyState";
-import { FormRow } from "../../FormRow";
-import { Icon } from "../../Icon";
-import { IconTile, type IconTileTone } from "../../IconTile";
 import { relativeTime } from "../../relativeTime";
-import { Spinner } from "../../Spinner";
-import type { IoniconName } from "../../vectorIcons/VectorIcon";
 import { systemMonitorBytes } from "../surfaces/systemMonitorFormat";
 import {
     HappyAgentDeviceAddDialog,
@@ -20,7 +27,8 @@ import {
     type HappyAgentDeviceRemoval,
 } from "./HappyAgentDeviceRemoveDialog";
 import { HappyAgentTransfers, type HappyAgentTransfersState } from "./HappyAgentTransfers";
-import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
+import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 
 /** One graphics card, with its own memory when the computer reports it. */
@@ -182,11 +190,13 @@ export interface HappyAgentDevicesSettingsProps {
  * online, what it offers, waking one that is offline, adding one with a code,
  * and removing one.
  *
- * A row keeps one size through every state. The Wake and Remove buttons' places
- * are held while they are not offered, what a computer offers has its lines
- * before it has said, and what waking would do, is doing, or did always takes
- * the same two lines' height at the foot of the row. Add a device is the first
- * row of the group, so it stays where it is when the first computer arrives.
+ * Each list is a stock ItemGroup of Items, ruled by ItemSeparators, in the
+ * section's Card. A row keeps one size through every state: the Wake and
+ * Remove buttons' places are held while they are not offered, what a computer
+ * offers has its lines before it has said, and what waking would do, is doing,
+ * or did always takes two lines' height at the foot of the row. Add a device is
+ * the first row of the group, so it stays where it is when the first computer
+ * arrives.
  */
 export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps) {
     const { devices } = props;
@@ -202,60 +212,70 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
                 <>
                     {devices.self ? (
                         <HappyAgentSettingsSection rows="cards" title="This computer">
-                            <HappyAgentSettingsGroup>
-                                <ul aria-label="This computer" className="happy-agent-computers">
-                                    <SelfRow
-                                        device={devices.self}
-                                        now={props.now}
-                                        unavailable={props.unavailable}
-                                    />
-                                </ul>
-                            </HappyAgentSettingsGroup>
+                            <Card>
+                                <CardContent>
+                                    <ItemGroup aria-label="This computer">
+                                        <SelfRow
+                                            device={devices.self}
+                                            now={props.now}
+                                            unavailable={props.unavailable}
+                                        />
+                                    </ItemGroup>
+                                </CardContent>
+                            </Card>
                         </HappyAgentSettingsSection>
                     ) : null}
                     <HappyAgentSettingsSection rows="cards" title="Linked computers">
                         {linkable || devices.linked.length > 0 ? (
-                            <HappyAgentSettingsGroup>
-                                {/* The first row, as Mobile access adds a phone: it stays put while computers come and go under it. */}
-                                {linkable ? (
-                                    <FormRow
-                                        control={
-                                            <Button
-                                                disabled={props.unavailable !== undefined}
-                                                icon="plus"
-                                                onClick={() => props.onDeviceAddOpen?.()}
-                                                size="small"
-                                                title={props.unavailable}
-                                                variant="primary"
-                                            >
-                                                Add device
-                                            </Button>
-                                        }
-                                        description="Link another of your computers with a one-time code"
-                                        icon={<IconTile ionicon="add-outline" tone="green" />}
-                                        label="Add a device"
-                                    />
-                                ) : null}
-                                {devices.linked.length === 0 ? null : (
-                                    <ul
-                                        aria-label="Linked computers"
-                                        className="happy-agent-computers"
-                                    >
-                                        {devices.linked.map((device) => (
-                                            <LinkedRow
-                                                device={device}
-                                                key={device.id}
-                                                linkable={linkable}
-                                                now={props.now}
-                                                onDeviceRemoveRequest={props.onDeviceRemoveRequest}
-                                                onDeviceWake={props.onDeviceWake}
-                                                onWakeAssist={props.onWakeAssist}
-                                                unavailable={props.unavailable}
-                                            />
+                            <Card>
+                                <CardContent>
+                                    <ItemGroup aria-label="Linked computers">
+                                        {/* The first row, as Mobile access adds a phone: it stays put while computers come and go under it. */}
+                                        {linkable ? (
+                                            <Item role="listitem">
+                                                <ItemMedia variant="icon">
+                                                    <PlusIcon />
+                                                </ItemMedia>
+                                                <ItemContent className="min-w-56">
+                                                    <ItemTitle>Add a device</ItemTitle>
+                                                    <ItemDescription>
+                                                        Link another of your computers with a
+                                                        one-time code
+                                                    </ItemDescription>
+                                                </ItemContent>
+                                                <ItemActions>
+                                                    <Button
+                                                        disabled={props.unavailable !== undefined}
+                                                        icon="plus"
+                                                        onClick={() => props.onDeviceAddOpen?.()}
+                                                        size="small"
+                                                        title={props.unavailable}
+                                                        variant="primary"
+                                                    >
+                                                        Add device
+                                                    </Button>
+                                                </ItemActions>
+                                            </Item>
+                                        ) : null}
+                                        {devices.linked.map((device, index) => (
+                                            <Fragment key={device.id}>
+                                                {linkable || index > 0 ? <ItemSeparator /> : null}
+                                                <LinkedRow
+                                                    device={device}
+                                                    linkable={linkable}
+                                                    now={props.now}
+                                                    onDeviceRemoveRequest={
+                                                        props.onDeviceRemoveRequest
+                                                    }
+                                                    onDeviceWake={props.onDeviceWake}
+                                                    onWakeAssist={props.onWakeAssist}
+                                                    unavailable={props.unavailable}
+                                                />
+                                            </Fragment>
                                         ))}
-                                    </ul>
-                                )}
-                            </HappyAgentSettingsGroup>
+                                    </ItemGroup>
+                                </CardContent>
+                            </Card>
                         ) : null}
                         {devices.linked.length === 0 ? (
                             <EmptyState
@@ -274,10 +294,7 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
             ) : (
                 <HappyAgentSettingsSection rows="cards">
                     {devices.kind === "loading" ? (
-                        <Box className="happy-agent-settings__pending">
-                            <Spinner size={16} />
-                            <span>Reading devices…</span>
-                        </Box>
+                        <HappyAgentSettingsPending label="Reading devices…" />
                     ) : devices.kind === "unsupported" ? (
                         <EmptyState
                             description="The Hermit Agent on this computer can’t link devices yet. Update it to see your computers here and wake one that is asleep."
@@ -337,28 +354,28 @@ function SelfRow(props: {
 }) {
     const { device } = props;
     return (
-        <li className="happy-agent-computer" data-happy-desktop-ui="happy-agent-computer">
-            <Box className="happy-agent-computer__head">
-                <DeviceTile details={device.details} />
-                <DeviceIdentity
-                    device={device}
-                    since={
-                        device.since === undefined
-                            ? undefined
-                            : `Started ${relativeTime(device.since, props.now)}`
-                    }
-                />
-                <Box className="happy-agent-computer__state">
-                    {/* Online is the Happy Agent's word for itself; unreached, it has not said so. */}
-                    {props.unavailable === undefined ? (
-                        <HappyAgentSettingsStatus label="Online" variant="success" />
-                    ) : (
-                        <HappyAgentSettingsStatus label="Unavailable" variant="neutral" />
-                    )}
-                </Box>
-            </Box>
+        <Item data-happy-desktop-ui="happy-agent-computer" role="listitem">
+            <ItemMedia variant="icon">
+                <MonitorIcon />
+            </ItemMedia>
+            <DeviceIdentity
+                device={device}
+                since={
+                    device.since === undefined
+                        ? undefined
+                        : `Started ${relativeTime(device.since, props.now)}`
+                }
+            />
+            <ItemActions>
+                {/* Online is the Happy Agent's word for itself; unreached, it has not said so. */}
+                {props.unavailable === undefined ? (
+                    <HappyAgentSettingsStatus label="Online" variant="success" />
+                ) : (
+                    <HappyAgentSettingsStatus label="Unavailable" variant="neutral" />
+                )}
+            </ItemActions>
             <DeviceOffers details={device.details} />
-        </li>
+        </Item>
     );
 }
 
@@ -385,76 +402,77 @@ function LinkedRow(props: {
             : undefined;
     const waking = wakeText(device, wake);
     return (
-        <li
-            className="happy-agent-computer"
+        <Item
             data-happy-desktop-ui="happy-agent-computer"
             data-online={device.online ? "" : undefined}
+            role="listitem"
         >
-            <Box className="happy-agent-computer__head">
-                <DeviceTile details={device.details} />
-                <DeviceIdentity device={device} since={linkedSince(device, props.now)} />
-                <Box className="happy-agent-computer__state">
-                    <HappyAgentSettingsStatus
-                        label={device.online ? "Online" : "Offline"}
-                        variant={device.online ? "success" : "neutral"}
-                    />
-                    <Box className="happy-agent-computer__actions">
-                        {/* The button's box is held while it is not offered, so the row never resizes. */}
-                        <Box
-                            className="happy-agent-computer__action"
-                            data-shown={wakeOffered ? "true" : "false"}
-                        >
-                            <Button
-                                aria-label={`Wake ${device.name}`}
-                                disabled={!wakeOffered || props.unavailable !== undefined}
-                                icon="zap"
-                                loading={wakeOffered && wake?.status === "pending"}
-                                onClick={() => props.onDeviceWake(device.id)}
-                                size="small"
-                                title={props.unavailable}
-                                variant="secondary"
-                            >
-                                Wake
-                            </Button>
-                        </Box>
-                        {props.linkable ? (
-                            <DeviceRemove
-                                device={device}
-                                onDeviceRemoveRequest={props.onDeviceRemoveRequest}
-                                unavailable={props.unavailable}
-                            />
-                        ) : null}
-                    </Box>
-                </Box>
-            </Box>
-            <DeviceOffers details={device.details} held />
-            <Box className="happy-agent-computer__wake" data-happy-desktop-ui="happy-agent-wake">
-                <span
-                    className="happy-agent-computer__wake-text"
-                    data-tone={waking.problem ? "problem" : undefined}
-                    role="status"
-                    title={waking.text}
-                >
-                    {waking.text}
-                </span>
-                {assist ? (
+            <ItemMedia variant="icon">
+                <MonitorIcon />
+            </ItemMedia>
+            <DeviceIdentity device={device} since={linkedSince(device, props.now)} />
+            <ItemActions>
+                <HappyAgentSettingsStatus
+                    label={device.online ? "Online" : "Offline"}
+                    variant={device.online ? "success" : "neutral"}
+                />
+                {/* The button's box is held while it is not offered, so the row never resizes. */}
+                <span className={wakeOffered ? "flex" : "invisible flex"}>
                     <Button
-                        disabled={asking === "pending"}
-                        onClick={() => {
-                            setAsking("pending");
-                            assist(device.id).then(
-                                () => setAsking("idle"),
-                                () => setAsking("refused"),
-                            );
-                        }}
+                        aria-label={`Wake ${device.name}`}
+                        disabled={!wakeOffered || props.unavailable !== undefined}
+                        icon="zap"
+                        loading={wakeOffered && wake?.status === "pending"}
+                        onClick={() => props.onDeviceWake(device.id)}
                         size="small"
-                        variant="ghost"
+                        title={props.unavailable}
+                        variant="secondary"
                     >
-                        Ask Chief of Staff
+                        Wake
                     </Button>
+                </span>
+                {props.linkable ? (
+                    <DeviceRemove
+                        device={device}
+                        onDeviceRemoveRequest={props.onDeviceRemoveRequest}
+                        unavailable={props.unavailable}
+                    />
                 ) : null}
-            </Box>
-        </li>
+            </ItemActions>
+            <DeviceOffers details={device.details} held />
+            <ItemFooter data-happy-desktop-ui="happy-agent-wake">
+                <div className="flex w-full items-start gap-2">
+                    <p
+                        className={
+                            waking.problem
+                                ? "line-clamp-2 min-h-[2lh] flex-1 text-sm text-destructive"
+                                : "line-clamp-2 min-h-[2lh] flex-1 text-sm text-muted-foreground"
+                        }
+                        data-tone={waking.problem ? "problem" : undefined}
+                        role="status"
+                        title={waking.text}
+                    >
+                        {waking.text}
+                    </p>
+                    {assist ? (
+                        <Button
+                            disabled={asking === "pending"}
+                            onClick={() => {
+                                setAsking("pending");
+                                assist(device.id).then(
+                                    () => setAsking("idle"),
+                                    () => setAsking("refused"),
+                                );
+                            }}
+                            size="small"
+                            variant="ghost"
+                        >
+                            Ask Chief of Staff
+                        </Button>
+                    ) : null}
+                </div>
+            </ItemFooter>
+        </Item>
     );
 }
 
@@ -463,8 +481,8 @@ const SETTINGS_FILE_REASON =
 
 /**
  * Remove, at the row's trailing edge in every row of a list that offers it. A
- * computer that cannot be removed keeps the box: empty, or holding a lock that
- * says why when it comes from the settings file.
+ * computer that cannot be removed keeps the box, a small icon button's square:
+ * empty, or holding a lock that says why when it comes from the settings file.
  */
 function DeviceRemove(props: {
     readonly device: HappyAgentLinkedDevice;
@@ -474,35 +492,29 @@ function DeviceRemove(props: {
     const { device } = props;
     if (device.removable !== true)
         return (
-            <Box
-                className="happy-agent-computer__remove"
+            <span
+                className="flex size-7 items-center justify-center text-muted-foreground"
                 data-happy-desktop-ui="happy-agent-remove"
             >
                 {device.fromSettingsFile ? (
-                    <span
-                        aria-label={SETTINGS_FILE_REASON}
-                        className="happy-agent-computer__fixed"
-                        role="img"
-                        title={SETTINGS_FILE_REASON}
-                    >
-                        <Icon name="lock" size={14} />
+                    <span aria-label={SETTINGS_FILE_REASON} role="img" title={SETTINGS_FILE_REASON}>
+                        <LockIcon className="size-3.5" />
                     </span>
                 ) : null}
-            </Box>
+            </span>
         );
     return (
-        <Box className="happy-agent-computer__remove" data-happy-desktop-ui="happy-agent-remove">
-            <Button
-                aria-label={`Remove ${device.name}`}
-                disabled={props.unavailable !== undefined}
-                icon="trash"
-                iconOnly
-                onClick={() => props.onDeviceRemoveRequest?.(device.id)}
-                size="small"
-                title={props.unavailable ?? "Remove"}
-                variant="ghost"
-            />
-        </Box>
+        <Button
+            aria-label={`Remove ${device.name}`}
+            data-happy-desktop-ui="happy-agent-remove"
+            disabled={props.unavailable !== undefined}
+            icon="trash"
+            iconOnly
+            onClick={() => props.onDeviceRemoveRequest?.(device.id)}
+            size="small"
+            title={props.unavailable ?? "Remove"}
+            variant="ghost"
+        />
     );
 }
 
@@ -512,28 +524,6 @@ const PLATFORM_LABELS: Record<string, string> = {
     linux: "Linux computer",
 };
 
-const PLATFORM_GLYPHS: Record<string, IoniconName> = {
-    darwin: "logo-apple",
-    win32: "logo-windows",
-    linux: "logo-tux",
-};
-
-const PLATFORM_TONES: Record<string, IconTileTone> = {
-    darwin: "gray",
-    win32: "blue",
-    linux: "orange",
-};
-
-function DeviceTile(props: { readonly details: HappyAgentDeviceDetails | undefined }) {
-    const platform = props.details?.platform ?? "";
-    return (
-        <IconTile
-            ionicon={PLATFORM_GLYPHS[platform] ?? "desktop-outline"}
-            tone={PLATFORM_TONES[platform] ?? "gray"}
-        />
-    );
-}
-
 /** The name, the kind of machine, and since when it has been in its state. */
 function DeviceIdentity(props: {
     readonly device: HappyAgentDevice;
@@ -541,31 +531,21 @@ function DeviceIdentity(props: {
 }) {
     const { details } = props.device;
     return (
-        <Box className="happy-agent-computer__identity">
-            <span
-                className="happy-agent-computer__name"
+        <ItemContent className="min-w-56">
+            <ItemTitle
+                className="max-w-full"
                 data-happy-desktop-ui="happy-agent-computer-name"
                 title={props.device.name}
             >
-                {props.device.name}
-            </span>
-            {details ? (
-                <span className="happy-agent-computer__kind">
-                    <span className="happy-agent-computer__kind-label">
-                        {PLATFORM_LABELS[details.platform] ?? "Computer"}
-                        {" · "}
-                    </span>
-                    <span className="happy-agent-computer__hostname" title={details.hostname}>
-                        {details.hostname}
-                    </span>
-                </span>
-            ) : (
-                <span className="happy-agent-computer__kind">Hasn’t shared its details yet</span>
-            )}
-            {props.since === undefined ? null : (
-                <span className="happy-agent-computer__since">{props.since}</span>
-            )}
-        </Box>
+                <span className="truncate">{props.device.name}</span>
+            </ItemTitle>
+            <ItemDescription title={details ? details.hostname : undefined}>
+                {details
+                    ? `${PLATFORM_LABELS[details.platform] ?? "Computer"} · ${details.hostname}`
+                    : "Hasn’t shared its details yet"}
+            </ItemDescription>
+            {props.since === undefined ? null : <ItemDescription>{props.since}</ItemDescription>}
+        </ItemContent>
     );
 }
 
@@ -608,82 +588,78 @@ function comfyuiText(comfyui: HappyAgentDeviceComfyui): string {
     return `Can generate images with ComfyUI ${comfyui.version} · ${models}`;
 }
 
+/** One line of what a computer offers: its name in the muted column, then the value. */
+function Offer(props: { readonly label: string; readonly children: ReactNode }) {
+    return (
+        <>
+            <dt className="text-muted-foreground">{props.label}</dt>
+            <dd className="flex min-w-0 flex-col [overflow-wrap:anywhere]">{props.children}</dd>
+        </>
+    );
+}
+
 /**
- * What the computer offers, in the words a person would use for it. `held`
- * keeps the lines of a computer that has not said yet: one that was just
- * linked says a moment later, and its row is already the size it will be.
+ * What the computer offers, in the words a person would use for it, at the
+ * row's foot. `held` keeps the lines of a computer that has not said yet: one
+ * that was just linked says a moment later, and its row is already the size it
+ * will be.
  */
 function DeviceOffers(props: {
     readonly details: HappyAgentDeviceDetails | undefined;
     readonly held?: boolean;
 }) {
     const { details } = props;
-    if (!details)
-        return props.held ? (
-            <dl className="happy-agent-computer__offers">
-                {UNSHARED.map((label) => (
-                    <Box className="happy-agent-computer__offer" key={label}>
-                        <dt>{label}</dt>
-                        <dd>
-                            <span
-                                aria-label="Not shared yet"
-                                className="happy-agent-computer__none"
-                            >
+    if (!details && !props.held) return null;
+    return (
+        <ItemFooter>
+            <dl className="grid w-full grid-cols-[5rem_1fr] gap-x-3 gap-y-0.5 text-sm">
+                {!details ? (
+                    UNSHARED.map((label) => (
+                        <Offer key={label} label={label}>
+                            <span aria-label="Not shared yet" className="text-muted-foreground">
                                 —
                             </span>
-                        </dd>
-                    </Box>
-                ))}
-            </dl>
-        ) : null;
-    return (
-        <dl className="happy-agent-computer__offers">
-            <Box className="happy-agent-computer__offer">
-                <dt>Processor</dt>
-                <dd>
-                    <span>
-                        {details.processor.model} · {details.processor.cores}{" "}
-                        {details.processor.cores === 1 ? "core" : "cores"}
-                    </span>
-                </dd>
-            </Box>
-            <Box className="happy-agent-computer__offer">
-                <dt>Memory</dt>
-                <dd>
-                    <span>{systemMonitorBytes(details.memoryBytes)}</span>
-                </dd>
-            </Box>
-            {/* Always a line: a computer reports its cards a moment after it is first read. */}
-            <Box className="happy-agent-computer__offer">
-                <dt>Graphics</dt>
-                <dd>
-                    {details.graphics.length === 0 ? (
-                        <span className="happy-agent-computer__none">None reported</span>
-                    ) : (
-                        details.graphics.map((card, index) => (
-                            // Cards have no identity of their own and two can share a name.
-                            <span key={index}>
-                                {card.name}
-                                {card.memoryBytes === undefined
-                                    ? ""
-                                    : ` · ${systemMonitorBytes(card.memoryBytes)}`}
+                        </Offer>
+                    ))
+                ) : (
+                    <>
+                        <Offer label="Processor">
+                            <span>
+                                {details.processor.model} · {details.processor.cores}{" "}
+                                {details.processor.cores === 1 ? "core" : "cores"}
                             </span>
-                        ))
-                    )}
-                </dd>
-            </Box>
-            {/* Always a line: ComfyUI comes and goes with the computer, and its row keeps its size. */}
-            <Box className="happy-agent-computer__offer">
-                <dt>Images</dt>
-                <dd>
-                    {details.comfyui === undefined ? (
-                        <span className="happy-agent-computer__none">Not available</span>
-                    ) : (
-                        <span>{comfyuiText(details.comfyui)}</span>
-                    )}
-                </dd>
-            </Box>
-        </dl>
+                        </Offer>
+                        <Offer label="Memory">
+                            <span>{systemMonitorBytes(details.memoryBytes)}</span>
+                        </Offer>
+                        {/* Always a line: a computer reports its cards a moment after it is first read. */}
+                        <Offer label="Graphics">
+                            {details.graphics.length === 0 ? (
+                                <span className="text-muted-foreground">None reported</span>
+                            ) : (
+                                details.graphics.map((card, index) => (
+                                    // Cards have no identity of their own and two can share a name.
+                                    <span key={index}>
+                                        {card.name}
+                                        {card.memoryBytes === undefined
+                                            ? ""
+                                            : ` · ${systemMonitorBytes(card.memoryBytes)}`}
+                                    </span>
+                                ))
+                            )}
+                        </Offer>
+                        {/* Always a line: ComfyUI comes and goes with the computer, and its row keeps its size. */}
+                        <Offer label="Images">
+                            {details.comfyui === undefined ? (
+                                <span className="text-muted-foreground">Not available</span>
+                            ) : (
+                                <span>{comfyuiText(details.comfyui)}</span>
+                            )}
+                        </Offer>
+                    </>
+                )}
+            </dl>
+        </ItemFooter>
     );
 }
 

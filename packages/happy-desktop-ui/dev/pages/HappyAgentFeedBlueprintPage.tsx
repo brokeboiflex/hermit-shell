@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button } from "../../src/Button";
+import { Button } from "../../src/components/ui/button";
 import type {
     HappyAgentFeedActor,
     HappyAgentFeedCluster,
@@ -325,7 +325,7 @@ function LiveFeed() {
     return (
         <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
             <div style={{ display: "flex", gap: 8, padding: 8 }}>
-                <Button onClick={fold} size="small" variant="secondary">
+                <Button onClick={fold} size="sm" variant="outline">
                     Fold a change into an entry
                 </Button>
             </div>

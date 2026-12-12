@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type AssistantMarkName } from "./AssistantMark";
+import { Badge } from "./components/ui/badge";
 import {
     desktopMobileSetupPage,
     MobileAppCopy,
@@ -15,6 +15,7 @@ import {
     SetupAssistants,
     type SetupAssistantAction,
     type SetupAssistantEntry,
+    type SetupAssistantMark,
     type SetupAssistantsAside,
 } from "./SetupAssistants";
 import { SetupPage, type SetupPageProgress, type SetupPageStatus } from "./SetupPage";
@@ -287,7 +288,7 @@ const ASSISTANTS: Record<
     LocalOnboardingAssistantId,
     {
         command: string;
-        mark: AssistantMarkName;
+        mark: Exclude<SetupAssistantMark, "custom">;
         name: string;
         /** What the vendor's own install page says to run, when the machine has not got it. */
         install: Record<LocalOnboardingInstallShell, string>;
@@ -719,7 +720,6 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                               },
                           }
                         : {})}
-                    className="happy-local-onboarding__machine-setup"
                     {...(machineSetup.copy ? { copy: machineSetup.copy } : {})}
                     data-testid="local-onboarding-screen"
                     // Subscriptions is a choice, not a report: no picture, and the
@@ -769,9 +769,13 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                 scene="owl"
                 title="Hermit Agent is running"
             >
-                <div className="happy-local-onboarding__facts">
-                    {view.version ? <span>Hermit Agent {view.version}</span> : null}
-                    {view.nodeVersion ? <span>Node {view.nodeVersion}</span> : null}
+                <div className="flex flex-wrap gap-2">
+                    {view.version ? (
+                        <Badge variant="secondary">Hermit Agent {view.version}</Badge>
+                    ) : null}
+                    {view.nodeVersion ? (
+                        <Badge variant="secondary">Node {view.nodeVersion}</Badge>
+                    ) : null}
                 </div>
             </SetupPage>
         );
@@ -822,7 +826,6 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                     label: "Link Mobile App",
                     onSelect: props.onHappyMobileConnect,
                 }}
-                className="happy-local-onboarding__mobile"
                 copy={<MobileAppCopy />}
                 data-testid="local-onboarding-screen"
                 scene="alien-monster"
@@ -836,10 +839,10 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
         return (
             <SetupPage
                 {...frame}
-                className="happy-local-onboarding__mobile happy-local-onboarding__mobile-options"
                 copy={desktopMobilePairingOptionsCopy(props.happyMobilePairingOptions)}
                 data-testid="local-onboarding-screen"
                 placement="centered"
+                size="wide"
                 {...(props.happyMobilePairingOptions.completed
                     ? { action: { label: "Continue", onSelect: props.onHappyMobileConnect } }
                     : { secondary: skipMobile })}
@@ -885,7 +888,6 @@ export function LocalOnboardingScreen(props: LocalOnboardingScreenProps) {
                                   ? `Update to ${view.update.version}`
                                   : "Update Hermit Agent",
                               onSelect: props.onAgentUpdate,
-                              width: 280,
                           },
                           ...(view.updateError ? { status: { label: view.updateError } } : {}),
                       }

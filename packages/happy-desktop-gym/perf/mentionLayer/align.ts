@@ -129,7 +129,7 @@ async function capture(page: Page, mode: "textarea" | "layer"): Promise<Buffer> 
         document.querySelector("[data-mention-bench]")!.setAttribute("data-align", value);
     }, mode);
     await frames(page);
-    const box = await page.locator(".happy-composer__textarea-scroll").boundingBox();
+    const box = await page.locator('[data-happy-desktop-ui="composer-input"]').boundingBox();
     return await page.screenshot({ clip: box! });
 }
 
@@ -157,7 +157,7 @@ for (const scheme of ["light", "dark"] as const)
                 await textarea.evaluate((textarea: HTMLTextAreaElement, where) => {
                     // The scroller is the textarea itself, or the wrapper the mention layer shares.
                     const element =
-                        textarea.closest(".happy-composer__mention-scroller") ?? textarea;
+                        textarea.closest('[data-happy-desktop-ui="composer-input"]') ?? textarea;
                     const max = element.scrollHeight - element.clientHeight;
                     // An offset that is no multiple of the line height, so a line is cut.
                     element.scrollTop =

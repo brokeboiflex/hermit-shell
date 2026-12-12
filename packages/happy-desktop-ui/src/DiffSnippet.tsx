@@ -1,8 +1,16 @@
+import { type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import { partitionComponentProps } from "./componentProps";
-import { type CSSProperties, type HTMLAttributes } from "react";
-import { CodeBlock } from "./CodeBlock";
+import { Badge } from "./components/ui/badge";
+import {
+    CodeBlock,
+    CodeBlockContent,
+    CodeBlockHeader,
+    CodeBlockLine,
+    CodeBlockTitle,
+} from "./components/ui/code-block";
 import { compactCount, changeCountLabel } from "./countText";
-import { ScrollArea } from "./Scrollbar";
+import { FileTreeFamilyIcon, fileTreeFamily } from "./FileTree";
+import { useHighlightedCode } from "./hooks/use-highlighted-code";
 export type DiffLineKind = "add" | "del" | "context" | "meta";
 export type DiffLine = {
     kind: DiffLineKind;
@@ -41,16 +49,56 @@ export type DiffSnippetProps = Omit<HTMLAttributes<HTMLDivElement>, "style"> & {
               /**
                * A created file has nothing to differ from, so it is read as a
                * file: numbered and syntax-highlighted like any other source,
-               * with no +/− gutter and no added tint on every line.
+               * with no +/− markers and no added tint on every line.
                */
               source: DiffSnippetSource;
           }
     );
-function gutterGlyph(kind: DiffLineKind) {
-    if (kind === "add") return "+";
-    if (kind === "del") return "−";
-    return "";
+
+const LINE_VARIANT = {
+    add: "added",
+    del: "removed",
+    context: "default",
+    meta: "highlighted",
+} as const;
+
+/**
+ * The highlighting language a name asks for: its extension, which the stock
+ * highlighter resolves itself (`ts`, `tsx`, `md`, `py`, `yml`, …) and answers
+ * with plain lines when it has no grammar for it.
+ */
+function languageOf(name: string | undefined): string {
+    if (name === undefined) return "";
+    const base = name.slice(name.lastIndexOf("/") + 1);
+    const dot = base.lastIndexOf(".");
+    return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
 }
+
+/**
+ * The runs of a diff that share one numbered column. A hunk header has no line
+ * number of its own, so it stands as its own run between the hunks it divides.
+ */
+function lineRuns(lines: readonly DiffLine[]): { line: DiffLine; index: number }[][] {
+    const runs: { line: DiffLine; index: number }[][] = [];
+    lines.forEach((line, index) => {
+        const last = runs.at(-1);
+        const meta = line.kind === "meta";
+        if (last !== undefined && !meta && last[0]?.line.kind !== "meta")
+            last.push({ line, index });
+        else runs.push([{ line, index }]);
+    });
+    return runs;
+}
+
+/**
+ * DiffSnippet — a change shown inline, as shadcn's stock CodeBlock draws
+ * a diff: a header naming the file (its family glyph, a New badge and the line
+ * totals), then the lines, each `added`, `removed` or plain, highlighted by the
+ * stock `useHighlightedCode`. Lines keep the numbers they were given — an
+ * addition and a removal number from different sides of the file, so the
+ * gutter is set line by line rather than counted — and a hunk header is a
+ * highlighted line between the hunks it divides.
+ */
 export function DiffSnippet(props: DiffSnippetProps) {
     const [local, rest] = partitionComponentProps(props, [
         "className",
@@ -63,125 +111,142 @@ export function DiffSnippet(props: DiffSnippetProps) {
         "wrap",
     ]);
     const lines = local.lines ?? [];
-    const numbered = () => lines.some((line) => line.number !== undefined);
+    const numbered = lines.some((line) => line.number !== undefined);
+    const code = local.source
+        ? local.source.text
+        : lines
+              .filter((line) => line.kind !== "meta")
+              .map((line) => line.text)
+              .join("\n");
+    const tokens = useHighlightedCode(
+        code,
+        local.source
+            ? (local.source.lang ?? languageOf(local.source.name))
+            : languageOf(local.file),
+    );
+    const stats =
+        local.stats && (local.stats.added || local.stats.removed) ? local.stats : undefined;
+    // Each line's highlighted tokens; a hunk header is not code and keeps its text.
+    const lineTokens: ReactNode[] = [];
+    let codeLine = 0;
+    for (const line of lines) {
+        if (line.kind === "meta") lineTokens.push(line.text);
+        else lineTokens.push(tokens[codeLine++] ?? line.text);
+    }
     return (
-        <div
+        <CodeBlock
             {...rest}
-            className={["happy-diff-snippet", local.className].filter(Boolean).join(" ")}
-            data-numbered={numbered() ? "" : undefined}
+            className={local.className}
             data-happy-desktop-ui="diff-snippet"
-            data-wrap={local.wrap ? "" : undefined}
+            size="sm"
             style={local.style}
         >
-            {local.file !== undefined || local.stats !== undefined || local.created ? (
-                <div
-                    className="happy-diff-snippet__header"
-                    data-happy-desktop-ui="diff-snippet-header"
-                >
+            {local.file !== undefined || stats !== undefined || local.created ? (
+                <CodeBlockHeader data-happy-desktop-ui="diff-snippet-header">
                     {local.file !== undefined ? (
-                        <span
-                            className="happy-diff-snippet__file"
-                            data-happy-desktop-ui="diff-snippet-file"
-                        >
+                        <CodeBlockTitle data-happy-desktop-ui="diff-snippet-file">
+                            <FileTreeFamilyIcon
+                                family={fileTreeFamily({
+                                    kind: "file",
+                                    name: local.file.slice(local.file.lastIndexOf("/") + 1),
+                                })}
+                            />
                             {local.file}
-                        </span>
+                        </CodeBlockTitle>
                     ) : null}
                     {local.created ? (
-                        <span
-                            className="happy-diff-snippet__tag"
-                            data-happy-desktop-ui="diff-snippet-tag"
-                        >
+                        <Badge data-happy-desktop-ui="diff-snippet-tag" variant="secondary">
                             New
-                        </span>
+                        </Badge>
                     ) : null}
                     {/* A side that changed nothing is left unsaid: "+0" is a
                         number the reader has to read before learning there was
-                        nothing to learn, and a diff with neither side shows no
-                        stats cluster at all. */}
-                    {local.stats && (local.stats.added || local.stats.removed)
-                        ? ((stats) => (
-                              <span
-                                  className="happy-diff-snippet__stats"
-                                  data-happy-desktop-ui="diff-snippet-stats"
-                              >
-                                  {stats.added ? (
-                                      <span
-                                          aria-hidden="true"
-                                          className="happy-diff-snippet__added"
-                                          data-happy-desktop-ui="diff-snippet-added"
-                                      >
-                                          +{compactCount(stats.added)}
-                                      </span>
-                                  ) : null}
-                                  {stats.removed ? (
-                                      <span
-                                          aria-hidden="true"
-                                          className="happy-diff-snippet__removed"
-                                          data-happy-desktop-ui="diff-snippet-removed"
-                                      >
-                                          &minus;{compactCount(stats.removed)}
-                                      </span>
-                                  ) : null}
-                                  <span className="happy-visually-hidden">
-                                      {changeCountLabel(stats.added ?? 0, stats.removed ?? 0)}
-                                  </span>
-                              </span>
-                          ))(local.stats)
-                        : null}
-                </div>
+                        nothing to learn. */}
+                    {stats ? (
+                        <span
+                            className="ms-auto flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums"
+                            data-happy-desktop-ui="diff-snippet-stats"
+                        >
+                            {stats.added ? (
+                                <span
+                                    aria-hidden="true"
+                                    className="text-(--git-added-text)"
+                                    data-happy-desktop-ui="diff-snippet-added"
+                                >
+                                    +{compactCount(stats.added)}
+                                </span>
+                            ) : null}
+                            {stats.removed ? (
+                                <span
+                                    aria-hidden="true"
+                                    className="text-(--git-removed-text)"
+                                    data-happy-desktop-ui="diff-snippet-removed"
+                                >
+                                    &minus;{compactCount(stats.removed)}
+                                </span>
+                            ) : null}
+                            <span className="sr-only">
+                                {changeCountLabel(stats.added ?? 0, stats.removed ?? 0)}
+                            </span>
+                        </span>
+                    ) : null}
+                </CodeBlockHeader>
             ) : null}
             {local.source !== undefined ? (
-                <CodeBlock
-                    className="happy-diff-snippet__source"
-                    lineNumbers
-                    name={local.source.name}
-                    text={local.source.text}
-                    {...(local.source.lang === undefined ? {} : { lang: local.source.lang })}
-                    {...(local.wrap ? { wrap: true } : {})}
-                />
-            ) : (
-                <ScrollArea
-                    axes="horizontal"
-                    className="happy-diff-snippet__scroll"
-                    data-happy-desktop-ui="diff-snippet-scroll"
-                    viewportClassName="happy-diff-snippet__scroll-viewport"
-                >
-                    <div
-                        className="happy-diff-snippet__code"
-                        data-happy-desktop-ui="diff-snippet-code"
-                    >
-                        {lines.map((line, index) => (
-                            <div
-                                className="happy-diff-snippet__line"
-                                key={`${line.kind}-${line.number ?? ""}-${index}`}
-                                data-kind={line.kind}
+                <CodeBlockContent lineNumbers wrap={local.wrap}>
+                    {tokens.map((token, index) => (
+                        <CodeBlockLine key={index}>{token}</CodeBlockLine>
+                    ))}
+                </CodeBlockContent>
+            ) : numbered ? (
+                lineRuns(lines).map((run, runIndex) =>
+                    run[0]?.line.kind === "meta" ? (
+                        <CodeBlockContent key={runIndex} wrap={local.wrap}>
+                            <CodeBlockLine
                                 data-happy-desktop-ui="diff-snippet-line"
+                                data-kind="meta"
+                                variant="highlighted"
                             >
-                                {numbered() ? (
-                                    <span
-                                        className="happy-diff-snippet__number"
-                                        data-happy-desktop-ui="diff-snippet-number"
-                                    >
-                                        {line.number}
-                                    </span>
-                                ) : null}
-                                <span
-                                    className="happy-diff-snippet__gutter"
-                                    data-happy-desktop-ui="diff-snippet-gutter"
+                                {run[0].line.text}
+                            </CodeBlockLine>
+                        </CodeBlockContent>
+                    ) : (
+                        <CodeBlockContent key={runIndex} lineNumbers wrap={local.wrap}>
+                            {run.map(({ line, index }) => (
+                                <CodeBlockLine
+                                    data-happy-desktop-ui="diff-snippet-line"
+                                    data-kind={line.kind}
+                                    key={index}
+                                    // The gutter's counter, set to the line's own
+                                    // number the way `startLine` sets a block's
+                                    // first one.
+                                    style={
+                                        line.number === undefined
+                                            ? undefined
+                                            : { counterSet: `line ${String(line.number)}` }
+                                    }
+                                    variant={LINE_VARIANT[line.kind]}
                                 >
-                                    {gutterGlyph(line.kind)}
-                                </span>
-                                <span
-                                    className="happy-diff-snippet__text"
-                                    data-happy-desktop-ui="diff-snippet-text"
-                                >
-                                    {line.text}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                </ScrollArea>
+                                    {lineTokens[index]}
+                                </CodeBlockLine>
+                            ))}
+                        </CodeBlockContent>
+                    ),
+                )
+            ) : (
+                <CodeBlockContent wrap={local.wrap}>
+                    {lines.map((line, index) => (
+                        <CodeBlockLine
+                            data-happy-desktop-ui="diff-snippet-line"
+                            data-kind={line.kind}
+                            key={index}
+                            variant={LINE_VARIANT[line.kind]}
+                        >
+                            {lineTokens[index]}
+                        </CodeBlockLine>
+                    ))}
+                </CodeBlockContent>
             )}
-        </div>
+        </CodeBlock>
     );
 }

@@ -1,6 +1,7 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties } from "react";
 import { mermaidDiagramRender } from "./mermaidDiagramRender";
+import { cn } from "./lib/utils";
 import { ScrollArea } from "./Scrollbar";
 import { safeSvgElementCreate } from "./safeSvg";
 
@@ -29,6 +30,10 @@ const SHADOW_STYLE = `
  * roles inherit through explicit bridge variables, so the vector tree follows
  * appearance changes without being rerendered. The source remains visible if
  * the fence is incomplete, invalid, or over budget.
+ *
+ * The frame is the typography page's code well: a bordered, rounded box on
+ * `bg-muted`. The diagram's own colours are bridged to the shadcn tokens, so
+ * a palette change repaints it without a rerender.
  */
 export function MermaidDiagram(props: MermaidDiagramProps) {
     const [local] = partitionComponentProps(props, [
@@ -73,31 +78,31 @@ export function MermaidDiagram(props: MermaidDiagramProps) {
     };
     return (
         <div
-            className={[
-                "happy-mermaid-diagram",
-                `happy-mermaid-diagram--${variant}`,
+            className={cn(
+                "happy-mermaid-diagram group/mermaid flex w-fit max-w-full min-w-0 items-start justify-center overflow-hidden rounded-lg border bg-muted",
                 local.className,
-            ]
-                .filter(Boolean)
-                .join(" ")}
+            )}
             data-happy-desktop-ui="mermaid-diagram"
             data-render-state="source"
             data-renderer="beautiful-mermaid"
             data-testid={local["data-testid"]}
+            data-variant={variant}
             style={local.style}
         >
             <ScrollArea
                 axes="both"
-                className="happy-mermaid-diagram__fallback"
-                viewportClassName="happy-mermaid-diagram__fallback-viewport"
+                className="max-w-full min-w-0 flex-[1_1_auto] min-h-0 group-data-[render-state=ready]/mermaid:hidden"
+                viewportClassName="overflow-auto"
             >
-                <pre aria-label="Mermaid source" className="happy-mermaid-diagram__source">
-                    <code>{local.source}</code>
+                <pre aria-label="Mermaid source" className="m-0 min-w-full">
+                    <code className="block w-fit min-w-full p-4 font-mono text-[13px] leading-5 whitespace-pre text-foreground">
+                        {local.source}
+                    </code>
                 </pre>
             </ScrollArea>
             <div
                 aria-label={label}
-                className="happy-mermaid-diagram__canvas"
+                className="hidden h-auto max-w-full flex-none group-data-[render-state=ready]/mermaid:block [--happy-mermaid-accent:var(--primary)] [--happy-mermaid-background:var(--muted)] [--happy-mermaid-border:var(--border)] [--happy-mermaid-line:var(--muted-foreground)] [--happy-mermaid-muted:var(--muted-foreground)] [--happy-mermaid-surface:var(--card)] [--happy-mermaid-text:var(--foreground)]"
                 ref={mount}
                 role="img"
             />

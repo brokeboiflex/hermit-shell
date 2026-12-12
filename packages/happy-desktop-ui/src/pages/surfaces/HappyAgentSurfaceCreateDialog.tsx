@@ -1,9 +1,24 @@
-import { useRef, useState, type CSSProperties } from "react";
-import { Button } from "../../Button";
-import { Icon, type IconName } from "../../Icon";
-import { Modal } from "../../Modal";
-import { ModalOverlay } from "../../ModalOverlay";
-import { TextField } from "../../TextField";
+import { ImageIcon } from "lucide-react";
+import { useId, useRef, useState, type CSSProperties } from "react";
+import { Button } from "../../components/ui/button";
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "../../components/ui/dialog";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+    FieldTitle,
+} from "../../components/ui/field";
+import { Input } from "../../components/ui/input";
 
 /** The pictures the daemon accepts, and how large one may be. */
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -39,18 +54,15 @@ export interface HappyAgentSurfaceCreateInput {
     readonly image?: File;
 }
 
-/** Each kind's title, glyph, and the example its name field suggests. */
+/** Each kind's title and the example its name field suggests. */
 const KINDS = {
-    todo: { title: "New todo list", icon: "tasks", placeholder: "Groceries" },
-    document: { title: "New document", icon: "doc", placeholder: "House rules" },
-    calendar: { title: "New calendar", icon: "calendar", placeholder: "Team" },
-    vault: { title: "New vault", icon: "vault", placeholder: "Studio" },
-    system_monitor: { title: "New system monitor", icon: "pulse", placeholder: "System Monitor" },
-    chat: { title: "New chat", icon: "users", placeholder: "Family" },
-} as const satisfies Record<
-    HappyAgentSurfaceCreateKind,
-    { title: string; icon: IconName; placeholder: string }
->;
+    todo: { title: "New todo list", placeholder: "Groceries" },
+    document: { title: "New document", placeholder: "House rules" },
+    calendar: { title: "New calendar", placeholder: "Team" },
+    vault: { title: "New vault", placeholder: "Studio" },
+    system_monitor: { title: "New system monitor", placeholder: "System Monitor" },
+    chat: { title: "New chat", placeholder: "Family" },
+} as const satisfies Record<HappyAgentSurfaceCreateKind, { title: string; placeholder: string }>;
 
 export type HappyAgentSurfaceCreateDialogProps = {
     kind: HappyAgentSurfaceCreateKind;
@@ -84,6 +96,7 @@ export function HappyAgentSurfaceCreateDialog(props: HappyAgentSurfaceCreateDial
     const [picture, setPicture] = useState<Picture>();
     const [pictureError, setPictureError] = useState<string>();
     const fileInput = useRef<HTMLInputElement>(null);
+    const nameId = useId();
     const ready = name.trim().length > 0;
     const submit = () => {
         if (!ready) return;
@@ -137,86 +150,79 @@ export function HappyAgentSurfaceCreateDialog(props: HappyAgentSurfaceCreateDial
             }, unreadable);
     };
     return (
-        <ModalOverlay onDismiss={props.onClose}>
-            <Modal
+        <Dialog
+            onOpenChange={(open) => {
+                if (!open) props.onClose();
+            }}
+            open
+        >
+            <DialogContent
                 className={props.className}
+                data-happy-desktop-ui="happy-agent-surface-create-dialog"
                 data-testid={props["data-testid"]}
-                footer={
-                    <>
-                        <Button onClick={props.onClose} variant="ghost">
-                            Cancel
-                        </Button>
-                        <Button
-                            data-testid="happy-agent-surface-create-submit"
-                            disabled={!ready}
-                            onClick={submit}
-                            variant="primary"
-                        >
-                            Create
-                        </Button>
-                    </>
-                }
-                icon={KINDS[props.kind].icon}
-                onClose={props.onClose}
-                size="medium"
                 style={props.style}
-                title={KINDS[props.kind].title}
             >
-                <div
-                    className="happy-agent-surface-create-dialog"
-                    data-happy-desktop-ui="happy-agent-surface-create-dialog"
-                >
-                    <TextField
-                        autoFocus
-                        data-testid="happy-agent-surface-create-name"
-                        fullWidth
-                        label="Name"
-                        onSubmit={submit}
-                        onValueChange={setName}
-                        placeholder={KINDS[props.kind].placeholder}
-                        value={name}
-                    />
-                    <div className="happy-agent-surface-create-dialog__picture">
+                <DialogHeader>
+                    <DialogTitle>{KINDS[props.kind].title}</DialogTitle>
+                </DialogHeader>
+                <FieldGroup>
+                    <Field>
+                        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+                        <Input
+                            autoFocus
+                            data-testid="happy-agent-surface-create-name"
+                            id={nameId}
+                            onChange={(event) => setName(event.currentTarget.value)}
+                            onKeyDown={(event) => {
+                                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                                event.preventDefault();
+                                submit();
+                            }}
+                            placeholder={KINDS[props.kind].placeholder}
+                            value={name}
+                        />
+                    </Field>
+                    <Field
+                        data-invalid={pictureError ? "true" : undefined}
+                        orientation="horizontal"
+                    >
                         <span
-                            className="happy-agent-surface-create-dialog__preview"
+                            className="flex size-11 flex-none items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
                             data-happy-desktop-ui="happy-agent-surface-create-dialog-preview"
                         >
                             {picture ? (
-                                <img alt="" draggable={false} src={picture.preview} />
+                                <img
+                                    alt=""
+                                    className="block size-full object-cover"
+                                    draggable={false}
+                                    src={picture.preview}
+                                />
                             ) : (
-                                <Icon name="image" size={20} />
+                                <ImageIcon />
                             )}
                         </span>
-                        <span className="happy-agent-surface-create-dialog__picture-text">
-                            <span className="happy-agent-surface-create-dialog__picture-label">
-                                Picture
-                            </span>
-                            <span
-                                className="happy-agent-surface-create-dialog__picture-hint"
-                                data-invalid={pictureError ? "" : undefined}
-                            >
-                                {pictureError ?? "Optional, up to 8 MB."}
-                            </span>
-                        </span>
+                        <FieldContent>
+                            <FieldTitle>Picture</FieldTitle>
+                            {pictureError ? (
+                                <FieldError>{pictureError}</FieldError>
+                            ) : (
+                                <FieldDescription>Optional, up to 8 MB.</FieldDescription>
+                            )}
+                        </FieldContent>
                         {picture ? (
-                            <Button
-                                onClick={() => setPicture(undefined)}
-                                size="small"
-                                variant="ghost"
-                            >
+                            <Button onClick={() => setPicture(undefined)} size="sm" variant="ghost">
                                 Remove
                             </Button>
                         ) : null}
                         <Button
                             onClick={() => fileInput.current?.click()}
-                            size="small"
-                            variant="secondary"
+                            size="sm"
+                            variant="outline"
                         >
                             {picture ? "Change…" : "Choose…"}
                         </Button>
                         <input
                             accept={IMAGE_TYPES.join(",")}
-                            className="happy-agent-surface-create-dialog__file"
                             data-testid="happy-agent-surface-create-file"
                             hidden
                             onChange={(event) => {
@@ -226,9 +232,19 @@ export function HappyAgentSurfaceCreateDialog(props: HappyAgentSurfaceCreateDial
                             ref={fileInput}
                             type="file"
                         />
-                    </div>
-                </div>
-            </Modal>
-        </ModalOverlay>
+                    </Field>
+                </FieldGroup>
+                <DialogFooter>
+                    <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+                    <Button
+                        data-testid="happy-agent-surface-create-submit"
+                        disabled={!ready}
+                        onClick={submit}
+                    >
+                        Create
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 }

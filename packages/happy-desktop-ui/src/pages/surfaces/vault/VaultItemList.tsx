@@ -6,16 +6,24 @@ import {
     type HappyAgentVaultItem,
     type HappyAgentVaultItemId,
 } from "happy-desktop-state";
-import { Badge } from "../../../Badge";
-import { Button } from "../../../Button";
+import { Badge } from "../../../components/ui/badge";
+import { Button } from "../../../components/ui/button";
+import { Card, CardContent } from "../../../components/ui/card";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemMedia,
+    ItemTitle,
+} from "../../../components/ui/item";
 import type { LocalTimeZone } from "../../../localTime";
 import { ScrollArea } from "../../../Scrollbar";
 import { VaultItemTile, vaultParentPath, vaultSizeText, vaultTimeText } from "./vaultPresentation";
 
 /**
- * One row of the card, as the feed's: a 36px tile, the name, and a line
- * under it. The list lays the rows out by this one height, so it changes with
- * `.happy-vault-card-row` in happy-agent-vault.css.
+ * One row of the card: a stock Item with a 36px tile, the name, and a line
+ * under it. The list lays the rows out by this one height.
  */
 const ROW_HEIGHT = 64;
 
@@ -137,21 +145,23 @@ export function VaultItemList(props: VaultItemListProps) {
         virtualizer.scrollToIndex(next, { align: "auto" });
     };
     const optionId = (itemId: HappyAgentVaultItemId) => `${baseId}-${itemId}`;
-    const last = props.items.length - 1;
-    const row = (entry: HappyAgentVaultItem, index: number): ReactNode => {
+    const row = (entry: HappyAgentVaultItem, start: number, size: number): ReactNode => {
         const name = happyAgentVaultNameShown(entry.name);
         const thumbnail = props.thumbnailOf?.(entry);
+        const selected = entry.id === props.selectedId;
         return (
             // The listbox owns focus and keys through aria-activedescendant; a
             // focusable option would take focus on click and strand the keys.
+            // Positioned rather than flowed: a virtualized row sits at its own
+            // computed offset in a column of thousands, and only the drawn rows
+            // exist, so no flex flow can place them. A drop target is marked by
+            // a ring inside its own box, which moves nothing.
             // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
             <div
-                aria-selected={entry.id === props.selectedId}
-                className="happy-vault-card-row"
-                data-first={index === 0 ? "" : undefined}
+                aria-selected={selected}
+                className="absolute top-0 left-0 flex w-full min-w-0 cursor-pointer rounded-lg select-none hover:bg-muted/50 aria-selected:bg-muted data-[vault-drop-over]:bg-muted data-[vault-drop-over]:ring-2 data-[vault-drop-over]:ring-ring data-[vault-drop-over]:ring-inset"
                 data-happy-desktop-ui={mode.kind === "trash" ? "vault-trash-row" : "vault-row"}
-                data-last={index === last ? "" : undefined}
-                data-selected={entry.id === props.selectedId ? "" : undefined}
+                data-selected={selected ? "" : undefined}
                 data-vault-entry={entry.id}
                 // A folder in the Trash cannot be opened, so it takes no drop either.
                 {...(entry.kind === "folder" && mode.kind !== "trash"
@@ -159,6 +169,7 @@ export function VaultItemList(props: VaultItemListProps) {
                     : {})}
                 draggable={mode.kind !== "trash"}
                 id={optionId(entry.id)}
+                key={entry.id}
                 onClick={() => {
                     props.onSelect(entry.id);
                     props.onOpen(entry);
@@ -169,46 +180,56 @@ export function VaultItemList(props: VaultItemListProps) {
                     props.onMenu(entry, event.clientX, event.clientY);
                 }}
                 role="option"
+                style={{
+                    height: `${String(size)}px`,
+                    transform: `translateY(${String(start)}px)`,
+                }}
             >
-                <VaultItemTile item={entry} {...(thumbnail ? { thumbnail } : {})} />
-                <span className="happy-vault-card-row__text">
-                    <span className="happy-vault-card-row__title">
-                        <span className="happy-vault-card-row__name" title={name}>
-                            {name}
-                        </span>
-                        {entry.kind === "folder" && entry.role === "skills" ? (
-                            <Badge
-                                className="happy-vault-card-row__badge"
-                                label="Skills"
-                                variant="accent"
-                            />
-                        ) : null}
-                    </span>
-                    <span className="happy-vault-card-row__detail">{rowDetail(props, entry)}</span>
-                </span>
-                {mode.kind === "trash" ? (
-                    <Button
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            props.onRestore(entry.id);
-                        }}
-                        size="small"
-                        tabIndex={-1}
-                        variant="ghost"
-                    >
-                        Restore
-                    </Button>
-                ) : null}
+                <Item size="sm">
+                    <ItemMedia>
+                        <VaultItemTile item={entry} {...(thumbnail ? { thumbnail } : {})} />
+                    </ItemMedia>
+                    <ItemContent className="min-w-0">
+                        <ItemTitle className="max-w-full">
+                            <span className="min-w-0 truncate" title={name}>
+                                {name}
+                            </span>
+                            {entry.kind === "folder" && entry.role === "skills" ? (
+                                <Badge variant="secondary">Skills</Badge>
+                            ) : null}
+                        </ItemTitle>
+                        <ItemDescription>
+                            <span className="block truncate tabular-nums">
+                                {rowDetail(props, entry)}
+                            </span>
+                        </ItemDescription>
+                    </ItemContent>
+                    {mode.kind === "trash" ? (
+                        <ItemActions>
+                            <Button
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    props.onRestore(entry.id);
+                                }}
+                                size="sm"
+                                tabIndex={-1}
+                                variant="ghost"
+                            >
+                                Restore
+                            </Button>
+                        </ItemActions>
+                    ) : null}
+                </Item>
             </div>
         );
     };
     const dropKey = props.dropFolderId === undefined ? undefined : (props.dropFolderId ?? "");
     return (
         <ScrollArea
-            className="happy-vault-list"
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col data-[vault-drop-over]:ring-2 data-[vault-drop-over]:ring-ring data-[vault-drop-over]:ring-inset"
             data-happy-desktop-ui="vault-list"
             data-vault-drop={dropKey}
-            viewportClassName="happy-vault-list__viewport"
+            viewportClassName="flex flex-col overflow-x-hidden overflow-y-auto focus-visible:outline-none"
             viewportProps={{
                 "aria-activedescendant":
                     props.selectedId === undefined ? undefined : optionId(props.selectedId),
@@ -219,35 +240,28 @@ export function VaultItemList(props: VaultItemListProps) {
             }}
             viewportRef={viewport}
         >
-            <div className="happy-vault-list__content">
+            {/* The column: the notices, the card, then the uploads, 12px apart. */}
+            <div className="mx-auto box-border flex w-full max-w-(--happy-agent-surface-column) flex-[1_0_auto] flex-col gap-3 px-(--happy-agent-surface-column-inset) pt-2 pb-12">
                 {props.lead}
                 {props.items.length === 0 ? (
-                    <div className="happy-vault-list__empty">{props.empty}</div>
+                    <div className="flex flex-auto flex-col">{props.empty}</div>
                 ) : (
-                    // The rows leave the flow so the card is as tall as all of
-                    // them while only the drawn ones exist; this box holds that
-                    // height open.
-                    <div
-                        className="happy-vault-list__card"
-                        style={{ height: `${String(virtualizer.getTotalSize())}px` }}
-                    >
-                        {virtualizer.getVirtualItems().map((item) => {
-                            const entry = props.items[item.index];
-                            return entry ? (
-                                <div
-                                    className="happy-vault-list__slot"
-                                    key={item.key}
-                                    role="presentation"
-                                    style={{
-                                        height: `${String(item.size)}px`,
-                                        transform: `translateY(${String(item.start)}px)`,
-                                    }}
-                                >
-                                    {row(entry, item.index)}
-                                </div>
-                            ) : null;
-                        })}
-                    </div>
+                    <Card size="sm">
+                        <CardContent>
+                            {/* The rows leave the flow so the card is as tall as all
+                                of them while only the drawn ones exist; this box
+                                holds that height open. */}
+                            <div
+                                className="relative w-full flex-none"
+                                style={{ height: `${String(virtualizer.getTotalSize())}px` }}
+                            >
+                                {virtualizer.getVirtualItems().map((item) => {
+                                    const entry = props.items[item.index];
+                                    return entry ? row(entry, item.start, item.size) : null;
+                                })}
+                            </div>
+                        </CardContent>
+                    </Card>
                 )}
                 {props.trail}
             </div>

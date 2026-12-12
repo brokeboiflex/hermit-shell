@@ -475,7 +475,9 @@ export function ConversationFailureFlowPage() {
                     window={window}
                 >
                     <ThemeScope mode="dark">
-                        <div style={{ display: "flex", width: "100%", height: "100%" }}>
+                        {/* The pinned scheme's surface and ink: text inherited
+                            from the document would keep the page's scheme. */}
+                        <div className="flex size-full bg-background text-foreground">
                             {conversation(statusAlignment)}
                         </div>
                     </ThemeScope>
@@ -494,7 +496,7 @@ export function ConversationFailureFlowPage() {
                             window={window}
                         >
                             <ThemeScope mode="light">
-                                <div style={{ display: "flex", width: "100%", height: "100%" }}>
+                                <div className="flex size-full bg-background text-foreground">
                                     {conversation(screen)}
                                 </div>
                             </ThemeScope>

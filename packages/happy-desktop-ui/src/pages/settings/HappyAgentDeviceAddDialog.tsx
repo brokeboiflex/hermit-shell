@@ -1,12 +1,13 @@
+import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
+import { CodeBlock, CodeBlockContent } from "../../components/ui/code-block";
+import { Spinner } from "../../components/ui/spinner";
 import { CopyButton } from "../../CopyButton";
 import { EmptyState } from "../../EmptyState";
 import { Modal } from "../../Modal";
 import { ModalOverlay } from "../../ModalOverlay";
 import { SegmentedControl, type SegmentedControlSegment } from "../../SegmentedControl";
-import { Spinner } from "../../Spinner";
 import { TextField } from "../../TextField";
 import type { HappyAgentDeviceLinkFailure } from "./happyAgentDeviceLinkFailure";
 import { HappyAgentDeviceLinkProblem } from "./HappyAgentDeviceLinkProblem";
@@ -91,7 +92,8 @@ const INCOMING =
  * computer shows a code, or takes the code the other one shows.
  *
  * The body is one fixed height, so the dialog is the same size in every state
- * of either half. The code is shown and passed along exactly as the Happy Agent
+ * of either half; the code itself is a stock CodeBlock that scrolls past six
+ * lines. The code is shown and passed along exactly as the Happy Agent
  * made it: never checked, changed, regrouped or kept.
  */
 export function HappyAgentDeviceAddDialog(props: HappyAgentDeviceAddDialogProps) {
@@ -110,16 +112,17 @@ export function HappyAgentDeviceAddDialog(props: HappyAgentDeviceAddDialogProps)
             onEscape={waiting ? undefined : props.onClose}
         >
             <Modal
-                className="happy-agent-device-add"
                 data-testid={props["data-testid"]}
-                footer={<Box className="happy-agent-device-add__actions">{actions(props)}</Box>}
+                footer={actions(props)}
                 icon="link"
                 onClose={waiting ? undefined : props.onClose}
                 size="medium"
                 title="Add device"
             >
-                <Box
-                    className="happy-agent-device-add__body"
+                {/* One height for every state: the tallest is a long code, when it stops
+                    working, and three lines of note. */}
+                <div
+                    className="flex h-88 flex-col gap-4"
                     data-happy-desktop-ui="happy-agent-device-add-body"
                 >
                     <SegmentedControl
@@ -133,7 +136,7 @@ export function HappyAgentDeviceAddDialog(props: HappyAgentDeviceAddDialogProps)
                         value={adding.side}
                     />
                     {adding.side === "show" ? <ShowPanel {...props} /> : <EnterPanel {...props} />}
-                </Box>
+                </div>
             </Modal>
         </ModalOverlay>
     );
@@ -213,7 +216,7 @@ function ShowPanel(props: HappyAgentDeviceAddDialogProps) {
     if (shown.status === "open") return <CodeOnShow {...shown} />;
     if (shown.status === "joined")
         return (
-            <Box className="happy-agent-device-add__panel" data-outcome="">
+            <Panel outcome>
                 <EmptyState
                     description={`${namesText(shown.names)} ${
                         shown.names.length > 1 ? "are" : "is"
@@ -222,11 +225,11 @@ function ShowPanel(props: HappyAgentDeviceAddDialogProps) {
                     size="inline"
                     title="Computer linked"
                 />
-            </Box>
+            </Panel>
         );
     if (shown.status === "ended")
         return (
-            <Box className="happy-agent-device-add__panel" data-outcome="">
+            <Panel outcome>
                 <EmptyState
                     description={
                         shown.cause === "expired"
@@ -241,11 +244,11 @@ function ShowPanel(props: HappyAgentDeviceAddDialogProps) {
                             : "This code no longer works"
                     }
                 />
-            </Box>
+            </Panel>
         );
     if (shown.status === "failed")
         return (
-            <Box className="happy-agent-device-add__panel">
+            <Panel>
                 <HappyAgentDeviceLinkProblem
                     failure={shown.failure}
                     step="show"
@@ -254,37 +257,33 @@ function ShowPanel(props: HappyAgentDeviceAddDialogProps) {
                         ? { onAssist: () => props.onFailureAssist?.("show") ?? Promise.resolve() }
                         : {})}
                 />
-            </Box>
+            </Panel>
         );
     return (
-        <Box className="happy-agent-device-add__panel">
-            <ol className="happy-agent-device-add__steps">
+        <Panel>
+            <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
                 <li>Show a one-time code on this computer.</li>
                 <li>On the other computer, open {WHERE} and choose Enter a code.</li>
                 <li>Type or paste the code there. It works once, and only for a short time.</li>
             </ol>
-            <p className="happy-agent-device-add__note">{INCOMING}</p>
-            {props.unavailable ? (
-                <p className="happy-agent-device-add__note">{props.unavailable}</p>
-            ) : null}
-        </Box>
+            <Note>{INCOMING}</Note>
+            {props.unavailable ? <Note>{props.unavailable}</Note> : null}
+        </Panel>
     );
 }
 
 function CodeOnShow(props: Extract<HappyAgentDeviceCodeShown, { status: "open" }>) {
     return (
-        <Box className="happy-agent-device-add__panel">
-            {/* The scrollport: a longer code scrolls here, under the shared scrollbar. */}
-            <Box
-                className="happy-agent-device-add__code"
-                data-happy-desktop-ui="happy-agent-device-code"
-            >
-                <code aria-label="Code" className="happy-agent-device-add__code-text">
-                    {props.code}
-                </code>
-            </Box>
-            <Box className="happy-agent-device-add__code-meta">
-                <span className="happy-agent-device-add__expiry">
+        <Panel>
+            {/* The code exactly as made, wrapped anywhere so a selection copies it
+                whole; a longer one scrolls here. */}
+            <CodeBlock data-happy-desktop-ui="happy-agent-device-code">
+                <CodeBlockContent aria-label="Code" className="max-h-48 scroll-fade-y" wrap>
+                    <span className="min-w-0 break-all">{props.code}</span>
+                </CodeBlockContent>
+            </CodeBlock>
+            <div className="flex min-h-7 items-center justify-between gap-3">
+                <span className="text-sm text-muted-foreground">
                     Works until {clockTime(props.expiresAt)}, for one computer
                 </span>
                 <CopyButton
@@ -293,10 +292,10 @@ function CodeOnShow(props: Extract<HappyAgentDeviceCodeShown, { status: "open" }
                     label="Copy code"
                     text={props.code}
                 />
-            </Box>
+            </div>
             {props.cancelError ? (
                 <p
-                    className="happy-agent-device-add__note"
+                    className="line-clamp-3 text-sm [overflow-wrap:anywhere] text-destructive"
                     data-tone="problem"
                     role="alert"
                     title={props.cancelError}
@@ -304,18 +303,19 @@ function CodeOnShow(props: Extract<HappyAgentDeviceCodeShown, { status: "open" }
                     The code couldn’t be cancelled: {props.cancelError}
                 </p>
             ) : props.localOnly ? (
-                <p className="happy-agent-device-add__note" data-tone="warning">
+                <p className="flex gap-2 text-sm text-muted-foreground" data-tone="warning">
+                    <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
                     Only this computer itself can use this code: its settings keep other computers
                     from connecting to it, so one on your network can’t link with it.
                 </p>
             ) : (
-                <p className="happy-agent-device-add__note">
+                <Note>
                     Enter it on the other computer under {WHERE}. If your system asks to allow
                     incoming connections, allow it. Keep this window open: closing it cancels the
                     code.
-                </p>
+                </Note>
             )}
-        </Box>
+        </Panel>
     );
 }
 
@@ -323,7 +323,7 @@ function EnterPanel(props: HappyAgentDeviceAddDialogProps) {
     const { entered } = props.adding;
     if (entered.status === "joined")
         return (
-            <Box className="happy-agent-device-add__panel" data-outcome="">
+            <Panel outcome>
                 <EmptyState
                     description={`This computer is now linked with ${entered.name}, which is listed under Linked computers${
                         entered.online ? "." : " and shows online once its connection is up."
@@ -332,12 +332,11 @@ function EnterPanel(props: HappyAgentDeviceAddDialogProps) {
                     size="inline"
                     title="Computer linked"
                 />
-            </Box>
+            </Panel>
         );
     return (
-        <Box className="happy-agent-device-add__panel">
+        <Panel>
             <TextField
-                className="happy-agent-device-add__field"
                 disabled={entered.status === "pending"}
                 fullWidth
                 label="Code from the other computer"
@@ -357,18 +356,38 @@ function EnterPanel(props: HappyAgentDeviceAddDialogProps) {
                         : {})}
                 />
             ) : entered.status === "pending" ? (
-                <Box className="happy-agent-device-add__progress" role="status">
-                    <Spinner size={14} />
-                    <span>Linking… Reaching the other computer can take a few seconds.</span>
-                </Box>
+                <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                    <Spinner />
+                    Linking… Reaching the other computer can take a few seconds.
+                </p>
             ) : (
-                <p className="happy-agent-device-add__note">
+                <Note>
                     {props.unavailable ??
                         `To get one, open ${WHERE} on the other computer and choose Show a code. Spaces, line breaks and capital letters don’t matter.`}
-                </p>
+                </Note>
             )}
-        </Box>
+        </Panel>
     );
+}
+
+/** The half in front, filling the room under the Show | Enter control. How a half ended stands in its middle. */
+function Panel(props: { readonly outcome?: boolean; readonly children: ReactNode }) {
+    return (
+        <div
+            className={
+                props.outcome
+                    ? "flex min-h-0 flex-1 flex-col items-center justify-center gap-3"
+                    : "flex min-h-0 flex-1 flex-col gap-3"
+            }
+            data-outcome={props.outcome ? "" : undefined}
+        >
+            {props.children}
+        </div>
+    );
+}
+
+function Note(props: { readonly children: ReactNode }) {
+    return <p className="text-sm text-muted-foreground">{props.children}</p>;
 }
 
 function clockTime(at: number): string {

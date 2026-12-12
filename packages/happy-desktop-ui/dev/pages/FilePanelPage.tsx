@@ -39,14 +39,8 @@ const nodes: FileTreeNode[] = [
 function panelFrame(children: ReactNode, height = 520) {
     return (
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                height: `${height}px`,
-                overflow: "hidden",
-                width: "320px",
-            }}
+            className="flex w-80 flex-col overflow-hidden rounded-lg border"
+            style={{ height: `${height}px` }}
         >
             {children}
         </div>
@@ -56,11 +50,11 @@ export function FilePanelPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="The workspace file-tree side panel: a 52px surface header with a branch/revision subtitle and close button, an optional note strip, and a scrolling FileTree body."
+            summary="The workspace file-tree side panel: a SidebarHeader Item with a branch/revision subtitle and close button, an optional note strip, and a scrolling FileTree body."
             title="FilePanel"
         >
             <Specimen
-                detail="52px header · branch subtitle · git-status note · FileTree body"
+                detail="Item header · branch subtitle · git-status note · FileTree body"
                 label="Workspace files"
                 number="01"
                 stage="surface"
@@ -77,7 +71,7 @@ export function FilePanelPage() {
                             subtitle="main · r1"
                         />,
                     )}
-                    <DimensionRule label="320 px panel · 52 px header" />
+                    <DimensionRule label="320 px panel · 32 px rows" />
                 </div>
             </Specimen>
 

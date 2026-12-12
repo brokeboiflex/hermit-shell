@@ -1,5 +1,6 @@
 import { HappyAgentDeviceRemoveDialog, type HappyAgentDeviceRemoval } from "../../src";
-import { ComponentPage, FullScreenSpecimen } from "../kit";
+import { ComponentPage, Specimen } from "../kit";
+import { DialogTrigger } from "../specimenDialog";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-354";
@@ -129,37 +130,26 @@ const screens: readonly Screen[] = [
     },
 ];
 
-/** The Electron minimum window: the least room the dialog is ever given. */
-const SCREEN = { width: 720, height: 640 } as const;
-
 export function HappyAgentDeviceRemoveDialogPage() {
     return (
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="Removing one linked computer: what stops and what stays, a refusal with its reason, and, once it is removed, whether the other computer still has to be told by hand. The card is the same size in every state."
+            summary="Removing one linked computer: what stops and what stays, a refusal with its reason, and, once it is removed, whether the other computer still has to be told by hand. The card is the same size in every state. Each trigger opens one state of the stock alert dialog, which shadcn draws over the whole window."
             title="HappyAgentDeviceRemoveDialog"
         >
-            {screens.map((screen, index) => {
-                const number = String(index + 1).padStart(2, "0");
-                return (
-                    <FullScreenSpecimen
-                        detail={screen.detail}
-                        key={screen.name}
-                        label={`${screen.label} ${SCREEN.width} × ${SCREEN.height}`}
-                        number={number}
-                        screen={`${number}-${screen.name}-${SCREEN.width}x${SCREEN.height}`}
-                        window={SCREEN}
-                    >
-                        {/* The transform makes the dialog's fixed dim cover this viewport, not the page. */}
-                        <div
-                            style={{
-                                background: "var(--groupped-background)",
-                                transform: "translateZ(0)",
-                            }}
-                        >
+            {screens.map((screen, index) => (
+                <Specimen
+                    detail={screen.detail}
+                    key={screen.name}
+                    label={screen.label}
+                    number={String(index + 1).padStart(2, "0")}
+                    stage="app"
+                >
+                    <DialogTrigger>
+                        {(close) => (
                             <HappyAgentDeviceRemoveDialog
-                                onClose={noop}
+                                onClose={close}
                                 onConfirm={noop}
                                 removal={screen.removal}
                                 {...(screen.unassisted ? {} : { onFailureAssist: asked })}
@@ -167,10 +157,10 @@ export function HappyAgentDeviceRemoveDialogPage() {
                                     ? {}
                                     : { unavailable: screen.unavailable })}
                             />
-                        </div>
-                    </FullScreenSpecimen>
-                );
-            })}
+                        )}
+                    </DialogTrigger>
+                </Specimen>
+            ))}
         </ComponentPage>
     );
 }

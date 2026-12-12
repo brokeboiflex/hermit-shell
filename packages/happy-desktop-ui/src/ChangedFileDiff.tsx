@@ -1,10 +1,19 @@
+import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { FileActionsMenu } from "./FileActionsMenu";
-import { FileWorkspaceBody, type FileWorkspaceControls } from "./FileWorkspace";
+import {
+    FileWorkspaceBody,
+    FileWorkspaceFilesToggle,
+    FileWorkspaceHeader,
+    FileWorkspaceHeaderActions,
+    type FileWorkspaceControls,
+} from "./FileWorkspace";
 import { parseDiffFromFile, type SelectedLineRange } from "@pierre/diffs";
 import { FileDiff, useStableCallback } from "@pierre/diffs/react";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "./Button";
 import { CodeEditor } from "./CodeEditor";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Spinner } from "./components/ui/spinner";
 import { DiffFileTitle } from "./DiffFileTitle";
 import { CODE_BLOCK_HIGHLIGHT_CACHE_MAX_TEXT_LENGTH } from "./CodeBlock";
 import { ScrollArea } from "./Scrollbar";
@@ -37,6 +46,20 @@ export const CHANGED_FILE_DIFF_MODES: readonly ChangedFileDiffMode[] = [
     "unified",
     "split",
 ];
+
+/**
+ * Pierre's file header drawn as the row the File face puts over the same file
+ * (FileWorkspaceHeader: `min-h-12 border-b px-3`), through the renderer's own
+ * stylesheet slot. Switching between File and Unified then moves neither the
+ * name nor the first line of code; Pierre's default is a 32px row inset 16px.
+ */
+const PIERRE_HEADER_AS_FILE_HEADER_CSS = `
+    [data-diffs-header="default"] {
+        min-height: 48px;
+        padding-inline: 12px;
+        border-bottom: 1px solid var(--border);
+    }
+`;
 
 const MODE_LABELS: Record<ChangedFileDiffMode, string> = {
     rendered: "Rendered",
@@ -297,7 +320,7 @@ export function ChangedFileDiff(props: ChangedFileDiffProps) {
                 light: "pierre-light" as const,
             },
             themeType: props.appearance,
-            unsafeCSS: PIERRE_PANE_CSS + PIERRE_DIFF_HEADER_CSS,
+            unsafeCSS: PIERRE_PANE_CSS + PIERRE_DIFF_HEADER_CSS + PIERRE_HEADER_AS_FILE_HEADER_CSS,
             // The gutter affordance exists only where a note can actually be
             // started, so a surface with no handler shows no plus. The renderer
             // draws and places the button itself — a filled chip over the line
@@ -327,7 +350,7 @@ export function ChangedFileDiff(props: ChangedFileDiffProps) {
         selectionSet(null);
     };
     const changeStarts = (): HTMLElement[] => {
-        const host = viewportRef.current?.querySelector(".happy-changed-file-diff__renderer");
+        const host = viewportRef.current?.querySelector(".happy-diff-surface");
         const shadow = host?.shadowRoot;
         if (!shadow) return [];
         const starts: HTMLElement[] = [];
@@ -385,16 +408,15 @@ export function ChangedFileDiff(props: ChangedFileDiffProps) {
     return (
         <section
             aria-label={`Changes in ${props.path}`}
-            className={["happy-changed-file-diff", props.className].filter(Boolean).join(" ")}
+            className={["flex h-full min-h-0 w-full min-w-0 flex-col", props.className]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="changed-file-diff"
             data-mode={mode}
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            <div
-                className="happy-changed-file-diff__bar"
-                data-happy-desktop-ui="changed-file-diff-bar"
-            >
+            <FileWorkspaceHeader data-happy-desktop-ui="changed-file-diff-bar">
                 <SegmentedControl
                     aria-label="How this changed file is shown"
                     onChange={(value) => props.onModeChange?.(value as ChangedFileDiffMode)}
@@ -402,39 +424,40 @@ export function ChangedFileDiff(props: ChangedFileDiffProps) {
                     size="compact"
                     value={mode}
                 />
-                <span className="happy-changed-file-diff__bar-end">
+                <FileWorkspaceHeaderActions>
                     {props.loading || props.saving ? (
-                        <span
+                        <Badge
                             aria-live="polite"
-                            className="happy-changed-file-diff__updating"
                             data-happy-desktop-ui="changed-file-diff-updating"
+                            variant="secondary"
                         >
+                            <Spinner data-icon="inline-start" />
                             {props.saving ? "Saving…" : "Updating…"}
-                        </span>
+                        </Badge>
                     ) : null}
                     {/* Only where there is a diff drawn to walk. Preview has no
                         rows, and the editor is being typed in rather than read
                         through. */}
                     {mode === "unified" || mode === "split" ? (
-                        <span className="happy-changed-file-diff__steps">
+                        <span className="flex items-center">
                             <Button
                                 aria-label="Previous change"
                                 data-testid="changed-file-diff-previous-change"
-                                icon="chevron-up"
-                                iconOnly
                                 onClick={() => changeGo(-1)}
-                                size="small"
+                                size="icon-sm"
                                 variant="ghost"
-                            />
+                            >
+                                <ChevronUpIcon />
+                            </Button>
                             <Button
                                 aria-label="Next change"
                                 data-testid="changed-file-diff-next-change"
-                                icon="chevron-down"
-                                iconOnly
                                 onClick={() => changeGo(1)}
-                                size="small"
+                                size="icon-sm"
                                 variant="ghost"
-                            />
+                            >
+                                <ChevronDownIcon />
+                            </Button>
                         </span>
                     ) : null}
                     {/* Wrap is a fact about lines of source — the diff's or the
@@ -460,27 +483,24 @@ export function ChangedFileDiff(props: ChangedFileDiffProps) {
                         onDownload={props.onDownload}
                         onOpenInTab={props.onOpenInTab}
                     />
-                    {props.files ? (
-                        <Button
-                            aria-label={
-                                props.files.filesVisible ? "Hide file tree" : "Show file tree"
-                            }
-                            aria-pressed={props.files.filesVisible}
-                            icon="files"
-                            iconOnly
-                            onClick={props.files.onFilesToggle}
-                            size="small"
-                            variant="ghost"
-                        />
-                    ) : null}
-                </span>
-            </div>
+                    {props.files ? <FileWorkspaceFilesToggle files={props.files} /> : null}
+                </FileWorkspaceHeaderActions>
+            </FileWorkspaceHeader>
 
             <FileWorkspaceBody>
+                {/* The renderer owns both scroll axes of a diff: Pierre keeps
+                    horizontal scrolling inside each code column, and this one
+                    vertical scrollport serves the whole file. The file and the
+                    rendered diff are whole viewers that scroll themselves, so
+                    the pane hands them the region instead. */}
                 <ScrollArea
-                    className="happy-changed-file-diff__body"
+                    className="w-full min-w-0 flex-1"
                     data-happy-desktop-ui="changed-file-diff-body"
-                    viewportClassName="happy-changed-file-diff__viewport"
+                    viewportClassName={
+                        mode === "unified" || mode === "split"
+                            ? "block overflow-x-hidden overflow-y-auto"
+                            : "flex flex-col overflow-hidden [scrollbar-gutter:auto]"
+                    }
                     viewportRef={viewportRef}
                 >
                     {mode === "rendered" ? (
@@ -492,7 +512,7 @@ export function ChangedFileDiff(props: ChangedFileDiffProps) {
                         // there is one. Without it, the file is its text.
                         (props.preview ?? (
                             <CodeEditor
-                                className="happy-changed-file-diff__editor"
+                                className="h-full w-full"
                                 documentKey={props.documentKey}
                                 name={props.path}
                                 // The shortcut every editor has. Without it the only way
@@ -509,7 +529,7 @@ export function ChangedFileDiff(props: ChangedFileDiffProps) {
                         ))
                     ) : diff === undefined ? null : (
                         <FileDiff<ChangedFileDiffAnnotation>
-                            className="happy-changed-file-diff__renderer happy-diff-surface"
+                            className="happy-diff-surface block min-h-full w-full min-w-0 flex-none overflow-visible"
                             fileDiff={diff}
                             options={diffOptions}
                             selectedLines={selection}

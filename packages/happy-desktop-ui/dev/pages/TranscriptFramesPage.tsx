@@ -448,7 +448,10 @@ export function TranscriptFramesPage() {
                         screen={`${number}-${screen.id}`}
                         window={frame}
                     >
-                        <ThemeScope mode="light">
+                        {/* Follows the window's appearance: stock tokens cannot pin a
+                            light frame inside a dark page, and a scope that claimed
+                            light there would hand the frames light artwork on dark. */}
+                        <ThemeScope>
                             <div style={{ display: "flex", width: "100%", height: "100%" }}>
                                 {conversation(screen)}
                             </div>

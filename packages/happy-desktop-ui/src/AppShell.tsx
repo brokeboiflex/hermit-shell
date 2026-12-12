@@ -9,15 +9,18 @@ import {
     type HTMLAttributes,
     type ReactNode,
 } from "react";
-import { KeyCap } from "./Badge";
-import { Icon } from "./Icon";
+import { PanelLeftIcon, PanelRightIcon, SquarePenIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { Sidebar as StockSidebar, SidebarInset, SidebarProvider } from "./components/ui/sidebar";
 import { LinkContextMenu } from "./LinkContextMenu";
+import { ShortcutTooltip } from "./ShortcutTooltip";
 import {
     commandShortcut,
     commandShortcutMatches,
     windowShortcutBlocked,
     type KeyboardShortcut,
 } from "./keyboardShortcut";
+import { SidebarRegionContext } from "./sidebarRegion";
 import { Tooltip } from "./Tooltip";
 import { WindowOverlayHostContext } from "./WindowOverlay";
 export type AppShellProps = Omit<HTMLAttributes<HTMLDivElement>, "style"> & {
@@ -621,37 +624,31 @@ export function AppShell(props: AppShellProps) {
             : sidebarSized
               ? sidebarMin
               : FIXED_SIDEBAR_MIN_WIDTH;
+    // Every fold control is the stock SidebarTrigger's own look — a ghost
+    // icon-sm Button with the PanelLeft glyph — wired to the shell's fold
+    // rather than to the provider's toggle (see the SidebarProvider below).
     const revealButton = sidebarHidden ? (
-        <button
-            aria-label={local.sidebarExpandLabel ?? "Show sidebar"}
-            aria-keyshortcuts={sidebarShortcut ? SIDEBAR_SHORTCUT.aria : undefined}
-            className="happy-desktop-app-shell__reveal-button"
-            data-floating={revealFloating ? "" : undefined}
-            data-happy-desktop-ui="app-shell-reveal-button"
-            data-shortcut-hint={sidebarShortcut ? "" : undefined}
-            onClick={() => setSidebarCollapsed(false)}
-            type="button"
-        >
-            {/* 16, not the 14 of a bare affordance: this glyph answers the
-                sidebar's own 16px row icons across the divider, and an outline
-                fills only 14 of its 16 box, so a 14 box would set 12.25px of
-                ink beside 14px of ink. */}
-            <Icon name="sidebar-expand" size={16} />
-            {sidebarShortcut ? (
-                <KeyCap
-                    className="happy-shortcut-hint--floating"
-                    decorative
-                    keys={SIDEBAR_SHORTCUT.caps}
-                />
-            ) : null}
-        </button>
+        <ShortcutTooltip keys={sidebarShortcut ? SIDEBAR_SHORTCUT.caps : undefined}>
+            <Button
+                aria-label={local.sidebarExpandLabel ?? "Show sidebar"}
+                aria-keyshortcuts={sidebarShortcut ? SIDEBAR_SHORTCUT.aria : undefined}
+                data-floating={revealFloating ? "" : undefined}
+                data-happy-desktop-ui="app-shell-reveal-button"
+                onClick={() => setSidebarCollapsed(false)}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+            >
+                <PanelLeftIcon />
+            </Button>
+        </ShortcutTooltip>
     ) : null;
     // Floating, the control is the bare button rather than a lane wrapping it:
     // a wrapper around a control docked over native window chrome is what stops
     // the pointer reaching it, so the collapsed toggle is structurally the same
     // element as the expanded one and only its position differs.
     const reveal = revealFloating ? (
-        revealButton
+        <span className="happy-desktop-app-shell__reveal-float">{revealButton}</span>
     ) : sidebarHidden ? (
         <div
             className="happy-desktop-app-shell__reveal"
@@ -668,16 +665,17 @@ export function AppShell(props: AppShellProps) {
                             placement="bottom"
                             shortcut={local.sidebarCollapsedAction.shortcut}
                         >
-                            <button
+                            <Button
                                 aria-label={local.sidebarCollapsedAction.label}
                                 aria-keyshortcuts={local.sidebarCollapsedAction.shortcut?.aria}
-                                className="happy-desktop-app-shell__reveal-button"
                                 data-happy-desktop-ui="app-shell-collapsed-action"
                                 onClick={local.sidebarCollapsedAction.onClick}
+                                size="icon-sm"
                                 type="button"
+                                variant="ghost"
                             >
-                                <Icon name="compose" size={16} />
-                            </button>
+                                <SquarePenIcon />
+                            </Button>
                         </Tooltip>
                     ) : null}
                 </div>
@@ -703,19 +701,20 @@ export function AppShell(props: AppShellProps) {
                 placement="bottom"
                 shortcut={sidebarShortcut ? SIDEBAR_SHORTCUT : undefined}
             >
-                <button
+                <Button
                     aria-label={sidebarToggleLabel}
                     aria-keyshortcuts={sidebarShortcut ? SIDEBAR_SHORTCUT.aria : undefined}
                     aria-pressed={!sidebarHidden}
-                    className="happy-desktop-app-shell__sidebar-toggle"
                     data-happy-desktop-ui={
                         sidebarHidden ? "app-shell-reveal-button" : "app-shell-sidebar-collapse"
                     }
                     onClick={() => setSidebarCollapsed(!sidebarHidden)}
+                    size="icon-sm"
                     type="button"
+                    variant="ghost"
                 >
-                    <Icon name={sidebarHidden ? "sidebar-expand" : "sidebar-collapse"} size={16} />
-                </button>
+                    <PanelLeftIcon />
+                </Button>
             </Tooltip>
             {local.sidebarCollapsedAction && (sidebarHidden || !local.sidebarOwnsCreate) ? (
                 <Tooltip
@@ -724,22 +723,31 @@ export function AppShell(props: AppShellProps) {
                     placement="bottom"
                     shortcut={local.sidebarCollapsedAction.shortcut}
                 >
-                    <button
+                    <Button
                         aria-label={local.sidebarCollapsedAction.label}
                         aria-keyshortcuts={local.sidebarCollapsedAction.shortcut?.aria}
-                        className="happy-desktop-app-shell__new-work"
                         data-happy-desktop-ui="app-shell-collapsed-action"
                         onClick={local.sidebarCollapsedAction.onClick}
+                        size="icon-sm"
                         type="button"
+                        variant="ghost"
                     >
-                        <Icon name="compose" size={16} />
-                    </button>
+                        <SquarePenIcon />
+                    </Button>
                 </Tooltip>
             ) : null}
             <span aria-hidden="true" className="happy-desktop-app-shell__sidebar-controls-rule" />
         </div>
     ) : null;
     const sidebarEdge = sidebarHidden ? 0 : clamp(sidebarWidth, sidebarMin, sidebarMax);
+    // The width the stock Sidebar is drawn at (the provider's documented
+    // --sidebar-width): its lane's, and while a travelling fold closes the lane
+    // to nothing, the width it had, so the list is hidden rather than reflowed.
+    const sidebarProviderStyle = {
+        "--sidebar-width": sidebarFolded
+            ? `${String(clamp(sidebarWidth, sidebarMin, sidebarMax))}px`
+            : "100%",
+    } as CSSProperties;
     const mainStyle: CSSProperties = {
         minWidth: `${sidebarLayoutMin + WORKSPACE_MIN_WIDTH}px`,
         ...(sidebarTravel
@@ -843,7 +851,7 @@ export function AppShell(props: AppShellProps) {
                         data-panel-takeover={panelTakeover ? "" : undefined}
                         ref={contentRef}
                     >
-                        <main
+                        <div
                             className="happy-desktop-app-shell__main"
                             data-happy-desktop-ui="app-shell-main"
                             style={mainStyle}
@@ -860,32 +868,60 @@ export function AppShell(props: AppShellProps) {
                                     data-travel={sidebarTravel ? "" : undefined}
                                     style={sidebarStyle}
                                 >
-                                    {local.sidebar}
-                                    {sidebarInteractive && !sidebarTravel ? (
-                                        <button
-                                            aria-label={
-                                                local.sidebarCollapseLabel ?? "Hide sidebar"
-                                            }
-                                            aria-keyshortcuts={
-                                                sidebarShortcut ? SIDEBAR_SHORTCUT.aria : undefined
-                                            }
-                                            className="happy-desktop-app-shell__sidebar-collapse"
-                                            data-happy-desktop-ui="app-shell-sidebar-collapse"
-                                            data-shortcut-hint={sidebarShortcut ? "" : undefined}
-                                            onClick={() => setSidebarCollapsed(true)}
-                                            type="button"
+                                    {/* The stock Sidebar region (sidebar-08/16:
+                                        SidebarProvider > Sidebar), in its in-flow
+                                        collapsible="none" form as sidebar-09 and
+                                        sidebar-15 place one beside another column: the
+                                        offcanvas form is fixed to the viewport's left
+                                        edge, where the connection rail stands. The
+                                        provider carries the shell's own fold and
+                                        width; the shell folds the lane itself. The
+                                        region box clips the provider's page-root
+                                        min-h-svh so the Sidebar is exactly the lane. */}
+                                    <div className="happy-desktop-app-shell__sidebar-region">
+                                        <SidebarProvider
+                                            open={!sidebarHidden}
+                                            style={sidebarProviderStyle}
                                         >
-                                            {/* Matches the reveal control above; see
-                                            the note there for why 16. */}
-                                            <Icon name="sidebar-collapse" size={16} />
-                                            {sidebarShortcut ? (
-                                                <KeyCap
-                                                    className="happy-shortcut-hint--floating"
-                                                    decorative
-                                                    keys={SIDEBAR_SHORTCUT.caps}
-                                                />
-                                            ) : null}
-                                        </button>
+                                            <StockSidebar
+                                                className="absolute inset-y-0 left-0"
+                                                collapsible="none"
+                                                data-happy-desktop-ui="app-shell-stock-sidebar"
+                                            >
+                                                <SidebarRegionContext value>
+                                                    {local.sidebar}
+                                                </SidebarRegionContext>
+                                            </StockSidebar>
+                                        </SidebarProvider>
+                                    </div>
+                                    {sidebarInteractive && !sidebarTravel ? (
+                                        <span className="happy-desktop-app-shell__sidebar-collapse">
+                                            <ShortcutTooltip
+                                                keys={
+                                                    sidebarShortcut
+                                                        ? SIDEBAR_SHORTCUT.caps
+                                                        : undefined
+                                                }
+                                            >
+                                                <Button
+                                                    aria-label={
+                                                        local.sidebarCollapseLabel ?? "Hide sidebar"
+                                                    }
+                                                    aria-keyshortcuts={
+                                                        sidebarShortcut
+                                                            ? SIDEBAR_SHORTCUT.aria
+                                                            : undefined
+                                                    }
+                                                    data-happy-desktop-ui="app-shell-sidebar-collapse"
+                                                    onClick={() => setSidebarCollapsed(true)}
+                                                    size="icon-sm"
+                                                    type="button"
+                                                    variant="ghost"
+                                                >
+                                                    <PanelLeftIcon />
+                                                </Button>
+                                            </ShortcutTooltip>
+                                        </span>
                                     ) : null}
                                     {showSidebarHandle ? (
                                         <ResizeHandle
@@ -902,18 +938,28 @@ export function AppShell(props: AppShellProps) {
                                     ) : null}
                                 </div>
                             ) : null}
-                            <div
-                                className="happy-desktop-app-shell__workspace"
-                                data-app-shell-pane="workspace"
-                                data-happy-desktop-ui="app-shell-workspace"
-                                inert={panelTakeover}
+                            {/* The page beside the sidebar: stock SidebarInset, the
+                                --background surface the blocks put the content on. */}
+                            {/* The inset keeps the workspace's own floor, so at the
+                                desktop minimum the sidebar yields its width rather
+                                than the workspace spilling under the panel. */}
+                            <SidebarInset
+                                className="min-w-(--happy-desktop-app-shell-workspace-min)"
+                                data-happy-desktop-ui="app-shell-inset"
                             >
-                                {local.children}
-                            </div>
+                                <div
+                                    className="happy-desktop-app-shell__workspace"
+                                    data-app-shell-pane="workspace"
+                                    data-happy-desktop-ui="app-shell-workspace"
+                                    inert={panelTakeover}
+                                >
+                                    {local.children}
+                                </div>
+                            </SidebarInset>
                             {/* After the workspace: its tab band is a drag lane,
                                 and a later rectangle wins. */}
                             {sidebarControls}
-                        </main>
+                        </div>
                         {local.panel ? (
                             <aside
                                 className="happy-desktop-app-shell__panel"
@@ -976,7 +1022,7 @@ export function AppShell(props: AppShellProps) {
                             placement="bottom"
                             shortcut={local.panelToggleAction.shortcut}
                         >
-                            <button
+                            <Button
                                 aria-label={
                                     local.panelToggleAction.open
                                         ? "Hide secondary pane"
@@ -984,19 +1030,14 @@ export function AppShell(props: AppShellProps) {
                                 }
                                 aria-pressed={local.panelToggleAction.open}
                                 aria-keyshortcuts={local.panelToggleAction.shortcut?.aria}
-                                className="happy-desktop-app-shell__panel-toggle"
+                                data-happy-desktop-ui="app-shell-panel-toggle"
                                 onClick={local.panelToggleAction.onClick}
+                                size="icon-sm"
                                 type="button"
+                                variant="ghost"
                             >
-                                <Icon
-                                    name={
-                                        local.panelToggleAction.open
-                                            ? "panel-collapse"
-                                            : "panel-expand"
-                                    }
-                                    size={16}
-                                />
-                            </button>
+                                <PanelRightIcon />
+                            </Button>
                         </Tooltip>
                     </div>
                 ) : null}

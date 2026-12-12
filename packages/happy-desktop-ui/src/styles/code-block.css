@@ -4,19 +4,22 @@
  * Pierre Diffs renders inside Shadow DOM, so its typography and material are set
  * through inherited custom properties rather than descendant selectors. These
  * are the same declarations the working-tree diff carries, which is the point:
- * one code type, one code surface, everywhere code appears. Token colors follow
- * `color-scheme`, which the theme sets and the shadow tree inherits.
+ * one code type, one code surface, everywhere code appears. Which face the
+ * renderer draws is its `themeType` (CodeBlock.tsx); its ink and paper are the
+ * page's shadcn tokens, as on the diff surface.
  */
 
 .happy-code-block {
     display: block;
     min-width: 0;
     max-width: 100%;
-    --diffs-font-family: var(--happy-font-mono);
-    --diffs-header-font-family: var(--happy-font-ui);
+    --diffs-font-family: var(--font-mono);
+    --diffs-header-font-family: var(--font-sans);
     --diffs-font-size: 12px;
     --diffs-line-height: 20px;
     --diffs-gap-inline: 10px;
-    --diffs-light-bg: var(--surface);
-    --diffs-dark-bg: var(--surface);
+    --diffs-light-bg: var(--background);
+    --diffs-dark-bg: var(--background);
+    --diffs-light: var(--foreground);
+    --diffs-dark: var(--foreground);
 }

@@ -26,11 +26,11 @@ export function IconTilePage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="A white glyph on a filled rounded square: the mark that leads a settings category in the column and a settings row in its group."
+            summary="The mark that leads a settings row or a sidebar entry: shadcn/ui's stock ItemMedia, icon variant, around one glyph. Size and tone are ignored."
             title="Icon tile"
         >
             <Specimen
-                detail="20px · radius 5 · 14px glyph — a sidebar's glyph lane"
+                detail="size small · every tone draws the same stock ItemMedia"
                 label="Small — every tone"
                 number="01"
                 stage="app"
@@ -41,11 +41,11 @@ export function IconTilePage() {
                             <IconTile icon="settings" key={tone} size="small" tone={tone} />
                         ))}
                     </div>
-                    <DimensionRule label="20 px square" />
+                    <DimensionRule label="16 px glyph" />
                 </div>
             </Specimen>
             <Specimen
-                detail="28px · radius 7 · 18px glyph — the head of a settings row"
+                detail="size medium · Lucide icons at 16px, and a vendor mark"
                 label="Medium — every tone"
                 number="02"
                 stage="app"
@@ -55,10 +55,10 @@ export function IconTilePage() {
                         {tones.map((tone) => (
                             <IconTile icon="lock" key={tone} tone={tone} />
                         ))}
-                        <IconTile ionicon="logo-apple" tone="gray" />
-                        <IconTile ionicon="qr-code-outline" tone="green" />
+                        <IconTile icon="monitor" tone="gray" />
+                        <IconTile icon="qr-code" tone="green" />
                     </div>
-                    <DimensionRule label="28 px square" />
+                    <DimensionRule label="16 px glyph" />
                 </div>
             </Specimen>
             <Specimen

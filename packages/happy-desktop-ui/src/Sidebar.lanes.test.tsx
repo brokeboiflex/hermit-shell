@@ -8,12 +8,11 @@ import { flushSync } from "react-dom";
 
 /*
  * With trailing folds only a row that folds has a fold, and it sits at the
- * trailing edge on the same column as the headings' folds. What a row reports
- * follows its name STATUS_GAP after it; a row with nothing to fold keeps no
+ * trailing edge on one column for every row. What a row reports stands clear
+ * of its name, which ellipsizes before it; a row with nothing to fold keeps no
  * empty column. The fold is always shown and hover moves neither the name nor
  * what the row reports.
  */
-const STATUS_GAP = 6;
 
 const sections = (): SidebarSection[] => [
     {
@@ -109,41 +108,49 @@ it("keeps the fold on one column and the status right after the name, through ho
         "pinned",
     ]);
 
+    // The fold is the stock SidebarMenuAction beside the row's menu button, in
+    // the row's box that holds both.
     const foldOf = (row: HTMLElement) =>
-        row.querySelector<HTMLElement>(':scope > [data-happy-desktop-ui="sidebar-item-fold"]');
+        row
+            .closest('[data-happy-desktop-ui="sidebar-row"]')!
+            .querySelector<HTMLElement>('[data-happy-desktop-ui="sidebar-item-fold"]');
     const foldable = rows.filter((row) => row.hasAttribute("data-foldable"));
     expect(foldable.map((row) => row.dataset.itemId)).toEqual(["tabs", "old"]);
     for (const row of rows) {
         if (row.hasAttribute("data-foldable")) continue;
         expect(foldOf(row), `${row.dataset.itemId} keeps no fold cell`).toBeNull();
     }
-    const folds = [
-        ...foldable.map((row) => foldOf(row)),
-        ...heads.map((head) => ui(head, "sidebar-section-fold")),
-    ];
+    // Every row's fold stands on one column at the trailing edge. A heading's
+    // fold follows its label, as the stock collapsible group label draws it,
+    // and its own acts stand at the trailing edge instead.
     const edges = new Set(
-        folds.map((fold) => {
-            expect(fold, "every foldable row and heading has a fold").not.toBeNull();
+        foldable.map((row) => {
+            const fold = foldOf(row);
+            expect(fold, "every foldable row has a fold").not.toBeNull();
             return Math.round(fold!.getBoundingClientRect().right);
         }),
     );
     expect([...edges]).toHaveLength(1);
-    // Row folds stay discoverable. Expanded headings reveal theirs on hover;
-    // folded headings keep the arrow visible so hidden work can be found.
+    for (const head of heads) {
+        const fold = ui(head, "sidebar-section-fold");
+        expect(fold, "every heading has a fold").not.toBeNull();
+        expect(fold!.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+            ui(head, "sidebar-section-label")!.getBoundingClientRect().right,
+        );
+    }
+    // Folds stay discoverable: every row's and every heading's is shown.
     for (const element of foldable) expect(getComputedStyle(foldOf(element)!).opacity).toBe("1");
     for (const head of heads)
-        expect(getComputedStyle(ui(head, "sidebar-section-fold")!).opacity).toBe(
-            head.hasAttribute("data-collapsed") ? "1" : "0",
-        );
+        expect(getComputedStyle(ui(head, "sidebar-section-fold")!).opacity).toBe("1");
 
-    // The status starts STATUS_GAP after the name, and a long name ellipsizes
-    // before it rather than pushing it off the row.
+    // What a row reports is the stock menu badge at the row's trailing side,
+    // and a long name ellipsizes before it rather than pushing it off the row.
     for (const id of ["tabs", "long"]) {
         const row = root.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!;
         const label = ui(row, "sidebar-item-label")!;
         const count = ui(row, "sidebar-item-count")!;
         const gap = count.getBoundingClientRect().left - label.getBoundingClientRect().right;
-        expect(Math.abs(gap - STATUS_GAP), `${id} status gap ${gap}`).toBeLessThanOrEqual(0.5);
+        expect(gap, `${id} status clear of the name ${gap}`).toBeGreaterThanOrEqual(0);
         expect(count.getBoundingClientRect().right).toBeLessThanOrEqual(
             row.getBoundingClientRect().right,
         );
@@ -184,14 +191,15 @@ it("keeps the fold on one column and the status right after the name, through ho
     }
     await userEvent.unhover(heads[1]!);
 
-    // The heading's + fades in left of its fold; Older offers no +.
+    // The heading's + shows at its trailing edge, clear of its fold; Older
+    // offers no +.
     const desktopHead = heads[0]!;
     await userEvent.hover(desktopHead);
     finish(desktopHead);
     const plus = ui(desktopHead, "sidebar-section-action")!;
     expect(getComputedStyle(plus).opacity).toBe("1");
-    expect(plus.getBoundingClientRect().right).toBeLessThanOrEqual(
-        ui(desktopHead, "sidebar-section-fold")!.getBoundingClientRect().left,
+    expect(plus.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        ui(desktopHead, "sidebar-section-fold")!.getBoundingClientRect().right,
     );
     expect(ui(heads[1]!, "sidebar-section-action")).toBeNull();
 }, 120_000);
@@ -253,27 +261,28 @@ it("carries the same opaque subtree, connector and cursor within and across sect
         await expect
             .poll(() => row("tabs").closest<HTMLElement>("[data-section-id]")?.dataset.sectionId)
             .toBe(section);
-        await expect.poll(() => row("tabs").hasAttribute("data-grabbed")).toBe(true);
-        const held = row("tabs");
+        // The carried row's box, which holds its stock menu button.
+        const held = () =>
+            row("tabs").closest<HTMLElement>('[data-happy-desktop-ui="sidebar-row"]')!;
+        await expect.poll(() => held().hasAttribute("data-grabbed")).toBe(true);
         await expect
             .poll(() => Math.abs(row("tabs").getBoundingClientRect().top - (y - 16)))
             .toBeLessThan(0.05);
-        const tree = held.parentElement!;
+        const tree = held().closest<HTMLElement>('[data-happy-desktop-ui="sidebar-tree"]')!;
         expect(
             tree.hasAttribute("data-connector-dragging"),
             "the production lift owns every carried row",
         ).toBe(true);
         expect(ui(tree, "sidebar-tree-drag-surface")?.hasAttribute("data-carried")).toBe(true);
         expect(ui(tree, "sidebar-tree-carried-surface")).not.toBeNull();
-        expect(getComputedStyle(held).cursor).toBe("grabbing");
+        expect(getComputedStyle(held()).cursor).toBe("grabbing");
         expect(getComputedStyle(body).cursor).toBe("grabbing");
         expect(
-            row("tabs-close").getBoundingClientRect().top - held.getBoundingClientRect().top,
+            row("tabs-close").getBoundingClientRect().top - row("tabs").getBoundingClientRect().top,
         ).toBeCloseTo(childOffset, 5);
-        expect(stem().getBoundingClientRect().top - held.getBoundingClientRect().top).toBeCloseTo(
-            stemOffset,
-            5,
-        );
+        expect(
+            stem().getBoundingClientRect().top - row("tabs").getBoundingClientRect().top,
+        ).toBeCloseTo(stemOffset, 5);
         expect(stem().getBoundingClientRect().height).toBeGreaterThan(0);
     }
     event(body, "pointerup", row("tabs").getBoundingClientRect().top + 16);

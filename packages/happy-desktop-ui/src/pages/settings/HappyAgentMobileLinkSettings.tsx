@@ -1,5 +1,13 @@
-import { Box } from "../../Box";
+import { SmartphoneIcon } from "lucide-react";
 import { Button } from "../../Button";
+import { Card, CardContent } from "../../components/ui/card";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+} from "../../components/ui/empty";
 import {
     desktopMobilePairingOptionsCopy,
     GetMobileAppCopy,
@@ -37,18 +45,26 @@ export function HappyAgentMobileLinkSettings(props: HappyAgentMobileLinkSettings
     const { step } = props;
     if (step.kind === "intro")
         return (
-            <HappyAgentSettingsSection>
-                <Box
-                    className="happy-agent-mobile-link"
-                    data-happy-desktop-ui="happy-agent-mobile-link"
-                >
-                    <p className="happy-agent-mobile-link__copy">
-                        <GetMobileAppCopy />
-                    </p>
-                    <Button onClick={props.onContinue} variant="primary">
-                        Installed and opened
-                    </Button>
-                </Box>
+            <HappyAgentSettingsSection rows="cards">
+                <Card>
+                    <CardContent>
+                        <Empty data-happy-desktop-ui="happy-agent-mobile-link">
+                            <EmptyHeader>
+                                <EmptyMedia variant="icon">
+                                    <SmartphoneIcon />
+                                </EmptyMedia>
+                                <EmptyDescription>
+                                    <GetMobileAppCopy />
+                                </EmptyDescription>
+                            </EmptyHeader>
+                            <EmptyContent>
+                                <Button onClick={props.onContinue} variant="primary">
+                                    Installed and opened
+                                </Button>
+                            </EmptyContent>
+                        </Empty>
+                    </CardContent>
+                </Card>
             </HappyAgentSettingsSection>
         );
 
@@ -60,39 +76,38 @@ export function HappyAgentMobileLinkSettings(props: HappyAgentMobileLinkSettings
             >
                 {props.pairingOptions.view}
                 {props.pairingOptions.completed ? (
-                    <Box className="happy-agent-mobile-link__actions">
+                    <div>
                         <Button onClick={props.onContinue} variant="primary">
                             Done
                         </Button>
-                    </Box>
+                    </div>
                 ) : null}
             </HappyAgentSettingsSection>
         );
 
     return (
-        <HappyAgentSettingsSection>
-            <Box
-                className="happy-agent-mobile-link"
-                data-happy-desktop-ui="happy-agent-mobile-link"
-            >
-                <PairingResult
-                    detail={
-                        step.online
-                            ? "Happy Mobile can now reach this computer."
-                            : (step.message ??
-                              "Remote control resumes when your computer is online.")
-                    }
-                    icon="checkmark-circle"
-                    title="Mobile app linked"
-                    tone="success"
-                >
-                    <PairingActions>
-                        <Button onClick={props.onContinue} variant="primary">
-                            Done
-                        </Button>
-                    </PairingActions>
-                </PairingResult>
-            </Box>
+        <HappyAgentSettingsSection rows="cards">
+            <Card data-happy-desktop-ui="happy-agent-mobile-link">
+                <CardContent>
+                    <PairingResult
+                        detail={
+                            step.online
+                                ? "Happy Mobile can now reach this computer."
+                                : (step.message ??
+                                  "Remote control resumes when your computer is online.")
+                        }
+                        icon="checkmark-circle"
+                        title="Mobile app linked"
+                        tone="success"
+                    >
+                        <PairingActions>
+                            <Button onClick={props.onContinue} variant="primary">
+                                Done
+                            </Button>
+                        </PairingActions>
+                    </PairingResult>
+                </CardContent>
+            </Card>
         </HappyAgentSettingsSection>
     );
 }

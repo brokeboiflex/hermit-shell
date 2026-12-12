@@ -91,7 +91,7 @@ async function run(browser: Browser, variant: string, chars: number, mentions: n
     // The caret must stay in view: at the bottom of a long draft typed at its
     // end, at the top of one typed at its start.
     const caretVisible = await textarea.evaluate((element: HTMLTextAreaElement, where) => {
-        const scroller = element.closest(".happy-composer__mention-scroller") ?? element;
+        const scroller = element.closest('[data-happy-desktop-ui="composer-input"]') ?? element;
         return where === "start"
             ? scroller.scrollTop <= 2
             : scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;

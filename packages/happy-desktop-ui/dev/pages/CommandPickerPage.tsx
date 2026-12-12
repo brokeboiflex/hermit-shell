@@ -41,7 +41,7 @@ export function CommandPickerPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Composer slash-command popover: a quiet section heading over 32px single-line rows — glyph, command, and what it does — spanning the composer, with the highlighted row Enter commits."
+            summary="Composer slash-command list on shadcn's Command: one CommandGroup heading over CommandItem rows — glyph, command, and what it does in muted text — spanning the composer, with the owner's highlighted row as the Command selection that Enter commits."
             title="CommandPicker"
         >
             <Specimen

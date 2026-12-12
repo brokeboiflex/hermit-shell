@@ -1,4 +1,5 @@
-import { Button } from "./Button";
+import { ListIcon } from "lucide-react";
+import { Toggle } from "./components/ui/toggle";
 import type { MenuItem } from "./Menu";
 import { MenuButton } from "./MenuButton";
 
@@ -30,7 +31,10 @@ export type WorkTabControlsProps = {
  */
 export function WorkTabControls(props: WorkTabControlsProps) {
     return (
-        <span className="happy-work-tab-controls" data-happy-desktop-ui="work-tab-controls">
+        <span
+            className="flex flex-none items-center gap-1"
+            data-happy-desktop-ui="work-tab-controls"
+        >
             {props.chats ? (
                 <MenuButton
                     align="end"
@@ -46,16 +50,15 @@ export function WorkTabControls(props: WorkTabControlsProps) {
                     overlay
                 />
             ) : null}
-            <Button
+            <Toggle
                 aria-label={props.floatyOpen ? "Hide summary" : "Show summary"}
-                aria-pressed={props.floatyOpen}
-                className="happy-work-tab-controls__toggle"
-                icon="list"
-                iconOnly
-                onClick={() => props.onFloatyOpenChange(!props.floatyOpen)}
-                size="small"
-                variant="ghost"
-            />
+                data-happy-desktop-ui="work-tab-controls-toggle"
+                onPressedChange={props.onFloatyOpenChange}
+                pressed={props.floatyOpen}
+                size="sm"
+            >
+                <ListIcon />
+            </Toggle>
         </span>
     );
 }

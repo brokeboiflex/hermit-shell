@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
 import { Checkbox } from "../../Checkbox";
+import { FieldGroup, FieldLegend, FieldSet } from "../../components/ui/field";
 import { Modal } from "../../Modal";
 import { ModalOverlay } from "../../ModalOverlay";
 import { Select } from "../../Select";
-import { Spinner } from "../../Spinner";
 import { TextField } from "../../TextField";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
 
 /** The wire protocol a team's own provider speaks. */
 export type HappyAgentCustomProviderProtocolId =
@@ -90,21 +90,15 @@ export function HappyAgentCustomProviderDialog(props: HappyAgentCustomProviderDi
                     size="large"
                     title="Edit provider"
                 >
-                    <Box
-                        className="happy-agent-custom-provider__form"
-                        data-happy-desktop-ui="happy-agent-custom-provider"
-                    >
+                    <FieldGroup data-happy-desktop-ui="happy-agent-custom-provider">
                         {props.error ? (
                             <Banner tone="danger" title="Provider unavailable">
                                 {props.error}
                             </Banner>
                         ) : (
-                            <Box className="happy-agent-settings__pending">
-                                <Spinner size={16} />
-                                <span>Reading the provider…</span>
-                            </Box>
+                            <HappyAgentSettingsPending label="Reading the provider…" />
                         )}
-                    </Box>
+                    </FieldGroup>
                 </Modal>
             ) : (
                 <HappyAgentCustomProviderForm {...props} onClose={close} />
@@ -239,7 +233,7 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
     }));
     const footer = draft.confirmingRemove ? (
         <>
-            <span className="happy-agent-custom-provider__confirm">
+            <span className="mr-auto min-w-0 flex-1 text-sm text-muted-foreground">
                 Remove {props.values?.name}? Agents on its models stop working.
             </span>
             <Button
@@ -257,7 +251,7 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
         <>
             {editing && props.onRemove ? (
                 <Button
-                    className="happy-agent-custom-provider__remove"
+                    className="mr-auto"
                     disabled={busy}
                     icon="trash"
                     onClick={() => update({ confirmingRemove: true })}
@@ -282,16 +276,13 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
             size="large"
             title={editing ? `Edit ${props.values?.name ?? "provider"}` : "Add a provider"}
         >
-            <Box
-                className="happy-agent-custom-provider__form"
-                data-happy-desktop-ui="happy-agent-custom-provider"
-            >
+            <FieldGroup data-happy-desktop-ui="happy-agent-custom-provider">
                 {message ? (
                     <Banner tone="danger" title={editing ? "Not saved" : "Not added"}>
                         {message}
                     </Banner>
                 ) : null}
-                <Box className="happy-agent-custom-provider__pair">
+                <div className="grid grid-cols-2 gap-4">
                     <TextField
                         autoFocus={!editing}
                         disabled={busy}
@@ -322,7 +313,7 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
                         placeholder="acme"
                         value={draft.providerId}
                     />
-                </Box>
+                </div>
                 <TextField
                     disabled={busy}
                     fullWidth
@@ -355,16 +346,17 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
                         onChange={(promptCacheKey) => update({ promptCacheKey })}
                     />
                 )}
-                <Box className="happy-agent-custom-provider__models">
-                    <span className="happy-agent-custom-provider__models-title">Models</span>
+                <FieldSet>
+                    <FieldLegend variant="label">Models</FieldLegend>
                     {draft.models.map((model) => (
-                        <Box
-                            className="happy-agent-custom-provider__model"
+                        <div
+                            className="flex items-center gap-2"
                             data-happy-desktop-ui="happy-agent-custom-provider-model"
                             key={model.key}
                         >
                             <TextField
                                 aria-label="Model ID"
+                                className="min-w-0 flex-[2]"
                                 disabled={busy}
                                 onValueChange={(id) => modelUpdate(model.key, { id })}
                                 placeholder="Model ID, for example qwen-3"
@@ -372,6 +364,7 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
                             />
                             <TextField
                                 aria-label="Model name"
+                                className="min-w-0 flex-[2]"
                                 disabled={busy}
                                 onValueChange={(name) => modelUpdate(model.key, { name })}
                                 placeholder="Name"
@@ -379,6 +372,7 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
                             />
                             <TextField
                                 aria-label="Context window"
+                                className="min-w-0 flex-1"
                                 disabled={busy}
                                 onValueChange={(contextWindow) =>
                                     modelUpdate(model.key, { contextWindow })
@@ -403,12 +397,13 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
                                         ),
                                     })
                                 }
+                                iconOnly
                                 size="small"
                                 variant="ghost"
                             />
-                        </Box>
+                        </div>
                     ))}
-                    <Box className="happy-agent-custom-provider__models-add">
+                    <div>
                         <Button
                             disabled={busy}
                             icon="plus"
@@ -432,9 +427,9 @@ function HappyAgentCustomProviderForm(props: HappyAgentCustomProviderDialogProps
                         >
                             Add model
                         </Button>
-                    </Box>
-                </Box>
-            </Box>
+                    </div>
+                </FieldSet>
+            </FieldGroup>
         </Modal>
     );
 }

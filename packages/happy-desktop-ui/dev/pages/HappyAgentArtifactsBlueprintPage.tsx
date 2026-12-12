@@ -1,4 +1,4 @@
-import { Component, useState, type ReactNode } from "react";
+import { Component, useState } from "react";
 import {
     entryKey,
     happyAgentArtifactAuthorLabel,
@@ -29,6 +29,7 @@ import { HappyAgentArtifactsPage } from "../../src/pages/artifacts/HappyAgentArt
 import { HappyAgentArtifactsPanel } from "../../src/pages/artifacts/HappyAgentArtifactsPanel";
 import { HappyAgentArtifactViewer } from "../../src/pages/artifacts/HappyAgentArtifactViewer";
 import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogScreen } from "../specimenDialog";
 import { ARCADE_HTML, ArcadeStandIn, arcadeEntry, arcadeInline } from "./artifactAppFixture";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
@@ -589,22 +590,6 @@ const devServerViewer = viewerOf(
     [],
 );
 
-/** Gives a fixed overlay a desktop-sized window of its own to cover. */
-function windowFrame(children: ReactNode) {
-    return (
-        <div
-            style={{
-                display: "flex",
-                overflow: "hidden",
-                position: "relative",
-                transform: "translateZ(0)",
-            }}
-        >
-            {children}
-        </div>
-    );
-}
-
 /** The markdown viewer with Add to Surfaces held here, so the toggle can be tried. */
 function LiveSurfaceToggleViewer() {
     const [added, setAdded] = useState(false);
@@ -868,31 +853,37 @@ export function HappyAgentArtifactsBlueprintPage() {
                 />
             </FullScreenSpecimen>
 
-            <FullScreenSpecimen
-                detail="360px confirmation; a refused deletion is stated inside it for another try."
+            <Specimen
+                detail="360px confirmation; a refused deletion is stated inside it for another try. The stock alert dialog covers the whole window, so it opens from a trigger."
                 label="Delete · conflict"
                 number="13"
-                screen="13-delete-1100x760"
-                window={{ width: 1100, height: 760 }}
+                stage="app"
             >
-                {windowFrame(
-                    <HappyAgentArtifactViewer
-                        {...viewerHandlers}
-                        labels={labels}
-                        viewer={{
-                            ...reportViewer,
-                            deletion: {
-                                phase: "failed",
-                                error: {
-                                    name: "UserError",
-                                    message:
-                                        "This artifact changed while you were deciding. Look at its latest version, then delete it again.",
-                                },
-                            },
-                        }}
-                    />,
-                )}
-            </FullScreenSpecimen>
+                <DialogScreen window={{ width: 1100, height: 760 }}>
+                    {(open, close) => (
+                        <HappyAgentArtifactViewer
+                            {...viewerHandlers}
+                            labels={labels}
+                            onDeletionCancel={close}
+                            viewer={
+                                open
+                                    ? {
+                                          ...reportViewer,
+                                          deletion: {
+                                              phase: "failed",
+                                              error: {
+                                                  name: "UserError",
+                                                  message:
+                                                      "This artifact changed while you were deciding. Look at its latest version, then delete it again.",
+                                              },
+                                          },
+                                      }
+                                    : reportViewer
+                            }
+                        />
+                    )}
+                </DialogScreen>
+            </Specimen>
 
             <FullScreenSpecimen
                 detail="No artifact has this id."

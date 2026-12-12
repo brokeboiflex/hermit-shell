@@ -52,7 +52,10 @@ export function WorkspaceLifecycleLane(props: WorkspaceLifecycleLaneProps) {
     const phase = () => local.phase;
     return (
         <div
-            className={["happy-workspace-lifecycle-lane", local.className]
+            className={[
+                "happy-workspace-lifecycle-lane flex flex-none px-3 pt-2 data-empty:hidden",
+                local.className,
+            ]
                 .filter(Boolean)
                 .join(" ")}
             data-happy-desktop-ui="workspace-lifecycle-lane"

@@ -15,8 +15,8 @@ import type {
     HappyAgentLinkOpenPlacement,
     HappyAgentSearchHit,
     ScrollbarVisibility,
-    ThemeMode,
 } from "happy-desktop-state";
+import type { ThemeMode } from "shadcn-theme-provider";
 import {
     HAPPY_AGENT_UNTITLED_SESSION_TITLE,
     happyAgentArtifactTypeLabel,
@@ -359,8 +359,8 @@ export interface CommandPaletteInput extends CommandPaletteContext {
     readonly surfaces?: CommandPaletteSurfaceSources;
     /** The artifacts the palette's own catalog has read, newest first. */
     readonly artifacts?: readonly HappyAgentArtifact[];
+    /** The window's mode, as shadcn-theme-provider's `useTheme()` has it. */
     readonly themeMode: ThemeMode;
-    readonly themeModes?: readonly ThemeMode[];
     readonly scrollbarVisibility: ScrollbarVisibility;
     readonly linkOpenPlacement: HappyAgentLinkOpenPlacement;
     readonly titleShimmerEnabled: boolean;
@@ -371,11 +371,9 @@ const SECTION_LIMIT = 6;
 /** How many recent chats the empty palette suggests. */
 const RECENT_LIMIT = 8;
 const THEME_SEGMENTS: readonly { readonly value: ThemeMode; readonly label: string }[] = [
-    { value: "system", label: "System" },
     { value: "light", label: "Light" },
     { value: "dark", label: "Dark" },
-    { value: "midnight", label: "Midnight" },
-    { value: "custom", label: "Custom" },
+    { value: "system", label: "System" },
 ];
 
 const SCROLLBAR_SEGMENTS: readonly {
@@ -1209,9 +1207,7 @@ function artifactRows(input: CommandPaletteInput): Ranked[] {
 
 /** The four settings the palette answers in place, as their own settings rows. */
 function settingRows(input: CommandPaletteInput): CommandPaletteSettingRow[] {
-    const themeSegments = THEME_SEGMENTS.filter(
-        (segment) => input.themeModes?.includes(segment.value) ?? true,
-    );
+    const themeSegments = THEME_SEGMENTS;
     const themeIndex = themeSegments.findIndex((segment) => segment.value === input.themeMode);
     const scrollbarIndex = SCROLLBAR_SEGMENTS.findIndex(
         (segment) => segment.value === input.scrollbarVisibility,

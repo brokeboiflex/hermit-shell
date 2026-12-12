@@ -11,8 +11,10 @@ import {
     mediaVideoFramesSubscribe,
     mediaVideoFramesVersion,
 } from "./mediaVideoFrames";
+import { ImageOffIcon } from "lucide-react";
+import { AttachmentTrigger } from "./components/ui/attachment";
 import { FileTreeFamilyIcon, fileTreeFamily } from "./FileTree";
-import { Icon } from "./Icon";
+import { cn } from "./lib/utils";
 import { ResultCard } from "./ResultCard";
 import { thumbhashDataUrl } from "./thumbhashDataUrl";
 
@@ -140,29 +142,33 @@ export function MediaImageTile(props: MediaImageTileProps) {
                     className="happy-media-image-tile__failure"
                     data-happy-desktop-ui="media-image-tile-failure"
                 >
-                    <Icon name="image" size={20} />
+                    <ImageOffIcon className="size-5" />
                 </span>
             ) : null}
         </>
     );
-    const shared = {
-        className: ["happy-media-image-tile", props.className].filter(Boolean).join(" "),
-        "data-happy-desktop-ui": "media-image-tile",
-        "data-fit": props.fit === undefined || props.fit === "contain" ? undefined : props.fit,
-        "data-state": state,
-        "data-still": props.still ? "" : undefined,
-        "data-testid": props["data-testid"],
-        style:
-            props.width === undefined || props.height === undefined
-                ? props.style
-                : { ...props.style, width: `${props.width}px`, height: `${props.height}px` },
-    } as const;
-    return props.onOpen ? (
-        <button {...shared} aria-label={`Open ${props.alt}`} onClick={props.onOpen} type="button">
+    /* A picture that opens carries the stock AttachmentTrigger, a full-box
+       overlay button, as shadcn's attachment example opens a picture. */
+    return (
+        <span
+            className={["happy-media-image-tile", props.className].filter(Boolean).join(" ")}
+            data-fit={props.fit === undefined || props.fit === "contain" ? undefined : props.fit}
+            data-happy-desktop-ui="media-image-tile"
+            data-openable={props.onOpen ? "" : undefined}
+            data-state={state}
+            data-still={props.still ? "" : undefined}
+            data-testid={props["data-testid"]}
+            style={
+                props.width === undefined || props.height === undefined
+                    ? props.style
+                    : { ...props.style, width: `${props.width}px`, height: `${props.height}px` }
+            }
+        >
             {content}
-        </button>
-    ) : (
-        <span {...shared}>{content}</span>
+            {props.onOpen ? (
+                <AttachmentTrigger aria-label={`Open ${props.alt}`} onClick={props.onOpen} />
+            ) : null}
+        </span>
     );
 }
 
@@ -249,7 +255,12 @@ export function ConversationMedia(props: ConversationMediaProps) {
     );
     const items = mediaItemsFramed(props.items, unframed ? framesAt : undefined);
     const open = props.onItemOpen;
-    const className = ["happy-conversation-media", props.className].filter(Boolean).join(" ");
+    // `happy-conversation-media` stays as the hook the row-model tests find it by;
+    // the column is the box `conversationRowHeight` reserves.
+    const className = cn(
+        "happy-conversation-media box-border flex w-full min-w-0 flex-col items-start gap-2",
+        props.className,
+    );
     const image = (tile: {
         index: number;
         style: CSSProperties;
@@ -301,6 +312,7 @@ export function ConversationMedia(props: ConversationMediaProps) {
         const family = fileTreeFamily({ kind: "file", name: item.name });
         return (
             <ResultCard
+                className="self-stretch"
                 detail={`${mediaTypeLabel(item)} · ${artifactSizeText(item.size)}`}
                 glyph={
                     <span className="happy-file-family-glyph" data-family={family}>
@@ -368,6 +380,7 @@ export function ConversationMedia(props: ConversationMediaProps) {
         >
             {visuals.length > 0 ? (
                 <MediaFlow
+                    className="self-stretch"
                     data-testid={
                         props["data-testid"] ? `${props["data-testid"]}-images` : undefined
                     }

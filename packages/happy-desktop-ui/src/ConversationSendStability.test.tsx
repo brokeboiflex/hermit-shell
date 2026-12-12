@@ -460,7 +460,12 @@ it.each([
                 ).toBe(24);
         }
         if (parked) resume();
-        else viewport.querySelector<HTMLButtonElement>(".happy-conversation-switch__main")!.click();
+        else
+            viewport
+                .querySelector<HTMLButtonElement>(
+                    '[data-happy-desktop-ui="conversation-switch"] button',
+                )!
+                .click();
         await frames();
         if (parked) checkParked();
         else if (prior.isConnected)

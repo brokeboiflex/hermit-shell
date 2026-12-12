@@ -86,9 +86,16 @@ it("renders a diff through the document renderer with every change marked", asyn
     const code = body.querySelector<HTMLElement>('[data-happy-desktop-ui="markdown-diff-code"]')!;
     expect(
         [...code.querySelectorAll<HTMLElement>('[data-happy-desktop-ui="diff-snippet-line"]')].map(
-            (line) => `${line.dataset.kind ?? ""} ${line.textContent ?? ""}`,
+            (line) =>
+                `${line.dataset.kind ?? ""} ${line.style.counterSet} ${line.textContent ?? ""}`,
         ),
-    ).toEqual(["context 1const a = 1;", "del 2−const b = 2;", "add 2+const b = 3;"]);
+        // The gutter numbers each line through the code block's own counter,
+        // so the number rides on the line's counter rather than in its text.
+    ).toEqual([
+        "context line 1 const a = 1;",
+        "del line 2 const b = 2;",
+        "add line 2 const b = 3;",
+    ]);
     view.destroy();
 });
 

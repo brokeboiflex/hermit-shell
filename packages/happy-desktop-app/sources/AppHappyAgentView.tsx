@@ -148,7 +148,6 @@ import type {
     HappyAgentTaskCreatePurpose,
     HappyAgentSessionSummary,
     ScrollbarVisibility,
-    ThemeMode,
     SubagentSummary,
     HappyAgentTerminalStore,
     HappyAgentThinkingLevel,
@@ -225,6 +224,7 @@ import {
 import {
     type AgentWaitStatus,
     AppShell,
+    useThemeScheme,
     APP_SHELL_PANEL_DEFAULT_WIDTH,
     type AppShellFocusedPane,
     Banner,
@@ -366,6 +366,7 @@ import {
 } from "happy-desktop-ui";
 import { APP_SHORTCUTS } from "./appShortcuts";
 import { happyAgentConversationContent } from "happy-desktop-state";
+import { useTheme, type ThemeMode } from "shadcn-theme-provider";
 import { HappyAgentVersionProvider } from "./HappyAgentVersionProvider";
 import {
     commandPaletteHeld,
@@ -3400,11 +3401,8 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         props.happyAgents.get,
         props.happyAgents.get,
     );
-    const appearance = useSyncExternalStore(
-        props.appearance.subscribe,
-        props.appearance.get,
-        props.appearance.get,
-    );
+    // The window's mode, for the status bar's theme menu and the palette's Mode row.
+    const theme = useTheme();
     // Read through a store that never changes when the host supplies none, so
     // the hook order does not depend on whether one was supplied.
     const settingsStore = props.settings ?? settingsStoreNone;
@@ -3881,11 +3879,9 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
             {...(statusBar.themeShown
                 ? {
                       theme: {
-                          appearance: appearance.appearance,
-                          supportedModes: props.appearance.supportedModes,
-                          mode: appearance.mode,
-                          onModeSelect: (mode: ThemeMode) =>
-                              props.appearance.appearanceSelect(mode),
+                          appearance: theme.resolvedMode,
+                          mode: theme.mode,
+                          onModeSelect: theme.setMode,
                       },
                   }
                 : {})}
@@ -4579,6 +4575,8 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
     };
     const paletteActions: HappyAgentPaletteActions = {
         appearance: props.appearance,
+        themeMode: theme.mode,
+        themeModeSelect: theme.setMode,
         attention: attentionStore,
         experiments: experimentsStore,
         happyAgentOnline: activeHappyAgentOnline,
@@ -5225,6 +5223,9 @@ interface HappyAgentPaletteSubject {
 /** The window acts the palette can commit to. */
 interface HappyAgentPaletteActions {
     appearance: AppearanceStore;
+    /** The window's mode and how to change it, from shadcn-theme-provider's `useTheme()`. */
+    themeMode: ThemeMode;
+    themeModeSelect: (mode: ThemeMode) => void;
     attention: HappyAgentAttentionStore;
     experiments: ExperimentsStore;
     settings: HappyAgentSettingsStore;
@@ -5478,8 +5479,7 @@ function HappyAgentCommandPalette(
             : {}),
         query: palette.query,
         scrollbarVisibility: appearance.scrollbarVisibility,
-        themeMode: appearance.mode,
-        themeModes: props.appearance.supportedModes,
+        themeMode: props.themeMode,
         linkOpenPlacement: settings.linkOpenPlacement,
         titleShimmerEnabled: titleShimmer.titleShimmerEnabled,
     });
@@ -5492,7 +5492,10 @@ function HappyAgentCommandPalette(
     );
     // The list's own flat order, so the index the reader arrows through and the
     // order they are looking at cannot come apart.
-    const length = commandPaletteResultsRows(sections).length;
+    const resultRows = commandPaletteResultsRows(sections);
+    const length = resultRows.length;
+    // The row the card's Command root shows as selected, clamped as the list clamps it.
+    const activeId = resultRows[Math.min(Math.max(palette.activeIndex, 0), length - 1)]?.id;
     // A chat that stays highlighted for a moment is loaded ahead of Enter, as one whose sidebar
     // row the pointer rests on is, so committing it shows the conversation at once.
     const highlighted = useRef<CommandPaletteRow | undefined>(undefined);
@@ -5536,6 +5539,7 @@ function HappyAgentCommandPalette(
         // type-ahead belongs, so the field stays put while the rows change.
         <ModalOverlay backdrop="soft" onDismiss={() => props.store.paletteClose()} placement="top">
             <CommandPalette
+                activeId={activeId}
                 onClose={() => props.store.paletteClose()}
                 onQueryChange={(value) => {
                     props.store.queryUpdate(value);
@@ -5635,9 +5639,7 @@ function paletteSettingControl(
                     control={
                         <SegmentedControl
                             aria-label={row.label}
-                            onChange={(value) =>
-                                actions.appearance.appearanceSelect(value as ThemeMode)
-                            }
+                            onChange={(value) => actions.themeModeSelect(value as ThemeMode)}
                             segments={[...row.control.segments]}
                             size="small"
                             value={row.control.value}
@@ -5719,7 +5721,7 @@ function paletteSettingControl(
 function paletteSettingCommit(row: CommandPaletteSettingRow, actions: HappyAgentPaletteActions) {
     switch (row.setting) {
         case "themeMode":
-            actions.appearance.appearanceSelect(row.control.next);
+            actions.themeModeSelect(row.control.next);
             return;
         case "scrollbarVisibility":
             actions.appearance.scrollbarVisibilitySelect(row.control.next);
@@ -7108,11 +7110,9 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         props.workspace.panel.get,
     );
     const now = useSyncExternalStore(props.clock.subscribe, props.clock.get, props.clock.get);
-    const appearance = useSyncExternalStore(
-        props.appearance.subscribe,
-        props.appearance.get,
-        props.appearance.get,
-    );
+    // Light or dark, as the ThemeScope around the workspace is drawn: diffs and
+    // reviews pick their code theme by it.
+    const scheme = useThemeScheme();
     // A materialized workspace is a Happy Agent lifetime, not a connection lifetime.
     // Health only changes what this mounted surface may do and what it says
     // about the state already on screen.
@@ -7794,7 +7794,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     ): ReactNode => (
         <FileRevealContext.Provider key={`${file.id}:${file.kind}`} value={fileTabReveal(file)}>
             <HappyAgentFileBody
-                appearance={appearance.appearance}
+                appearance={scheme}
                 entities={documentEntities}
                 file={file}
                 tabNamed={file.placement !== "panel"}
@@ -7901,7 +7901,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
             );
         return (
             <ReviewStream
-                appearance={appearance.appearance}
+                appearance={scheme}
                 {...(workspace.fileComments.draft === undefined
                     ? {}
                     : {
@@ -8423,8 +8423,8 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                             ]}
                         />
                         {workspace.conversationArchiveConfirm ? (
-                            // Light on purpose: nothing behind it dims, a press
-                            // anywhere else puts it away, and Enter says yes.
+                            // A press anywhere else puts it away, and Enter
+                            // says yes.
                             <ModalOverlay
                                 backdrop="clear"
                                 onDismiss={() => props.workspace.conversationArchiveConfirmClose()}
@@ -9362,7 +9362,7 @@ function HappyAgentFileBody(props: {
                                           ? {
                                                 editor: (
                                                     <CodeEditor
-                                                        className="happy-changed-file-editor"
+                                                        className="min-h-0 flex-auto"
                                                         documentKey={fileDocumentKey(
                                                             file.id,
                                                             file.document.value,
@@ -11957,7 +11957,6 @@ function HappyAgentPanelBody(props: {
                 label="Open in the side panel"
             >
                 <TabbedPane
-                    className="happy-file-workspace-tabs"
                     actions={
                         props.canStartBrowser ? (
                             <Button

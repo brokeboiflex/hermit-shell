@@ -11,7 +11,8 @@ import {
     type HappyAgentTransfer,
     type HappyAgentTransfersState,
 } from "../../src";
-import { ComponentPage, FullScreenSpecimen } from "../kit";
+import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogScreen } from "../specimenDialog";
 import { deviceCodeFixture } from "./happyAgentDeviceFixtures";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
@@ -764,7 +765,49 @@ export function HappyAgentDevicesSettingsPage() {
                     .map((screen, index) => {
                         const height = Math.max(window.height, screen.height ?? 0);
                         const number = String(index + 1).padStart(2, "0");
-                        return (
+                        /* Adding and removing are stock dialogs, which cover the whole
+                           window: those screens open them from a trigger. */
+                        const page = (open: boolean, close: () => void) => (
+                            <HappyAgentSettingsShell
+                                activeCategoryId="devices"
+                                categories={categories}
+                                description={description}
+                                onCategorySelect={noop}
+                                onClose={noop}
+                                title="Devices"
+                            >
+                                <HappyAgentDevicesSettings
+                                    devices={screen.devices}
+                                    now={NOW}
+                                    onDeviceAddAssist={asked}
+                                    onDeviceAddClose={close}
+                                    onDeviceRemoveAssist={asked}
+                                    onDeviceRemoveClose={close}
+                                    onDeviceWake={noop}
+                                    onTransferCancel={noop}
+                                    {...(screen.transfers ? { transfers: screen.transfers } : {})}
+                                    onWakeAssist={asked}
+                                    {...(screen.adding && open ? { adding: screen.adding } : {})}
+                                    {...(screen.removal && open ? { removal: screen.removal } : {})}
+                                    {...(screen.unavailable === undefined
+                                        ? {}
+                                        : { unavailable: screen.unavailable })}
+                                />
+                            </HappyAgentSettingsShell>
+                        );
+                        return screen.adding || screen.removal ? (
+                            <Specimen
+                                detail={screen.detail}
+                                key={`${screen.name}-${window.width}`}
+                                label={`${screen.label} ${window.width} × ${height}`}
+                                number={number}
+                                stage="app"
+                            >
+                                <DialogScreen window={{ width: window.width, height }}>
+                                    {page}
+                                </DialogScreen>
+                            </Specimen>
+                        ) : (
                             <FullScreenSpecimen
                                 detail={screen.detail}
                                 key={`${screen.name}-${window.width}`}
@@ -773,35 +816,7 @@ export function HappyAgentDevicesSettingsPage() {
                                 screen={`${number}-${screen.name}-${window.width}x${window.height}`}
                                 window={{ width: window.width, height }}
                             >
-                                {/* The transform makes a dialog's fixed dim cover this viewport, not the page. */}
-                                <div style={{ transform: "translateZ(0)" }}>
-                                    <HappyAgentSettingsShell
-                                        activeCategoryId="devices"
-                                        categories={categories}
-                                        description={description}
-                                        onCategorySelect={noop}
-                                        onClose={noop}
-                                        title="Devices"
-                                    >
-                                        <HappyAgentDevicesSettings
-                                            devices={screen.devices}
-                                            now={NOW}
-                                            onDeviceAddAssist={asked}
-                                            onDeviceRemoveAssist={asked}
-                                            onDeviceWake={noop}
-                                            onTransferCancel={noop}
-                                            {...(screen.transfers
-                                                ? { transfers: screen.transfers }
-                                                : {})}
-                                            onWakeAssist={asked}
-                                            {...(screen.adding ? { adding: screen.adding } : {})}
-                                            {...(screen.removal ? { removal: screen.removal } : {})}
-                                            {...(screen.unavailable === undefined
-                                                ? {}
-                                                : { unavailable: screen.unavailable })}
-                                        />
-                                    </HappyAgentSettingsShell>
-                                </div>
+                                {page(false, noop)}
                             </FullScreenSpecimen>
                         );
                     }),

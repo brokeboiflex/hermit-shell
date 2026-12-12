@@ -1,9 +1,8 @@
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
 import { CopyButton } from "../../CopyButton";
 import { FormRow } from "../../FormRow";
-import { Spinner } from "../../Spinner";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
 import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 
 export interface HappyAgentDebugTarget {
@@ -57,19 +56,14 @@ export function HappyAgentDebugSettings(props: HappyAgentDebugSettingsProps) {
                     {props.error}
                 </Banner>
             ) : null}
-            {props.loading ? (
-                <Box className="happy-agent-settings__pending">
-                    <Spinner size={16} />
-                    <span>Reading debugger status…</span>
-                </Box>
-            ) : null}
+            {props.loading ? <HappyAgentSettingsPending label="Reading debugger status…" /> : null}
             <HappyAgentSettingsSection
                 description="Hermit stays open and nothing reloads"
                 title="Control"
             >
                 <FormRow
                     control={
-                        <Box style={{ alignItems: "center", display: "flex", gap: 8 }}>
+                        <div className="flex items-center gap-2">
                             <Button
                                 disabled={
                                     !props.supported || props.loading || anyPending || allRunning
@@ -92,7 +86,7 @@ export function HappyAgentDebugSettings(props: HappyAgentDebugSettingsProps) {
                             >
                                 Stop all
                             </Button>
-                        </Box>
+                        </div>
                     }
                     description="Electron main, this renderer, and the local Hermit Agent"
                     label="All debuggers"
@@ -148,7 +142,7 @@ function DebuggerRow(props: {
         <FormRow
             control={
                 running || stopping || unavailable || stopFailed ? (
-                    <Box style={{ alignItems: "center", display: "flex", gap: 6 }}>
+                    <div className="flex items-center gap-1.5">
                         {url ? <CopyButton label={props.copyLabel} text={url} /> : null}
                         <Button
                             disabled={props.disabled}
@@ -159,7 +153,7 @@ function DebuggerRow(props: {
                         >
                             Stop
                         </Button>
-                    </Box>
+                    </div>
                 ) : (
                     <Button
                         disabled={props.disabled}

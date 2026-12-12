@@ -68,11 +68,11 @@ export function DiffSnippetPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Code-well diff block: mono header with +/− stats, 20px diff lines with sign gutter, optional line numbers, and inner horizontal scroll."
+            summary="The stock CodeBlock diff (size sm): a header with the file and +/− stats, 20px lines marked added or removed, optional line numbers, and inner horizontal scroll."
             title="DiffSnippet"
         >
             <Specimen
-                detail="header 28px · file mono 11px · stats +N/−N · numbers 32px · gutter 24px · lines mono 12px/20px"
+                detail="header 26px · stats +N/−N · line numbers · lines mono 12px/20px"
                 label="Full review diff"
                 number="01"
                 stage="surface"
@@ -114,7 +114,7 @@ export function DiffSnippetPage() {
             </Specimen>
 
             <Specimen
-                detail="meta rows render @@ hunk headers in faint text between numbered runs"
+                detail="@@ hunk headers are highlighted lines between numbered runs"
                 label="Multiple hunks"
                 number="03"
                 stage="surface"

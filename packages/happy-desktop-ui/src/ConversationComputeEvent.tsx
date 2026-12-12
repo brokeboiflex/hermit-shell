@@ -1,9 +1,28 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import type { ConversationComputeState } from "happy-desktop-state";
+import {
+    BoxIcon,
+    CircleAlertIcon,
+    CircleCheckIcon,
+    CircleStopIcon,
+    CloudOffIcon,
+    HourglassIcon,
+    type LucideIcon,
+} from "lucide-react";
+import {
+    Trace,
+    TraceCollapsible,
+    TraceCollapsibleContent,
+    TraceCollapsibleTrigger,
+    TraceDescription,
+    TraceIcon,
+    TraceLine,
+    TraceTitle,
+} from "./components/ui/trace";
 import { CopyButton } from "./CopyButton";
-import { Icon } from "./Icon";
+import { cn } from "./lib/utils";
+import { useMessageListDisclosureAnchor } from "./messageListDisclosureAnchor";
 import { ScrollingText } from "./ScrollingText";
-import { Ionicon, type IoniconName } from "./vectorIcons/VectorIcon";
 
 export interface ConversationComputeEventProps {
     readonly className?: string;
@@ -41,18 +60,18 @@ const STATES: Record<
     ConversationComputeState,
     {
         readonly label: string;
-        readonly glyph: IoniconName;
+        readonly glyph: LucideIcon;
         readonly tone: "busy" | "done" | "idle" | "error";
     }
 > = {
-    unprovisioned: { label: "Compute not started", glyph: "cube-outline", tone: "idle" },
-    provisioning: { label: "Preparing compute", glyph: "hourglass-outline", tone: "busy" },
-    ready: { label: "Compute ready", glyph: "checkmark-circle-outline", tone: "done" },
+    unprovisioned: { label: "Compute not started", glyph: BoxIcon, tone: "idle" },
+    provisioning: { label: "Preparing compute", glyph: HourglassIcon, tone: "busy" },
+    ready: { label: "Compute ready", glyph: CircleCheckIcon, tone: "done" },
     /* No machine can be had at all — a different thing from one that broke on
        the way up, and the only one of these a reader cannot wait out. */
-    unavailable: { label: "Compute unavailable", glyph: "cloud-offline-outline", tone: "error" },
-    stopped: { label: "Compute stopped", glyph: "stop-circle-outline", tone: "idle" },
-    failed: { label: "Compute failed", glyph: "alert-circle-outline", tone: "error" },
+    unavailable: { label: "Compute unavailable", glyph: CloudOffIcon, tone: "error" },
+    stopped: { label: "Compute stopped", glyph: CircleStopIcon, tone: "idle" },
+    failed: { label: "Compute failed", glyph: CircleAlertIcon, tone: "error" },
 };
 
 /** A duration a reader can read at a glance, from Happy Agent's millisecond measure. */
@@ -69,9 +88,9 @@ function elapsedLabel(elapsedMs: number): string {
  * A session whose workspace has to be materialized first spends its opening
  * seconds waiting on a machine, and when a provider breaks it never gets one at
  * all. Both belong in the transcript, in order, beside the messages they hold
- * up: this row keeps the same one-line rhythm as a tool call so a run of
- * progress notices reads as a list rather than as an interruption, and a failure
- * takes the error treatment so it cannot be skimmed past.
+ * up: this row is a stock Trace line, the same one a tool call is, so a run of
+ * progress notices reads as a list rather than as an interruption, and a
+ * failure takes the line's error status so it cannot be skimmed past.
  *
  * The line a reader always gets is the daemon's own sentence. The provider,
  * phase, and instance behind it are one disclosure away rather than crowding the
@@ -80,107 +99,120 @@ function elapsedLabel(elapsedMs: number): string {
  */
 export function ConversationComputeEvent(props: ConversationComputeEventProps) {
     const [ownOpen, setOwnOpen] = useState(props.defaultExpanded ?? false);
+    const disclosureAnchor = useMessageListDisclosureAnchor();
+    const trigger = useRef<HTMLButtonElement>(null);
     const open = props.expanded ?? ownOpen;
     const setOpen = (next: boolean) => {
+        if (trigger.current) disclosureAnchor?.(trigger.current);
         if (props.expanded === undefined) setOwnOpen(next);
         props.onExpandedChange?.(next);
     };
     const state = STATES[props.state];
+    const Glyph = state.glyph;
     const progress =
         props.percent === undefined ? undefined : `${String(Math.round(props.percent))}%`;
     const elapsed = props.elapsedMs === undefined ? undefined : elapsedLabel(props.elapsedMs);
     return (
         <div
-            className={["happy-conversation-compute", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                // A compute row keeps a tool row's place: 6px above and below its
+                // 20px line, the transcript's 30px leading inset and prose's
+                // trailing edge, or the inset of the Message that opens its turn.
+                "happy-conversation-compute group/compute flex w-full flex-col py-1.5 pr-24 pl-7.5 in-[.happy-message--activity-lead]:pr-0 in-[.happy-message--activity-lead]:pl-0",
+                props.className,
+            )}
             data-happy-desktop-ui="conversation-compute"
             data-state={props.state}
             data-testid={props["data-testid"]}
             data-tone={state.tone}
             style={props.style}
         >
-            <div
-                className="happy-conversation-compute__row"
-                data-happy-desktop-ui="conversation-compute-row"
-            >
-                <span
-                    aria-hidden="true"
-                    className="happy-conversation-compute__icon"
-                    data-happy-desktop-ui="conversation-compute-icon"
-                >
-                    <Ionicon name={state.glyph} size={14} />
-                </span>
-                <span
-                    className="happy-conversation-compute__label"
-                    data-happy-desktop-ui="conversation-compute-label"
-                >
-                    {state.label}
-                </span>
-                {/* The provider's sentence scrolls sideways rather than ending in
-                    an ellipsis: a failure a reader cannot finish reading is not a
-                    report. */}
-                <ScrollingText
-                    className="happy-conversation-compute__message"
-                    data-happy-desktop-ui="conversation-compute-message"
-                >
-                    {props.message}
-                </ScrollingText>
-                {progress === undefined ? null : (
-                    <span
-                        className="happy-conversation-compute__metric"
-                        data-happy-desktop-ui="conversation-compute-percent"
+            <Trace>
+                <TraceCollapsible onOpenChange={setOpen} open={open}>
+                    <div
+                        className="flex min-w-0 items-center gap-1"
+                        data-happy-desktop-ui="conversation-compute-row"
                     >
-                        {progress}
-                    </span>
-                )}
-                {elapsed === undefined ? null : (
-                    <span
-                        className="happy-conversation-compute__metric"
-                        data-happy-desktop-ui="conversation-compute-elapsed"
-                    >
-                        {elapsed}
-                    </span>
-                )}
-                <button
-                    aria-expanded={open}
-                    className="happy-conversation-compute__toggle"
-                    data-happy-desktop-ui="conversation-compute-toggle"
-                    onClick={() => setOpen(!open)}
-                    type="button"
-                >
-                    <Icon name={open ? "chevron-down" : "chevron-right"} size={12} />
-                    {open ? "Hide details" : "Details"}
-                </button>
-                <CopyButton
-                    data-happy-desktop-ui="conversation-compute-copy"
-                    label="Copy compute event"
-                    text={props.text}
-                />
-            </div>
-            {open ? (
-                <div
-                    className="happy-conversation-compute__details"
-                    data-happy-desktop-ui="conversation-compute-details"
-                >
-                    <ComputeDetail label="Provider" value={props.provider} />
-                    <ComputeDetail label="Phase" value={props.phase} />
-                    <ComputeDetail label="Instance" value={props.instanceId} />
-                    {elapsed === undefined ? null : (
-                        <ComputeDetail label="Elapsed" value={elapsed} />
-                    )}
-                </div>
-            ) : null}
+                        <TraceCollapsibleTrigger
+                            aria-label={`${state.label}: ${open ? "hide details" : "details"}`}
+                            data-happy-desktop-ui="conversation-compute-toggle"
+                            ref={trigger}
+                        >
+                            <TraceLine
+                                status={
+                                    state.tone === "error"
+                                        ? "error"
+                                        : state.tone === "busy"
+                                          ? "running"
+                                          : undefined
+                                }
+                            >
+                                <TraceIcon data-happy-desktop-ui="conversation-compute-icon">
+                                    <Glyph />
+                                </TraceIcon>
+                                <TraceTitle
+                                    className="shrink-0"
+                                    data-happy-desktop-ui="conversation-compute-label"
+                                >
+                                    {state.label}
+                                </TraceTitle>
+                                {/* The provider's sentence scrolls sideways rather
+                                    than ending in an ellipsis: a failure a reader
+                                    cannot finish reading is not a report. */}
+                                <TraceTitle>
+                                    <ScrollingText data-happy-desktop-ui="conversation-compute-message">
+                                        {props.message}
+                                    </ScrollingText>
+                                </TraceTitle>
+                                {progress === undefined ? null : (
+                                    <TraceDescription data-happy-desktop-ui="conversation-compute-percent">
+                                        {progress}
+                                    </TraceDescription>
+                                )}
+                                {elapsed === undefined ? null : (
+                                    <TraceDescription data-happy-desktop-ui="conversation-compute-elapsed">
+                                        {elapsed}
+                                    </TraceDescription>
+                                )}
+                            </TraceLine>
+                        </TraceCollapsibleTrigger>
+                        <span className="flex shrink-0 opacity-0 transition-opacity group-focus-within/compute:opacity-100 group-hover/compute:opacity-100">
+                            <CopyButton
+                                className="-my-0.5"
+                                data-happy-desktop-ui="conversation-compute-copy"
+                                label="Copy compute event"
+                                text={props.text}
+                            />
+                        </span>
+                    </div>
+                    <TraceCollapsibleContent>
+                        <dl
+                            className="flex flex-wrap items-center gap-x-4 gap-y-1"
+                            data-happy-desktop-ui="conversation-compute-details"
+                        >
+                            <ComputeDetail label="Provider" value={props.provider} />
+                            <ComputeDetail label="Phase" value={props.phase} />
+                            <ComputeDetail label="Instance" value={props.instanceId} />
+                            {elapsed === undefined ? null : (
+                                <ComputeDetail label="Elapsed" value={elapsed} />
+                            )}
+                        </dl>
+                    </TraceCollapsibleContent>
+                </TraceCollapsible>
+            </Trace>
         </div>
     );
 }
 
+/** One field a reader quotes when reporting a provider: its name, then its value as written. */
 function ComputeDetail(props: { readonly label: string; readonly value: string }) {
     return (
-        <span
-            className="happy-conversation-compute__detail"
+        <div
+            className="flex min-w-0 items-baseline gap-1.5 text-xs leading-4.5"
             data-happy-desktop-ui="conversation-compute-detail"
         >
-            <span className="happy-conversation-compute__detail-label">{props.label}</span>
-            <span className="happy-conversation-compute__detail-value">{props.value}</span>
-        </span>
+            <dt className="font-medium">{props.label}</dt>
+            <dd className="font-mono wrap-anywhere">{props.value}</dd>
+        </div>
     );
 }

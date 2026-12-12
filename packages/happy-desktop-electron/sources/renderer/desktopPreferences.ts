@@ -11,7 +11,6 @@ import type {
 } from "happy-desktop-state";
 import { HAPPY_AGENT_DEFAULT_THINKING_LEVEL } from "happy-desktop-state";
 import type {
-    DesktopAppearanceMode,
     DesktopConfig,
     DesktopKeepAwakeMode,
     DesktopModelPreference,
@@ -32,17 +31,13 @@ const THINKING_LEVELS: ReadonlySet<string> = new Set([
 ]);
 
 export interface DesktopPreferences {
-    readonly initialAppearance: DesktopAppearanceMode;
     /** Absent until the reader has chosen; the store then applies the product default. */
     readonly initialKeepAwake: DesktopKeepAwakeMode | undefined;
     readonly initialScrollbarVisibility: DesktopScrollbarVisibility;
     readonly initialSettings: HappyAgentSettingsInitial;
     readonly preferencePersistence: HappyAgentModelPreferencePersistence;
     readonly titleShimmerPersistence: TitleShimmerPersistence;
-    appearanceChanged(
-        mode: DesktopAppearanceMode,
-        scrollbarVisibility: DesktopScrollbarVisibility,
-    ): void;
+    scrollbarVisibilityChanged(scrollbarVisibility: DesktopScrollbarVisibility): void;
     keepAwakeChanged(mode: DesktopKeepAwakeMode): void;
     settingsChanged(snapshot: HappyAgentSettingsSnapshot): void;
     configReceived(
@@ -53,7 +48,7 @@ export interface DesktopPreferences {
 
 /**
  * Adapts the desktop's one JSON document to the framework-independent product
- * stores that consume it: appearance, title motion, explicit defaults, and
+ * stores that consume it: scrollbar behavior, title motion, explicit defaults, and
  * per-model picker memory. One adapter owns the current document so concurrent
  * store changes preserve each other's fields before the main process serializes
  * their writes.
@@ -118,16 +113,14 @@ export function desktopPreferencesCreate(
                 receiving = false;
             }
         },
-        initialAppearance: config.appearance,
         initialKeepAwake: config.keepAwake,
         initialScrollbarVisibility: config.scrollbarVisibility,
         initialSettings: settingsInitial(config),
         preferencePersistence,
         titleShimmerPersistence,
-        appearanceChanged(mode, scrollbarVisibility) {
-            if (config.appearance === mode && config.scrollbarVisibility === scrollbarVisibility)
-                return;
-            commit({ ...config, appearance: mode, scrollbarVisibility });
+        scrollbarVisibilityChanged(scrollbarVisibility) {
+            if (config.scrollbarVisibility === scrollbarVisibility) return;
+            commit({ ...config, scrollbarVisibility });
         },
         keepAwakeChanged(mode) {
             if (config.keepAwake === mode) return;
@@ -243,8 +236,6 @@ function configFromPreferenceDocument(
             ? { providerId: document.lastPickedProviderId, modelId: lastPickedModelId }
             : undefined;
     return {
-        appearance: current.appearance,
-        ...(current.customTheme ? { customTheme: current.customTheme } : {}),
         defaultEffort: document.defaultEffort ?? HAPPY_AGENT_DEFAULT_THINKING_LEVEL,
         ...(defaultModel ? { defaultModel } : {}),
         ...(lastPickedModel ? { lastPickedModel } : {}),

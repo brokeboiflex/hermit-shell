@@ -1,5 +1,12 @@
 import type { CSSProperties } from "react";
-import { EmptyState } from "../../EmptyState";
+import { PackageIcon } from "lucide-react";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
 import { HappyAgentSurfaceHeader } from "./HappyAgentSurfaceHeader";
 import type { HappyAgentSurfaceView } from "./surfacePresentation";
 
@@ -21,7 +28,10 @@ export function HappyAgentSurfaceUnsupportedPage(props: HappyAgentSurfaceUnsuppo
     const type = props.surface.type.kind === "unsupported" ? props.surface.type.type : "todo";
     return (
         <div
-            className={["happy-agent-surface-unsupported", props.className]
+            className={[
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            ]
                 .filter(Boolean)
                 .join(" ")}
             data-happy-desktop-ui="happy-agent-surface-unsupported"
@@ -29,14 +39,17 @@ export function HappyAgentSurfaceUnsupportedPage(props: HappyAgentSurfaceUnsuppo
             style={props.style}
         >
             <HappyAgentSurfaceHeader surface={props.surface} />
-            <div className="happy-agent-surface-unsupported__body">
-                <EmptyState
-                    description={`It is a “${type}”, which this version of Hermit can’t show yet. Its members and its place in the sidebar work as usual.`}
-                    icon="package"
-                    size="panel"
-                    title="Can’t show this yet"
-                />
-            </div>
+            <Empty>
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        <PackageIcon />
+                    </EmptyMedia>
+                    <EmptyTitle>Can’t show this yet</EmptyTitle>
+                    <EmptyDescription>
+                        {`It is a “${type}”, which this version of Hermit can’t show yet. Its members and its place in the sidebar work as usual.`}
+                    </EmptyDescription>
+                </EmptyHeader>
+            </Empty>
         </div>
     );
 }

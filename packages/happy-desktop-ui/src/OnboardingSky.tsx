@@ -53,11 +53,7 @@ interface OnboardingSkyProps {
  */
 export function OnboardingSky(props: OnboardingSkyProps) {
     const scopeAppearance = useContext(ThemeAppearanceContext);
-    const requestedAppearance =
-        scopeAppearance ??
-        (props.appearance === "midnight" || props.appearance === "custom"
-            ? "dark"
-            : props.appearance);
+    const requestedAppearance = scopeAppearance ?? props.appearance;
     const systemDark = useSyncExternalStore(systemDarkSubscribe, systemDarkGet, () => false);
     const appearance =
         requestedAppearance === "system" ? (systemDark ? "dark" : "light") : requestedAppearance;

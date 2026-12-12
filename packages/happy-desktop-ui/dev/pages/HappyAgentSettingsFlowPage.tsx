@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTheme } from "shadcn-theme-provider";
 import {
     GptLiveSettings,
     GptLiveVoiceSettings,
@@ -21,6 +22,7 @@ import {
     HappyAgentUsageSettings,
     type HappyAgentSettingsCategory,
 } from "../../src";
+import { themePaletteOf } from "../../src/themes";
 import { ComponentPage, FullScreenSpecimen } from "../kit";
 import {
     fileTierRows,
@@ -106,6 +108,8 @@ function Screen(props: { number: string; screen: string; id: string; children: R
 }
 
 function General(props: { pickerOpen?: boolean }) {
+    // Drives the Blueprint's own ThemeProvider, so Mode and Theme can be tried here.
+    const theme = useTheme();
     return (
         <HappyAgentGeneralSettings
             agent={{
@@ -124,10 +128,12 @@ function General(props: { pickerOpen?: boolean }) {
                     { downloaded: true, prerelease: false, version: "0.3.0" },
                 ],
             }}
-            appearance="system"
+            appearance={theme.mode}
             defaultAccessMenus={settingsMenus("claude", "anthropic/opus-5-5")}
             {...settingsDefaultModel(props.pickerOpen === true)}
-            onAppearanceChange={noop}
+            onAppearanceChange={theme.setMode}
+            onPaletteChange={theme.setPalette}
+            palette={themePaletteOf(theme.palette)}
             statusBar={{
                 themeShown: true,
                 keepAwakeShown: false,
@@ -165,6 +171,21 @@ function General(props: { pickerOpen?: boolean }) {
     );
 }
 
+/**
+ * Scrolls the settings body that holds the open default model picker so its
+ * trigger sits in the middle of the window, with the menu beside it. The
+ * General page has one model control, the default model's.
+ */
+function scrollToOpenPicker(node: HTMLDivElement | null) {
+    const trigger = node?.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="composer-model-control-trigger"]',
+    );
+    const body = trigger?.closest<HTMLElement>("[data-scrollbar-viewport]");
+    if (!trigger || !body) return;
+    const offset = trigger.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    body.scrollTop += offset - body.clientHeight / 2;
+}
+
 export function HappyAgentSettingsFlowPage() {
     return (
         <ComponentPage
@@ -178,7 +199,12 @@ export function HappyAgentSettingsFlowPage() {
                 <General />
             </Screen>
             <Screen id="general" number="02" screen="02-general-model-picker">
-                <General pickerOpen />
+                {/* The default model row is far below the window's first screenful,
+                    so its open picker would hang outside this specimen: the
+                    settings body starts scrolled to it. */}
+                <div ref={scrollToOpenPicker} style={{ display: "contents" }}>
+                    <General pickerOpen />
+                </div>
             </Screen>
             <Screen id="sharing" number="03" screen="03-sharing">
                 <HappyAgentConnectionSettingsSection connectionLabel="This Mac">

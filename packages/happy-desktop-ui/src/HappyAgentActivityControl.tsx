@@ -1,4 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
+import { Button } from "./components/ui/button";
+import { cn } from "./lib/utils";
 
 export interface HappyAgentActivityControlProps {
     readonly agents?: number;
@@ -39,38 +41,29 @@ export function HappyAgentActivityControl(props: HappyAgentActivityControlProps)
     const fullSummary = summaryParts.map((part) => part.label).join(" · ");
     return (
         <div
-            className="happy-agent-activity-transcript"
+            className="flex h-6 min-w-0 items-center pr-7.5 text-muted-foreground"
             data-happy-desktop-ui="happy-agent-activity-entry"
             style={props.style}
         >
-            <button
+            <Button
                 aria-label={`Open session details: ${fullSummary}`}
-                className={["happy-agent-activity-transcript__row", props.className]
-                    .filter(Boolean)
-                    .join(" ")}
+                className={cn("min-w-0 max-w-full", props.className)}
                 data-happy-desktop-ui="happy-agent-activity-control"
                 data-testid={props["data-testid"]}
                 disabled={props.disabled || props.onClick === undefined}
                 onClick={props.onClick}
+                size="xs"
                 title={`Open session details: ${fullSummary}`}
                 type="button"
+                variant="ghost"
             >
-                <span className="happy-agent-activity-transcript__primary">
-                    {summaryParts.map((part, index) => (
-                        <Fragment key={part.id}>
-                            {index > 0 ? (
-                                <span
-                                    aria-hidden="true"
-                                    className="happy-agent-activity-transcript__separator"
-                                >
-                                    ·
-                                </span>
-                            ) : null}
-                            <span>{part.label}</span>
-                        </Fragment>
-                    ))}
-                </span>
-            </button>
+                {summaryParts.map((part, index) => (
+                    <Fragment key={part.id}>
+                        {index > 0 ? <span aria-hidden="true">·</span> : null}
+                        <span className="min-w-0 truncate">{part.label}</span>
+                    </Fragment>
+                ))}
+            </Button>
         </div>
     );
 }

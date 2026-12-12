@@ -1,8 +1,19 @@
-import { partitionComponentProps } from "./componentProps";
+import { XIcon } from "lucide-react";
 import { type CSSProperties } from "react";
-import { Avatar } from "./Avatar";
-import { Button } from "./Button";
-import { TextField } from "./TextField";
+import { partitionComponentProps } from "./componentProps";
+import { Avatar, AvatarFallback } from "./components/ui/avatar";
+import { Button } from "./components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+} from "./components/ui/card";
+import { Textarea } from "./components/ui/textarea";
+import { cn } from "./lib/utils";
 
 /** Which column of a diff a note is attached to. */
 export type ReviewCommentSide = "deletions" | "additions";
@@ -86,72 +97,80 @@ export function ReviewComment(props: ReviewCommentProps) {
     ]);
     const writing = local.onDraftChange !== undefined;
     const place = reviewCommentPlace(local.lineNumber, local.side);
+    const draft = local.draft ?? "";
     return (
-        <section
-            className={["happy-review-comment", local.className].filter(Boolean).join(" ")}
+        /* Rendered into the diff renderer's slot, under the line it is about.
+           The renderer's own text is monospace, so the note states the page
+           face; the rest is the stock Card. */
+        <div
+            className={cn("px-3 py-1.5 [font-family:var(--font-sans)]", local.className)}
             data-happy-desktop-ui="review-comment"
             data-stale={local.stale ? "" : undefined}
             data-testid={local["data-testid"]}
             data-writing={writing ? "" : undefined}
             style={local.style}
         >
-            <header className="happy-review-comment__header">
-                <Avatar initials={local.authorInitials} size="sm" />
-                <span className="happy-review-comment__author">{local.authorName}</span>
-                <span
-                    className="happy-review-comment__place"
-                    data-happy-desktop-ui="review-comment-place"
-                >
-                    {/* Stated on every note, written or not. A reader looking at
-                        several of them needs to know which line each is about
-                        without tracing it back up the column. */}
-                    {local.stale
-                        ? `Local comment on ${place}, before the file changed`
-                        : `Local comment on ${place}`}
-                </span>
-                {local.onRemove ? (
-                    <Button
-                        aria-label="Remove this comment"
-                        icon="close"
-                        iconOnly
-                        onClick={() => local.onRemove?.()}
-                        size="small"
-                        variant="ghost"
-                    />
-                ) : null}
-            </header>
-            {writing ? (
-                <>
-                    <TextField
-                        aria-label={`Comment on ${place}`}
-                        autoFocus
-                        className="happy-review-comment__field"
-                        multiline
-                        onValueChange={(value) => local.onDraftChange?.(value)}
-                        placeholder="Request a change"
-                        rows={2}
-                        value={local.draft ?? ""}
-                    />
-                    <div className="happy-review-comment__actions">
-                        <Button onClick={() => local.onCancel?.()} size="small" variant="ghost">
+            <Card size="sm">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <Avatar size="sm">
+                            <AvatarFallback>{local.authorInitials}</AvatarFallback>
+                        </Avatar>
+                        {local.authorName}
+                    </CardTitle>
+                    <CardDescription data-happy-desktop-ui="review-comment-place">
+                        {/* Stated on every note, written or not. A reader looking
+                            at several of them needs to know which line each is
+                            about without tracing it back up the column. */}
+                        {local.stale
+                            ? `Local comment on ${place}, before the file changed`
+                            : `Local comment on ${place}`}
+                    </CardDescription>
+                    {local.onRemove ? (
+                        <CardAction>
+                            <Button
+                                aria-label="Remove this comment"
+                                onClick={() => local.onRemove?.()}
+                                size="icon-sm"
+                                variant="ghost"
+                            >
+                                <XIcon />
+                            </Button>
+                        </CardAction>
+                    ) : null}
+                </CardHeader>
+                <CardContent>
+                    {writing ? (
+                        <Textarea
+                            aria-label={`Comment on ${place}`}
+                            autoFocus
+                            onChange={(event) => local.onDraftChange?.(event.currentTarget.value)}
+                            placeholder="Request a change"
+                            rows={2}
+                            value={draft}
+                        />
+                    ) : (
+                        <p className="break-words whitespace-pre-wrap">{local.text}</p>
+                    )}
+                </CardContent>
+                {writing ? (
+                    <CardFooter className="justify-end gap-2">
+                        <Button onClick={() => local.onCancel?.()} size="sm" variant="ghost">
                             Cancel
                         </Button>
                         <Button
                             /* Empty is not a comment. The control stays visible
                                and inert rather than appearing once something has
                                been typed, which would move the other one. */
-                            disabled={(local.draft ?? "").trim() === ""}
+                            disabled={draft.trim() === ""}
                             onClick={() => local.onSubmit?.()}
-                            size="small"
-                            variant="secondary"
+                            size="sm"
                         >
                             Comment
                         </Button>
-                    </div>
-                </>
-            ) : (
-                <p className="happy-review-comment__text">{local.text}</p>
-            )}
-        </section>
+                    </CardFooter>
+                ) : null}
+            </Card>
+        </div>
     );
 }

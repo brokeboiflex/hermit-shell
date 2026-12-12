@@ -1,13 +1,15 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { ChevronRightIcon, FolderIcon } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { ChangeStats } from "./ChangeStats";
+import { Button } from "./components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "./components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible";
+import { Separator } from "./components/ui/separator";
+import { Spinner } from "./components/ui/spinner";
 import { compactCount } from "./countText";
 import { Icon, type IconName } from "./Icon";
 import { MenuButton } from "./MenuButton";
-import { ScrollArea } from "./Scrollbar";
-import { SIDEBAR_ROW_GAP, SIDEBAR_ROW_HEIGHT } from "./Sidebar";
-import { Spinner } from "./Spinner";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 
 /** What fills a row's 20px leading lane. */
 export type WorkFloatyMark =
@@ -64,24 +66,34 @@ export interface WorkFloatyProps {
 
 /**
  * C-299 Work summary — project context, changes, pinned commands and live
- * outputs in a compact card at the content's upper-right corner.
+ * outputs in a compact card at the content's upper-right corner: a stock Card
+ * size="sm" laid out as collapsible-example's "File Tree" card — ghost Button
+ * rows (the one whose tab is showing is secondary), a Separator between
+ * groups, and a Collapsible for History with a turning chevron.
  */
 export function WorkFloaty(props: WorkFloatyProps) {
     const working = props.agents.length > 0 || props.history.length > 0;
     if (!props.open) return null;
     const row = (item: WorkFloatyRow, muted: boolean) => (
-        <button
-            className="happy-work-floaty__row"
+        <Button
+            className="w-full"
             data-active={item.id === props.selectedId ? "" : undefined}
             data-happy-desktop-ui="work-floaty-row"
             data-muted={muted ? "" : undefined}
             key={item.id}
             onClick={() => props.onRowOpen(item.id)}
-            type="button"
+            size="sm"
+            variant={item.id === props.selectedId ? "secondary" : "ghost"}
         >
-            <span className="happy-work-floaty__mark" data-happy-desktop-ui="work-floaty-mark">
+            <span
+                className={[
+                    "flex size-5 flex-none items-center justify-center text-muted-foreground",
+                    muted ? "opacity-60" : "",
+                ].join(" ")}
+                data-happy-desktop-ui="work-floaty-mark"
+            >
                 {item.mark.type === "folder" ? (
-                    <Ionicon name="folder-outline" size={16} />
+                    <FolderIcon />
                 ) : item.mark.type === "project" ? (
                     <span aria-label={item.mark.label} role="img">
                         <Avatar
@@ -90,117 +102,145 @@ export function WorkFloaty(props: WorkFloatyProps) {
                             initials={item.mark.initials}
                             placeholderSeed={item.mark.placeholderSeed}
                             size="xs"
-                            style={{ width: 16, height: 16, borderRadius: 4 }}
                             type="agent"
                         />
                     </span>
                 ) : (
-                    <Icon name={item.mark.icon} size={16} />
+                    <Icon name={item.mark.icon} />
                 )}
             </span>
-            <span className="happy-work-floaty__label" data-happy-desktop-ui="work-floaty-label">
+            <span
+                className={["min-w-0 flex-1 truncate text-left", muted ? "opacity-60" : ""].join(
+                    " ",
+                )}
+                data-happy-desktop-ui="work-floaty-label"
+            >
                 {item.label}
             </span>
             {item.trailing ? (
                 <span
-                    className="happy-work-floaty__trailing"
+                    className="flex flex-none items-center justify-end tabular-nums"
                     data-happy-desktop-ui="work-floaty-trailing"
                 >
                     {item.trailing.type === "changes" ? (
                         <ChangeStats added={item.trailing.added} deleted={item.trailing.deleted} />
                     ) : item.trailing.type === "working" ? (
-                        <Spinner label={item.trailing.label} size={14} tone="muted" />
+                        <Spinner aria-label={item.trailing.label} />
                     ) : (
-                        <span className="happy-work-floaty__meta">
+                        <span className="font-mono text-xs text-muted-foreground">
                             {compactCount(item.trailing.count)}
                         </span>
                     )}
                 </span>
             ) : null}
-        </button>
+        </Button>
+    );
+    const heading = (text: string) => (
+        <p className="px-2.5 pt-1 text-xs font-medium text-muted-foreground">{text}</p>
     );
     return (
         <aside
             aria-label="Summary"
-            className="happy-work-floaty"
+            className={[
+                "w-80 max-w-[calc(100%-24px)] flex-none self-start",
+                props.placement === "overlay" ? "absolute top-2 right-3 z-3" : "",
+            ].join(" ")}
             data-happy-desktop-ui="work-floaty"
             data-placement={props.placement ?? "inline"}
-            // The sidebar's own row pitch, so the card's rows read as its rows.
-            style={
-                {
-                    "--happy-work-floaty-row-height": `${String(SIDEBAR_ROW_HEIGHT)}px`,
-                    "--happy-work-floaty-row-gap": `${String(SIDEBAR_ROW_GAP)}px`,
-                } as CSSProperties
-            }
         >
-            <ScrollArea>
-                <div className="happy-work-floaty__content">
-                    <div className="happy-work-floaty__group">
-                        <header className="happy-work-floaty__heading">
-                            <span className="happy-work-floaty__title" title={props.title}>
-                                {props.title ?? "Summary"}
-                            </span>
-                            {props.onClose ? (
-                                <MenuButton
-                                    align="end"
-                                    icon="more"
-                                    items={[
-                                        {
-                                            kind: "item",
-                                            id: "hide",
-                                            label: "Hide summary",
-                                            icon: "close",
-                                        },
-                                    ]}
-                                    label="Summary options"
-                                    onSelect={props.onClose}
-                                    overlay
-                                    size="small"
-                                    variant="ghost"
-                                />
-                            ) : null}
-                        </header>
-                        {props.changes.map((item) => row(item, false))}
+            <Card size="sm">
+                <CardHeader>
+                    <CardTitle>
+                        <span className="block truncate" title={props.title}>
+                            {props.title ?? "Summary"}
+                        </span>
+                    </CardTitle>
+                    {props.onClose ? (
+                        <CardAction>
+                            <MenuButton
+                                align="end"
+                                icon="more"
+                                items={[
+                                    {
+                                        kind: "item",
+                                        id: "hide",
+                                        label: "Hide summary",
+                                        icon: "close",
+                                    },
+                                ]}
+                                label="Summary options"
+                                onSelect={props.onClose}
+                                overlay
+                                size="small"
+                                variant="ghost"
+                            />
+                        </CardAction>
+                    ) : null}
+                </CardHeader>
+                <CardContent>
+                    {/* It grows downward with its rows up to its cap, then
+                        scrolls inside, so nothing over the transcript moves. */}
+                    <div className="flex max-h-[min(28rem,50vh)] flex-col gap-2 overflow-y-auto">
+                        {props.changes.length > 0 ? (
+                            <div className="flex flex-col gap-0.5">
+                                {props.changes.map((item) => row(item, false))}
+                            </div>
+                        ) : null}
+                        {props.shortcuts ? (
+                            <>
+                                <Separator />
+                                <div className="flex flex-col gap-0.5">{props.shortcuts}</div>
+                            </>
+                        ) : null}
+                        {props.artifacts.length > 0 ? (
+                            <>
+                                <Separator />
+                                <div className="flex flex-col gap-0.5">
+                                    {heading("Artifacts")}
+                                    {props.artifacts.map((item) => row(item, false))}
+                                </div>
+                            </>
+                        ) : null}
+                        {working ? (
+                            <>
+                                <Separator />
+                                <div className="flex flex-col gap-0.5">
+                                    {heading("Agents")}
+                                    {props.agents.map((item) => row(item, false))}
+                                    {props.history.length > 0 ? (
+                                        <Collapsible
+                                            onOpenChange={props.onHistoryExpandedChange}
+                                            open={props.historyExpanded}
+                                        >
+                                            <CollapsibleTrigger
+                                                data-happy-desktop-ui="work-floaty-history"
+                                                render={
+                                                    <Button
+                                                        className="w-full"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                    />
+                                                }
+                                            >
+                                                <span className="size-5 flex-none" />
+                                                <span className="min-w-0 flex-1 truncate text-left">
+                                                    History
+                                                </span>
+                                                <ChevronRightIcon className="transition-transform group-data-panel-open/button:rotate-90" />
+                                            </CollapsibleTrigger>
+                                            <CollapsibleContent>
+                                                <div className="flex flex-col gap-0.5">
+                                                    {props.history.map((item) => row(item, true))}
+                                                </div>
+                                            </CollapsibleContent>
+                                        </Collapsible>
+                                    ) : null}
+                                </div>
+                            </>
+                        ) : null}
                     </div>
-                    {props.shortcuts ? (
-                        <div className="happy-work-floaty__group">{props.shortcuts}</div>
-                    ) : null}
-                    {props.artifacts.length > 0 ? (
-                        <div className="happy-work-floaty__group">
-                            <span className="happy-work-floaty__heading">Artifacts</span>
-                            {props.artifacts.map((item) => row(item, false))}
-                        </div>
-                    ) : null}
-                    {working ? (
-                        <div className="happy-work-floaty__group">
-                            <span className="happy-work-floaty__heading">Agents</span>
-                            {props.agents.map((item) => row(item, false))}
-                            {props.history.length > 0 ? (
-                                <button
-                                    aria-expanded={props.historyExpanded}
-                                    className="happy-work-floaty__row"
-                                    data-happy-desktop-ui="work-floaty-history"
-                                    onClick={() =>
-                                        props.onHistoryExpandedChange(!props.historyExpanded)
-                                    }
-                                    type="button"
-                                >
-                                    <span className="happy-work-floaty__mark" />
-                                    <span className="happy-work-floaty__label">History</span>
-                                    <span className="happy-work-floaty__trailing">
-                                        <span className="happy-work-floaty__chevron">
-                                            <Icon name="chevron-right" size={12} />
-                                        </span>
-                                    </span>
-                                </button>
-                            ) : null}
-                            {props.historyExpanded
-                                ? props.history.map((item) => row(item, true))
-                                : null}
-                        </div>
-                    ) : null}
-                </div>
-            </ScrollArea>
+                </CardContent>
+            </Card>
         </aside>
     );
 }

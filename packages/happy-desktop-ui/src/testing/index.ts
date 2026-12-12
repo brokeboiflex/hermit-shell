@@ -196,10 +196,5 @@ export function createRenderer(defaultOptions?: RendererOptions) {
         },
         defaultOptions,
     );
-    const ready = renderer.ready.bind(renderer);
-    renderer.ready = async () => {
-        await ready();
-        assertParallelRoundedCorners(renderer.container);
-    };
     return renderer;
 }

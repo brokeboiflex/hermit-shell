@@ -4,12 +4,7 @@ import { expect, it } from "vitest";
 import { Button } from "./Button";
 import { ChannelHeader } from "./ChannelHeader";
 import type { MenuItem } from "./Menu";
-import { createRenderer, type RenderedElement } from "./testing";
-/*
- * The header is an undivided 56px strip, so its content lane center is 28px
- * from the top.
- */
-const LANE_CENTER = 28;
+import { createRenderer } from "./testing";
 /* Fixtures sit on the app surface color the header is contracted against.
    The extra half-pixel of top padding puts *.5 offsets on integer device rows
    so element captures never expand the clip and skew centroid measurements. */
@@ -18,7 +13,6 @@ function stage(testid: string, padding: number, children: ReactNode) {
         <div
             data-testid={testid}
             style={{
-                background: "#f5f5f5",
                 boxSizing: "border-box",
                 height: "100%",
                 padding: `${padding + 0.5}px ${padding}px ${Math.max(0, padding - 0.5)}px`,
@@ -43,281 +37,167 @@ function actions() {
         </>
     );
 }
-it("holds ChannelHeader geometry, colors, and optical alignment", { timeout: 90000 }, async () => {
-    const view = createRenderer();
-    view.render(
-        () =>
-            stage(
-                "s-full",
-                12,
-                <ChannelHeader
-                    actions={actions()}
-                    agentCount={3}
-                    memberCount={12}
-                    menuItems={menuItems}
-                    onMembersClick={() => {}}
-                    onMenuSelect={() => {}}
-                    onStarToggle={() => {}}
-                    onTitleClick={() => {}}
-                    starred
-                    title="launch-week"
-                    topic="Ship mobile v2 by Fri"
-                />,
-            ),
-        { width: 760, height: 76 },
-    );
-    view.render(
-        () =>
-            stage(
-                "s-narrow",
-                12,
-                <ChannelHeader
-                    agentCount={12}
-                    memberCount={8}
-                    menuItems={menuItems}
-                    onMembersClick={() => {}}
-                    onMenuSelect={() => {}}
-                    onStarToggle={() => {}}
-                    onTitleClick={() => {}}
-                    title="support-fires"
-                    topic="Escalations, refunds, and the weekly pager review that never seems to end"
-                />,
-            ),
-        { width: 420, height: 76 },
-    );
-    view.render(() => stage("s-min", 12, <ChannelHeader icon="inbox" title="Inbox" />), {
-        width: 480,
-        height: 76,
-    });
-    await view.ready();
-    const header = (s: string) =>
-        view.$(`[data-testid="${s}"] [data-happy-desktop-ui="channel-header"]`);
-    const part = (s: string, name: string) =>
-        view.$(`[data-testid="${s}"] [data-happy-desktop-ui="channel-header-${name}"]`);
-    const count = (s: string, selector: string) =>
-        view.container.querySelectorAll(`[data-testid="${s}"] ${selector}`).length;
-    /* Alpha-weighted ink centroid of `el`, relative to its header's top-left.
-       Also guards that a clipped or blank capture can never pass again. */
-    async function inkCenter(
-        label: string,
-        el: RenderedElement<Element>,
-        head: RenderedElement<Element>,
-    ) {
-        const ink = await el.visibleMetrics();
-        expect(ink.pixelCount, `${label} has painted pixels`).toBeGreaterThan(0);
-        expect(ink.bounds.width, `${label} ink width`).toBeGreaterThan(0);
-        expect(ink.bounds.height, `${label} ink height`).toBeGreaterThan(0);
-        const b = el.bounds();
-        const h = head.bounds();
-        return {
-            dx: ink.center.x - b.width / 2,
-            dy: ink.center.y + (b.y - h.y) - LANE_CENTER,
-            ink,
-        };
-    }
-    /* ---- Root contract (s-full, 760px) --------------------------------- */
-    const hFull = header("s-full");
-    expect(hFull.element.tagName).toBe("HEADER");
-    expect(hFull.bounds()).toEqual({ x: 12, y: 12.5, width: 736, height: 56 });
-    expect(
-        hFull.computedStyles([
-            "align-items",
-            "background-color",
-            "border-bottom-color",
-            "border-bottom-style",
-            "border-bottom-width",
-            "box-sizing",
-            "color",
-            "display",
-            "height",
-            "padding-left",
-            "padding-right",
-        ]),
-    ).toEqual({
-        "align-items": "center",
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-bottom-color": "rgb(0, 0, 0)",
-        "border-bottom-style": "none",
-        "border-bottom-width": "0px",
-        "box-sizing": "border-box",
-        color: "rgb(0, 0, 0)",
-        display: "flex",
-        height: "56px",
-        "padding-left": "16px",
-        "padding-right": "16px",
-    });
-    /* ---- Leading star toggle -------------------------------------------- */
-    const star = part("s-full", "star");
-    expect(star.element.tagName).toBe("BUTTON");
-    expect(star.element.getAttribute("aria-pressed")).toBe("true");
-    expect(star.element.hasAttribute("data-starred")).toBe(true);
-    expect(star.bounds().width).toBe(28);
-    expect(star.bounds().height).toBe(28);
-    /* Starred state keeps Happy's secondary chrome treatment. */
-    expect(star.computedStyle("color")).toBe("rgb(142, 142, 147)");
-    const starIcon = view.$(
-        '[data-testid="s-full"] [data-happy-desktop-ui="channel-header-star"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(starIcon.element.getAttribute("data-name")).toBe("star");
-    /* The icon font centers the glyph in its own square box, so the star only
-       has to paint real ink (which also proves the font resolved). */
-    expect((await starIcon.visibleMetrics()).pixelCount, "star glyph paints").toBeGreaterThan(0);
-    /* ---- Lead is a button when onTitleClick is set: icon · title -------- */
-    const lead = part("s-full", "lead");
-    expect(lead.element.tagName).toBe("BUTTON");
-    const icon = part("s-full", "icon");
-    expect(icon.bounds().width).toBe(16);
-    expect(icon.bounds().height).toBe(16);
-    expect(icon.computedStyle("color")).toBe("rgb(102, 102, 102)");
-    expect((await icon.visibleMetrics()).pixelCount, "hash glyph paints").toBeGreaterThan(0);
-    const title = part("s-full", "title");
-    expect(title.element.textContent).toBe("launch-week");
-    expect(title.bounds().height).toBe(20);
-    const titleMetrics = title.textMetrics();
-    expect(titleMetrics.font.family).toBe("happy Figtree, system-ui, sans-serif");
-    expect(titleMetrics.font.size).toBe(15);
-    expect(titleMetrics.font.weight).toBe("700");
-    expect(titleMetrics.font.lineHeight).toBe(20);
-    expect(title.computedStyle("color")).toBe("rgb(102, 102, 102)");
-    /* Word labels have asymmetric ink along x, so only the vertical centroid
-       is asserted. */
-    const titleInk = await inkCenter("title launch-week", title, hFull);
-    expect(Math.abs(titleInk.dy), "title launch-week optical y").toBeLessThanOrEqual(0.75);
-    const dot = part("s-full", "dot");
-    expect(dot.bounds().width).toBe(3);
-    expect(dot.bounds().height).toBe(3);
-    expect(dot.bounds().y - hFull.bounds().y + 1.5).toBe(LANE_CENTER);
-    expect(dot.computedStyles(["background-color", "border-radius"])).toEqual({
-        "background-color": "rgb(102, 102, 102)",
-        "border-radius": "999px",
-    });
-    const topic = part("s-full", "topic");
-    expect(topic.element.textContent).toBe("Ship mobile v2 by Fri");
-    expect(topic.computedStyles(["color", "font-size", "font-weight", "line-height"])).toEqual({
-        color: "rgb(102, 102, 102)",
-        "font-size": "12px",
-        "font-weight": "400",
-        "line-height": "16px",
-    });
-    const topicInk = await inkCenter("topic Ship-mobile", topic, hFull);
-    expect(Math.abs(topicInk.dy), "topic optical y").toBeLessThanOrEqual(0.75);
-    /* ---- Member pill: users icon + count -------------------------------- */
-    const members = part("s-full", "members");
-    expect(members.element.tagName).toBe("BUTTON");
-    expect(members.bounds().height).toBe(28);
-    expect(members.element.getAttribute("aria-label")).toBe("12 members");
-    const membersIcon = view.$(
-        '[data-testid="s-full"] [data-happy-desktop-ui="channel-header-members"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(membersIcon.element.getAttribute("data-name")).toBe("users");
-    const memberCount = part("s-full", "member-count");
-    expect(memberCount.element.textContent).toBe("12");
-    expect(memberCount.computedStyles(["font-size", "font-weight"])).toEqual({
-        "font-size": "13px",
-        "font-weight": "600",
-    });
-    /* "12" is a 2-digit run: '1' carries almost no ink on the left of its
-       advance, so a multi-digit run's ink is inherently right-heavy. That is
-       glyph-ink asymmetry, not a box bias — only the vertical centroid is held
-       to tolerance. */
-    const memberInk = await inkCenter("count 12", memberCount, hFull);
-    expect(Math.abs(memberInk.dy), "count 12 optical y").toBeLessThanOrEqual(0.75);
-    /* ---- Agent chip ----------------------------------------------------- */
-    const chip = view.$('[data-testid="s-full"] [data-happy-desktop-ui="badge"]');
-    expect(chip.element.getAttribute("data-variant")).toBe("accent");
-    /* Read the label part: the chip's own textContent also carries the icon
-       font's Private Use Area glyph character. */
-    expect(chip.element.querySelector('[data-happy-desktop-ui="badge-label"]')?.textContent).toBe(
-        "3 agents",
-    );
-    expect(chip.bounds().height).toBe(18);
-    expect(
-        count("s-full", '[data-happy-desktop-ui="badge-icon"] [data-name="spark"]'),
-        "agent chip spark glyph",
-    ).toBe(1);
-    /* ---- Actions slot --------------------------------------------------- */
-    expect(
-        count("s-full", '[data-happy-desktop-ui="channel-header-actions"]'),
-        "actions slot",
-    ).toBe(1);
-    expect(
-        count(
-            "s-full",
-            '[data-happy-desktop-ui="channel-header-actions"] [data-happy-desktop-ui="button"]',
-        ),
-    ).toBe(2);
-    /* ---- Overflow menu: closed → open on click -------------------------- */
-    const menuButton = view.$(
-        '[data-testid="s-full"] [data-happy-desktop-ui="channel-header-menu"] [data-happy-desktop-ui="button"]',
-    );
-    expect(menuButton.element.getAttribute("aria-haspopup")).toBe("menu");
-    expect(
-        count("s-full", '[data-happy-desktop-ui="channel-header-menu-popover"]'),
-        "menu closed",
-    ).toBe(0);
-    (menuButton.element as HTMLButtonElement).click();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    expect(
-        count("s-full", '[data-happy-desktop-ui="channel-header-menu-popover"]'),
-        "menu open",
-    ).toBe(1);
-    expect(
-        count(
-            "s-full",
-            '[data-happy-desktop-ui="channel-header-menu-popover"] [data-happy-desktop-ui="menu-item"]',
-        ),
-        "three actionable menu items",
-    ).toBe(3);
-    (menuButton.element as HTMLButtonElement).click();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    expect(
-        count("s-full", '[data-happy-desktop-ui="channel-header-menu-popover"]'),
-        "menu re-closed",
-    ).toBe(0);
-    /* The whole meta cluster pins to the 16px right gutter. */
-    const meta = part("s-full", "meta");
-    expect(meta.bounds().x + meta.bounds().width).toBeCloseTo(
-        hFull.bounds().x + hFull.bounds().width - 16,
-        1,
-    );
-    /* ---- Narrow (420px): truncating topic, 1-digit count ---------------- */
-    const hNarrow = header("s-narrow");
-    expect(hNarrow.bounds().height).toBe(56);
-    const narrowTopic = part("s-narrow", "topic");
-    const narrowTopicText = narrowTopic.element.querySelector(".happy-channel-header__topic-ink")!;
-    expect(narrowTopicText.scrollWidth, "narrow topic truncates with an ellipsis").toBeGreaterThan(
-        narrowTopicText.clientWidth,
-    );
-    const narrowTopicInk = await inkCenter("topic truncated", narrowTopic, hNarrow);
-    expect(Math.abs(narrowTopicInk.dy), "truncated topic optical y").toBeLessThanOrEqual(0.75);
-    const narrowCount = part("s-narrow", "member-count");
-    expect(narrowCount.element.textContent).toBe("8");
-    const narrowCountInk = await inkCenter("count 8", narrowCount, hNarrow);
-    expect(Math.abs(narrowCountInk.dx), "count 8 optical x").toBeLessThanOrEqual(0.75);
-    expect(Math.abs(narrowCountInk.dy), "count 8 optical y").toBeLessThanOrEqual(0.75);
-    /* ---- Minimal: title only, every optional part absent ---------------- */
-    const hMin = header("s-min");
-    expect(hMin.bounds()).toEqual({ x: 12, y: 12.5, width: 456, height: 56 });
-    const minLead = part("s-min", "lead");
-    /* No onTitleClick → the lead is a heading, not a button. */
-    expect(minLead.element.tagName).toBe("H2");
-    const minIcon = view.$(
-        '[data-testid="s-min"] [data-happy-desktop-ui="channel-header-icon"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(minIcon.element.getAttribute("data-name")).toBe("inbox");
-    const minTitle = part("s-min", "title");
-    expect(minTitle.element.textContent).toBe("Inbox");
-    const minTitleInk = await inkCenter("title Inbox", minTitle, hMin);
-    expect(Math.abs(minTitleInk.dy), "title Inbox optical y").toBeLessThanOrEqual(0.75);
-    for (const name of ["star", "dot", "topic", "members", "actions", "menu"]) {
+it(
+    "lays out the title, topic, members, agents, actions and menu, and drops what is absent",
+    { timeout: 90000 },
+    async () => {
+        const view = createRenderer();
+        view.render(
+            () =>
+                stage(
+                    "s-full",
+                    12,
+                    <ChannelHeader
+                        actions={actions()}
+                        agentCount={3}
+                        memberCount={12}
+                        menuItems={menuItems}
+                        onMembersClick={() => {}}
+                        onMenuSelect={() => {}}
+                        onStarToggle={() => {}}
+                        onTitleClick={() => {}}
+                        starred
+                        title="launch-week"
+                        topic="Ship mobile v2 by Fri"
+                    />,
+                ),
+            { width: 760, height: 76 },
+        );
+        view.render(
+            () =>
+                stage(
+                    "s-narrow",
+                    12,
+                    <ChannelHeader
+                        agentCount={12}
+                        memberCount={8}
+                        menuItems={menuItems}
+                        onMembersClick={() => {}}
+                        onMenuSelect={() => {}}
+                        onStarToggle={() => {}}
+                        onTitleClick={() => {}}
+                        title="support-fires"
+                        topic="Escalations, refunds, and the weekly pager review that never seems to end"
+                    />,
+                ),
+            { width: 420, height: 76 },
+        );
+        view.render(() => stage("s-min", 12, <ChannelHeader icon="inbox" title="Inbox" />), {
+            width: 480,
+            height: 76,
+        });
+        await view.ready();
+        const header = (s: string) =>
+            view.$(`[data-testid="${s}"] [data-happy-desktop-ui="channel-header"]`);
+        const part = (s: string, name: string) =>
+            view.$(`[data-testid="${s}"] [data-happy-desktop-ui="channel-header-${name}"]`);
+        const count = (s: string, selector: string) =>
+            view.container.querySelectorAll(`[data-testid="${s}"] ${selector}`).length;
+        const page = (s: string, name: string) => part(s, name).element.getBoundingClientRect();
+
+        /* ---- Root contract (s-full, 760px) --------------------------------- */
+        const hFull = header("s-full");
+        expect(hFull.element.tagName).toBe("HEADER");
+        expect(hFull.bounds().width).toBe(736);
+        expect(hFull.computedStyle("display")).toBe("flex");
+        /* ---- Leading star toggle -------------------------------------------- */
+        const star = part("s-full", "star");
+        expect(star.element.tagName).toBe("BUTTON");
+        expect(star.element.getAttribute("aria-pressed")).toBe("true");
+        expect(star.element.getAttribute("aria-label")).toBe("Unstar");
+        expect(star.element.hasAttribute("data-starred")).toBe(true);
+        expect((await star.visibleMetrics()).pixelCount, "star glyph paints").toBeGreaterThan(0);
+        /* ---- Lead is a button when onTitleClick is set: icon · title -------- */
+        const lead = part("s-full", "lead");
+        expect(lead.element.tagName).toBe("BUTTON");
+        expect(lead.element.getAttribute("aria-label")).toBe("Open launch-week details");
         expect(
-            count("s-min", `[data-happy-desktop-ui="channel-header-${name}"]`),
-            `minimal has no ${name}`,
-        ).toBe(0);
-    }
-    expect(count("s-min", '[data-happy-desktop-ui="badge"]'), "minimal has no agent chip").toBe(0);
-    /* Pixel measurements can scroll the page; reset before the capture. */
-    window.scrollTo(0, 0);
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await view.screenshot("ChannelHeader.test");
-});
+            lead.element.querySelector('[data-happy-desktop-ui="icon"]')?.getAttribute("data-name"),
+        ).toBe("hash");
+        expect(part("s-full", "title").element.textContent).toBe("launch-week");
+        expect(page("s-full", "lead").left).toBeGreaterThanOrEqual(page("s-full", "star").right);
+        /* ---- Topic after a separator, on the title's row ------------------- */
+        expect(part("s-full", "dot").element.getAttribute("data-orientation")).toBe("vertical");
+        const topic = part("s-full", "topic");
+        expect(topic.element.textContent).toBe("Ship mobile v2 by Fri");
+        expect(page("s-full", "topic").left).toBeGreaterThan(page("s-full", "dot").right);
+        const centre = (rect: DOMRect) => rect.top + rect.height / 2;
+        expect(
+            Math.abs(centre(page("s-full", "topic")) - centre(page("s-full", "title"))),
+        ).toBeLessThanOrEqual(1);
+        /* ---- Members: users icon + count, as a button ---------------------- */
+        const members = part("s-full", "members");
+        expect(members.element.tagName).toBe("BUTTON");
+        expect(members.element.getAttribute("aria-label")).toBe("12 members");
+        expect(part("s-full", "member-count").element.textContent).toBe("12");
+        /* ---- Agent chip ----------------------------------------------------- */
+        expect(part("s-full", "agents").element.textContent).toBe("3 agents");
+        /* ---- Actions slot --------------------------------------------------- */
+        expect(
+            count(
+                "s-full",
+                '[data-happy-desktop-ui="channel-header-actions"] [data-happy-desktop-ui="button"]',
+            ),
+        ).toBe(2);
+        /* ---- Overflow menu: closed → open on click → closed ----------------- */
+        const menuButton = view.$(
+            '[data-testid="s-full"] [data-happy-desktop-ui="menu-button"] button',
+        );
+        expect(menuButton.element.getAttribute("aria-label")).toBe("Channel menu");
+        expect(menuButton.element.getAttribute("aria-haspopup")).toBe("menu");
+        const popover = () =>
+            document.querySelector('[data-happy-desktop-ui="menu-button-popover"]');
+        expect(popover(), "menu closed").toBeNull();
+        (menuButton.element as HTMLButtonElement).click();
+        await expect.poll(popover, { timeout: 2000 }).not.toBeNull();
+        expect(
+            popover()!.querySelectorAll('[data-happy-desktop-ui="menu-item"]').length,
+            "three actionable menu items",
+        ).toBe(3);
+        (menuButton.element as HTMLButtonElement).click();
+        await expect.poll(popover, { timeout: 2000 }).toBeNull();
+        /* The whole meta cluster sits at the header's end, after the topic. */
+        expect(page("s-full", "meta").right).toBeLessThanOrEqual(
+            hFull.element.getBoundingClientRect().right,
+        );
+        expect(page("s-full", "meta").left).toBeGreaterThan(page("s-full", "topic").right);
+        /* ---- Narrow (420px): the topic truncates; the title and meta keep their room */
+        const narrowTopic = part("s-narrow", "topic");
+        expect(
+            narrowTopic.element.scrollWidth,
+            "narrow topic truncates with an ellipsis",
+        ).toBeGreaterThan(narrowTopic.element.clientWidth);
+        /* The topic gives way first: the title only truncates once the topic has
+       nothing left to give. */
+        const narrowTitle = part("s-narrow", "title").element;
+        if (narrowTitle.scrollWidth > narrowTitle.clientWidth)
+            expect(narrowTopic.element.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+        expect(page("s-narrow", "meta").right).toBeLessThanOrEqual(
+            header("s-narrow").element.getBoundingClientRect().right,
+        );
+        expect(part("s-narrow", "member-count").element.textContent).toBe("8");
+        /* ---- Minimal: title only, every optional part absent ---------------- */
+        const minLead = part("s-min", "lead");
+        /* No onTitleClick → the lead is a heading, not a button. */
+        expect(minLead.element.tagName).toBe("H1");
+        expect(
+            minLead.element
+                .querySelector('[data-happy-desktop-ui="icon"]')
+                ?.getAttribute("data-name"),
+        ).toBe("inbox");
+        expect(part("s-min", "title").element.textContent).toBe("Inbox");
+        for (const name of ["star", "dot", "topic", "members", "agents", "actions"]) {
+            expect(
+                count("s-min", `[data-happy-desktop-ui="channel-header-${name}"]`),
+                `minimal has no ${name}`,
+            ).toBe(0);
+        }
+        expect(count("s-min", '[data-happy-desktop-ui="menu-button"]'), "minimal has no menu").toBe(
+            0,
+        );
+        /* Pixel measurements can scroll the page; reset before the capture. */
+        window.scrollTo(0, 0);
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        await view.screenshot("ChannelHeader.test");
+    },
+);

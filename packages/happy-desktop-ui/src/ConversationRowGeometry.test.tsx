@@ -784,9 +784,11 @@ it.skipIf(server.browser === "firefox")(
                 1,
             );
             expect(target.querySelectorAll("br"), `${specimen.name} hard break`).toHaveLength(1);
-            expect(target.querySelectorAll("hr"), `${specimen.name} thematic break`).toHaveLength(
-                1,
-            );
+            // A thematic break is the stock Separator.
+            expect(
+                target.querySelectorAll('[data-slot="separator"]'),
+                `${specimen.name} thematic break`,
+            ).toHaveLength(1);
             expect(
                 target.querySelectorAll("[data-footnotes]"),
                 `${specimen.name} footnotes`,

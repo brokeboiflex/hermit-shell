@@ -1,17 +1,26 @@
+import { CloudIcon, QrCodeIcon, UnlinkIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { BadgeVariant } from "../../Badge";
 import { Banner } from "../../Banner";
 import { Button } from "../../Button";
-import { Box } from "../../Box";
-import { FormRow } from "../../FormRow";
-import { IconTile } from "../../IconTile";
+import { Card, CardContent } from "../../components/ui/card";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemSeparator,
+    ItemTitle,
+} from "../../components/ui/item";
 import {
     MobileAccessConfirmation,
     type MobileAccessConfirmationState,
 } from "../../MobileAccessConfirmation";
 import { Modal } from "../../Modal";
 import { ModalOverlay } from "../../ModalOverlay";
-import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
+import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 
 export type HappyAgentMobileStatus =
@@ -114,7 +123,7 @@ export function HappyAgentMobileSettings(props: HappyAgentMobileSettingsProps) {
                 ) : null}
                 {props.pairingOff ? (
                     <p
-                        className="happy-agent-mobile-settings__off"
+                        className="text-sm text-muted-foreground"
                         data-testid="happy-mobile-settings-pairing-off"
                     >
                         Phone pairing is turned off on this Hermit Agent.
@@ -126,14 +135,14 @@ export function HappyAgentMobileSettings(props: HappyAgentMobileSettingsProps) {
                     </Banner>
                 ) : null}
                 {props.removalIncomplete ? (
-                    <Box
-                        className="happy-agent-mobile-settings__removal"
+                    <div
+                        className="flex flex-col gap-2"
                         data-testid="happy-mobile-settings-removal-incomplete"
                     >
                         <Banner tone="danger" title="Couldn't remove this computer from your phone">
                             {props.message ?? props.disconnectError}
                         </Banner>
-                        <Box className="happy-agent-mobile-settings__removal-actions">
+                        <div className="flex items-center justify-end gap-2">
                             <Button
                                 disabled={blocked || props.pairingStarting === true}
                                 onClick={() => props.onReconnect?.()}
@@ -151,89 +160,113 @@ export function HappyAgentMobileSettings(props: HappyAgentMobileSettingsProps) {
                             >
                                 Try again
                             </Button>
-                        </Box>
-                    </Box>
+                        </div>
+                    </div>
                 ) : props.disconnectError ? (
                     <Banner tone="danger" title="Pairing could not be removed">
                         {props.disconnectError}
                     </Banner>
                 ) : null}
                 {props.pairingOff && !relayShown(props) && props.direct === undefined ? null : (
-                    <HappyAgentSettingsGroup>
-                        {props.pairingOff ? null : (
-                            <FormRow
-                                align="start"
-                                control={
-                                    <Button
-                                        disabled={blocked}
-                                        icon={props.pairingDirectOnly ? "mobile" : "link"}
-                                        onClick={props.onPairingOptionsOpen}
-                                        size="small"
-                                        variant="primary"
-                                    >
-                                        {props.pairingDirectOnly ? "Show QR code" : "Connect phone"}
-                                    </Button>
-                                }
-                                description={
-                                    props.pairingDirectOnly
-                                        ? "For the latest Hermit phone app. Your Happy server link stays."
-                                        : "Scan a code with Hermit on your phone"
-                                }
-                                icon={<IconTile ionicon="qr-code-outline" tone="green" />}
-                                label={pairingTitle}
-                            />
-                        )}
-                        {relayShown(props) ? (
-                            <FormRow
-                                control={
-                                    <HappyAgentSettingsStatus
-                                        label={mobile.label}
-                                        variant={mobile.variant}
-                                    />
-                                }
-                                description={
-                                    props.status === "connected"
-                                        ? "Phones on your Happy account reach this computer from anywhere"
-                                        : statusDetail(mobile.description, props)
-                                }
-                                icon={<IconTile ionicon="cloud-outline" tone="blue" />}
-                                label="Happy server"
-                            />
-                        ) : null}
-                        {props.direct}
-                    </HappyAgentSettingsGroup>
+                    <Card>
+                        <CardContent>
+                            <ItemGroup aria-label="Mobile access">
+                                {props.pairingOff ? null : (
+                                    <Item role="listitem">
+                                        <ItemMedia variant="icon">
+                                            <QrCodeIcon />
+                                        </ItemMedia>
+                                        <ItemContent className="min-w-56">
+                                            <ItemTitle>{pairingTitle}</ItemTitle>
+                                            <ItemDescription>
+                                                {props.pairingDirectOnly
+                                                    ? "For the latest Hermit phone app. Your Happy server link stays."
+                                                    : "Scan a code with Hermit on your phone"}
+                                            </ItemDescription>
+                                        </ItemContent>
+                                        <ItemActions>
+                                            <Button
+                                                disabled={blocked}
+                                                icon={props.pairingDirectOnly ? "mobile" : "link"}
+                                                onClick={props.onPairingOptionsOpen}
+                                                size="small"
+                                                variant="primary"
+                                            >
+                                                {props.pairingDirectOnly
+                                                    ? "Show QR code"
+                                                    : "Connect phone"}
+                                            </Button>
+                                        </ItemActions>
+                                    </Item>
+                                )}
+                                {relayShown(props) ? (
+                                    <>
+                                        {props.pairingOff ? null : <ItemSeparator />}
+                                        <Item role="listitem">
+                                            <ItemMedia variant="icon">
+                                                <CloudIcon />
+                                            </ItemMedia>
+                                            <ItemContent className="min-w-56">
+                                                <ItemTitle>Happy server</ItemTitle>
+                                                <ItemDescription>
+                                                    {props.status === "connected"
+                                                        ? "Phones on your Happy account reach this computer from anywhere"
+                                                        : statusDetail(mobile.description, props)}
+                                                </ItemDescription>
+                                            </ItemContent>
+                                            <ItemActions>
+                                                <HappyAgentSettingsStatus
+                                                    label={mobile.label}
+                                                    variant={mobile.variant}
+                                                />
+                                            </ItemActions>
+                                        </Item>
+                                    </>
+                                ) : null}
+                                {props.direct}
+                            </ItemGroup>
+                        </CardContent>
+                    </Card>
                 )}
             </HappyAgentSettingsSection>
             {paired ? (
-                <HappyAgentSettingsSection>
-                    <FormRow
-                        align="start"
-                        control={
-                            <Button
-                                disabled={blocked}
-                                icon="unlink"
-                                loading={props.disconnecting}
-                                onClick={props.onDisconnect}
-                                size="small"
-                                variant="danger"
-                            >
-                                Disconnect
-                            </Button>
-                        }
-                        description={
-                            props.removesComputer
-                                ? "Removes this computer and its chats from the Happy server. History on this computer stays."
-                                : "Forgets this computer's pairing. Your account, phones and history stay."
-                        }
-                        icon={<IconTile icon="unlink" tone="red" />}
-                        label="Disconnect this computer"
-                    />
+                <HappyAgentSettingsSection rows="cards">
+                    <Card>
+                        <CardContent>
+                            <ItemGroup aria-label="Disconnect">
+                                <Item role="listitem">
+                                    <ItemMedia variant="icon">
+                                        <UnlinkIcon />
+                                    </ItemMedia>
+                                    <ItemContent className="min-w-56">
+                                        <ItemTitle>Disconnect this computer</ItemTitle>
+                                        <ItemDescription>
+                                            {props.removesComputer
+                                                ? "Removes this computer and its chats from the Happy server. History on this computer stays."
+                                                : "Forgets this computer's pairing. Your account, phones and history stay."}
+                                        </ItemDescription>
+                                    </ItemContent>
+                                    <ItemActions>
+                                        <Button
+                                            disabled={blocked}
+                                            icon="unlink"
+                                            loading={props.disconnecting}
+                                            onClick={props.onDisconnect}
+                                            size="small"
+                                            variant="danger"
+                                        >
+                                            Disconnect
+                                        </Button>
+                                    </ItemActions>
+                                </Item>
+                            </ItemGroup>
+                        </CardContent>
+                    </Card>
                 </HappyAgentSettingsSection>
             ) : null}
             {props.pairingOptions && !props.pairingOff ? (
                 <ModalOverlay onDismiss={() => props.onPairingOptionsClose?.()}>
                     <Modal
-                        className="happy-agent-mobile-settings__pairing"
                         data-testid="happy-mobile-settings-pairing"
                         onClose={() => props.onPairingOptionsClose?.()}
                         size="medium"

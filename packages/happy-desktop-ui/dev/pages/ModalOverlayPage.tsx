@@ -1,64 +1,19 @@
-import { type ReactNode } from "react";
-import { Button } from "../../src/Button";
+import { useState, type ReactNode } from "react";
+import { Button } from "../../src/components/ui/button";
 import { CommandPalette } from "../../src/CommandPalette";
 import { EmptyState } from "../../src/EmptyState";
+import { Lightbox } from "../../src/Lightbox";
 import { Modal } from "../../src/Modal";
-import { ModalOverlay } from "../../src/ModalOverlay";
-import { ComponentPage, DimensionRule, Specimen } from "../kit";
+import { ModalOverlay, ModalOverlayPresence } from "../../src/ModalOverlay";
+import { ComponentPage, Specimen } from "../kit";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-058";
-/*
- * The overlay is `position: fixed`; a transformed wrapper establishes a
- * containing block so the specimen renders it inside a bounded, screenshot-safe
- * window frame instead of escaping to the viewport.
- */
-function WindowFrame(props: { children: ReactNode; width: number; height: number }) {
-    return (
-        <div
-            style={{
-                position: "relative",
-                width: `${props.width}px`,
-                height: `${props.height}px`,
-                overflow: "hidden",
-                transform: "translateZ(0)",
-                borderRadius: "8px",
-                border: "1px solid var(--surface-pressed-overlay)",
-                background: "var(--groupped-background)",
-            }}
-        >
-            {props.children}
-        </div>
-    );
-}
 
-/* Top-placement specimens use a real-sized, non-transformed host. Positioning
- * the overlay absolutely bounds it to this frame while its cqh gutter resolves
- * from the overlay's own size container. The inset shadow marks the frame edge
- * without consuming any of its declared dimensions. */
-function TopWindowFrame(props: { children: ReactNode; width: number; height: number }) {
-    return (
-        <div
-            style={{
-                position: "relative",
-                width: `${props.width}px`,
-                height: `${props.height}px`,
-                overflow: "hidden",
-                borderRadius: "8px",
-                background: "var(--groupped-background)",
-                boxShadow: "inset 0 0 0 1px var(--surface-pressed-overlay)",
-            }}
-        >
-            {props.children}
-        </div>
-    );
-}
-
-function TopPalette() {
+function TopPalette(props: { onClose: () => void }) {
     return (
         <CommandPalette
-            autoFocus={false}
-            onClose={() => {}}
+            onClose={props.onClose}
             onQueryChange={() => {}}
             placeholder="Search Hermit…"
             query=""
@@ -72,171 +27,143 @@ function TopPalette() {
         </CommandPalette>
     );
 }
+
+/** A trigger that opens one hosted surface, as shadcn's own examples do. */
+function OverlayTrigger(props: { label: string; children: (close: () => void) => ReactNode }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <Button onClick={() => setOpen(true)} variant="outline">
+                {props.label}
+            </Button>
+            {open ? props.children(() => setOpen(false)) : null}
+        </>
+    );
+}
+
+/* Kept mounted, so the palette plays the stock dialog's closing animation. */
+function PresenceTrigger() {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <Button onClick={() => setOpen(true)} variant="outline">
+                Open with presence
+            </Button>
+            <ModalOverlayPresence open={open}>
+                <ModalOverlay onDismiss={() => setOpen(false)} placement="top">
+                    <TopPalette onClose={() => setOpen(false)} />
+                </ModalOverlay>
+            </ModalOverlayPresence>
+        </>
+    );
+}
+
+function demoImage(): string {
+    const svg =
+        `<svg xmlns='http://www.w3.org/2000/svg' width='640' height='400'>` +
+        `<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>` +
+        `<stop offset='0' stop-color='#8b7cf7'/><stop offset='1' stop-color='#f472b6'/>` +
+        `</linearGradient></defs><rect width='100%' height='100%' fill='url(#g)'/></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export function ModalOverlayPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="The single backdrop every modal-class surface sits on — one dim and stacking level with a 24px minimum safe area, a soft dim for a transient type-ahead such as the ⌘K palette, or a clear backdrop that dims nothing. Dialogs center by default; transient type-ahead surfaces may use the adaptive top placement."
+            summary="Says how the stock shadcn dialog it hosts is dismissed: a press outside calls onDismiss, Escape and ⌘W call onEscape (or onDismiss). It draws nothing itself — the hosted Modal or Lightbox is a stock Dialog with shadcn's overlay, and the top placement hosts a type-ahead in shadcn's stock CommandDialog. Every backdrop is the stock overlay."
             title="Modal overlay"
         >
             <div className="specimen-grid">
                 <Specimen
-                    detail="scrim dim · card centered · 24px safe-area gutter"
-                    label="Backdrop"
+                    detail="center · stock Dialog on the stock overlay · a press outside and Escape both dismiss"
+                    label="Dismissable"
                     number="O-01"
                     stage="app"
                 >
-                    <WindowFrame height={420} width={720}>
-                        <ModalOverlay onDismiss={() => {}}>
-                            <Modal
-                                footer={
-                                    <>
-                                        <Button size="medium" variant="ghost">
-                                            Cancel
-                                        </Button>
-                                        <Button size="medium" variant="primary">
-                                            Create channel
-                                        </Button>
-                                    </>
-                                }
-                                icon="hash"
-                                onClose={() => {}}
-                                size="medium"
-                                title="Create a channel"
-                            >
-                                Channels organize conversation around a topic. People can join or
-                                leave them at any time.
-                            </Modal>
-                        </ModalOverlay>
-                    </WindowFrame>
+                    <OverlayTrigger label="Open dialog">
+                        {(close) => (
+                            <ModalOverlay onDismiss={close}>
+                                <Modal
+                                    footer={
+                                        <>
+                                            <Button onClick={close} variant="outline">
+                                                Cancel
+                                            </Button>
+                                            <Button onClick={close}>Create channel</Button>
+                                        </>
+                                    }
+                                    onClose={close}
+                                    size="medium"
+                                    title="Create a channel"
+                                >
+                                    Channels organize conversation around a topic. People can join
+                                    or leave them at any time.
+                                </Modal>
+                            </ModalOverlay>
+                        )}
+                    </OverlayTrigger>
                 </Specimen>
-            </div>
-
-            <div className="specimen-grid">
                 <Specimen
-                    detail="fixed inset:0 · z-index var(--happy-z-overlay) · 24px gutter"
-                    label="Anatomy"
+                    detail="onEscape only · a press outside leaves the dialog up; Escape or the close button closes it"
+                    label="Escape only"
                     number="O-02"
                     stage="app"
                 >
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                        <DimensionRule label="24px safe-area gutter" />
-                        <WindowFrame height={300} width={560}>
-                            <ModalOverlay onDismiss={() => {}}>
-                                <Modal
-                                    icon="link"
-                                    onClose={() => {}}
-                                    size="small"
-                                    title="Copy link"
-                                >
-                                    Anyone with this link can join as a guest until it is revoked.
+                    <OverlayTrigger label="Open editor">
+                        {(close) => (
+                            <ModalOverlay onEscape={close}>
+                                <Modal onClose={close} size="small" title="Edit shortcut">
+                                    An editor holding unsaved work is not lost to a stray press
+                                    outside it.
                                 </Modal>
                             </ModalOverlay>
-                        </WindowFrame>
-                    </div>
+                        )}
+                    </OverlayTrigger>
                 </Specimen>
             </div>
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="720 × 640 Electron minimum · 128px top · full 640 × 461 palette frame"
-                    label="Top — Electron minimum"
+                    detail="top · the hosted palette in shadcn's stock CommandDialog, hung from the top third of the window"
+                    label="Top"
                     number="O-03"
                     stage="app"
                 >
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                        <DimensionRule label="720 × 640 host · top gutter 128" />
-                        <TopWindowFrame height={640} width={720}>
-                            <ModalOverlay
-                                onDismiss={() => {}}
-                                placement="top"
-                                style={{ position: "absolute" }}
-                            >
-                                <TopPalette />
+                    <OverlayTrigger label="Open palette">
+                        {(close) => (
+                            <ModalOverlay onDismiss={close} placement="top">
+                                <TopPalette onClose={close} />
                             </ModalOverlay>
-                        </TopWindowFrame>
-                    </div>
+                        )}
+                    </OverlayTrigger>
                 </Specimen>
-            </div>
-
-            <div className="specimen-grid">
                 <Specimen
-                    detail="1024 × 704 design reference · 128px top · full 640 × 461 palette frame"
-                    label="Top — design reference"
+                    detail="ModalOverlayPresence keeps the overlay mounted until the stock dialog's closing animation ends"
+                    label="Presence"
                     number="O-04"
                     stage="app"
                 >
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                        <DimensionRule label="1024 × 704 host · top gutter 128" />
-                        <TopWindowFrame height={704} width={1024}>
-                            <ModalOverlay
-                                onDismiss={() => {}}
-                                placement="top"
-                                style={{ position: "absolute" }}
-                            >
-                                <TopPalette />
-                            </ModalOverlay>
-                        </TopWindowFrame>
-                    </div>
+                    <PresenceTrigger />
                 </Specimen>
-            </div>
-
-            <div className="specimen-grid">
                 <Specimen
-                    detail="soft backdrop · a light dim behind the ⌘K palette at the top placement · a press on it dismisses"
-                    label="Soft — command palette"
-                    number="O-06"
-                    stage="app"
-                >
-                    <TopWindowFrame height={704} width={1024}>
-                        <div
-                            style={{
-                                display: "flex",
-                                flex: "1 1 auto",
-                                flexDirection: "column",
-                                gap: "8px",
-                                padding: "24px",
-                                color: "var(--text)",
-                            }}
-                        >
-                            The window stays readable behind a soft dim.
-                        </div>
-                        <ModalOverlay
-                            backdrop="soft"
-                            onDismiss={() => {}}
-                            placement="top"
-                            style={{ position: "absolute" }}
-                        >
-                            <TopPalette />
-                        </ModalOverlay>
-                    </TopWindowFrame>
-                </Specimen>
-            </div>
-
-            <div className="specimen-grid">
-                <Specimen
-                    detail="clear backdrop · nothing dimmed, pointers pass through · a press outside the card dismisses"
-                    label="Clear — command bar"
+                    detail="fill · the hosted Lightbox is a stock Dialog like any other"
+                    label="Fill"
                     number="O-05"
                     stage="app"
                 >
-                    <WindowFrame height={520} width={720}>
-                        <div
-                            style={{
-                                display: "flex",
-                                flex: "1 1 auto",
-                                flexDirection: "column",
-                                gap: "8px",
-                                padding: "24px",
-                                color: "var(--text)",
-                            }}
-                        >
-                            The window behind a clear overlay stays exactly as it is.
-                        </div>
-                        <ModalOverlay backdrop="clear" onDismiss={() => {}}>
-                            <TopPalette />
-                        </ModalOverlay>
-                    </WindowFrame>
+                    <OverlayTrigger label="Open picture">
+                        {(close) => (
+                            <ModalOverlay onDismiss={close} placement="fill">
+                                <Lightbox
+                                    caption="device-farm-green.png"
+                                    detail="640 × 400 · 412 KB"
+                                    imageUrl={demoImage()}
+                                    onClose={close}
+                                />
+                            </ModalOverlay>
+                        )}
+                    </OverlayTrigger>
                 </Specimen>
             </div>
         </ComponentPage>

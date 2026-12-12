@@ -1,33 +1,9 @@
-import type { ReactNode } from "react";
 import { HappyAgentProjectSettingsDialog } from "../../src/HappyAgentProjectSettingsDialog";
-import { ComponentPage, DimensionRule, Specimen } from "../kit";
+import { ComponentPage, Specimen } from "../kit";
+import { DialogTrigger } from "../specimenDialog";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-178";
-
-/**
- * The dialog is fixed to the window it is in, so a specimen gives it one. The
- * archive specimens ask for a taller one: the block is below the fields, and a
- * window too short to hold it would only show the modal's own body scrolling.
- */
-function frame(children: ReactNode, height = 560) {
-    return (
-        <div
-            style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--surface-pressed-overlay)",
-                borderRadius: "8px",
-                height: `${String(height)}px`,
-                overflow: "hidden",
-                position: "relative",
-                transform: "translateZ(0)",
-                width: "800px",
-            }}
-        >
-            {children}
-        </div>
-    );
-}
 
 const happy = {
     contents: { sessions: 7, worktrees: 2 },
@@ -60,7 +36,7 @@ export function HappyAgentProjectSettingsDialogPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="What one project of the local workspace is, what it is set to, and what the daemon takes new values for."
+            summary="What one project of the local workspace is, what it is set to, and what the daemon takes new values for. Each trigger opens one state of the stock dialog, which shadcn draws over the whole window and in the Blueprint's Appearance."
             title="HappyAgentProjectSettingsDialog"
         >
             <Specimen
@@ -69,27 +45,30 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="01"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                )}
-                <DimensionRule label="modal medium 480px" />
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen detail="draft edited · commit enabled" label="Edited" number="02" stage="app">
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        draft="Hermit Desktop"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            draft="Hermit Desktop"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="host being told · the field and the commit go inert together"
@@ -97,16 +76,18 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="03"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        draft="Hermit Desktop"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        submitting
-                    />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            draft="Hermit Desktop"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            submitting
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="no worktrees, nothing run yet, long path"
@@ -114,21 +95,23 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="04"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        contents={{ sessions: 0, worktrees: 0 }}
-                        draft="renderer-benchmarks"
-                        location={{
-                            displayPath:
-                                "~/Developer/experiments/2026/renderer-benchmarks-and-traces",
-                            path: "/Users/steve/Developer/experiments/2026/renderer-benchmarks-and-traces",
-                        }}
-                        name="renderer-benchmarks"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            contents={{ sessions: 0, worktrees: 0 }}
+                            draft="renderer-benchmarks"
+                            location={{
+                                displayPath:
+                                    "~/Developer/experiments/2026/renderer-benchmarks-and-traces",
+                                path: "/Users/steve/Developer/experiments/2026/renderer-benchmarks-and-traces",
+                            }}
+                            name="renderer-benchmarks"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the act that ends the project, below everything the reader came to look at"
@@ -136,18 +119,19 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="05"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        archive={{}}
-                        draft="happy"
-                        onArchiveRequest={() => {}}
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    860,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            archive={{}}
+                            draft="happy"
+                            onArchiveRequest={() => {}}
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the question names the project and says what leaves with it"
@@ -155,19 +139,20 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="06"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        archive={{ confirming: true }}
-                        draft="happy"
-                        onArchiveCancel={() => {}}
-                        onArchiveConfirm={() => {}}
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    860,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            archive={{ confirming: true }}
+                            draft="happy"
+                            onArchiveCancel={() => {}}
+                            onArchiveConfirm={() => {}}
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host is being told and cannot be recalled: the whole dialog goes inert, dismissal included"
@@ -175,19 +160,20 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="07"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        archive={{ confirming: true, submitting: true }}
-                        draft="happy"
-                        onArchiveCancel={() => {}}
-                        onArchiveConfirm={() => {}}
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    860,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            archive={{ confirming: true, submitting: true }}
+                            draft="happy"
+                            onArchiveCancel={() => {}}
+                            onArchiveConfirm={() => {}}
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host refused and the project came back: the reason and the same button"
@@ -195,22 +181,23 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="08"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        archive={{
-                            confirming: true,
-                            error: "The project changed before it could be archived.",
-                        }}
-                        draft="happy"
-                        onArchiveCancel={() => {}}
-                        onArchiveConfirm={() => {}}
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    860,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            archive={{
+                                confirming: true,
+                                error: "The project changed before it could be archived.",
+                            }}
+                            draft="happy"
+                            onArchiveCancel={() => {}}
+                            onArchiveConfirm={() => {}}
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the checkout was archived from elsewhere while this was open: the edit stays and the section it can no longer state is dropped"
@@ -218,15 +205,17 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="09"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        draft="happy"
-                        name="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            draft="happy"
+                            name="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the row left the list while the archive was still with the host: the operation the reader started is still on screen, still inert, still theirs"
@@ -234,19 +223,20 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="10"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        archive={{ confirming: true, submitting: true }}
-                        draft="happy"
-                        name="happy"
-                        onArchiveCancel={() => {}}
-                        onArchiveConfirm={() => {}}
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    720,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            archive={{ confirming: true, submitting: true }}
+                            draft="happy"
+                            name="happy"
+                            onArchiveCancel={() => {}}
+                            onArchiveConfirm={() => {}}
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host has answered · the project states nothing and the machine decides"
@@ -254,21 +244,21 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="11"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        compute={computeDefault}
-                        draft="happy"
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    780,
-                )}
-                <DimensionRule label="segmented control · full width of the 480px card body" />
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            compute={computeDefault}
+                            draft="happy"
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host's answer is not in yet: nothing claims to be chosen and nothing can be"
@@ -276,20 +266,21 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="12"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        compute={{ status: "loading", mode: "default", image: "" }}
-                        draft="happy"
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    780,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            compute={{ status: "loading", mode: "default", image: "" }}
+                            draft="happy"
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the project is set to this machine and the reader has not changed it: no pending row"
@@ -297,25 +288,26 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="13"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        compute={{
-                            status: "ready",
-                            current: { type: "local" },
-                            mode: "local",
-                            image: "",
-                        }}
-                        draft="happy"
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    780,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            compute={{
+                                status: "ready",
+                                current: { type: "local" },
+                                mode: "local",
+                                image: "",
+                            }}
+                            draft="happy"
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the image field appears in the same column · what is set now sits beside the commit that would change it"
@@ -323,25 +315,26 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="14"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        compute={{
-                            status: "ready",
-                            current: { type: "local" },
-                            mode: "docker",
-                            image: "node:22-bookworm",
-                        }}
-                        draft="happy"
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    820,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            compute={{
+                                status: "ready",
+                                current: { type: "local" },
+                                mode: "docker",
+                                image: "node:22-bookworm",
+                            }}
+                            draft="happy"
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="a long registry reference: the field scrolls it and the line under it truncates rather than growing the row"
@@ -349,28 +342,29 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="15"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        compute={{
-                            status: "ready",
-                            current: {
-                                type: "docker",
-                                image: "europe-west4-docker.pkg.dev/happy-engineering/agents/happy-agent-toolchain-ubuntu-24-04:2026-07-31",
-                            },
-                            mode: "docker",
-                            image: "europe-west4-docker.pkg.dev/happy-engineering/agents/happy-agent-toolchain-ubuntu-24-04:2026-08-02",
-                        }}
-                        draft="happy"
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    820,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            compute={{
+                                status: "ready",
+                                current: {
+                                    type: "docker",
+                                    image: "europe-west4-docker.pkg.dev/happy-engineering/agents/happy-agent-toolchain-ubuntu-24-04:2026-07-31",
+                                },
+                                mode: "docker",
+                                image: "europe-west4-docker.pkg.dev/happy-engineering/agents/happy-agent-toolchain-ubuntu-24-04:2026-08-02",
+                            }}
+                            draft="happy"
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host is being told: every control in the dialog is inert and the commit says what it is doing"
@@ -378,26 +372,27 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="16"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        compute={{
-                            status: "ready",
-                            current: { type: "local" },
-                            mode: "docker",
-                            image: "node:22-bookworm",
-                            submitting: true,
-                        }}
-                        draft="happy"
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    820,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            compute={{
+                                status: "ready",
+                                current: { type: "local" },
+                                mode: "docker",
+                                image: "node:22-bookworm",
+                                submitting: true,
+                            }}
+                            draft="happy"
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host refused: the reason, the choice still in hand, and the same commit"
@@ -405,26 +400,27 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="17"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        compute={{
-                            status: "ready",
-                            current: { type: "local" },
-                            error: "The project changed before its settings could be saved.",
-                            mode: "docker",
-                            image: "node:22-bookworm",
-                        }}
-                        draft="happy"
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    880,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            compute={{
+                                status: "ready",
+                                current: { type: "local" },
+                                error: "The project changed before its settings could be saved.",
+                                mode: "docker",
+                                image: "node:22-bookworm",
+                            }}
+                            draft="happy"
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the setting could not be read: the section says so and offers no choice it cannot ground"
@@ -432,34 +428,35 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="18"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        compute={{
-                            status: "error",
-                            mode: "default",
-                            image: "",
-                            readError: "The Hermit Agent on this machine could not be reached.",
-                        }}
-                        draft="happy"
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                    />,
-                    820,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            compute={{
+                                status: "error",
+                                mode: "default",
+                                image: "",
+                                readError: "The Hermit Agent on this machine could not be reached.",
+                            }}
+                            draft="happy"
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
-                detail="the same section on the dark appearance, pinned so both are reviewed against their real surface"
+                detail="the same section, to review on the dark surface: switch the Blueprint's Appearance to Dark, then open it"
                 label="Compute, dark"
                 number="19"
                 stage="app"
             >
-                <div className="happy-theme-dark" style={{ display: "flex" }}>
-                    {frame(
+                <DialogTrigger>
+                    {(close) => (
                         <HappyAgentProjectSettingsDialog
                             {...happy}
                             compute={{
@@ -469,25 +466,24 @@ export function HappyAgentProjectSettingsDialogPage() {
                                 image: "node:22-bookworm",
                             }}
                             draft="happy"
-                            onClose={() => {}}
+                            onClose={close}
                             onComputeImageChange={() => {}}
                             onComputeModeChange={() => {}}
                             onComputeSubmit={() => {}}
                             onDraftChange={() => {}}
                             onSubmit={() => {}}
-                        />,
-                        820,
+                        />
                     )}
-                </div>
+                </DialogTrigger>
             </Specimen>
             <Specimen
-                detail="the same section on the light appearance"
+                detail="the same section, to review on the light surface: switch the Blueprint's Appearance to Light, then open it"
                 label="Compute, light"
                 number="20"
                 stage="app"
             >
-                <div className="happy-theme-light" style={{ display: "flex" }}>
-                    {frame(
+                <DialogTrigger>
+                    {(close) => (
                         <HappyAgentProjectSettingsDialog
                             {...happy}
                             compute={{
@@ -497,16 +493,15 @@ export function HappyAgentProjectSettingsDialogPage() {
                                 image: "node:22-bookworm",
                             }}
                             draft="happy"
-                            onClose={() => {}}
+                            onClose={close}
                             onComputeImageChange={() => {}}
                             onComputeModeChange={() => {}}
                             onComputeSubmit={() => {}}
                             onDraftChange={() => {}}
                             onSubmit={() => {}}
-                        />,
-                        820,
+                        />
                     )}
-                </div>
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="known Hermit Agent offline · local drafts remain editable · rename, compute and archive commits wait for reconnect"
@@ -514,28 +509,29 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="21"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        archive={{}}
-                        compute={{
-                            status: "ready",
-                            current: { type: "local" },
-                            mode: "docker",
-                            image: "node:22-bookworm",
-                        }}
-                        draft="Hermit Desktop"
-                        onArchiveRequest={() => {}}
-                        onClose={() => {}}
-                        onComputeImageChange={() => {}}
-                        onComputeModeChange={() => {}}
-                        onComputeSubmit={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        submitDisabledReason="Hermit Agent is offline. Drafts are preserved."
-                    />,
-                    880,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            archive={{}}
+                            compute={{
+                                status: "ready",
+                                current: { type: "local" },
+                                mode: "docker",
+                                image: "node:22-bookworm",
+                            }}
+                            draft="Hermit Desktop"
+                            onArchiveRequest={() => {}}
+                            onClose={close}
+                            onComputeImageChange={() => {}}
+                            onComputeModeChange={() => {}}
+                            onComputeSubmit={() => {}}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            submitDisabledReason="Hermit Agent is offline. Drafts are preserved."
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host has answered · two commands read from happy.toml, shown in a well and not editable · the first message is empty"
@@ -543,19 +539,19 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="22"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        {...setupHandlers}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        setup={setupCommands}
-                    />,
-                    900,
-                )}
-                <DimensionRule label="commands well · 36px minimum · 20px per command" />
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            {...setupHandlers}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            setup={setupCommands}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the file names nothing: the well says so and the note says where to write them"
@@ -563,18 +559,19 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="23"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        {...setupHandlers}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        setup={{ status: "ready", setupCommands: [], initialPromptDraft: "" }}
-                    />,
-                    900,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            {...setupHandlers}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            setup={{ status: "ready", setupCommands: [], initialPromptDraft: "" }}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host's answer is not in yet: the well says it is reading and the message cannot be edited"
@@ -582,18 +579,19 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="24"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        {...setupHandlers}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        setup={{ status: "loading", setupCommands: [], initialPromptDraft: "" }}
-                    />,
-                    900,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            {...setupHandlers}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            setup={{ status: "loading", setupCommands: [], initialPromptDraft: "" }}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="a first message written over nothing: what the host holds sits beside the commit that would change it"
@@ -601,22 +599,23 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="25"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        {...setupHandlers}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        setup={{
-                            ...setupCommands,
-                            initialPromptDraft:
-                                "Install dependencies and run the whole test suite. Report what fails before changing anything.",
-                        }}
-                    />,
-                    940,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            {...setupHandlers}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            setup={{
+                                ...setupCommands,
+                                initialPromptDraft:
+                                    "Install dependencies and run the whole test suite. Report what fails before changing anything.",
+                            }}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host holds a message and the reader has not touched it: no pending row"
@@ -624,24 +623,25 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="26"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        {...setupHandlers}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        setup={{
-                            ...setupCommands,
-                            initialPrompt:
-                                "Install dependencies and run the whole test suite. Report what fails before changing anything.",
-                            initialPromptDraft:
-                                "Install dependencies and run the whole test suite. Report what fails before changing anything.",
-                        }}
-                    />,
-                    900,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            {...setupHandlers}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            setup={{
+                                ...setupCommands,
+                                initialPrompt:
+                                    "Install dependencies and run the whole test suite. Report what fails before changing anything.",
+                                initialPromptDraft:
+                                    "Install dependencies and run the whole test suite. Report what fails before changing anything.",
+                            }}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host is being told: the whole dialog is inert and the commit says what it is doing"
@@ -649,22 +649,23 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="27"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        {...setupHandlers}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        setup={{
-                            ...setupCommands,
-                            initialPromptDraft: "Run pnpm install, then wait for instructions.",
-                            submitting: true,
-                        }}
-                    />,
-                    940,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            {...setupHandlers}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            setup={{
+                                ...setupCommands,
+                                initialPromptDraft: "Run pnpm install, then wait for instructions.",
+                                submitting: true,
+                            }}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the host refused: the reason, the text still in hand, and the same commit"
@@ -672,22 +673,23 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="28"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        {...setupHandlers}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        setup={{
-                            ...setupCommands,
-                            error: "The project changed before its settings could be saved.",
-                            initialPromptDraft: "Run pnpm install, then wait for instructions.",
-                        }}
-                    />,
-                    1000,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            {...setupHandlers}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            setup={{
+                                ...setupCommands,
+                                error: "The project changed before its settings could be saved.",
+                                initialPromptDraft: "Run pnpm install, then wait for instructions.",
+                            }}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
                 detail="the settings could not be read: the section says so and offers nothing it cannot ground"
@@ -695,32 +697,33 @@ export function HappyAgentProjectSettingsDialogPage() {
                 number="29"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectSettingsDialog
-                        {...happy}
-                        {...setupHandlers}
-                        draft="happy"
-                        onClose={() => {}}
-                        onDraftChange={() => {}}
-                        onSubmit={() => {}}
-                        setup={{
-                            status: "error",
-                            setupCommands: [],
-                            initialPromptDraft: "",
-                            readError: "The Hermit Agent on this machine could not be reached.",
-                        }}
-                    />,
-                    940,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectSettingsDialog
+                            {...happy}
+                            {...setupHandlers}
+                            draft="happy"
+                            onClose={close}
+                            onDraftChange={() => {}}
+                            onSubmit={() => {}}
+                            setup={{
+                                status: "error",
+                                setupCommands: [],
+                                initialPromptDraft: "",
+                                readError: "The Hermit Agent on this machine could not be reached.",
+                            }}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
             <Specimen
-                detail="the whole dialog as the app composes it: compute and setup together, on the dark appearance"
+                detail="the whole dialog as the app composes it: compute and setup together (switch Appearance to Dark to review it on the dark surface)"
                 label="Compute and setup, dark"
                 number="30"
                 stage="app"
             >
-                <div className="happy-theme-dark" style={{ display: "flex" }}>
-                    {frame(
+                <DialogTrigger>
+                    {(close) => (
                         <HappyAgentProjectSettingsDialog
                             {...happy}
                             {...setupHandlers}
@@ -728,17 +731,16 @@ export function HappyAgentProjectSettingsDialogPage() {
                             compute={computeDefault}
                             draft="happy"
                             onArchiveRequest={() => {}}
-                            onClose={() => {}}
+                            onClose={close}
                             onComputeImageChange={() => {}}
                             onComputeModeChange={() => {}}
                             onComputeSubmit={() => {}}
                             onDraftChange={() => {}}
                             onSubmit={() => {}}
                             setup={setupCommands}
-                        />,
-                        1240,
+                        />
                     )}
-                </div>
+                </DialogTrigger>
             </Specimen>
         </ComponentPage>
     );

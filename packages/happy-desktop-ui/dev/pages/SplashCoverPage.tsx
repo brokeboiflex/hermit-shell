@@ -10,11 +10,11 @@ function Underneath() {
         <div
             style={{
                 alignItems: "center",
-                background: "var(--surface)",
+                background: "var(--background)",
                 display: "flex",
                 height: "100%",
                 justifyContent: "center",
-                color: "var(--text-secondary)",
+                color: "var(--muted-foreground)",
                 fontSize: "13px",
             }}
         >
@@ -23,13 +23,15 @@ function Underneath() {
     );
 }
 
+/* A window-shaped host as wide as the splash screen's own specimens, so the
+   note and the steps hung under the mark have the room a window gives them. */
 const frame = {
     border: "1px solid var(--border)",
     borderRadius: "10px",
     height: "260px",
     overflow: "hidden",
     position: "relative" as const,
-    width: "100%",
+    width: "640px",
 };
 
 export function SplashCoverPage() {

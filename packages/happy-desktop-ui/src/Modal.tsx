@@ -1,32 +1,75 @@
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { partitionComponentProps } from "./componentProps";
-import { type CSSProperties, type ReactNode } from "react";
-import { Button } from "./Button";
+import {
+    AlertDialog,
+    AlertDialogContent,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogMedia,
+    AlertDialogTitle,
+} from "./components/ui/alert-dialog";
+import {
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "./components/ui/dialog";
 import { Icon, type IconName } from "./Icon";
-import { ScrollArea } from "./Scrollbar";
+import { CLOSE_SHORTCUT, commandShortcutMatches } from "./keyboardShortcut";
+import { modalOpenChange, popupFinalFocus, useModalOverlayHost } from "./ModalOverlay";
 export type ModalSize = "small" | "medium" | "large";
 export type ModalTone = "default" | "danger";
 export type ModalProps = {
+    /** Placement only (margins, self-alignment); the dialog keeps shadcn's look. */
     className?: string;
+    /** Not shown: the stock close button reads "Close". */
     closeLabel?: string;
     "data-testid"?: string;
+    /** Placement only, like `className`. */
     style?: CSSProperties;
     title: string;
     children: ReactNode;
     footer?: ReactNode;
     onClose?: () => void;
+    /** The dialog's maximum width. A `danger` dialog keeps the alert dialog's own width. */
     size?: ModalSize;
+    /**
+     * `danger` asks for a confirmation of something destructive, as shadcn's
+     * AlertDialog: no close button, and a press outside never dismisses it.
+     */
     tone?: ModalTone;
+    /** Shown in the alert dialog's media slot; a `default` dialog has none. */
     icon?: IconName;
 };
+
+/*
+ * shadcn's dialog is `sm:max-w-sm` by default; the larger sizes widen it the
+ * way shadcn's own examples do.
+ */
+const DIALOG_WIDTH: Record<ModalSize, string | undefined> = {
+    small: undefined,
+    medium: "sm:max-w-lg",
+    large: "sm:max-w-2xl",
+};
+
+/** The control that had focus when a dialog opened, to hand focus back to. */
+function focusedElement(): HTMLElement | null {
+    return document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
+
 /**
- * C-028 Modal — dialog card with header / body / footer on a raised surface.
+ * C-028 Modal — a stock shadcn Dialog: header with the title, a body that
+ * scrolls once it is taller than the window allows, and the footer's actions
+ * on the dialog footer. A `danger` modal is a stock AlertDialog, with the icon
+ * in its media slot.
  *
- * The root `.happy-modal` is a transparent centering layer (no scrim, no fixed
- * positioning) so the dialog renders as a screenshot-safe specimen; a consuming
- * app portals it over its own backdrop. The measured card is the inner
- * `data-happy-desktop-ui="modal-dialog"`: three fixed widths (360 / 480 / 640), a 14px
- * shell radius, header (optional leading icon chip + title + close), a scrollable
- * body slot, and an optional right-aligned footer action row.
+ * It is open while it is mounted. Inside a ModalOverlay, the overlay says what
+ * a press outside and Escape do; on its own, both close it as `onClose` does.
+ * Escape is answered after the controls inside have seen it, so one that keeps
+ * Escape for itself still can. The close chord (⌘W) closes it as Escape does,
+ * so the window behind never sees that press. When it closes, focus goes back
+ * to the control that had it when the dialog opened.
  */
 export function Modal(props: ModalProps) {
     const [local, rest] = partitionComponentProps(props, [
@@ -41,69 +84,69 @@ export function Modal(props: ModalProps) {
         "tone",
         "icon",
     ]);
-    const size = () => local.size ?? "medium";
-    const tone = () => local.tone ?? "default";
+    const overlay = useModalOverlayHost();
+    const [invoker] = useState(focusedElement);
+    const escape = overlay ? overlay.escape : local.onClose;
+    const open = overlay?.open ?? true;
+    const openChange = modalOpenChange({
+        close: local.onClose,
+        // A press outside dismisses only where the host says so.
+        dismiss: overlay ? overlay.dismiss : local.onClose,
+        escape,
+    });
+    const contentProps = {
+        ...rest,
+        className: local.className,
+        "data-happy-desktop-ui": "modal",
+        // Focus the host has already put somewhere stays there; focus left
+        // with nowhere to be goes back to the control that opened the dialog.
+        finalFocus: () => popupFinalFocus(invoker),
+        onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+            if (!escape || !commandShortcutMatches(event.nativeEvent, CLOSE_SHORTCUT)) return;
+            event.preventDefault();
+            escape();
+        },
+        style: local.style,
+    };
+    const body = (
+        <div className="-mx-4 max-h-[calc(100vh-12rem)] overflow-y-auto px-4">{local.children}</div>
+    );
+    if (local.tone === "danger") {
+        return (
+            <AlertDialog onOpenChange={openChange} open={open}>
+                {/* Focus starts on the first control, as it does in a Dialog. */}
+                <AlertDialogContent {...contentProps}>
+                    <AlertDialogHeader>
+                        {local.icon ? (
+                            <AlertDialogMedia>
+                                <Icon name={local.icon} />
+                            </AlertDialogMedia>
+                        ) : null}
+                        <AlertDialogTitle>{local.title}</AlertDialogTitle>
+                    </AlertDialogHeader>
+                    {body}
+                    {local.footer ? <AlertDialogFooter>{local.footer}</AlertDialogFooter> : null}
+                    {overlay?.exit}
+                </AlertDialogContent>
+            </AlertDialog>
+        );
+    }
     return (
-        <div
-            {...rest}
-            className={["happy-modal", local.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="modal"
-            style={local.style}
-        >
-            <div
-                aria-label={local.title}
-                aria-modal="true"
-                className="happy-modal__dialog"
-                data-happy-desktop-ui="modal-dialog"
-                data-size={size()}
-                data-tone={tone()}
-                role="dialog"
+        <Dialog onOpenChange={openChange} open={open}>
+            <DialogContent
+                {...contentProps}
+                className={[DIALOG_WIDTH[local.size ?? "medium"], local.className]
+                    .filter(Boolean)
+                    .join(" ")}
+                showCloseButton={local.onClose !== undefined}
             >
-                <header className="happy-modal__header" data-happy-desktop-ui="modal-header">
-                    {local.icon
-                        ? ((name) => (
-                              <span
-                                  className="happy-modal__icon"
-                                  data-happy-desktop-ui="modal-icon"
-                              >
-                                  <Icon name={name} size={16} />
-                              </span>
-                          ))(local.icon)
-                        : null}
-                    <h2 className="happy-modal__title" data-happy-desktop-ui="modal-title">
-                        {local.title}
-                    </h2>
-                    {local.onClose ? (
-                        <Button
-                            aria-label={local.closeLabel ?? "Close"}
-                            className="happy-modal__close"
-                            icon="close"
-                            iconOnly
-                            onClick={() => local.onClose?.()}
-                            size="small"
-                            variant="ghost"
-                        />
-                    ) : null}
-                </header>
-                <ScrollArea
-                    axes="both"
-                    className="happy-modal__body"
-                    data-happy-desktop-ui="modal-body"
-                    viewportClassName="happy-modal__body-viewport"
-                >
-                    <div
-                        className="happy-modal__body-content"
-                        data-happy-desktop-ui="modal-body-content"
-                    >
-                        {local.children}
-                    </div>
-                </ScrollArea>
-                {local.footer ? (
-                    <footer className="happy-modal__footer" data-happy-desktop-ui="modal-footer">
-                        {local.footer}
-                    </footer>
-                ) : null}
-            </div>
-        </div>
+                <DialogHeader>
+                    <DialogTitle>{local.title}</DialogTitle>
+                </DialogHeader>
+                {body}
+                {local.footer ? <DialogFooter>{local.footer}</DialogFooter> : null}
+                {overlay?.exit}
+            </DialogContent>
+        </Dialog>
     );
 }

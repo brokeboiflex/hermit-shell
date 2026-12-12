@@ -1,4 +1,4 @@
-import { Icon } from "./Icon";
+import { CheckIcon, XIcon } from "lucide-react";
 
 /** One side of a disclosure: what is shared, or what never is. */
 export interface DataDisclosureGroup {
@@ -14,33 +14,34 @@ export interface DataDisclosureProps {
 
 /**
  * Says plainly what a feature sends and what it never sends, as side-by-side
- * lists. Shared items carry a check, withheld items a cross, so the two lists
- * read apart at a glance without relying on colour alone.
+ * lists, each its name over a plain list in the row description's type (the
+ * muted foreground at text-sm, as a FieldDescription sets it). Shared items
+ * carry a check, withheld items a cross, so the two lists read apart at a
+ * glance without relying on colour alone.
  */
 export function DataDisclosure(props: DataDisclosureProps) {
     return (
         <div
-            className="happy-data-disclosure"
+            className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-6"
             data-happy-desktop-ui="data-disclosure"
             data-testid={props["data-testid"]}
         >
             {props.groups.map((group) => (
                 <section
-                    className="happy-data-disclosure__group"
+                    className="flex min-w-0 flex-col gap-2"
                     data-kind={group.kind}
                     key={group.kind}
                 >
-                    <h3 className="happy-data-disclosure__title">{group.title}</h3>
-                    <ul className="happy-data-disclosure__items">
+                    <h3 className="text-sm font-medium">{group.title}</h3>
+                    <ul className="flex flex-col gap-1.5 text-sm text-muted-foreground">
                         {group.items.map((item) => (
-                            <li className="happy-data-disclosure__item" key={item}>
-                                <span className="happy-data-disclosure__mark">
-                                    <Icon
-                                        name={group.kind === "shared" ? "check" : "close"}
-                                        size={14}
-                                    />
-                                </span>
-                                <span className="happy-data-disclosure__text">{item}</span>
+                            <li className="flex items-start gap-2" key={item}>
+                                {group.kind === "shared" ? (
+                                    <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+                                ) : (
+                                    <XIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+                                )}
+                                <span className="min-w-0">{item}</span>
                             </li>
                         ))}
                     </ul>

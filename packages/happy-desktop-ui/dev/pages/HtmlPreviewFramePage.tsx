@@ -41,9 +41,12 @@ function frame(children: ReactNode, height = 420, width = 720) {
     return (
         <div
             style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 borderRadius: "10px",
+                /* A column the frame fills, as the region a pane gives it. */
+                display: "flex",
+                flexDirection: "column",
                 height: `${height}px`,
                 overflow: "hidden",
                 width: `${width}px`,

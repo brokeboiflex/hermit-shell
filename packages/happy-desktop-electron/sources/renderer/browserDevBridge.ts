@@ -115,8 +115,7 @@ export function browserDevBridgeCreate(): HappyDesktopBridge {
         desktopConfigWrite: (config) => request<void>("desktopConfigWrite", config),
         desktopConfigUpdate: (previous, next) =>
             request<void>("desktopConfigUpdate", { previous, next }),
-        // No live config subscription in browser development yet. Its appearance
-        // store withholds Midnight/Custom instead of exposing a non-live theme.
+        // No live config subscription in browser development yet.
         daemonCheck: async () => {
             throw new Error("Hermit Agent updates are available in the Electron desktop window.");
         },

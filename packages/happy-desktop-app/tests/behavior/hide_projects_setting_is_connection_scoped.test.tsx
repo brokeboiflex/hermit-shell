@@ -1,4 +1,5 @@
 import { fireEvent, render } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { expect, it, vi } from "vitest";
 import {
     appearanceStoreCreate,
@@ -53,6 +54,7 @@ it("queues Hide projects for the host connection while it is offline", () => {
             section="general"
             settings={settings}
         />,
+        { wrapper: TestThemeProvider },
     );
     const control = view.getByRole("switch", { name: "Hide projects" });
     expect(control.getAttribute("aria-checked")).toBe("false");

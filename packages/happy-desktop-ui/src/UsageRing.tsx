@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Progress } from "./components/ui/progress";
 
 /**
  * How a usage ring is coloured: quiet while there is room, a warning when
@@ -19,63 +20,37 @@ export function usageRingTone(left: number, blocked = false): UsageRingTone {
 }
 
 export type UsageRingProps = {
-    /** The share of the window left, 0–100. Absent draws the empty track: nothing measured, not nothing left. */
+    /** The share of the window left, 0–100. Absent draws an indeterminate bar: nothing measured, not nothing left. */
     left?: number;
     tone?: UsageRingTone;
-    /** Box size in CSS pixels. */
+    /** @deprecated Ignored: the gauge is the stock Progress at its own height. */
     size?: number;
     className?: string;
+    /** Layout placement only (margin, position). */
     style?: CSSProperties;
 };
 
-/** Ring stroke width in CSS pixels; the track and the arc share it. */
-const RING_STROKE = 2;
-
 /**
- * UsageRing — how much of a usage window is left, read like a battery: the
- * arc runs clockwise from twelve o'clock and drains as the window is spent.
- * It carries no text; the row it sits in sets the number beside it.
+ * UsageRing — how much of a usage window is left, read like a battery: a stock
+ * Progress whose value is the share left, so it drains as the window is spent.
+ * It carries no text; the row it sits in sets the number beside it, and the
+ * tone (how close the window is to running out) is said there too.
  */
 export function UsageRing(props: UsageRingProps) {
-    const size = props.size ?? 12;
     const left = props.left === undefined ? undefined : Math.min(100, Math.max(0, props.left));
-    const radius = (size - RING_STROKE) / 2;
-    const circumference = 2 * Math.PI * radius;
-    const center = size / 2;
     return (
-        <svg
-            aria-hidden="true"
-            className={["happy-usage-ring", props.className].filter(Boolean).join(" ")}
+        <span
+            className={["inline-flex w-8 flex-none", props.className].filter(Boolean).join(" ")}
             data-happy-desktop-ui="usage-ring"
             data-left={left === undefined ? undefined : Math.round(left)}
             data-tone={props.tone ?? "ample"}
-            height={size}
             style={props.style}
-            viewBox={`0 0 ${size} ${size}`}
-            width={size}
         >
-            <circle
-                className="happy-usage-ring__track"
-                cx={center}
-                cy={center}
-                fill="none"
-                r={radius}
-                strokeWidth={RING_STROKE}
+            <Progress
+                aria-label={left === undefined ? "Usage not measured" : `${Math.round(left)}% left`}
+                className="w-full"
+                value={left ?? null}
             />
-            {left === undefined || left === 0 ? null : (
-                <circle
-                    className="happy-usage-ring__arc"
-                    cx={center}
-                    cy={center}
-                    fill="none"
-                    r={radius}
-                    strokeDasharray={circumference}
-                    strokeDashoffset={circumference * (1 - left / 100)}
-                    strokeLinecap={left < 100 ? "round" : "butt"}
-                    strokeWidth={RING_STROKE}
-                    transform={`rotate(-90 ${center} ${center})`}
-                />
-            )}
-        </svg>
+        </span>
     );
 }

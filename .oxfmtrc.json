@@ -2,7 +2,12 @@
     "$schema": "./node_modules/oxfmt/configuration_schema.json",
     "ignorePatterns": [
         "packages/happy-desktop-ui/src/assets/animations/*.json",
-        "packages/happy-desktop-analytics/catalog.json"
+        "packages/happy-desktop-analytics/catalog.json",
+        "packages/happy-desktop-ui/components.json",
+        "packages/happy-desktop-ui/src/components/ui/**",
+        "packages/happy-desktop-ui/src/hooks/**",
+        "packages/happy-desktop-ui/src/lib/**",
+        "packages/happy-desktop-ui/src/shadcn.css"
     ],
     "tabWidth": 4,
     "useTabs": false

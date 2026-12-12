@@ -1,8 +1,12 @@
 import type { CSSProperties } from "react";
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import type { DelegatedAgentSummary } from "happy-desktop-state";
+import { CpuIcon } from "lucide-react";
+import { CompactActivityRow } from "./CompactActivityRow";
+import { Spinner } from "./components/ui/spinner";
+import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "./components/ui/trace";
 import { elapsedTimeFormat } from "./elapsedTimeFormat";
-import { Icon } from "./Icon";
-import { Spinner } from "./Spinner";
+import { cn } from "./lib/utils";
 
 export type DelegatedAgentActivityProps = {
     child: DelegatedAgentSummary;
@@ -11,11 +15,11 @@ export type DelegatedAgentActivityProps = {
      * The owner supplies one shared clock so no row runs a timer of its own.
      */
     now?: number;
-    /** Freezes the preparing spinner on one frame for deterministic fixtures. */
+    /** @deprecated The stock Spinner has no parked frames; kept so fixtures compile. */
     spinnerFrame?: number;
     /** Opens the selected child session. */
     onSelect?: (sessionId: string) => void;
-    /** The side panel uses the same row grammar with its own 8px inset. */
+    /** The side panel draws the child as one of its list items. */
     placement?: "transcript" | "panel";
     /** Optional panel wording for a settled child. */
     completedLabel?: string;
@@ -51,16 +55,16 @@ function childElapsed(child: DelegatedAgentSummary, now: number | undefined): nu
     return child.elapsedMs;
 }
 
-/** Compact visible state label used in the row's facts line. */
+/** Compact visible state label used in the row's facts. */
 function statusLabel(status: DelegatedAgentSummary["status"]): string {
     return STATUS_LABELS[status].toLocaleLowerCase("en-US");
 }
 
 /**
- * One delegated child in the same grammar as ordinary tool activity. The task
- * and model are the Agent call's arguments; elapsed and token facts sit beneath
- * them, aligned with the tool name rather than the glyph. Only a child still
- * being prepared spins.
+ * One delegated child in the same grammar as ordinary tool activity: in the
+ * transcript a stock Trace line — the Agent call, its task and model, then its
+ * status, elapsed time and tokens — and in the activity panel one of the
+ * panel's stock Items. Only a child still being prepared spins.
  */
 export function DelegatedAgentActivity(props: DelegatedAgentActivityProps) {
     const child = props.child;
@@ -71,7 +75,6 @@ export function DelegatedAgentActivity(props: DelegatedAgentActivityProps) {
             ? (props.completedLabel ?? STATUS_LABELS.completed).toLocaleLowerCase("en-US")
             : statusLabel(child.status);
     const label = taskLabel(child);
-    const className = ["happy-delegated-agent", props.className].filter(Boolean).join(" ");
     const accessibleFacts = [
         `model ${child.modelId}`,
         child.status === "completed"
@@ -81,81 +84,73 @@ export function DelegatedAgentActivity(props: DelegatedAgentActivityProps) {
         ...(child.totalTokens === undefined ? [] : [`${TOKENS.format(child.totalTokens)} tokens`]),
     ];
     const accessibleLabel = `${props.onSelect ? "Open delegated task" : "Delegated task"} ${label}, ${accessibleFacts.join(", ")}`;
-    const rowContent = (
-        <>
-            <span
-                aria-hidden="true"
-                className="happy-delegated-agent__glyph"
-                data-happy-desktop-ui="delegated-agent-glyph"
-            >
-                {preparing ? (
-                    <Spinner
-                        frame={props.spinnerFrame}
-                        label={`Preparing ${label}`}
-                        size={12}
-                        tone="muted"
-                        variant="circle"
-                    />
-                ) : (
-                    <Icon name="agents" size={12} />
-                )}
-            </span>
-            <span className="happy-delegated-agent__content">
-                <span className="happy-delegated-agent__primary">
-                    <span className="happy-delegated-agent__verb">Agent</span>
-                    <span className="happy-delegated-agent__arguments">
-                        <span className="happy-delegated-agent__task">{label}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="happy-delegated-agent__model">{child.modelId}</span>
-                    </span>
-                </span>
-                <span className="happy-delegated-agent__meta">
-                    <span>{status}</span>
-                    {elapsed === undefined ? null : (
-                        <>
-                            <span aria-hidden="true">·</span>
-                            <span>{elapsedTimeFormat(elapsed)}</span>
-                        </>
-                    )}
-                    {child.totalTokens === undefined ? null : (
-                        <>
-                            <span aria-hidden="true">·</span>
-                            <span>{TOKENS.format(child.totalTokens)} tokens</span>
-                        </>
-                    )}
-                </span>
-            </span>
-        </>
-    );
+    const facts = [
+        status,
+        ...(elapsed === undefined ? [] : [elapsedTimeFormat(elapsed)]),
+        ...(child.totalTokens === undefined ? [] : [`${TOKENS.format(child.totalTokens)} tokens`]),
+    ];
 
+    if (props.placement === "panel")
+        return (
+            <CompactActivityRow
+                accessibleLabel={accessibleLabel}
+                arguments={[label, child.modelId]}
+                className={props.className}
+                data-testid={props["data-testid"]}
+                icon="agents"
+                meta={facts}
+                {...(props.onSelect ? { onClick: () => props.onSelect?.(child.sessionId) } : {})}
+                placement="panel"
+                preparing={preparing}
+                preparingLabel={`Preparing ${label}`}
+                style={props.style}
+                verb="Agent"
+            />
+        );
+
+    const line = (
+        <TraceLine status={preparing ? "running" : child.status === "error" ? "error" : undefined}>
+            <TraceIcon data-happy-desktop-ui="delegated-agent-glyph">
+                {preparing ? <Spinner aria-label={`Preparing ${label}`} /> : <CpuIcon />}
+            </TraceIcon>
+            <TraceTitle className="shrink-0">Agent</TraceTitle>
+            <TraceTitle data-happy-desktop-ui="delegated-agent-arguments">
+                {label} · {child.modelId}
+            </TraceTitle>
+            <TraceDescription data-happy-desktop-ui="delegated-agent-meta">
+                {facts.join(" · ")}
+            </TraceDescription>
+        </TraceLine>
+    );
     return (
         <div
-            className={className}
+            className={cn(
+                // A tool row's place: 6px above and below its 20px line, the
+                // 30px text column, and the inset of the Message that opens its
+                // turn — or none at the trailing edge beside a trace control.
+                "happy-delegated-agent flex w-full min-w-0 py-1.5 pr-5 pl-7.5 in-[.happy-delegated-agent-entry--trace]:pr-0 in-[.happy-message--activity-lead]:pr-0 in-[.happy-message--activity-lead]:pl-0",
+                props.className,
+            )}
             data-happy-desktop-ui="delegated-agent"
-            data-placement={props.placement ?? "transcript"}
+            data-placement="transcript"
             data-status={child.status}
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            {props.onSelect ? (
-                <button
-                    aria-label={accessibleLabel}
-                    className="happy-delegated-agent__row"
-                    data-interactive=""
-                    onClick={() => props.onSelect?.(child.sessionId)}
-                    type="button"
-                >
-                    {rowContent}
-                </button>
-            ) : (
-                <div
-                    aria-label={accessibleLabel}
-                    className="happy-delegated-agent__row"
-                    role="group"
-                >
-                    {rowContent}
-                </div>
-            )}
+            <Trace>
+                {props.onSelect ? (
+                    <ButtonPrimitive
+                        aria-label={accessibleLabel}
+                        onClick={() => props.onSelect?.(child.sessionId)}
+                    >
+                        {line}
+                    </ButtonPrimitive>
+                ) : (
+                    <span aria-label={accessibleLabel} role="group">
+                        {line}
+                    </span>
+                )}
+            </Trace>
         </div>
     );
 }

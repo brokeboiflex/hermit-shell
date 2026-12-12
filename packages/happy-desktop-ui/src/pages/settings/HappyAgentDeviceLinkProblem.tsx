@@ -1,6 +1,7 @@
+import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import { Box } from "../../Box";
-import { Button } from "../../Button";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Button } from "../../components/ui/button";
 import {
     happyAgentDeviceLinkFailureText,
     type HappyAgentDeviceLinkFailure,
@@ -12,7 +13,9 @@ import {
  * the Chief of Staff as the one way out. It is a part of the two device dialogs
  * (C-353, C-354), which reserve its room so it arriving resizes nothing.
  *
- * A reason there are no words for is the Happy Agent's own sentence, which is
+ * A stock destructive Alert: the title, then the reason and the Chief of Staff
+ * in its description. A
+ * reason there are no words for is the Happy Agent's own sentence, which is
  * cut at four lines here and whole in the title.
  */
 export function HappyAgentDeviceLinkProblem(props: {
@@ -29,19 +32,14 @@ export function HappyAgentDeviceLinkProblem(props: {
     const [asking, setAsking] = useState<"idle" | "pending" | "refused">("idle");
     const assist = asking === "refused" ? undefined : props.onAssist;
     return (
-        <Box
-            className="happy-agent-device-problem"
-            data-happy-desktop-ui="happy-agent-device-problem"
-            role="alert"
-        >
-            {props.title ? (
-                <span className="happy-agent-device-problem__title">{props.title}</span>
-            ) : null}
-            <span className="happy-agent-device-problem__text" title={text}>
-                {text}
-            </span>
-            {assist ? (
-                <Box className="happy-agent-device-problem__actions">
+        <Alert data-happy-desktop-ui="happy-agent-device-problem" variant="destructive">
+            <CircleAlertIcon />
+            {props.title ? <AlertTitle>{props.title}</AlertTitle> : null}
+            <AlertDescription>
+                <p className="line-clamp-4 [overflow-wrap:anywhere]" title={text}>
+                    {text}
+                </p>
+                {assist ? (
                     <Button
                         disabled={asking === "pending"}
                         onClick={() => {
@@ -51,13 +49,13 @@ export function HappyAgentDeviceLinkProblem(props: {
                                 () => setAsking("refused"),
                             );
                         }}
-                        size="small"
-                        variant="secondary"
+                        size="xs"
+                        variant="outline"
                     >
                         Ask Chief of Staff
                     </Button>
-                </Box>
-            ) : null}
-        </Box>
+                ) : null}
+            </AlertDescription>
+        </Alert>
     );
 }

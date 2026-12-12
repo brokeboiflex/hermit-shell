@@ -100,7 +100,8 @@ import {
 } from "./messageTextLayout";
 import type { HappyAgentUserInputAnswerMap } from "./HappyAgentUserInputPrompt";
 import { ScrollArea } from "./Scrollbar";
-import { Spinner } from "./Spinner";
+import { Badge } from "./components/ui/badge";
+import { Spinner } from "./components/ui/spinner";
 import { toolCallStillGlyph } from "./toolCallStillGlyph";
 import { WindowOverlay } from "./WindowOverlay";
 import { conversationMediaRunRows, conversationMediaRuns } from "./conversationMediaRuns";
@@ -559,22 +560,22 @@ function elapsedFormat(ms: number): string {
  */
 export function ConversationStatus(props: { elapsedMs?: number; running?: boolean }) {
     return (
-        <span
-            className="happy-conversation__status"
+        <Badge
             data-happy-desktop-ui="conversation-status"
             data-running={props.running ? "" : undefined}
+            variant={props.running ? "secondary" : "outline"}
         >
-            <span aria-hidden="true" className="happy-conversation__status-dot" />
+            {props.running ? <Spinner data-icon="inline-start" /> : null}
             {props.running ? "Running" : "Idle"}
             {props.running && props.elapsedMs !== undefined ? (
                 <span
-                    className="happy-conversation__status-elapsed"
+                    className="font-mono tabular-nums"
                     data-happy-desktop-ui="conversation-elapsed"
                 >
                     {elapsedFormat(props.elapsedMs)}
                 </span>
             ) : null}
-        </span>
+        </Badge>
     );
 }
 
@@ -780,7 +781,8 @@ export function ConversationView(props: ConversationViewProps) {
               switchSource,
               switchUsage,
               conversationSwitchFailed(transcript, currentFailureId),
-              switchUsage?.now ?? props.now ?? Date.now(),
+              // An unset time falls back to the clock inside the helper, not during render.
+              switchUsage?.now ?? props.now,
           )
         : undefined;
     const switchPreferred = switchTargets
@@ -1004,7 +1006,7 @@ export function ConversationView(props: ConversationViewProps) {
         );
     const activityFallback = props.activityControl ? (
         <div
-            className="happy-conversation__activity-fallback"
+            className="mx-auto mt-3 w-full max-w-(--happy-content-measure)"
             data-happy-desktop-ui="conversation-activity-fallback"
         >
             {props.activityControl}
@@ -1091,7 +1093,7 @@ export function ConversationView(props: ConversationViewProps) {
 
             {props.notice ? (
                 <div
-                    className="happy-conversation__notice"
+                    className="flex flex-none flex-col px-4 pt-3"
                     data-happy-desktop-ui="conversation-notice"
                 >
                     {props.notice}
@@ -1101,34 +1103,32 @@ export function ConversationView(props: ConversationViewProps) {
             {props.panel ? (
                 <ScrollArea
                     axes="both"
-                    className="happy-conversation__panel"
+                    className="min-h-0 w-full flex-[1_1_auto]"
                     data-happy-desktop-ui="conversation-panel"
-                    viewportClassName="happy-conversation__panel-viewport"
+                    viewportClassName="flex flex-col overflow-auto"
                 >
                     {props.panel}
                 </ScrollArea>
             ) : props.loading ? (
                 <ScrollArea
                     axes="both"
-                    className="happy-conversation__empty happy-conversation__loading"
+                    className="min-h-0 w-full flex-[1_1_auto]"
                     data-happy-desktop-ui="conversation-loading"
-                    viewportClassName="happy-conversation__empty-viewport"
+                    viewportClassName="flex flex-col items-center justify-center overflow-auto"
                 >
-                    <Spinner
-                        className="happy-conversation__loading-spinner"
-                        label="Loading conversation"
-                        size={20}
-                        tone="muted"
-                        variant="line"
-                    />
+                    {/* A conversation that arrives within a moment shows nothing
+                        rather than flashing a spinner. */}
+                    <span className="flex animate-in delay-200 duration-150 fade-in fill-mode-both">
+                        <Spinner aria-label="Loading conversation" className="size-6" />
+                    </span>
                     {activityFallback}
                 </ScrollArea>
             ) : props.entries.length === 0 && props.leadingHeader === undefined ? (
                 <ScrollArea
                     axes="both"
-                    className="happy-conversation__empty"
+                    className="min-h-0 w-full flex-[1_1_auto]"
                     data-happy-desktop-ui="conversation-empty"
-                    viewportClassName="happy-conversation__empty-viewport"
+                    viewportClassName="flex flex-col overflow-auto"
                 >
                     {props.emptyContent ?? <ConversationEmptyGreeting />}
                     {activityFallback}

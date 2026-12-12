@@ -1,11 +1,19 @@
+import {
+    FileIcon,
+    FileTextIcon,
+    FilmIcon,
+    GlobeIcon,
+    ImageIcon,
+    ImagesIcon,
+    LayoutGridIcon,
+    PackageIcon,
+} from "lucide-react";
 import type {
     HappyAgentArtifactAuthor,
     HappyAgentArtifactSource,
     HappyAgentArtifactSourceKind,
     HappyAgentArtifactType,
 } from "happy-desktop-state";
-import { Icon } from "../../Icon";
-import { Ionicon } from "../../vectorIcons/VectorIcon";
 
 /**
  * How the artifact surfaces put places, people, and moments into words. The
@@ -37,21 +45,21 @@ export interface HappyAgentArtifactSourceChoice {
 export function ArtifactTypeGlyph(props: { type: HappyAgentArtifactType; size: 16 | 18 | 20 }) {
     switch (props.type) {
         case "markdown":
-            return <Icon name="doc" size={props.size} />;
+            return <FileTextIcon size={props.size} />;
         case "html":
-            return <Icon name="globe" size={props.size} />;
+            return <GlobeIcon size={props.size} />;
         case "image":
-            return <Icon name="image" size={props.size} />;
+            return <ImageIcon size={props.size} />;
         case "image_series":
-            return <Ionicon name="images-outline" size={props.size} />;
+            return <ImagesIcon size={props.size} />;
         case "video":
-            return <Ionicon name="film-outline" size={props.size} />;
+            return <FilmIcon size={props.size} />;
         case "document":
-            return <Ionicon name="document-outline" size={props.size} />;
+            return <FileIcon size={props.size} />;
         case "gen_ui":
-            return <Ionicon name="apps-outline" size={props.size} />;
+            return <LayoutGridIcon size={props.size} />;
         case "unknown":
-            return <Icon name="package" size={props.size} />;
+            return <PackageIcon size={props.size} />;
     }
 }
 

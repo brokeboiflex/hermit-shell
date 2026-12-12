@@ -1,4 +1,16 @@
-import { useRef, useState, type CSSProperties, type DragEvent } from "react";
+import {
+    ArrowUpIcon,
+    ChevronLeftIcon,
+    ClockIcon,
+    PlusIcon,
+    SettingsIcon,
+    SparklesIcon,
+    Trash2Icon,
+    TriangleAlertIcon,
+    VaultIcon,
+    XIcon,
+} from "lucide-react";
+import { useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import {
     happyAgentVaultNameShown,
     type HappyAgentVaultDialog,
@@ -9,12 +21,27 @@ import {
     type HappyAgentVaultSnapshot,
     type HappyAgentVaultUploadFile,
 } from "happy-desktop-state";
-import { Banner } from "../../../Banner";
-import { Button } from "../../../Button";
+import { Alert, AlertAction, AlertDescription } from "../../../components/ui/alert";
+import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbLink,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from "../../../components/ui/breadcrumb";
+import { Button } from "../../../components/ui/button";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../../components/ui/empty";
+import { Spinner } from "../../../components/ui/spinner";
+import { Toggle } from "../../../components/ui/toggle";
 import { ContextMenu } from "../../../ContextMenu";
-import { EmptyState } from "../../../EmptyState";
 import type { HtmlPreviewRenderer } from "../../../htmlPreview";
-import { Icon } from "../../../Icon";
 import type { LocalTimeZone } from "../../../localTime";
 import type { MenuItem } from "../../../Menu";
 import {
@@ -298,32 +325,37 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
             uploads={vault.uploads}
         />
     );
+    const dismiss = (onDismiss: () => void) => (
+        <AlertAction>
+            <Button aria-label="Dismiss" onClick={onDismiss} size="icon-xs" variant="ghost">
+                <XIcon />
+            </Button>
+        </AlertAction>
+    );
     const notices =
         vault.failure || vault.error || downloadFailure ? (
-            <div className="happy-vault__notices">
+            <div className="flex flex-none flex-col gap-2">
                 {vault.failure ? (
-                    <Banner
-                        data-testid="happy-vault-failure"
-                        icon="alert"
-                        onDismiss={props.onFailureDismiss}
-                        tone="warning"
-                    >
-                        {vault.failure.message}
-                    </Banner>
+                    <Alert data-testid="happy-vault-failure">
+                        <TriangleAlertIcon />
+                        <AlertDescription>{vault.failure.message}</AlertDescription>
+                        {dismiss(props.onFailureDismiss)}
+                    </Alert>
                 ) : null}
                 {downloadFailure ? (
-                    <Banner
-                        icon="alert"
-                        onDismiss={() => setDownloadFailure(undefined)}
-                        tone="warning"
-                    >
-                        {downloadFailure}
-                    </Banner>
+                    <Alert>
+                        <TriangleAlertIcon />
+                        <AlertDescription>{downloadFailure}</AlertDescription>
+                        {dismiss(() => setDownloadFailure(undefined))}
+                    </Alert>
                 ) : null}
                 {vault.error ? (
-                    <Banner icon="clock" tone="neutral">
-                        {`The vault could not be read: ${vault.error.message} Trying again…`}
-                    </Banner>
+                    <Alert>
+                        <ClockIcon />
+                        <AlertDescription>
+                            {`The vault could not be read: ${vault.error.message} Trying again…`}
+                        </AlertDescription>
+                    </Alert>
                 ) : null}
             </div>
         ) : null;
@@ -331,33 +363,30 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
     const listing = () => {
         if (vault.status === "loading")
             return (
-                <EmptyState
+                <VaultEmpty
                     description="Reading what is in it."
-                    icon="vault"
-                    size="panel"
+                    icon={<Spinner />}
                     title="Opening the vault…"
                 />
             );
         if (inTrash) {
             const trash = vault.trash;
             if (trash.status === "loading")
-                return <EmptyState icon="trash" size="panel" title="Opening the Trash…" />;
+                return <VaultEmpty icon={<Spinner />} title="Opening the Trash…" />;
             if (trash.status === "failed")
                 return (
-                    <EmptyState
+                    <VaultEmpty
                         description={trash.error.message}
-                        icon="alert"
-                        size="panel"
+                        icon={<TriangleAlertIcon />}
                         title="The Trash could not be read"
                     />
                 );
             return (
                 <VaultItemList
                     empty={
-                        <EmptyState
+                        <VaultEmpty
                             {...(trashNote === undefined ? {} : { description: trashNote })}
-                            icon="trash"
-                            size="panel"
+                            icon={<Trash2Icon />}
                             title="The Trash is empty"
                         />
                     }
@@ -367,7 +396,9 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
                         <>
                             {notices}
                             {trashNote !== undefined && trash.items.length > 0 ? (
-                                <p className="happy-vault__trash-note">{trashNote}</p>
+                                <p className="m-0 flex-none px-4 text-sm text-muted-foreground">
+                                    {trashNote}
+                                </p>
                             ) : null}
                         </>
                     }
@@ -390,10 +421,9 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
             <VaultItemList
                 dropFolderId={folderId}
                 empty={
-                    <EmptyState
+                    <VaultEmpty
                         description="Drop files here, or use Upload."
-                        icon="vault"
-                        size="panel"
+                        icon={<VaultIcon />}
                         title={folderId === null ? "This vault is empty" : "This folder is empty"}
                     />
                 }
@@ -403,7 +433,9 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
                     folder?.kind === "folder" && folder.role === "skills" ? (
                         <>
                             {notices}
-                            <p className="happy-vault__folder-note">{VAULT_SKILLS_NOTE}</p>
+                            <p className="m-0 flex-none px-4 text-sm text-muted-foreground">
+                                {VAULT_SKILLS_NOTE}
+                            </p>
                         </>
                     ) : (
                         notices
@@ -449,7 +481,13 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
 
     return (
         <div
-            className={["happy-vault", props.className].filter(Boolean).join(" ")}
+            className={[
+                // The content column every page of the main lane reads down.
+                "flex bg-background text-foreground min-h-0 w-full min-w-0 flex-1 flex-col [--happy-agent-surface-column-inset:var(--happy-content-gutter)] [--happy-agent-surface-column:var(--happy-content-measure)]",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-vault-surface"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -460,61 +498,58 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
                         <>
                             <Button
                                 disabled={inTrash}
-                                icon="plus"
                                 onClick={() =>
                                     props.onDialogOpen({ kind: "folderCreate", role: null })
                                 }
-                                size="small"
+                                size="sm"
                                 variant="ghost"
                             >
+                                <PlusIcon data-icon="inline-start" />
                                 New folder
                             </Button>
                             {vault.folderRoles ? (
                                 <Button
                                     disabled={inTrash}
-                                    icon="spark"
                                     onClick={() =>
                                         props.onDialogOpen({ kind: "folderCreate", role: "skills" })
                                     }
-                                    size="small"
+                                    size="sm"
                                     variant="ghost"
                                 >
+                                    <SparklesIcon data-icon="inline-start" />
                                     New Skills folder
                                 </Button>
                             ) : null}
                             <Button
                                 disabled={inTrash}
-                                icon="arrow-up"
                                 onClick={() => fileInput.current?.click()}
-                                size="small"
+                                size="sm"
                                 variant="ghost"
                             >
+                                <ArrowUpIcon data-icon="inline-start" />
                                 Upload
                             </Button>
-                            <Button
+                            <Toggle
                                 aria-label="Trash"
-                                aria-pressed={inTrash}
-                                className="happy-vault__toggle"
-                                icon="trash"
-                                iconOnly
-                                onClick={() =>
+                                onPressedChange={() =>
                                     inTrash ? props.onFolderOpen(null) : props.onTrashShow()
                                 }
-                                size="small"
+                                pressed={inTrash}
+                                size="sm"
                                 title={inTrash ? "Leave the Trash" : "Show the Trash"}
-                                variant="ghost"
-                            />
+                            >
+                                <Trash2Icon />
+                            </Toggle>
                             <Button
                                 aria-label="Vault settings"
-                                icon="settings"
-                                iconOnly
                                 onClick={() => props.onDialogOpen({ kind: "settings" })}
-                                size="small"
+                                size="icon-sm"
                                 title="Vault settings"
                                 variant="ghost"
-                            />
+                            >
+                                <SettingsIcon />
+                            </Button>
                             <input
-                                className="happy-vault__file-input"
                                 data-testid="happy-vault-upload-input"
                                 hidden
                                 multiple
@@ -540,15 +575,14 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
                 surface={props.surface}
             />
             {vault.status === "missing" ? (
-                <EmptyState
+                <VaultEmpty
                     description="This vault is no longer on this Hermit Agent."
-                    icon="vault"
-                    size="panel"
+                    icon={<VaultIcon />}
                     title="Vault not found"
                 />
             ) : (
                 <div
-                    className="happy-vault__body"
+                    className="flex min-h-0 min-w-0 flex-1 flex-col"
                     onDragEnd={dragEnd}
                     onDragLeave={(event) => {
                         if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -589,66 +623,78 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
                     }}
                 >
                     {back === undefined ? null : (
-                        <nav aria-label="Where you are" className="happy-vault__bar">
+                        // On the column's edges, as the header's title is. Back
+                        // docks 4px nearer the edge than the crumbs, so its glyph
+                        // rather than its hover box is on the gutter.
+                        <div className="mx-auto box-border flex min-h-10 w-full max-w-(--happy-agent-surface-column) flex-none items-center gap-1 pr-(--happy-agent-surface-column-inset) pl-[calc(var(--happy-agent-surface-column-inset)-4px)]">
                             <Button
                                 aria-label={back.label}
-                                className="happy-vault__back"
-                                icon="chevron-left"
-                                iconOnly
                                 onClick={back.go}
-                                size="small"
+                                size="icon-sm"
                                 title={back.label}
                                 variant="ghost"
-                            />
-                            <span className="happy-vault__crumbs">
-                                {vault.crumbs.map((crumb, index) => {
-                                    const current =
-                                        index === vault.crumbs.length - 1 &&
-                                        !inTrash &&
-                                        preview === undefined;
-                                    return (
-                                        <span
-                                            className="happy-vault__crumb-step"
-                                            key={crumb.id ?? ""}
-                                        >
-                                            {index === 0 ? null : <CrumbSeparator />}
-                                            <button
-                                                aria-current={current ? "location" : undefined}
-                                                className="happy-vault__crumb"
-                                                data-vault-drop={crumb.id ?? ""}
-                                                onClick={() => props.onFolderOpen(crumb.id)}
-                                                title={crumbName(crumb)}
-                                                type="button"
-                                            >
-                                                {crumbName(crumb)}
-                                            </button>
-                                        </span>
-                                    );
-                                })}
-                                {inTrash || preview !== undefined ? (
-                                    <span className="happy-vault__crumb-step">
-                                        <CrumbSeparator />
-                                        <span
-                                            aria-current="location"
-                                            className="happy-vault__crumb"
-                                            data-static=""
-                                        >
-                                            {preview !== undefined
-                                                ? happyAgentVaultNameShown(
-                                                      preview.file?.name ??
-                                                          preview.path.slice(
-                                                              preview.path.lastIndexOf("/") + 1,
-                                                          ),
-                                                  )
-                                                : "Trash"}
-                                        </span>
-                                    </span>
-                                ) : null}
-                            </span>
-                        </nav>
+                            >
+                                <ChevronLeftIcon />
+                            </Button>
+                            <Breadcrumb aria-label="Where you are" className="min-w-0 flex-1">
+                                <BreadcrumbList>
+                                    {vault.crumbs.map((crumb, index) => {
+                                        const current =
+                                            index === vault.crumbs.length - 1 &&
+                                            !inTrash &&
+                                            preview === undefined;
+                                        return (
+                                            <CrumbStep first={index === 0} key={crumb.id ?? ""}>
+                                                <span
+                                                    className="flex min-w-0 rounded-md data-[vault-drop-over]:bg-muted data-[vault-drop-over]:ring-2 data-[vault-drop-over]:ring-ring"
+                                                    data-vault-drop={crumb.id ?? ""}
+                                                >
+                                                    {current ? (
+                                                        <BreadcrumbPage
+                                                            aria-current="location"
+                                                            title={crumbName(crumb)}
+                                                        >
+                                                            {crumbName(crumb)}
+                                                        </BreadcrumbPage>
+                                                    ) : (
+                                                        <BreadcrumbLink
+                                                            onClick={() =>
+                                                                props.onFolderOpen(crumb.id)
+                                                            }
+                                                            render={
+                                                                <Button size="xs" variant="ghost" />
+                                                            }
+                                                            title={crumbName(crumb)}
+                                                        >
+                                                            {crumbName(crumb)}
+                                                        </BreadcrumbLink>
+                                                    )}
+                                                </span>
+                                            </CrumbStep>
+                                        );
+                                    })}
+                                    {inTrash || preview !== undefined ? (
+                                        <CrumbStep first={false}>
+                                            <BreadcrumbPage aria-current="location">
+                                                {preview !== undefined
+                                                    ? happyAgentVaultNameShown(
+                                                          preview.file?.name ??
+                                                              preview.path.slice(
+                                                                  preview.path.lastIndexOf("/") + 1,
+                                                              ),
+                                                      )
+                                                    : "Trash"}
+                                            </BreadcrumbPage>
+                                        </CrumbStep>
+                                    ) : null}
+                                </BreadcrumbList>
+                            </Breadcrumb>
+                        </div>
                     )}
                     {preview ? (
-                        <div className="happy-vault__preview">
+                        // The file or app open in its folder's place, on the
+                        // column: notices over the card that holds the pane.
+                        <div className="mx-auto box-border flex min-h-0 w-full max-w-(--happy-agent-surface-column) flex-1 flex-col gap-3 px-(--happy-agent-surface-column-inset) pb-4">
                             {notices}
                             <VaultPreviewPane
                                 items={vault.items}
@@ -729,10 +775,27 @@ export function HappyAgentVaultSurfacePage(props: HappyAgentVaultSurfacePageProp
     );
 }
 
-function CrumbSeparator() {
+/** One step of the breadcrumb: its separator after the first, then the crumb. */
+function CrumbStep(props: { first: boolean; children: ReactNode }) {
     return (
-        <span aria-hidden="true" className="happy-vault__crumb-separator">
-            <Icon name="chevron-right" size={12} />
-        </span>
+        <>
+            {props.first ? null : <BreadcrumbSeparator />}
+            <BreadcrumbItem>{props.children}</BreadcrumbItem>
+        </>
+    );
+}
+
+/** The listing's place when there is nothing to list: a stock Empty. */
+function VaultEmpty(props: { icon: ReactNode; title: string; description?: string }) {
+    return (
+        <Empty>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">{props.icon}</EmptyMedia>
+                <EmptyTitle>{props.title}</EmptyTitle>
+                {props.description === undefined ? null : (
+                    <EmptyDescription>{props.description}</EmptyDescription>
+                )}
+            </EmptyHeader>
+        </Empty>
     );
 }

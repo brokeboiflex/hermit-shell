@@ -1,6 +1,14 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { Avatar, type ToneName } from "./Avatar";
+import {
+    Command,
+    CommandEmpty,
+    CommandGroup,
+    CommandItem,
+    CommandList,
+} from "./components/ui/command";
 import { Icon, type IconName } from "./Icon";
+import { cn } from "./lib/utils";
 import type { MessageSegment } from "./Message";
 export type SearchResultType = "message" | "channel" | "user" | "file";
 export type SearchResultAvatar = {
@@ -65,7 +73,7 @@ function highlight(text: string, query?: string): ReactNode {
             parts.push(<Fragment key={`text-${cursor}`}>{text.slice(cursor, from)}</Fragment>);
         parts.push(
             <mark
-                className="happy-search-results__mark"
+                className="rounded-sm bg-primary/15 text-inherit"
                 data-happy-desktop-ui="search-results-mark"
                 key={`match-${from}`}
             >
@@ -84,7 +92,7 @@ function renderSegment(segment: MessageSegment, query?: string): ReactNode {
         case "mention":
             return (
                 <span
-                    className="happy-search-results__mention"
+                    className="font-medium text-primary"
                     data-happy-desktop-ui="search-results-mention"
                 >
                     @{segment.text}
@@ -93,7 +101,7 @@ function renderSegment(segment: MessageSegment, query?: string): ReactNode {
         case "code":
             return (
                 <code
-                    className="happy-search-results__code"
+                    className="rounded-sm bg-muted px-1 font-mono text-[0.9em]"
                     data-happy-desktop-ui="search-results-code"
                 >
                     {segment.text}
@@ -102,7 +110,7 @@ function renderSegment(segment: MessageSegment, query?: string): ReactNode {
         case "link":
             return (
                 <span
-                    className="happy-search-results__link"
+                    className="text-primary underline underline-offset-2"
                     data-happy-desktop-ui="search-results-link"
                 >
                     {segment.text}
@@ -122,103 +130,79 @@ function SearchResultRow(props: {
     query?: string;
     type: SearchResultType;
 }) {
-    const item = () => props.item;
+    const item = props.item;
     return (
-        <button
-            className="happy-search-results__row"
-            data-item-id={item().id}
+        <CommandItem
             data-happy-desktop-ui="search-results-row"
+            data-item-id={item.id}
             data-type={props.type}
-            onClick={() => props.onSelect?.(props.type, item().id)}
-            type="button"
+            onSelect={() => props.onSelect?.(props.type, item.id)}
+            value={`${props.type}:${item.id}`}
         >
-            <span
-                className="happy-search-results__row-leading"
-                data-happy-desktop-ui="search-results-row-leading"
-            >
-                {item().avatar ? (
-                    ((avatar) => (
-                        <Avatar
-                            imageUrl={avatar.imageUrl}
-                            initials={avatar.initials}
-                            size="sm"
-                            tone={avatar.tone}
-                        />
-                    ))(item().avatar!)
+            {/* One 24px lane for a face (the stock Avatar's smallest) or a
+                16px glyph, so every title starts on the same column. */}
+            <span className="flex size-6 shrink-0 items-center justify-center">
+                {item.avatar ? (
+                    <Avatar
+                        imageUrl={item.avatar.imageUrl}
+                        initials={item.avatar.initials}
+                        size="sm"
+                        tone={item.avatar.tone}
+                    />
                 ) : (
-                    <span
-                        className="happy-search-results__row-glyph"
-                        data-happy-desktop-ui="search-results-row-glyph"
-                    >
-                        <Icon name={item().icon ?? defaultIcons[props.type]} size={16} />
-                    </span>
+                    <Icon name={item.icon ?? defaultIcons[props.type]} />
                 )}
             </span>
             <span
-                className="happy-search-results__row-body"
+                className="flex min-w-0 flex-1 flex-col"
                 data-happy-desktop-ui="search-results-row-body"
             >
-                <span
-                    className="happy-search-results__row-title"
-                    data-happy-desktop-ui="search-results-row-title"
-                >
-                    {renderTitle(item().title, props.query)}
+                <span className="truncate" data-happy-desktop-ui="search-results-row-title">
+                    {renderTitle(item.title, props.query)}
                 </span>
-                {item().meta ? (
+                {item.meta ? (
                     <span
-                        className="happy-search-results__row-meta"
+                        className="truncate text-xs text-muted-foreground"
                         data-happy-desktop-ui="search-results-row-meta"
                     >
-                        {item().meta}
+                        {item.meta}
                     </span>
                 ) : null}
             </span>
-        </button>
+        </CommandItem>
     );
 }
 /**
- * C-036 SearchResults — grouped unified search on a raised popover card. Each
- * group carries a mono uppercase header (type label + result count) over a
- * stack of 44px rows: channels lead with a hash-glyph tile, people and message
- * authors lead with an avatar, and message rows show a snippet. Query matches
- * are marked with the accent highlight token. Empty renders a centered notice.
+ * C-036 SearchResults — grouped unified search on shadcn's Command, without an
+ * input of its own: a CommandGroup per kind (its label and count as the
+ * heading) of CommandItems that lead with a face or a glyph over a title (the
+ * query marked) and a muted line, and CommandEmpty when nothing matched.
+ * `card` stands alone, the Command held to the docs' max-w-sm; `flush` fills
+ * a host surface such as the palette.
  */
 export function SearchResults(props: SearchResultsProps) {
-    const total = () => props.groups.reduce((sum, group) => sum + group.results.length, 0);
+    const card = (props.variant ?? "card") === "card";
     return (
-        <div
-            className={["happy-search-results", props.className].filter(Boolean).join(" ")}
+        <Command
+            className={cn(card && "max-w-sm", props.className)}
             data-happy-desktop-ui="search-results"
             data-testid={props["data-testid"]}
             data-variant={props.variant ?? "card"}
+            shouldFilter={false}
             style={props.style}
         >
-            {total() > 0 ? (
-                props.groups.map((group) =>
+            <CommandList>
+                <CommandEmpty data-happy-desktop-ui="search-results-empty">
+                    {props.emptyLabel ?? "No results"}
+                </CommandEmpty>
+                {props.groups.map((group) =>
                     group.results.length > 0 ? (
-                        <section
-                            className="happy-search-results__group"
-                            key={group.type}
+                        <CommandGroup
                             data-happy-desktop-ui="search-results-group"
                             data-type={group.type}
+                            heading={`${groupLabels[group.type]} · ${group.results.length}`}
+                            key={group.type}
                         >
-                            <div
-                                className="happy-search-results__group-head"
-                                data-happy-desktop-ui="search-results-group-head"
-                            >
-                                <span
-                                    className="happy-search-results__group-label"
-                                    data-happy-desktop-ui="search-results-group-label"
-                                >
-                                    {groupLabels[group.type]}
-                                </span>
-                                <span
-                                    className="happy-search-results__group-count"
-                                    data-happy-desktop-ui="search-results-group-count"
-                                >
-                                    {group.results.length}
-                                </span>
-                            </div>
                             {group.results.map((item) => (
                                 <SearchResultRow
                                     item={item}
@@ -228,29 +212,10 @@ export function SearchResults(props: SearchResultsProps) {
                                     type={group.type}
                                 />
                             ))}
-                        </section>
+                        </CommandGroup>
                     ) : null,
-                )
-            ) : (
-                <div
-                    className="happy-search-results__empty"
-                    data-happy-desktop-ui="search-results-empty"
-                >
-                    <span
-                        aria-hidden="true"
-                        className="happy-search-results__empty-icon"
-                        data-happy-desktop-ui="search-results-empty-icon"
-                    >
-                        <Icon name="search" size={20} />
-                    </span>
-                    <span
-                        className="happy-search-results__empty-label"
-                        data-happy-desktop-ui="search-results-empty-label"
-                    >
-                        {props.emptyLabel ?? "No results"}
-                    </span>
-                </div>
-            )}
-        </div>
+                )}
+            </CommandList>
+        </Command>
     );
 }

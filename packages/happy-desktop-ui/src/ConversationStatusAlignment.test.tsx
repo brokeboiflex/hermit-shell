@@ -82,30 +82,22 @@ it.each([360, 720, 880])(
         for (const lead of [true, false]) {
             const root = view.$(`[data-testid="${lead ? "lead" : "standalone"}"]`).element;
             const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
-            const edge = root.getBoundingClientRect().left + 30;
-            for (const selector of [
-                ".happy-conversation-error-card__icon",
-                ".happy-conversation-failure-card__resolution-icon",
-                ".happy-system-notice__icon",
-                ".happy-turn-summary__label",
-            ]) {
-                expect(box(selector).left, selector).toBe(edge);
-            }
-            for (const selector of [
-                ".happy-conversation-failure-card__message",
-                ".happy-conversation-failure-card__resolution-text",
-                ".happy-system-notice__text",
-            ]) {
-                expect(box(selector).left, selector).toBe(edge + 22);
-            }
-            if (lead) {
-                expect(box(".happy-message__author").left).toBe(edge);
-                expect(box(".happy-message__gutter").left).toBe(edge - 18);
-            }
-            const error = box(".happy-conversation-error-card__bubble");
-            const resolution = box(".happy-conversation-failure-card__resolution");
-            expect(resolution.top - error.bottom).toBe(6);
-            expect(resolution.width).toBe(error.width);
+            // The record of the switch sits under the failure's message, inside its frame.
+            const frame = box('[data-happy-desktop-ui="conversation-failure-frame"]');
+            const resolution = box('[data-happy-desktop-ui="conversation-failure-resolution"]');
+            expect(resolution.left).toBeGreaterThanOrEqual(frame.left);
+            expect(resolution.right).toBeLessThanOrEqual(frame.right);
+            expect(resolution.top).toBeGreaterThanOrEqual(
+                box('[data-happy-desktop-ui="conversation-error-reason"]').bottom,
+            );
+            // Its icon and words share one line's top.
+            expect(
+                Math.abs(
+                    box('[data-happy-desktop-ui="conversation-failure-resolution-icon"]').top -
+                        box('[data-happy-desktop-ui="conversation-failure-resolution-text"]').top,
+                ),
+            ).toBeLessThanOrEqual(0.5);
+            // Nothing spills sideways out of the column, with or without the author.
             expect(root.scrollWidth).toBe(root.clientWidth);
             if (width === 360) expect(resolution.height).toBeGreaterThan(20);
             for (const [index, row] of [...root.children].entries()) {

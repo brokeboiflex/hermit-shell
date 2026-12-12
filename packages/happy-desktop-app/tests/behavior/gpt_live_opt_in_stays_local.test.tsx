@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { expect, it, vi } from "vitest";
 import {
     appearanceStoreCreate,
@@ -89,7 +90,7 @@ it("shows Voice settings while calls are off and moves the experiment with the o
             settings={settings}
         />
     );
-    view = render(screen());
+    view = render(screen(), { wrapper: TestThemeProvider });
     expect(view.getByRole("button", { name: "Voice" })).toBeTruthy();
     expect(view.queryByRole("switch", { name: "Enable GPT-Live voice" })).toBeNull();
     expect(gptLive.get().gptLiveEnabled).toBe(false);

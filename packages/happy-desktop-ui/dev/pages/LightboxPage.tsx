@@ -1,26 +1,24 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Button } from "../../src/components/ui/button";
 import { Lightbox } from "../../src/Lightbox";
-import { ThemeScope } from "../../src/ThemeScope";
-import { ComponentPage, DimensionRule, FullScreenSpecimen, Specimen } from "../kit";
+import { ComponentPage, Specimen } from "../kit";
 import { videoClipWide } from "./videoClips";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-046";
 
-const column: Record<string, string> = {
-    display: "flex",
-    flexDirection: "column",
-    gap: "14px",
-};
-
-/* The lightbox takes the whole window it is hosted in, so a specimen has to
- * state the window: this is the 1280 × 800 design reference at a readable
- * fraction, drawn at 100% scale as a real box rather than a shrunk one. */
-const viewport: Record<string, string> = {
-    display: "flex",
-    width: "880px",
-    height: "560px",
-};
+/** A trigger that opens one state of the lightbox, as shadcn's own examples do. */
+function LightboxTrigger(props: { label: string; children: (close: () => void) => ReactNode }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <Button onClick={() => setOpen(true)} variant="outline">
+                {props.label}
+            </Button>
+            {open ? props.children(() => setOpen(false)) : null}
+        </>
+    );
+}
 
 /* Screenshot-safe inline artwork: a deterministic SVG data-URI photo so the
  * blueprint never loads a network asset. */
@@ -56,141 +54,120 @@ export function LightboxPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Full image or video preview inside a web modal. Its surface, caption, and controls follow the app's light or dark appearance, with the same ImageViewer and VideoViewer used by Files."
+            summary="Full image or video preview in a stock shadcn Dialog: the caption as the dialog title over the detail as its description, the shared ImageViewer or VideoViewer used by Files, and the media's controls on the dialog footer. It follows the document's light or dark appearance like every stock dialog. Each specimen opens the dialog."
             title="Lightbox"
         >
-            <Specimen
-                detail="caption + detail + copy (⌘C) and download actions, also on a right-click on the picture + close · one themed surface edge to edge, no card"
-                label="Lightbox — full"
-                number="01"
-                stage="surface"
-            >
-                <div style={column}>
-                    <div style={viewport}>
-                        <Lightbox
-                            alt="Device farm results"
-                            caption="device-farm-green.png"
-                            detail="640 × 400 · 412 KB"
-                            imageUrl={demoImage(640, 400, "#8b7cf7", "#f472b6")}
-                            onClose={() => {}}
-                            onCopy={() => settleAfter(400, "resolve")}
-                            onDownload={() => settleAfter(400, "resolve")}
-                        />
-                    </div>
-                    <DimensionRule label="fills its window · 52 px header, no rule · 40 px tool bar" />
-                </div>
-            </Specimen>
-
-            <Specimen
-                detail="A copy or download that fails marks its button with an alert for a moment, then offers the action again"
-                label="Lightbox — action failed"
-                number="02"
-                stage="surface"
-            >
-                <div style={column}>
-                    <div style={viewport}>
-                        <Lightbox
-                            alt="Device farm results"
-                            caption="device-farm-red.png"
-                            detail="640 × 400 · 398 KB"
-                            imageUrl={demoImage(640, 400, "#ef4444", "#f59e0b")}
-                            onClose={() => {}}
-                            onCopy={() => settleAfter(400, "reject")}
-                            onDownload={() => settleAfter(400, "reject")}
-                        />
-                    </div>
-                </div>
-            </Specimen>
-
-            <Specimen
-                detail="Header collapses to just the close control when no caption/detail is set"
-                label="Lightbox — image only"
-                number="03"
-                stage="surface"
-            >
-                <div style={viewport}>
-                    <Lightbox
-                        alt="Onboarding hero"
-                        imageUrl={demoImage(360, 480, "#60a5fa", "#34d399")}
-                        onClose={() => {}}
-                    />
-                </div>
-            </Specimen>
-
-            <Specimen
-                detail="The selected thumbnail shows until full decode · without a thumbnail, loading appears after 500ms and stays at least 500ms · arrow keys navigate without outlining the frame"
-                label="Lightbox — in a set"
-                number="04"
-                stage="surface"
-            >
-                <div style={column}>
-                    <div style={viewport}>
-                        <Lightbox
-                            adjacentImages={{
-                                previous:
-                                    images[(imageIndex - 1 + images.length) % images.length]?.url,
-                                next: images[(imageIndex + 1) % images.length]?.url,
-                            }}
-                            alt={`Run ${String(imageIndex + 1)} of the device farm`}
-                            caption={`device-farm-0${String(imageIndex + 1)}.png`}
-                            detail={image.detail}
-                            imageUrl={image.url}
-                            imageThumbnail={{ url: image.url }}
-                            onClose={() => {}}
-                            onNext={() => setImageIndex((index) => (index + 1) % images.length)}
-                            onPrevious={() =>
-                                setImageIndex(
-                                    (index) => (index - 1 + images.length) % images.length,
-                                )
-                            }
-                            position={{ index: imageIndex, total: images.length }}
-                        />
-                    </div>
-                    <DimensionRule label="28 px step controls · 4 px tool gap · count in tabular mono" />
-                </div>
-            </Specimen>
-
-            <Specimen
-                detail="The shared VideoViewer fills the same immersive room, retaining its transport and keyboard controls"
-                label="Lightbox — video"
-                number="05"
-                stage="surface"
-            >
-                <div style={viewport}>
-                    <Lightbox
-                        alt="Composer walkthrough"
-                        caption="walkthrough.webm"
-                        detail="7.9 MB"
-                        onClose={() => {}}
-                        videoUrl={videoClipWide}
-                    />
-                </div>
-            </Specimen>
-
-            {(["light", "dark"] as const).flatMap((mode, modeIndex) =>
-                [
-                    { width: 1100, height: 760 },
-                    { width: 720, height: 640 },
-                ].map((window, sizeIndex) => (
-                    <FullScreenSpecimen
-                        detail="Surface, caption, and controls inherit the surrounding appearance"
-                        key={`${mode}-${String(window.width)}`}
-                        label={`${mode === "light" ? "Light" : "Dark"} appearance`}
-                        number={String(6 + modeIndex * 2 + sizeIndex).padStart(2, "0")}
-                        screen={`${mode}-${String(window.width)}x${String(window.height)}`}
-                        window={window}
-                    >
-                        <ThemeScope mode={mode}>
+            <div className="specimen-grid">
+                <Specimen
+                    detail="caption + detail · copy (⌘C) and download on the footer, also on a right-click on the picture · stock close button"
+                    label="Full"
+                    number="01"
+                    stage="app"
+                >
+                    <LightboxTrigger label="Open picture">
+                        {(close) => (
                             <Lightbox
+                                alt="Device farm results"
                                 caption="device-farm-green.png"
                                 detail="640 × 400 · 412 KB"
                                 imageUrl={demoImage(640, 400, "#8b7cf7", "#f472b6")}
-                                onClose={() => {}}
+                                onClose={close}
+                                onCopy={() => settleAfter(400, "resolve")}
+                                onDownload={() => settleAfter(400, "resolve")}
                             />
-                        </ThemeScope>
-                    </FullScreenSpecimen>
-                )),
-            )}
+                        )}
+                    </LightboxTrigger>
+                </Specimen>
+                <Specimen
+                    detail="A copy or download that fails marks its button with an alert for a moment, then offers the action again"
+                    label="Action failed"
+                    number="02"
+                    stage="app"
+                >
+                    <LightboxTrigger label="Open picture">
+                        {(close) => (
+                            <Lightbox
+                                alt="Device farm results"
+                                caption="device-farm-red.png"
+                                detail="640 × 400 · 398 KB"
+                                imageUrl={demoImage(640, 400, "#ef4444", "#f59e0b")}
+                                onClose={close}
+                                onCopy={() => settleAfter(400, "reject")}
+                                onDownload={() => settleAfter(400, "reject")}
+                            />
+                        )}
+                    </LightboxTrigger>
+                </Specimen>
+                <Specimen
+                    detail="No caption, detail, or actions: the alt text is the title and there is no footer"
+                    label="Image only"
+                    number="03"
+                    stage="app"
+                >
+                    <LightboxTrigger label="Open picture">
+                        {(close) => (
+                            <Lightbox
+                                alt="Onboarding hero"
+                                imageUrl={demoImage(360, 480, "#60a5fa", "#34d399")}
+                                onClose={close}
+                            />
+                        )}
+                    </LightboxTrigger>
+                </Specimen>
+            </div>
+
+            <div className="specimen-grid">
+                <Specimen
+                    detail="The selected thumbnail shows until full decode · previous / count / next on the footer · arrow keys step through the set"
+                    label="In a set"
+                    number="04"
+                    stage="app"
+                >
+                    <LightboxTrigger label="Open set">
+                        {(close) => (
+                            <Lightbox
+                                adjacentImages={{
+                                    previous:
+                                        images[(imageIndex - 1 + images.length) % images.length]
+                                            ?.url,
+                                    next: images[(imageIndex + 1) % images.length]?.url,
+                                }}
+                                alt={`Run ${String(imageIndex + 1)} of the device farm`}
+                                caption={`device-farm-0${String(imageIndex + 1)}.png`}
+                                detail={image.detail}
+                                imageUrl={image.url}
+                                imageThumbnail={{ url: image.url }}
+                                onClose={close}
+                                onNext={() => setImageIndex((index) => (index + 1) % images.length)}
+                                onPrevious={() =>
+                                    setImageIndex(
+                                        (index) => (index - 1 + images.length) % images.length,
+                                    )
+                                }
+                                position={{ index: imageIndex, total: images.length }}
+                            />
+                        )}
+                    </LightboxTrigger>
+                </Specimen>
+                <Specimen
+                    detail="The shared VideoViewer in the same dialog, retaining its transport and keyboard controls"
+                    label="Video"
+                    number="05"
+                    stage="app"
+                >
+                    <LightboxTrigger label="Open video">
+                        {(close) => (
+                            <Lightbox
+                                alt="Composer walkthrough"
+                                caption="walkthrough.webm"
+                                detail="7.9 MB"
+                                onClose={close}
+                                videoUrl={videoClipWide}
+                            />
+                        )}
+                    </LightboxTrigger>
+                </Specimen>
+            </div>
         </ComponentPage>
     );
 }

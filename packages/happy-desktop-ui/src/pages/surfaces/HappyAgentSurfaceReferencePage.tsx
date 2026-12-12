@@ -1,6 +1,15 @@
 import type { CSSProperties } from "react";
 import type { HappyAgentSurfaceReferenceKind } from "happy-desktop-state";
-import { EmptyState } from "../../EmptyState";
+import { Button } from "../../components/ui/button";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
+import { Icon } from "../../Icon";
 import {
     HappyAgentSurfaceHeader,
     type HappyAgentSurfaceChatToggle,
@@ -64,39 +73,50 @@ export function HappyAgentSurfaceReferencePage(props: HappyAgentSurfaceReference
                 return null;
             case "available":
                 return (
-                    <EmptyState
-                        action={{
-                            label:
-                                reference.action === "join"
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <Icon name={surfaceTypeIcon({ kind: reference.kind })} />
+                            </EmptyMedia>
+                            <EmptyTitle>{reference.name}</EmptyTitle>
+                            {reference.action === "join" ? (
+                                <EmptyDescription>
+                                    You’re not in this task yet. Joining puts it in your Tasks and
+                                    opens its chat.
+                                </EmptyDescription>
+                            ) : null}
+                        </EmptyHeader>
+                        <EmptyContent>
+                            <Button onClick={props.onOpen} variant="outline">
+                                {reference.action === "join"
                                     ? "Join task"
-                                    : OPEN_LABELS[reference.kind],
-                            onClick: props.onOpen,
-                        }}
-                        {...(reference.action === "join"
-                            ? {
-                                  description:
-                                      "You’re not in this task yet. Joining puts it in your Tasks and opens its chat.",
-                              }
-                            : {})}
-                        icon={surfaceTypeIcon({ kind: reference.kind })}
-                        size="panel"
-                        title={reference.name}
-                    />
+                                    : OPEN_LABELS[reference.kind]}
+                            </Button>
+                        </EmptyContent>
+                    </Empty>
                 );
             case "unavailable":
                 return (
-                    <EmptyState
-                        description={GONE[reference.kind]}
-                        icon={surfaceTypeIcon({ kind: reference.kind })}
-                        size="panel"
-                        title={`${props.surface.name} isn’t available`}
-                    />
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <Icon name={surfaceTypeIcon({ kind: reference.kind })} />
+                            </EmptyMedia>
+                            <EmptyTitle>{`${props.surface.name} isn’t available`}</EmptyTitle>
+                            <EmptyDescription>{GONE[reference.kind]}</EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
                 );
         }
     };
     return (
         <div
-            className={["happy-agent-surface-reference", props.className].filter(Boolean).join(" ")}
+            className={[
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-surface-reference"
             data-phase={reference.phase}
             data-testid={props["data-testid"]}
@@ -106,7 +126,7 @@ export function HappyAgentSurfaceReferencePage(props: HappyAgentSurfaceReference
                 {...(props.chat ? { chat: props.chat } : {})}
                 surface={props.surface}
             />
-            <div className="happy-agent-surface-reference__body">{body()}</div>
+            {body()}
         </div>
     );
 }

@@ -3,10 +3,7 @@ import { expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import type { HappyAgentMenusSnapshot, HappyAgentModelOption } from "happy-desktop-state";
 import "./theme.css";
-import "./styles/button.css";
-import "./styles/composer-model-control.css";
-import "./styles/icon.css";
-import "./styles/tooltip.css";
+import "./styles.css";
 import {
     ComposerModelControl,
     type ComposerModelAccountNotice,
@@ -74,6 +71,26 @@ function Fixture(props: {
     );
 }
 
+/* The menu, its submenus, the notice's popover and every tooltip open in the
+   stock portals, outside the rendered surface. */
+const portalPart = (name: string) =>
+    document.querySelector<HTMLElement>(`[data-happy-desktop-ui="${name}"]`);
+async function portalOpen(name: string) {
+    await expect.poll(() => portalPart(name)).not.toBeNull();
+    for (const animation of document.getAnimations())
+        if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    return portalPart(name)!;
+}
+/** The colour a token paints, read from a probe on the page. */
+function tokenColor(token: string) {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
+
 function render(element: () => ReactElement) {
     return createRenderer().render(element, { width: 760, height: 520, padding: 20 });
 }
@@ -88,41 +105,37 @@ it("keeps a hidden selection named, marked grey, and off the account list", asyn
     const trigger = view.$('[data-happy-desktop-ui="composer-model-control-trigger"]');
     expect(notice.element.getAttribute("data-kind")).toBe("hidden");
     expect(notice.element.getAttribute("aria-label")).toBe("Hidden account");
-    // Monochrome: the secondary text colour, not a warning colour.
-    expect(notice.computedStyle("color")).toBe("rgb(202, 196, 208)");
+    // Monochrome: the muted text colour, not a warning colour.
+    expect(notice.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
     expect(notice.bounds().x + notice.bounds().width).toBeLessThanOrEqual(trigger.bounds().x);
-    expect(view.$('[data-happy-desktop-ui="tooltip-bubble"]').element.textContent).toBe(
-        "Hidden account",
-    );
+    await userEvent.hover(notice.element);
+    expect((await portalOpen("tooltip-bubble")).textContent).toBe("Hidden account");
+    await userEvent.unhover(notice.element);
     expect(trigger.element.textContent).toContain("Opus 5.5");
     expect(trigger.element.textContent).toContain("High");
     // Its effort still steps from the menu, on the hidden account.
     await userEvent.click(trigger.element);
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-effort-setting"]').element,
-    );
+    await userEvent.click(await portalOpen("composer-model-control-effort-setting"));
     const medium = Array.from(
-        view.container.querySelectorAll<HTMLElement>(
-            '[data-happy-desktop-ui="composer-model-control-efforts"] [role="menuitemradio"]',
+        (await portalOpen("composer-model-control-efforts")).querySelectorAll<HTMLElement>(
+            '[role="menuitemradio"]',
         ),
     ).find((option) => option.textContent === "Medium");
     await userEvent.click(medium!);
     expect(onSelect).toHaveBeenLastCalledWith({ ...ON_EXTRA, effort: "medium" });
     // The model list shows the offered account's models, none of them selected,
     // and the account panel does not offer the hidden one.
+    await expect.poll(() => portalPart("composer-model-control-menu")).toBeNull();
     await userEvent.click(trigger.element);
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-model-setting"]').element,
-    );
-    const row = view.$('[data-happy-desktop-ui="composer-model-control-row"]');
-    expect(row.element.textContent).toBe("Opus 5.5");
-    expect(row.element.getAttribute("aria-pressed")).toBe("false");
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-account-label"]').element,
-    );
-    const accounts = view.$('[data-happy-desktop-ui="composer-model-control-accounts"]');
-    expect(accounts.element.textContent).toContain("Default account");
-    expect(accounts.element.textContent).not.toContain("claude_extra");
+    await userEvent.click(await portalOpen("composer-model-control-model-setting"));
+    await portalOpen("composer-model-control-models");
+    const row = portalPart("composer-model-control-row")!;
+    expect(row.textContent).toBe("Opus 5.5");
+    expect(row.getAttribute("aria-checked")).toBe("false");
+    await userEvent.click(portalPart("composer-model-control-account-label")!);
+    const accounts = await portalOpen("composer-model-control-accounts");
+    expect(accounts.textContent).toContain("Default account");
+    expect(accounts.textContent).not.toContain("claude_extra");
 }, 60000);
 
 it("marks an unavailable selection red and asks the Chief of Staff from its popover", async () => {
@@ -145,40 +158,33 @@ it("marks an unavailable selection red and asks the Chief of Staff from its popo
     await view.ready();
     const mark = view.$('[data-happy-desktop-ui="composer-model-control-notice"]');
     expect(mark.element.tagName).toBe("BUTTON");
-    expect(mark.computedStyle("color")).toBe("rgb(255, 69, 58)");
-    expect(view.$('[data-happy-desktop-ui="tooltip-bubble"]').element.textContent).toBe(
-        "Account unavailable",
-    );
+    // Red: the destructive colour.
+    expect(mark.computedStyle("color")).toBe(tokenColor("--destructive"));
+    await userEvent.hover(mark.element);
+    expect((await portalOpen("tooltip-bubble")).textContent).toBe("Account unavailable");
     await userEvent.click(mark.element);
-    const popover = view.$('[data-happy-desktop-ui="composer-model-control-notice-popover"]');
+    const popover = await portalOpen("composer-model-control-notice-popover");
     expect(mark.element.getAttribute("aria-expanded")).toBe("true");
-    expect(popover.element.textContent).toContain(notice.explanation);
-    expect(
-        view.$('[data-happy-desktop-ui="composer-model-control-notice-request"]').element
-            .textContent,
-    ).toBe(notice.request);
+    expect(popover.textContent).toContain(notice.explanation);
+    expect((portalPart("composer-model-control-notice-request") as HTMLTextAreaElement).value).toBe(
+        notice.request,
+    );
     // Opening it sends nothing; only the button asks.
     expect(onAsk).not.toHaveBeenCalled();
-    const ask = view.$('[data-happy-desktop-ui="composer-model-control-notice-popover"] button');
-    expect(ask.element.textContent).toContain("Ask Chief of Staff");
-    await userEvent.click(ask.element);
+    const ask = popover.querySelector<HTMLButtonElement>("button")!;
+    expect(ask.textContent).toContain("Ask Chief of Staff");
+    await userEvent.click(ask);
     expect(onAsk).toHaveBeenCalledTimes(1);
     settle!.reject(new Error("Chief of Staff is not available on this Hermit Agent."));
     await vi.waitFor(() =>
-        expect(popover.element.textContent).toContain(
+        expect(popover.textContent).toContain(
             "Chief of Staff is not available on this Hermit Agent.",
         ),
     );
-    await userEvent.click(ask.element);
+    await userEvent.click(ask);
     expect(onAsk).toHaveBeenCalledTimes(2);
     settle!.resolve();
-    await vi.waitFor(() =>
-        expect(
-            view.container.querySelector(
-                '[data-happy-desktop-ui="composer-model-control-notice-popover"]',
-            ),
-        ).toBeNull(),
-    );
+    await vi.waitFor(() => expect(portalPart("composer-model-control-notice-popover")).toBeNull());
 }, 60000);
 
 it("puts Manage accounts in the model list footer", async () => {
@@ -190,25 +196,16 @@ it("puts Manage accounts in the model list footer", async () => {
     await userEvent.click(
         view.$('[data-happy-desktop-ui="composer-model-control-trigger"]').element,
     );
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-model-setting"]').element,
-    );
-    const footer = view.$(".happy-composer-model-control__footer");
-    const children = Array.from(footer.element.children);
-    expect(
-        children.map(
-            (child) => child.getAttribute("data-happy-desktop-ui") ?? child.getAttribute("role"),
-        ),
-    ).toEqual(["separator", "composer-model-control-accounts-manage"]);
-    const manage = view.$('[data-happy-desktop-ui="composer-model-control-accounts-manage"]');
-    expect(manage.element.textContent).toBe("Manage accounts");
-    await userEvent.click(manage.element);
+    await userEvent.click(await portalOpen("composer-model-control-model-setting"));
+    // The list ends in a rule, then Manage accounts.
+    const models = await portalOpen("composer-model-control-models");
+    const manage = portalPart("composer-model-control-accounts-manage")!;
+    expect(models.lastElementChild).toBe(manage);
+    expect(manage.previousElementSibling?.getAttribute("role")).toBe("separator");
+    expect(manage.textContent).toBe("Manage accounts");
+    await userEvent.click(manage);
     expect(onAccountsManage).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() =>
-        expect(
-            view.container.querySelector('[data-happy-desktop-ui="composer-model-control-menu"]'),
-        ).toBeNull(),
-    );
+    await vi.waitFor(() => expect(portalPart("composer-model-control-menu")).toBeNull());
 }, 60000);
 
 const OPTION: HappyAgentModelOption = {

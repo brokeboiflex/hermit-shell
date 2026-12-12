@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { expect, it } from "vitest";
 import type {
     HappyAgentClockStore,
@@ -151,7 +152,7 @@ function view() {
     };
     return render(
         <AppHappyAgentView
-            appearance={appearanceStoreCreate({ mode: "light" })}
+            appearance={appearanceStoreCreate()}
             onChatSelect={() => undefined}
             onFileClose={() => undefined}
             onFileSelect={() => undefined}
@@ -161,6 +162,7 @@ function view() {
             chatId={SHIPPED.conversation.id}
             happyAgents={directory}
         />,
+        { wrapper: TestThemeProvider },
     );
 }
 

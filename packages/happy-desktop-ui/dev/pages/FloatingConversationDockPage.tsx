@@ -195,7 +195,7 @@ function TranscriptWindow(props: { readonly restarting: boolean }) {
     return (
         <div
             style={{
-                background: "var(--surface)",
+                background: "var(--background)",
                 display: "flex",
                 height: "100%",
                 width: "100%",
@@ -306,7 +306,7 @@ function panelBody() {
                     boxSizing: "border-box",
                     display: "flex",
                     flexDirection: "column",
-                    fontFamily: "var(--happy-font-mono)",
+                    fontFamily: "var(--font-mono)",
                     fontSize: "12px",
                     gap: "4px",
                     lineHeight: "18px",
@@ -343,7 +343,7 @@ export function FloatingConversationDockPage() {
                         boxSizing: "border-box",
                         display: "flex",
                         flexDirection: "column",
-                        background: "var(--surface)",
+                        background: "var(--background)",
                         height: "420px",
                         width: "100%",
                     }}
@@ -425,7 +425,7 @@ export function FloatingConversationDockPage() {
             >
                 <Box
                     style={{
-                        background: "var(--surface)",
+                        background: "var(--background)",
                         display: "flex",
                         flexDirection: "column",
                         minHeight: "260px",
@@ -443,7 +443,7 @@ export function FloatingConversationDockPage() {
             >
                 <Box
                     style={{
-                        background: "var(--surface)",
+                        background: "var(--background)",
                         display: "flex",
                         flexDirection: "column",
                         gap: "32px",
@@ -485,7 +485,7 @@ export function FloatingConversationDockPage() {
             >
                 <Box
                     style={{
-                        background: "var(--surface)",
+                        background: "var(--background)",
                         display: "flex",
                         flexDirection: "column",
                         minHeight: "240px",

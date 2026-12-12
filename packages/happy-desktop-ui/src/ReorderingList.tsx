@@ -9,6 +9,7 @@ import {
     type ReactNode,
 } from "react";
 import { haptic } from "./haptics";
+import { cn } from "./lib/utils";
 
 /** Pointer travel, in px, before a press becomes a drag instead of a click. The sidebar's own. */
 const DRAG_THRESHOLD = 4;
@@ -297,10 +298,29 @@ export function ReorderingList<Item>(props: ReorderingListProps<Item>) {
     const row = (entry: RenderingRow<Item> | ExitingRow<Item>, leaving: boolean): ReactNode => {
         const held = !leaving && drag?.key === entry.key;
         const top = held ? drag.offset : entry.index * pitch;
+        const entering = !leaving && "entering" in entry && entry.entering;
         return (
             <div
-                className="happy-reordering-list__row"
-                data-entering={!leaving && "entering" in entry && entry.entering ? "" : undefined}
+                /* A row sits at its slot by translation, so a drag never
+                   reorders the DOM, and each other row glides to its new slot
+                   while the held one tracks the pointer with no lag. The row
+                   being pointed at or worked in comes forward, so something it
+                   floats past its edge is not painted over by the row below;
+                   while one row is held the rest only make way. The held row
+                   is lifted off the page it lies on, on the page's own
+                   surface. */
+                className={cn(
+                    "absolute inset-x-0 top-0 z-0 box-border flex min-w-0 transition-[translate,scale,box-shadow] duration-260 ease-[cubic-bezier(0.2,0,0,1)] focus-within:z-1 hover:z-1 motion-reduce:transition-none [&_[data-reordering-list-static]]:cursor-auto",
+                    props.onMove && "cursor-grab",
+                    drag && !held && "pointer-events-none",
+                    held &&
+                        "z-999 scale-105 cursor-grabbing rounded-lg bg-background shadow-md transition-[scale,box-shadow] duration-160 ease-out focus-within:z-999 hover:z-999",
+                    entering &&
+                        "animate-in animation-duration-200 fade-in-0 fill-mode-[both] motion-reduce:animate-none",
+                    leaving &&
+                        "pointer-events-none animate-out animation-duration-130 fade-out-0 fill-mode-[both] motion-reduce:animation-duration-1",
+                )}
+                data-entering={entering ? "" : undefined}
                 data-exiting={leaving ? "" : undefined}
                 data-held={held ? "" : undefined}
                 data-happy-desktop-ui="reordering-list-row"
@@ -318,7 +338,7 @@ export function ReorderingList<Item>(props: ReorderingListProps<Item>) {
 
     return (
         <div
-            className={["happy-reordering-list", props.className].filter(Boolean).join(" ")}
+            className={cn("flex min-w-0 flex-col", props.className)}
             data-happy-desktop-ui="reordering-list"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -326,7 +346,12 @@ export function ReorderingList<Item>(props: ReorderingListProps<Item>) {
             {/* Rows are absolutely placed at their own slots, so a drag only translates them and never reorders the DOM. */}
             <div
                 aria-label={props["aria-label"]}
-                className="happy-reordering-list__rows"
+                /* The rows' containing block, as tall as their slots; its
+                   height follows the rows as they come and go. */
+                className={cn(
+                    "relative min-w-0 flex-none transition-[height] duration-260 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-none motion-reduce:transition-none",
+                    drag && "cursor-grabbing select-none",
+                )}
                 data-dragging={drag ? "" : undefined}
                 data-happy-desktop-ui="reordering-list-rows"
                 data-reorderable={props.onMove ? "" : undefined}

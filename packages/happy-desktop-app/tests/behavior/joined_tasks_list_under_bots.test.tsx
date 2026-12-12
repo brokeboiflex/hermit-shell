@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { TestThemeProvider } from "../themeProvider";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type {
     HappyAgentBot,
     HappyAgentBotId,
@@ -250,7 +251,7 @@ function view(
     };
     const rendered = render(
         <AppHappyAgentView
-            appearance={appearanceStoreCreate({ mode: "light" })}
+            appearance={appearanceStoreCreate()}
             onChatSelect={() => undefined}
             onFileClose={() => undefined}
             onFileSelect={() => undefined}
@@ -262,6 +263,7 @@ function view(
                 : {})}
             {...(options.onTaskCreateOpen ? { onTaskCreateOpen: options.onTaskCreateOpen } : {})}
         />,
+        { wrapper: TestThemeProvider },
     );
     return { ...rendered, actions };
 }
@@ -279,12 +281,27 @@ const sectionLabels = (container: HTMLElement): (string | null)[] =>
 const row = (container: HTMLElement, id: string) =>
     container.querySelector<HTMLElement>(`[data-item-id="local/${id}"]`)!;
 
+/** The row menu the sidebar opens at the pointer. */
+const MENU = '[data-happy-desktop-ui="context-menu"]';
+
 const menuLabels = () =>
-    [
-        ...document.querySelectorAll(
-            '[data-happy-desktop-ui="sidebar-item-menu"] [data-happy-desktop-ui="menu-item-label"]',
-        ),
-    ].map((item) => item.textContent);
+    [...document.querySelectorAll(`${MENU} [data-happy-desktop-ui="menu-item-label"]`)].map(
+        (item) => item.textContent,
+    );
+
+/*
+ * jsdom loads no pictures, and the stock Avatar shows its image only once the
+ * picture has loaded. This one has every picture already decoded, as a
+ * browser's cache would.
+ */
+class DecodedImage {
+    complete = true;
+    naturalWidth = 1;
+    crossOrigin: string | null = null;
+    src = "";
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+}
 
 it("lists the joined tasks under the bots, in the reader's order, with their subtasks nested", () => {
     const { container } = view();
@@ -302,6 +319,10 @@ it("lists the joined tasks under the bots, in the reader's order, with their sub
 });
 
 it("wears the owner's photo, then the owner's placeholder, then the task's own", () => {
+    vi.stubGlobal("Image", DecodedImage);
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
     const { container } = view();
     const launch = row(container, "ws_launch");
     expect(
@@ -321,9 +342,10 @@ it("wears the owner's photo, then the owner's placeholder, then the task's own",
 
 it("leaves a task from the row's own control", () => {
     const { container, actions } = view();
-    const leave = row(container, "ws_billing").querySelector<HTMLElement>(
-        '[data-happy-desktop-ui="sidebar-item-action"]',
-    )!;
+    // The row's control sits beside its button in the row's own menu item.
+    const leave = row(container, "ws_billing")
+        .closest('[data-happy-desktop-ui="sidebar-menu-item"]')!
+        .querySelector<HTMLElement>('[data-happy-desktop-ui="sidebar-item-action"]')!;
     expect(leave.getAttribute("aria-label")).toBe("Leave Fix invoice rounding");
     fireEvent.click(leave);
     expect(actions.taskLeave).toHaveBeenCalledWith("billing");
@@ -339,18 +361,18 @@ it("offers Archive in the context menu only for a task the reader may archive", 
 
     fireEvent.contextMenu(row(container, "ws_launch"), { clientX: 40, clientY: 40 });
     expect(menuLabels()).toEqual(["Leave task", "Archive task"]);
-    fireEvent.click(
-        document.querySelector(
-            '[data-happy-desktop-ui="sidebar-item-menu"] [data-item-id="archive"]',
-        )!,
-    );
+    fireEvent.click(document.querySelector(`${MENU} [data-item-id="archive"]`)!);
     expect(actions.taskArchive).toHaveBeenCalledWith("launch");
     expect(actions.taskLeave).not.toHaveBeenCalled();
 });
 
 it("moves a task within the reader's own list with Alt+Arrow", () => {
     // jsdom has no media queries; the move skips its settle animation.
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("matchMedia", () => ({
+        matches: true,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+    }));
     const { container, actions } = view();
     fireEvent.keyDown(row(container, "ws_launch"), { key: "ArrowDown", altKey: true });
     expect(actions.taskReorder).toHaveBeenLastCalledWith("launch", "billing");
@@ -551,17 +573,14 @@ it("renames a task from its context menu on a Hermit Agent that renames them", (
     });
     fireEvent.contextMenu(row(container, "ws_billing"), { clientX: 40, clientY: 40 });
     expect(menuLabels()).toEqual(["Rename task", "Leave task"]);
-    fireEvent.click(
-        document.querySelector(
-            '[data-happy-desktop-ui="sidebar-item-menu"] [data-item-id="rename"]',
-        )!,
-    );
-    const input = container.querySelector<HTMLElement>(".happy-sidebar__item-rename")!;
+    fireEvent.click(document.querySelector(`${MENU} [data-item-id="rename"]`)!);
+    const input = container.querySelector<HTMLInputElement>(
+        'input[data-happy-desktop-ui="sidebar-item-label"][data-item-id="local/ws_billing"]',
+    )!;
     expect(document.activeElement).toBe(input);
-    expect(input.textContent).toBe("Fix invoice rounding");
-    expect(window.getSelection()?.toString()).toBe("Fix invoice rounding");
-    input.textContent = "Fix rounding";
-    fireEvent.input(input);
+    expect(input.value).toBe("Fix invoice rounding");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, "Fix invoice rounding".length]);
+    fireEvent.change(input, { target: { value: "Fix rounding" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(actions.taskRename).toHaveBeenCalledWith("billing", "Fix rounding");
     expect(actions.taskLeave).not.toHaveBeenCalled();

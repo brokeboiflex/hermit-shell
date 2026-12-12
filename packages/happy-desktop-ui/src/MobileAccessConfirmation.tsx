@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Banner } from "./Banner";
-import { Box } from "./Box";
 import { Button } from "./Button";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
@@ -39,10 +38,9 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
     return (
         <ModalOverlay onDismiss={cancel}>
             <Modal
-                className="happy-mobile-access-confirmation"
                 data-testid={props["data-testid"]}
                 footer={
-                    <Box className="happy-mobile-access-confirmation__actions">
+                    <>
                         <Button
                             disabled={confirmation.pending}
                             onClick={props.onCancel}
@@ -62,7 +60,7 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
                                     : "Disconnecting…"
                                 : "Disconnect"}
                         </Button>
-                    </Box>
+                    </>
                 }
                 icon="unlink"
                 onClose={cancel}
@@ -70,7 +68,7 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
                 title="Disconnect this computer?"
                 tone="danger"
             >
-                <Box className="happy-mobile-access-confirmation__body">
+                <div className="flex flex-col gap-4 text-sm">
                     {confirmation.error ? (
                         <Banner
                             tone="danger"
@@ -82,7 +80,7 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
                         </Banner>
                     ) : null}
                     {removes ? <RemoveComputerBody /> : <DisconnectBody />}
-                </Box>
+                </div>
             </Modal>
         </ModalOverlay>
     );
@@ -91,18 +89,18 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
 function DisconnectBody() {
     return (
         <>
-            <p className="happy-mobile-access-confirmation__lead">
+            <p>
                 This removes this Hermit Agent&apos;s saved pairing with Happy Mobile. Phones can no
                 longer start or steer its sessions until you connect again.
             </p>
             <Group title="Stays as it is">
-                <ul className="happy-mobile-access-confirmation__list">
+                <ul className="flex list-disc flex-col gap-0.5 pl-5 text-muted-foreground">
                     <li>Your Happy account and every phone signed in to it</li>
                     <li>Session history already on your phones</li>
                     <li>Sessions running on this computer</li>
                 </ul>
             </Group>
-            <p className="happy-mobile-access-confirmation__note">
+            <p className="text-muted-foreground">
                 This does not sign out or remove any phone. To remove one phone, log out of Happy on
                 that phone.
             </p>
@@ -113,25 +111,25 @@ function DisconnectBody() {
 function RemoveComputerBody() {
     return (
         <>
-            <p className="happy-mobile-access-confirmation__lead">
+            <p>
                 This removes this computer from your Happy account. Your phones stop showing it and
                 the chats it published, and they can no longer start or steer its sessions. To use
                 it from your phone again, connect this computer again.
             </p>
             <Group title="Removed">
-                <ul className="happy-mobile-access-confirmation__list">
+                <ul className="flex list-disc flex-col gap-0.5 pl-5 text-muted-foreground">
                     <li>This computer, on every phone signed in to your Happy account</li>
                     <li>Chats this computer published to Happy</li>
                 </ul>
             </Group>
             <Group title="Stays as it is">
-                <ul className="happy-mobile-access-confirmation__list">
+                <ul className="flex list-disc flex-col gap-0.5 pl-5 text-muted-foreground">
                     <li>Your Happy account and every phone signed in to it</li>
                     <li>Sessions and history on this computer</li>
                     <li>Other computers on your account</li>
                 </ul>
             </Group>
-            <p className="happy-mobile-access-confirmation__note">
+            <p className="text-muted-foreground">
                 This does not sign out or remove any phone. If this computer can&apos;t reach Happy,
                 it stays linked and you can try again.
             </p>
@@ -139,11 +137,12 @@ function RemoveComputerBody() {
     );
 }
 
+/** One group of what happens: its name over its list. */
 function Group(props: { readonly title: string; readonly children: ReactNode }) {
     return (
-        <Box className="happy-mobile-access-confirmation__group">
-            <span className="happy-mobile-access-confirmation__group-title">{props.title}</span>
+        <div className="flex min-w-0 flex-col gap-1.5">
+            <p className="font-medium">{props.title}</p>
             {props.children}
-        </Box>
+        </div>
     );
 }

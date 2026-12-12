@@ -1,9 +1,19 @@
-import type { CSSProperties } from "react";
-import { Banner } from "./Banner";
-import { Button } from "./Button";
-import { LottieScene } from "./LottieScene";
+import { CircleAlertIcon } from "lucide-react";
+import { useId, type CSSProperties } from "react";
 import robotStill from "./assets/animations/stills/robot.webp?inline";
-import { TextField } from "./TextField";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
+import { Field, FieldDescription, FieldLabel } from "./components/ui/field";
+import { Input } from "./components/ui/input";
+import { LottieScene } from "./LottieScene";
 
 export type HappyAgentCreateBotPageProps = {
     /** The chosen name. Blank, the host names the bot from its first message. */
@@ -41,26 +51,21 @@ export type HappyAgentCreateBotPageProps = {
  * away. The draft belongs to the caller, so navigating away and back keeps it.
  */
 export function HappyAgentCreateBotPage(props: HappyAgentCreateBotPageProps) {
+    const nameId = useId();
     const submitting = props.submitting === true;
     const submittable = !submitting && props.submitDisabledReason === undefined;
     const submit = () => {
         if (submittable) props.onSubmit();
     };
     return (
-        <div
-            className={["happy-agent-create-bot", props.className].filter(Boolean).join(" ")}
+        <Empty
+            className={props.className}
             data-happy-desktop-ui="happy-agent-create-bot"
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            <header
-                className="happy-agent-create-bot__header"
-                data-happy-desktop-ui="happy-agent-create-bot-header"
-            >
-                <span
-                    className="happy-agent-create-bot__stage"
-                    data-happy-desktop-ui="happy-agent-create-bot-stage"
-                >
+            <EmptyHeader data-happy-desktop-ui="happy-agent-create-bot-header">
+                <EmptyMedia data-happy-desktop-ui="happy-agent-create-bot-stage">
                     {/* Still until a pointer enters it: one play each time,
                         then back to the resting robot. */}
                     <LottieScene
@@ -70,63 +75,57 @@ export function HappyAgentCreateBotPage(props: HappyAgentCreateBotPageProps) {
                         size={80}
                         still={robotStill}
                     />
-                </span>
-                <h1
-                    className="happy-agent-create-bot__title"
-                    data-happy-desktop-ui="happy-agent-create-bot-title"
-                >
-                    Create a new bot
-                </h1>
-                <p
-                    className="happy-agent-create-bot__lede"
-                    data-happy-desktop-ui="happy-agent-create-bot-lede"
-                >
+                </EmptyMedia>
+                <EmptyTitle data-happy-desktop-ui="happy-agent-create-bot-title">
+                    <h1>Create a new bot</h1>
+                </EmptyTitle>
+                <EmptyDescription data-happy-desktop-ui="happy-agent-create-bot-lede">
                     A bot is like a colleague: one lasting conversation with a folder of its own.
                     Tell it what to do in your first message.
-                </p>
-            </header>
+                </EmptyDescription>
+            </EmptyHeader>
             {/* The name, and Create beside it: the last thing decided up here.
                 The other way of making the bot is the send below. Under them,
                 why the bot cannot be made right now, or why it was not. */}
-            <div
-                className="happy-agent-create-bot__below"
-                data-happy-desktop-ui="happy-agent-create-bot-below"
-            >
-                <div
-                    className="happy-agent-create-bot__row"
-                    data-happy-desktop-ui="happy-agent-create-bot-row"
-                >
-                    <TextField
-                        aria-label="Name"
-                        className="happy-agent-create-bot__name"
+            <EmptyContent data-happy-desktop-ui="happy-agent-create-bot-below">
+                <Field data-happy-desktop-ui="happy-agent-create-bot-row" orientation="horizontal">
+                    <FieldLabel className="sr-only" htmlFor={nameId}>
+                        Name
+                    </FieldLabel>
+                    <Input
                         data-testid="happy-agent-create-bot-name"
                         disabled={submitting}
-                        fullWidth
-                        onSubmit={submit}
-                        onValueChange={props.onNameChange}
+                        id={nameId}
+                        onChange={(event) => props.onNameChange(event.currentTarget.value)}
+                        onKeyDown={(event) => {
+                            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                            event.preventDefault();
+                            submit();
+                        }}
                         placeholder="Name, generated if left blank"
                         value={props.name}
                     />
                     <Button
-                        className="happy-agent-create-bot__create"
                         disabled={!submittable}
                         onClick={submit}
                         title={props.submitDisabledReason}
-                        variant="secondary"
+                        variant="outline"
                     >
                         {submitting ? "Creating…" : "Create"}
                     </Button>
-                </div>
+                </Field>
                 {props.submitDisabledReason ? (
-                    <p
-                        className="happy-agent-create-bot__reason"
-                        data-happy-desktop-ui="happy-agent-create-bot-reason"
-                    >
+                    <FieldDescription data-happy-desktop-ui="happy-agent-create-bot-reason">
                         {props.submitDisabledReason}
-                    </p>
+                    </FieldDescription>
                 ) : null}
-                {props.error ? <Banner tone="danger">{props.error}</Banner> : null}
-            </div>
-        </div>
+                {props.error ? (
+                    <Alert variant="destructive">
+                        <CircleAlertIcon />
+                        <AlertDescription>{props.error}</AlertDescription>
+                    </Alert>
+                ) : null}
+            </EmptyContent>
+        </Empty>
     );
 }

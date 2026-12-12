@@ -6,8 +6,8 @@ import { createRenderer } from "./testing";
 
 /*
  * The fold is foundational: a row that folds always shows it as its last
- * column, on one edge for every row. A heading's title
- * runs its full width until a hover control shows, which is laid over its end.
+ * column, on one edge for every row. A heading's hover control is laid over
+ * its end, so showing it moves nothing.
  */
 
 const ITEMS: SidebarItem[] = [
@@ -61,10 +61,12 @@ const render = async () => {
 
 const row = (root: HTMLElement, id: string) =>
     root.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!;
+/* The fold is the stock SidebarMenuAction beside the row's menu button, in
+   the row's box that holds both. */
+const rowBox = (root: HTMLElement, id: string) =>
+    root.querySelector<HTMLElement>(`[data-happy-desktop-ui="sidebar-row"][data-row-id="${id}"]`)!;
 const fold = (root: HTMLElement, id: string) =>
-    row(root, id).querySelector<HTMLElement>(
-        ':scope > [data-happy-desktop-ui="sidebar-item-fold"]',
-    )!;
+    rowBox(root, id).querySelector<HTMLElement>('[data-happy-desktop-ui="sidebar-item-fold"]')!;
 const box = (element: Element) => {
     const rect = element.getBoundingClientRect();
     return { left: rect.left, right: rect.right, top: rect.top };
@@ -78,16 +80,22 @@ it("keeps every fold on one column, shown, folded or unfolded", async () => {
     for (const id of ids) expect(getComputedStyle(fold(root, id)).opacity).toBe("1");
 });
 
-it("runs a heading's title under its + only while the + shows, without moving the fold", async () => {
+it("shows a heading's + over its end only on hover, without moving its title or fold", async () => {
     const root = await render();
-    const heading = row(root, "heading");
-    const label = heading.querySelector<HTMLElement>(".happy-sidebar__section-item-label")!;
-    const headingFold = heading.querySelector<HTMLElement>(".happy-sidebar__section-item-fold")!;
+    const heading = rowBox(root, "heading");
+    const label = heading.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="sidebar-section-item-label"]',
+    )!;
+    const headingFold = heading.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="sidebar-section-item-fold"]',
+    )!;
+    const action = heading.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="sidebar-item-action"]',
+    )!;
     const before = { fold: box(headingFold), label: box(label), width: label.clientWidth };
-    expect(getComputedStyle(label).maskImage).toBe("none");
-    await userEvent.hover(heading);
-    const action = heading.querySelector<HTMLElement>(".happy-sidebar__section-item-action")!;
-    await expect.poll(() => getComputedStyle(action.firstElementChild!).opacity).toBe("1");
+    expect(getComputedStyle(action).opacity).toBe("0");
+    await userEvent.hover(row(root, "heading"));
+    await expect.poll(() => getComputedStyle(action).opacity).toBe("1");
+    // The + is laid over the heading's end: nothing under it moves.
     expect({ fold: box(headingFold), label: box(label), width: label.clientWidth }).toEqual(before);
-    expect(getComputedStyle(label).maskImage).not.toBe("none");
 });

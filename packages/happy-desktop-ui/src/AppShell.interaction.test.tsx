@@ -133,7 +133,6 @@ it("contains a Sidebar within the width owned by the resizable shell", async () 
     expect(contentSidebar.width).toBe(shellSidebar.width);
     // `Bounds` carries only the origin and size, so the trailing edge is derived.
     expect(contentSidebar.x + contentSidebar.width).toBe(shellSidebar.x + shellSidebar.width);
-    expect(sidebarContent.computedStyle("background-color")).toBe("rgb(245, 245, 245)");
 });
 
 it("resizes the sidebar by pointer drag and clamps to its min/max bounds", async () => {
@@ -162,11 +161,7 @@ it("resizes the sidebar by pointer drag and clamps to its min/max bounds", async
     const handle = () => view.$('[data-happy-desktop-ui="app-shell-resize-handle"]');
     const line = () => view.$('[data-happy-desktop-ui="app-shell-resize-line"]');
     expect(sidebar().bounds().width).toBe(288);
-    expect(sidebar().computedStyle("background-color")).toBe("rgb(30, 30, 30)");
-    expect(line().computedStyles(["background-color", "width"])).toEqual({
-        "background-color": "rgb(41, 41, 41)",
-        width: "1px",
-    });
+    expect(line().computedStyle("width")).toBe("1px");
     expect(sidebar().bounds().x + sidebar().bounds().width).toBe(line().bounds().x);
 
     await drag(handle(), 60);
@@ -215,17 +210,17 @@ it("exposes accessible separator semantics and resizes with the keyboard", async
     expect(handle().element.getAttribute("aria-valuemax")).toBe("480");
     expect(handle().element.getAttribute("aria-valuenow")).toBe("300");
 
+    const line = () => view.$('[data-happy-desktop-ui="app-shell-resize-line"]');
+    const restingLine = line().computedStyles(["background-color", "width"]);
+    expect(restingLine.width).toBe("1px");
     (handle().element as HTMLElement).focus();
     expect(document.activeElement).toBe(handle().element);
-    expect(handle().computedStyle("outline-style")).toBe("none");
-    expect(
-        view
-            .$('[data-happy-desktop-ui="app-shell-resize-line"]')
-            .computedStyles(["background-color", "width"]),
-    ).toEqual({
-        "background-color": "rgb(44, 44, 46)",
-        width: "2px",
-    });
+    // Keyboard focus is shown on the line itself, which thickens and takes the
+    // sidebar's ring colour, without moving the sidebar's edge.
+    const sidebarWidth = sidebar().bounds().width;
+    expect(line().computedStyle("width")).toBe("2px");
+    expect(line().computedStyle("background-color")).not.toBe(restingLine["background-color"]);
+    expect(sidebar().bounds().width).toBe(sidebarWidth);
 
     press(handle(), "ArrowRight");
     await view.ready();
@@ -254,15 +249,8 @@ it("hides and shows the sidebar while keeping the workspace DOM node mounted", a
         "none",
     );
     const collapse = view.$('[data-happy-desktop-ui="app-shell-sidebar-collapse"]');
-    const collapseIcon = view.$(
-        '[data-happy-desktop-ui="app-shell-sidebar-collapse"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(collapseIcon.element.getAttribute("data-name")).toBe("sidebar-collapse");
-    expect(collapse.computedStyles(["background-color", "border-top-width"])).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-top-width": "0px",
-    });
-    expect(collapseIcon.bounds()).toMatchObject({ width: 16, height: 16 });
+    expect(collapse.element.getAttribute("aria-label")).toBe("Hide sidebar");
+    expect(collapse.element.querySelector("svg")).not.toBeNull();
 
     (collapse.element as HTMLButtonElement).click();
     await view.ready();
@@ -274,15 +262,7 @@ it("hides and shows the sidebar while keeping the workspace DOM node mounted", a
     );
     const reveal = view.$('[data-happy-desktop-ui="app-shell-reveal-button"]');
     expect(reveal.element.getAttribute("aria-label")).toBe("Show sidebar");
-    const revealIcon = view.$(
-        '[data-happy-desktop-ui="app-shell-reveal-button"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(revealIcon.element.getAttribute("data-name")).toBe("sidebar-expand");
-    expect(reveal.computedStyles(["background-color", "border-top-width"])).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-top-width": "0px",
-    });
-    expect(revealIcon.bounds()).toMatchObject({ width: 16, height: 16 });
+    expect(reveal.element.querySelector("svg")).not.toBeNull();
     expect(view.$('[data-happy-desktop-ui="app-shell-workspace"]').element).toBe(workspaceBefore);
 
     (reveal.element as HTMLButtonElement).click();

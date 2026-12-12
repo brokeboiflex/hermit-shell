@@ -1,6 +1,8 @@
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
+import { ButtonGroup } from "../../components/ui/button-group";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
+import { FieldGroup } from "../../components/ui/field";
 import { EmptyState } from "../../EmptyState";
 import { FormRow } from "../../FormRow";
 import { TextField } from "../../TextField";
@@ -37,8 +39,10 @@ export interface HappyAgentFileTierSettingsProps<TierId extends string = string>
  *
  * One list for every project and node: which files count as secondary is a
  * habit of the reader's, and a tier that matches nothing in a listing is not
- * shown there. Each tier is a card of its own — its place in the match order,
- * its name, and its patterns — since a changed file goes to the first tier it
+ * shown there. Each tier is a stock Card of its own (its place in the match
+ * order as the title, the move and remove buttons as a ButtonGroup in its
+ * CardAction, its name and its patterns as the content), since a changed file
+ * goes to the first tier it
  * matches and the order is part of the setting. Every edit applies as it is
  * made: this is how the reader looks at their own changes, so there is nothing
  * to save.
@@ -86,80 +90,82 @@ export function HappyAgentFileTierSettings<TierId extends string>(
             ) : (
                 <HappyAgentSettingsSection
                     description="A changed file goes to the first tier it matches."
+                    rows="cards"
                     title="In match order"
                 >
                     {props.tiers.map((tier, index) => (
-                        <article
+                        <Card
                             aria-label={`Tier ${String(index + 1)}`}
-                            className="happy-agent-file-tier"
                             data-happy-desktop-ui="happy-agent-file-tier"
                             key={tier.id}
+                            role="group"
                         >
-                            <header className="happy-agent-file-tier__header">
-                                <span
-                                    aria-hidden="true"
-                                    className="happy-agent-file-tier__order"
-                                    data-happy-desktop-ui="happy-agent-file-tier-order"
-                                >
-                                    {index + 1}
-                                </span>
-                                <TextField
-                                    aria-label={`Tier ${String(index + 1)} name`}
-                                    // A tier is added blank, and naming it
-                                    // is the next thing anyone does.
-                                    autoFocus={tier.name === "" && tier.patterns.length === 0}
-                                    className="happy-agent-file-tier__name"
-                                    fullWidth
-                                    onValueChange={(name) => props.onTierNameChange(tier.id, name)}
-                                    placeholder="Name, e.g. Tests"
-                                    value={tier.name}
-                                />
-                                <Box className="happy-agent-file-tier__actions">
-                                    <Button
-                                        aria-label="Move earlier"
-                                        disabled={index === 0}
-                                        icon="chevron-up"
-                                        iconOnly
-                                        onClick={() => props.onTierMove(tier.id, "earlier")}
-                                        size="small"
-                                        title="Move earlier"
-                                        variant="ghost"
+                            <CardHeader>
+                                <CardTitle data-happy-desktop-ui="happy-agent-file-tier-order">
+                                    Tier {index + 1}
+                                </CardTitle>
+                                <CardAction>
+                                    <ButtonGroup aria-label={`Tier ${String(index + 1)} order`}>
+                                        <Button
+                                            aria-label="Move earlier"
+                                            disabled={index === 0}
+                                            icon="chevron-up"
+                                            iconOnly
+                                            onClick={() => props.onTierMove(tier.id, "earlier")}
+                                            size="small"
+                                            title="Move earlier"
+                                            variant="secondary"
+                                        />
+                                        <Button
+                                            aria-label="Move later"
+                                            disabled={index === props.tiers.length - 1}
+                                            icon="chevron-down"
+                                            iconOnly
+                                            onClick={() => props.onTierMove(tier.id, "later")}
+                                            size="small"
+                                            title="Move later"
+                                            variant="secondary"
+                                        />
+                                        <Button
+                                            aria-label="Remove tier"
+                                            icon="trash"
+                                            iconOnly
+                                            onClick={() => props.onTierRemove(tier.id)}
+                                            size="small"
+                                            title="Remove tier"
+                                            variant="secondary"
+                                        />
+                                    </ButtonGroup>
+                                </CardAction>
+                            </CardHeader>
+                            <CardContent>
+                                <FieldGroup>
+                                    <TextField
+                                        aria-label={`Tier ${String(index + 1)} name`}
+                                        // A tier is added blank, and naming it
+                                        // is the next thing anyone does.
+                                        autoFocus={tier.name === "" && tier.patterns.length === 0}
+                                        fullWidth
+                                        onValueChange={(name) =>
+                                            props.onTierNameChange(tier.id, name)
+                                        }
+                                        placeholder="Name, e.g. Tests"
+                                        value={tier.name}
                                     />
-                                    <Button
-                                        aria-label="Move later"
-                                        disabled={index === props.tiers.length - 1}
-                                        icon="chevron-down"
-                                        iconOnly
-                                        onClick={() => props.onTierMove(tier.id, "later")}
-                                        size="small"
-                                        title="Move later"
-                                        variant="ghost"
+                                    <TextField
+                                        aria-label={`Tier ${String(index + 1)} patterns`}
+                                        fullWidth
+                                        multiline
+                                        onValueChange={(value) =>
+                                            props.onTierPatternsChange(tier.id, value.split("\n"))
+                                        }
+                                        placeholder={"*.test.ts\n__snapshots__/"}
+                                        rows={3}
+                                        value={tier.patterns.join("\n")}
                                     />
-                                    <Button
-                                        aria-label="Remove tier"
-                                        icon="trash"
-                                        iconOnly
-                                        onClick={() => props.onTierRemove(tier.id)}
-                                        size="small"
-                                        title="Remove tier"
-                                        variant="ghost"
-                                    />
-                                </Box>
-                            </header>
-                            <Box className="happy-agent-file-tier__patterns">
-                                <TextField
-                                    aria-label={`Tier ${String(index + 1)} patterns`}
-                                    fullWidth
-                                    multiline
-                                    onValueChange={(value) =>
-                                        props.onTierPatternsChange(tier.id, value.split("\n"))
-                                    }
-                                    placeholder={"*.test.ts\n__snapshots__/"}
-                                    rows={3}
-                                    value={tier.patterns.join("\n")}
-                                />
-                            </Box>
-                        </article>
+                                </FieldGroup>
+                            </CardContent>
+                        </Card>
                     ))}
                 </HappyAgentSettingsSection>
             )}

@@ -1,6 +1,7 @@
 import { File } from "@pierre/diffs/react";
 import type { CSSProperties } from "react";
 import { PIERRE_PANE_CSS } from "./pierreCodeSurface";
+import { useThemeScheme } from "./ThemeScope";
 
 /** Do not retain Pierre ASTs for unusually large documents. */
 export const CODE_BLOCK_HIGHLIGHT_CACHE_MAX_TEXT_LENGTH = 512 * 1024;
@@ -55,13 +56,15 @@ export type CodeBlockProps = {
  * colors and the same type rather than two palettes that merely resemble each
  * other.
  *
- * Colors follow the surrounding theme through `color-scheme`, which the theme
- * sets and the renderer's shadow tree inherits — there is no appearance prop to
- * thread down and nothing to keep in step when the theme changes. Tokenizing
+ * Colors follow the scheme of the nearest ThemeScope, handed to the renderer as
+ * its `themeType`: the renderer's shadow root declares `color-scheme: light
+ * dark` of its own, which follows the operating system rather than the app's
+ * `.dark`, unless it is told which face to draw. Tokenizing
  * happens in the shared worker pool whenever a `CodeHighlightWorkers` provider
  * is mounted above, and on the main thread when none is.
  */
 export function CodeBlock(props: CodeBlockProps) {
+    const scheme = useThemeScheme();
     const cacheKey =
         props.cacheKey !== undefined &&
         props.text.length <= CODE_BLOCK_HIGHLIGHT_CACHE_MAX_TEXT_LENGTH
@@ -84,6 +87,7 @@ export function CodeBlock(props: CodeBlockProps) {
                 disableLineNumbers: props.lineNumbers !== true,
                 overflow: props.wrap ? "wrap" : "scroll",
                 theme: { dark: "pierre-dark", light: "pierre-light" },
+                themeType: scheme,
                 // Whatever scrolls this code is outside the renderer, so its own
                 // reserved gutter would only leave a dead lane beside every line.
                 unsafeCSS: PIERRE_PANE_CSS,

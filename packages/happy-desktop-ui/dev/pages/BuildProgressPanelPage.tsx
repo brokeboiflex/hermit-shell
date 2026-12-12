@@ -35,7 +35,7 @@ export function BuildProgressPanelPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Onboarding-sized live view of a durable agent base-image build — phase badge, deterministic progress bar, current log line, retained scrollable log, failure detail, and Retry. Props only; no timers or animation."
+            summary="Onboarding-sized live view of a durable agent base-image build in stock parts — a Badge for the phase, a Progress labelled with the current phase and its percent, the current log line, the retained log in a ScrollArea, a destructive Alert with the failure, and Retry. Props only; no timers."
             title="Build progress panel"
         >
             <Specimen
@@ -56,7 +56,7 @@ export function BuildProgressPanelPage() {
             </Specimen>
 
             <Specimen
-                detail='status="ready" · 100% · success fill · no current log line'
+                detail='status="ready" · 100% · Ready badge with a check · no current log line'
                 label="Ready"
                 number="02"
                 stage="app"
@@ -92,7 +92,7 @@ export function BuildProgressPanelPage() {
             </Specimen>
 
             <Specimen
-                detail='status="failed" + retrying · disabled Retry · static ring · retained log'
+                detail='status="failed" + retrying · disabled Retry with a Spinner · retained log'
                 label="Retrying"
                 number="04"
                 stage="app"

@@ -10,18 +10,18 @@ export function BannerPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Inline alert — soft tone fill, hairline border, tone-colored leading icon. Five tones, optional title, action, and dismiss."
+            summary="Inline alert on shadcn's Alert, used as its docs use it: an optional icon, AlertTitle, AlertDescription, and AlertAction holding an xs outline action and a ghost dismiss. Danger is Alert's destructive variant; info, success, warning, and neutral are its default variant."
             title="Banner"
         >
             <div className="specimen-grid">
                 <Specimen
-                    detail="info · success · warning · danger · neutral — 66px (title + message)"
+                    detail="info · success · warning · danger · neutral — danger is destructive, the rest default"
                     label="Tones"
                     number="C-023-01"
                     stage="surface"
                 >
                     <div style={{ display: "grid", width: "460px", gap: "16px", padding: "24px" }}>
-                        <DimensionRule label="width 460 · radius 10 · height 66" />
+                        <DimensionRule label="width 460 · stock Alert" />
                         <Banner
                             icon="spark"
                             onDismiss={noop}
@@ -58,18 +58,18 @@ export function BannerPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="message only · no icon · with action — 44px single line"
+                    detail="message only · no icon · with dismiss"
                     label="Content states"
                     number="C-023-02"
                     stage="surface"
                 >
                     <div style={{ display: "grid", width: "460px", gap: "16px", padding: "24px" }}>
-                        <DimensionRule label="single line · height 44" />
+                        <DimensionRule label="AlertDescription only" />
                         <Banner icon="spark" tone="info">
                             Your workspace switched to the new retention policy.
                         </Banner>
                         <Banner tone="neutral">
-                            No icon — the message leads at the 15px content inset.
+                            No icon — the message starts at Alert’s own inset.
                         </Banner>
                         <Banner icon="bell" onDismiss={noop} tone="danger">
                             A scheduled message could not be sent.
@@ -80,13 +80,13 @@ export function BannerPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="action Button (small · secondary) + dismiss"
+                    detail="AlertAction: action Button (xs · outline) + dismiss"
                     label="Actions"
                     number="C-023-03"
                     stage="surface"
                 >
                     <div style={{ display: "grid", width: "460px", gap: "16px", padding: "24px" }}>
-                        <DimensionRule label="action row · dismiss pinned right (inset 15)" />
+                        <DimensionRule label="AlertAction pinned top right" />
                         <Banner
                             action={{ label: "Review", onClick: noop }}
                             icon="shield"
@@ -107,7 +107,7 @@ export function BannerPage() {
                 </Specimen>
 
                 <Specimen
-                    detail="constrained width — the message wraps and the icon rides the block center"
+                    detail="constrained width — the message wraps beside the icon"
                     label="Wrapping"
                     number="C-023-04"
                     stage="surface"

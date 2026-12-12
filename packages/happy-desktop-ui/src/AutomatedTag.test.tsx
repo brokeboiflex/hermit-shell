@@ -53,7 +53,7 @@ it("renders the automated marker structure and accessible role", { timeout: 9000
         "Posted automatically on the author’s behalf",
     );
     /* The glyph and caption are decorative once the sentence is read aloud. */
-    const icon = view.$('[data-happy-desktop-ui="automated-tag-icon"]');
+    const icon = view.$('[data-happy-desktop-ui="automated-tag"] [data-happy-desktop-ui="icon"]');
     const label = view.$('[data-happy-desktop-ui="automated-tag-label"]');
     expect(icon.element.getAttribute("aria-hidden")).toBe("true");
     expect(label.element.getAttribute("aria-hidden")).toBe("true");
@@ -61,15 +61,15 @@ it("renders the automated marker structure and accessible role", { timeout: 9000
     /* A 16px inline row is the layout contract the meta row composes against. */
     expect(tag.height()).toBe(16);
 });
-it("styles the caption as a muted mono uppercase label", { timeout: 90000 }, async () => {
+it("draws the caption as muted metadata", { timeout: 90000 }, async () => {
     const view = createRenderer();
     view.render(
         () => (
             <div style={{ display: "flex", gap: "12px" }}>
                 <AutomatedTag />
-                {/* Reference ink in the exact secondary token so the color
+                {/* Reference ink in the exact muted token so the color
                     assertion holds under any active theme. */}
-                <span data-testid="secondary-ref" style={{ color: "var(--text-secondary)" }}>
+                <span data-testid="muted-ref" style={{ color: "var(--muted-foreground)" }}>
                     ref
                 </span>
             </div>
@@ -78,20 +78,9 @@ it("styles the caption as a muted mono uppercase label", { timeout: 90000 }, asy
     );
     await view.ready();
     const label = view.$('[data-happy-desktop-ui="automated-tag-label"]');
-    const styles = label.computedStyles([
-        "font-size",
-        "font-weight",
-        "text-transform",
-        "letter-spacing",
-    ]);
-    expect(styles["font-size"]).toBe("10px");
-    expect(styles["font-weight"]).toBe("700");
-    expect(styles["text-transform"]).toBe("uppercase");
-    expect(label.computedStyle("font-family")).toContain("happy Mono");
-    /* Muted: the caption reads at the same weight as secondary metadata, not
-       the primary author face. */
+    /* Muted: the caption reads as secondary metadata, not the author's face. */
     expect(label.computedStyle("color")).toBe(
-        view.$('[data-testid="secondary-ref"]').computedStyle("color"),
+        view.$('[data-testid="muted-ref"]').computedStyle("color"),
     );
 });
 it(
@@ -111,7 +100,7 @@ it(
         await view.ready();
         const iconInk = await inkCenter(
             "icon",
-            view.$('[data-happy-desktop-ui="automated-tag-icon"]'),
+            view.$('[data-happy-desktop-ui="automated-tag"] [data-happy-desktop-ui="icon"]'),
         );
         const labelInk = await inkCenter(
             "label",

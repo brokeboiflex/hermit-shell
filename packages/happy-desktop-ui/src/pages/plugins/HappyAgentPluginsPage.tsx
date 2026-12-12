@@ -1,12 +1,17 @@
-import type { CSSProperties } from "react";
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import type { CSSProperties, ReactNode } from "react";
+import { CircleAlertIcon } from "lucide-react";
 import type {
     HappyAgentPlugin,
     HappyAgentPluginInstallation,
     HappyAgentPluginsSnapshot,
 } from "happy-desktop-state";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Button } from "../../components/ui/button";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "../../components/ui/item";
+import { Spinner } from "../../components/ui/spinner";
 import { EmptyState } from "../../EmptyState";
+import { cn } from "../../lib/utils";
 import { ScrollArea } from "../../Scrollbar";
 import { ArtifactHeader } from "../artifacts/ArtifactHeader";
 import {
@@ -30,13 +35,20 @@ export interface HappyAgentPluginsPageProps {
 /**
  * HappyAgentPluginsPage — what the team has installed, then every plugin the
  * server offers. A row opens the plugin; a manager installs one from its row.
+ *
+ * Read down the content column under the shared header band, as the
+ * artifacts catalog is: each section a heading over an ItemGroup of stock
+ * Items.
  */
 export function HappyAgentPluginsPage(props: HappyAgentPluginsPageProps) {
     const snapshot = props.plugins;
     const installedCount = snapshot.installations.length;
     return (
         <div
-            className={["happy-agent-plugins", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="happy-agent-plugins"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -50,76 +62,124 @@ export function HappyAgentPluginsPage(props: HappyAgentPluginsPageProps) {
                 }
                 title="Plugins"
             />
-            <ScrollArea
-                className="happy-agent-plugins__scroll"
-                viewportClassName="happy-agent-plugins__scroll-viewport"
-            >
-                <div className="happy-agent-plugins__content">
-                    {snapshot.error ? (
-                        <Banner tone="danger" title="Plugins may be out of date">
-                            {snapshot.error.message}
-                        </Banner>
-                    ) : null}
-                    {snapshot.loading || snapshot.plugins.length + installedCount === 0 ? (
-                        <EmptyState
-                            description={
-                                snapshot.loading
-                                    ? "Reading the plugins this server offers."
-                                    : "This server offers no plugins yet."
-                            }
-                            icon={snapshot.loading ? "clock" : "plugin"}
-                            size="panel"
-                            title={snapshot.loading ? "Loading plugins…" : "No plugins"}
-                        />
-                    ) : (
-                        <>
-                            <section className="happy-agent-plugins__section">
-                                <h2 className="happy-agent-plugins__heading">Installed</h2>
-                                {installedCount === 0 ? (
-                                    <p className="happy-agent-plugins__note">
-                                        {snapshot.manage
-                                            ? "Nothing installed yet. Install a plugin below to give agents its tools."
-                                            : "Nothing installed yet."}
-                                    </p>
-                                ) : (
-                                    <div className="happy-agent-plugins__list" role="list">
-                                        {snapshot.installations.map((installation) => (
-                                            <InstallationRow
-                                                installation={installation}
-                                                key={installation.id}
-                                                onOpen={props.onPluginOpen}
-                                            />
-                                        ))}
-                                    </div>
-                                )}
-                            </section>
-                            <section className="happy-agent-plugins__section">
-                                <h2 className="happy-agent-plugins__heading">Available</h2>
-                                {snapshot.manage ? null : (
-                                    <p className="happy-agent-plugins__note">
-                                        Only people who manage plugins can install them.
-                                    </p>
-                                )}
-                                <div className="happy-agent-plugins__list" role="list">
-                                    {snapshot.plugins.map((plugin) => (
-                                        <PluginRow
-                                            installed={snapshot.installations.some(
-                                                (installation) =>
-                                                    installation.pluginId === plugin.id,
-                                            )}
-                                            key={plugin.id}
-                                            manage={snapshot.manage}
-                                            onInstall={props.onPluginInstall}
+            <PluginsColumn>
+                {snapshot.error ? (
+                    <Alert variant="destructive">
+                        <CircleAlertIcon />
+                        <AlertTitle>Plugins may be out of date</AlertTitle>
+                        <AlertDescription>{snapshot.error.message}</AlertDescription>
+                    </Alert>
+                ) : null}
+                {snapshot.loading || snapshot.plugins.length + installedCount === 0 ? (
+                    <EmptyState
+                        description={
+                            snapshot.loading
+                                ? "Reading the plugins this server offers."
+                                : "This server offers no plugins yet."
+                        }
+                        icon={snapshot.loading ? "clock" : "plugin"}
+                        size="panel"
+                        title={snapshot.loading ? "Loading plugins…" : "No plugins"}
+                    />
+                ) : (
+                    <>
+                        <PluginsSection title="Installed">
+                            {installedCount === 0 ? (
+                                <PluginsNote>
+                                    {snapshot.manage
+                                        ? "Nothing installed yet. Install a plugin below to give agents its tools."
+                                        : "Nothing installed yet."}
+                                </PluginsNote>
+                            ) : (
+                                <ItemGroup>
+                                    {snapshot.installations.map((installation) => (
+                                        <InstallationRow
+                                            installation={installation}
+                                            key={installation.id}
                                             onOpen={props.onPluginOpen}
-                                            plugin={plugin}
                                         />
                                     ))}
-                                </div>
-                            </section>
-                        </>
-                    )}
-                </div>
-            </ScrollArea>
+                                </ItemGroup>
+                            )}
+                        </PluginsSection>
+                        <PluginsSection title="Available">
+                            {snapshot.manage ? null : (
+                                <PluginsNote>
+                                    Only people who manage plugins can install them.
+                                </PluginsNote>
+                            )}
+                            <ItemGroup>
+                                {snapshot.plugins.map((plugin) => (
+                                    <PluginRow
+                                        installed={snapshot.installations.some(
+                                            (installation) => installation.pluginId === plugin.id,
+                                        )}
+                                        key={plugin.id}
+                                        manage={snapshot.manage}
+                                        onInstall={props.onPluginInstall}
+                                        onOpen={props.onPluginOpen}
+                                        plugin={plugin}
+                                    />
+                                ))}
+                            </ItemGroup>
+                        </PluginsSection>
+                    </>
+                )}
+            </PluginsColumn>
+        </div>
+    );
+}
+
+/** The scrolled content column the plugin pages are read down. */
+export function PluginsColumn(props: { children: ReactNode }) {
+    return (
+        <ScrollArea
+            className="min-h-0 w-full flex-auto"
+            viewportClassName="flex flex-col overflow-y-auto"
+        >
+            <div className="box-border flex w-full max-w-(--happy-content-measure) flex-[1_0_auto] flex-col gap-6 self-center px-(--happy-content-gutter) pt-1 pb-12">
+                {props.children}
+            </div>
+        </ScrollArea>
+    );
+}
+
+/** A titled run of a plugin page, its heading on the rows' text edge. */
+export function PluginsSection(props: { title: string; children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-2">
+            <h2 className="m-0 px-3 text-sm font-medium text-muted-foreground">{props.title}</h2>
+            {props.children}
+        </section>
+    );
+}
+
+/** A quiet line on a plugin page, on the rows' text edge. */
+export function PluginsNote(props: { children: ReactNode; tone?: "error" }) {
+    return (
+        <p
+            className={cn(
+                "m-0 px-3 text-sm",
+                props.tone === "error" ? "text-destructive" : "text-muted-foreground",
+            )}
+        >
+            {props.children}
+        </p>
+    );
+}
+
+/**
+ * The list item a plugin row stands in: it carries the row's hover fill, since
+ * a stock Item drawn as a button has none of its own (shadcn gives an Item a
+ * hover only when it is a link), and holds the row's action beside it.
+ */
+function PluginListItem(props: { children: ReactNode }) {
+    return (
+        <div
+            className="flex min-w-0 items-center gap-2 rounded-lg pr-3 hover:bg-muted/50"
+            role="listitem"
+        >
+            {props.children}
         </div>
     );
 }
@@ -130,24 +190,27 @@ function InstallationRow(props: {
 }) {
     const installation = props.installation;
     return (
-        <div className="happy-agent-plugins__item" role="listitem">
-            <button
-                className="happy-agent-plugin-row"
+        <PluginListItem>
+            <Item
+                className="flex-1"
                 data-happy-desktop-ui="happy-agent-plugin-row"
                 onClick={() => props.onOpen(installation.pluginId)}
-                type="button"
+                render={<ButtonPrimitive />}
+                size="sm"
             >
                 <PluginMark image={installation.image} size="row" />
-                <span className="happy-agent-plugin-row__text">
-                    <span className="happy-agent-plugin-row__name">
-                        {pluginInstallationTitle(installation)}
-                    </span>
-                    <span className="happy-agent-plugin-row__meta">
-                        <PluginInstallationStatus installation={installation} />
-                    </span>
-                </span>
-            </button>
-        </div>
+                <ItemContent className="min-w-0">
+                    <ItemTitle className="max-w-full">
+                        <span className="min-w-0 truncate">
+                            {pluginInstallationTitle(installation)}
+                        </span>
+                    </ItemTitle>
+                </ItemContent>
+                <ItemContent className="flex-none">
+                    <PluginInstallationStatus installation={installation} />
+                </ItemContent>
+            </Item>
+        </PluginListItem>
     );
 }
 
@@ -161,40 +224,41 @@ function PluginRow(props: {
     const plugin = props.plugin;
     const install = usePluginAct();
     return (
-        <div className="happy-agent-plugins__item" role="listitem">
-            <button
-                className="happy-agent-plugin-row"
+        <PluginListItem>
+            <Item
+                className="flex-1"
                 data-happy-desktop-ui="happy-agent-plugin-row"
                 onClick={() => props.onOpen(plugin.id)}
-                type="button"
+                render={<ButtonPrimitive />}
+                size="sm"
             >
                 <PluginMark image={plugin.image} size="row" />
-                <span className="happy-agent-plugin-row__text">
-                    <span className="happy-agent-plugin-row__name">{plugin.name}</span>
-                    <span className="happy-agent-plugin-row__meta">
-                        {plugin.catalog === "cluster" ? "Your cluster · " : null}
-                        {install.error ??
-                            plugin.installRefusal ??
-                            (plugin.description || `Version ${plugin.version}`)}
-                    </span>
-                </span>
-            </button>
+                <ItemContent className="min-w-0">
+                    <ItemTitle className="max-w-full">
+                        <span className="min-w-0 truncate">{plugin.name}</span>
+                    </ItemTitle>
+                    <ItemDescription>
+                        <span className={cn("block truncate", install.error && "text-destructive")}>
+                            {plugin.catalog === "cluster" ? "Your cluster · " : null}
+                            {install.error ??
+                                plugin.installRefusal ??
+                                (plugin.description || `Version ${plugin.version}`)}
+                        </span>
+                    </ItemDescription>
+                </ItemContent>
+            </Item>
             {props.manage && (plugin.multiInstance || !props.installed) ? (
-                <div className="happy-agent-plugins__row-action">
-                    <Button
-                        disabled={plugin.installRefusal !== null}
-                        loading={install.pending}
-                        onClick={() => void install.run(() => props.onInstall(plugin.id))}
-                        size="small"
-                        {...(plugin.installRefusal === null
-                            ? {}
-                            : { title: plugin.installRefusal })}
-                        variant={props.installed ? "ghost" : "secondary"}
-                    >
-                        {props.installed ? "Install again" : "Install"}
-                    </Button>
-                </div>
+                <Button
+                    disabled={plugin.installRefusal !== null || install.pending}
+                    onClick={() => void install.run(() => props.onInstall(plugin.id))}
+                    size="sm"
+                    {...(plugin.installRefusal === null ? {} : { title: plugin.installRefusal })}
+                    variant={props.installed ? "ghost" : "outline"}
+                >
+                    {install.pending ? <Spinner data-icon="inline-start" /> : null}
+                    {props.installed ? "Install again" : "Install"}
+                </Button>
             ) : null}
-        </div>
+        </PluginListItem>
     );
 }

@@ -8,12 +8,12 @@ export function StatTilePage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Metric card — muted label, tone icon chip, large tabular value, and a trend delta with an optional hint."
+            summary="Metric card, composed as the dashboard-01 section cards: the label as the card description, the value as a large tabular title, the trend delta as an outline Badge in the card action (or the metric's icon in its tone), and an optional hint in the footer."
             title="Stat tile"
         >
             <div className="specimen-grid">
                 <Specimen
-                    detail="240px card · 16px padding · radius 10 · 28px value"
+                    detail="stock Card · description, title, outline Badge in the action · icon and hint in the footer"
                     label="Anatomy"
                     number="C-031·A"
                     stage="app"
@@ -32,7 +32,7 @@ export function StatTilePage() {
                 </Specimen>
 
                 <Specimen
-                    detail="up success · down danger · flat muted"
+                    detail="TrendingUp · TrendingDown · Minus in an outline Badge"
                     label="Trends"
                     number="C-031·B"
                     stage="app"
@@ -65,7 +65,7 @@ export function StatTilePage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="neutral · accent · success · warning · danger"
+                    detail="the icon in the action takes the tone: muted · primary · success · warning · destructive"
                     label="Tones"
                     number="C-031·C"
                     stage="app"

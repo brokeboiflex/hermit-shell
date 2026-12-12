@@ -1,6 +1,6 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
-import { KeyCap } from "./Badge";
-import { partitionComponentProps } from "./componentProps";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { Kbd } from "./components/ui/kbd";
+import { Tooltip as TooltipRoot, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
 import type { KeyboardShortcut } from "./keyboardShortcut";
 
 export type TooltipPlacement = "top" | "bottom";
@@ -15,79 +15,73 @@ export interface TooltipProps {
     readonly align?: TooltipAlign;
     /** The trigger. It keeps its own box; the bubble leaves the flow entirely. */
     readonly children: ReactNode;
+    /** Placement of the trigger's wrapper in its row (flex item rules, width). */
     readonly className?: string;
     readonly "data-testid"?: string;
     /** Bubble text. With none, the trigger renders bare and nothing wraps it. */
     readonly label?: string;
     /**
-     * Forces the bubble open regardless of pointer or focus, with no delay, so
-     * the revealed state is directly renderable by a blueprint fixture or test.
+     * `true` forces the bubble open regardless of pointer or focus, so the
+     * revealed state is directly renderable by a blueprint fixture or test.
+     * `false` keeps it shut, for a trigger whose own popup is open where the
+     * bubble would rise. Absent, hover and focus decide.
      */
     readonly open?: boolean;
     readonly placement?: TooltipPlacement;
     /** The chord that does what the trigger does, shown after the text as a key cap. */
     readonly shortcut?: KeyboardShortcut;
+    /** Placement only, like `className`. */
     readonly style?: CSSProperties;
 }
 
 /**
- * C-179 Tooltip — the house replacement for the native `title` attribute:
- * secondary detail held behind a trigger and revealed on hover or focus.
+ * C-179 Tooltip — the house replacement for the native `title` attribute: a
+ * stock shadcn Tooltip, with the shortcut as a stock Kbd after the text as in
+ * shadcn's keyboard example.
  *
- * Hover, focus, and the dwell before the bubble appears are all owned by
- * `tooltip.css`, on the same model as the floating shortcut hint in
- * `badge.css`. That keeps the component stateless: there is no timer to leak
- * when a virtualized row unmounts under the pointer mid-scroll, and no render
- * caused by moving the mouse across a transcript.
- *
- * The bubble is an overlay anchored to the trigger, not a sibling in its row,
- * so it never changes the layout it explains. It stays in the accessibility
- * tree while hidden — invisible through `opacity`, never `visibility` — so the
- * `aria-describedby` description is announced without needing a pointer.
- * Content must still be non-essential: a trigger that is not focusable offers
- * no keyboard route to the bubble, exactly as `title` did not.
+ * The trigger is an inline wrapper around the child, as in shadcn's example
+ * for a trigger that is not a button of its own, so any child — a disabled
+ * button included — can carry a tooltip. Hover and focus open it as Base UI
+ * opens any stock Tooltip.
  */
 export function Tooltip(props: TooltipProps) {
-    const [local] = partitionComponentProps(props, [
-        "align",
-        "children",
-        "className",
-        "data-testid",
-        "label",
-        "open",
-        "placement",
-        "shortcut",
-        "style",
-    ]);
-    const bubbleId = useId();
-    if (local.label === undefined) return <>{local.children}</>;
+    // Hover and focus, as the stock Tooltip reports them; `open` overrides them either way.
+    const [shown, setShown] = useState(false);
+    // Held shut, the bubble forgets any hover or focus it saw before, so it
+    // does not rise unasked the moment it is let go.
+    if (props.open === false && shown) setShown(false);
+    if (props.label === undefined) return <>{props.children}</>;
     return (
-        <span
-            aria-describedby={bubbleId}
-            className={["happy-tooltip", local.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="tooltip"
-            data-open={local.open ? "" : undefined}
-            data-testid={local["data-testid"]}
-            style={local.style}
+        <TooltipRoot
+            onOpenChange={props.open === undefined ? setShown : undefined}
+            open={props.open ?? shown}
         >
-            {local.children}
-            <span
-                className="happy-tooltip__bubble"
-                data-happy-desktop-ui="tooltip-bubble"
-                data-align={local.align === "center" ? undefined : local.align}
-                data-placement={local.placement ?? "top"}
-                id={bubbleId}
-                role="tooltip"
-            >
-                {local.label}
-                {local.shortcut ? (
-                    <KeyCap
-                        className="happy-tooltip__shortcut"
-                        decorative
-                        keys={local.shortcut.caps}
+            <TooltipTrigger
+                render={
+                    <span
+                        // Adds nothing to the row it sits in: it takes the child's
+                        // size and passes its shrink through.
+                        className={
+                            props.className
+                                ? `happy-tooltip inline-flex min-w-0 items-center ${props.className}`
+                                : "happy-tooltip inline-flex min-w-0 items-center"
+                        }
+                        data-happy-desktop-ui="tooltip"
+                        data-testid={props["data-testid"]}
+                        style={props.style}
                     />
-                ) : null}
-            </span>
-        </span>
+                }
+            >
+                {props.children}
+            </TooltipTrigger>
+            <TooltipContent
+                align={props.align ?? "center"}
+                data-happy-desktop-ui="tooltip-bubble"
+                side={props.placement ?? "top"}
+            >
+                {props.label}
+                {props.shortcut ? <Kbd>{props.shortcut.caps}</Kbd> : null}
+            </TooltipContent>
+        </TooltipRoot>
     );
 }

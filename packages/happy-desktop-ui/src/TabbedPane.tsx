@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import type { KeyboardShortcut } from "./keyboardShortcut";
 import { type MenuItem } from "./Menu";
 import { Tabs, type TabItem, type TabsSize } from "./Tabs";
+import { cn } from "./lib/utils";
 import type { TabTransferTarget } from "./tabTransfer";
 
 export type TabbedPaneProps = {
@@ -74,7 +75,23 @@ export type TabbedPaneProps = {
  * It renders exactly one body — whatever the owner passes as `children` for the
  * active tab — so switching tabs is the owner's state change, not a hidden
  * mount of every tab at once.
+ *
+ * The bar is a plain row around the stock-Tabs strip (`Tabs`). Its band
+ * height is `--happy-tabbed-pane-band-height`, set per size on the pane; the
+ * desktop shell restates it on the bar for its integrated title band, which
+ * is why the bar's hook classes stay on these plain elements.
  */
+/**
+ * The band each size draws. Stock tab lists are 32px tall and their line
+ * variant draws the active underline 1px below that, so the smallest band
+ * leaves room for it.
+ */
+const BAND_HEIGHT: Record<TabsSize, string> = {
+    small: "[--happy-tabbed-pane-band-height:36px]",
+    medium: "[--happy-tabbed-pane-band-height:40px]",
+    large: "[--happy-tabbed-pane-band-height:48px]",
+};
+
 export function TabbedPane(props: TabbedPaneProps) {
     const [local, rest] = partitionComponentProps(props, [
         "actions",
@@ -102,6 +119,7 @@ export function TabbedPane(props: TabbedPaneProps) {
         "transferTargets",
         "transferable",
     ]);
+    const contentSized = local.tabSizing === "content";
     const scroller = useRef<HTMLDivElement>(null);
     const [overflowEnd, setOverflowEnd] = useState(false);
     const measureOverflow = (viewport: HTMLElement) => {
@@ -135,15 +153,29 @@ export function TabbedPane(props: TabbedPaneProps) {
     return (
         <div
             {...rest}
-            className={["happy-tabbed-pane", local.className].filter(Boolean).join(" ")}
+            className={cn(
+                "happy-tabbed-pane flex min-h-0 min-w-0 flex-1 flex-col",
+                BAND_HEIGHT[local.size ?? "small"],
+                local.className,
+            )}
             data-happy-desktop-ui="tabbed-pane"
             data-size={local.size ?? "small"}
             data-tab-sizing={local.tabSizing ?? "equal"}
             style={local.style}
         >
-            <div className="happy-tabbed-pane__bar" data-happy-desktop-ui="tabbed-pane-bar">
+            {/* The bar owns the hairline, as an inset shadow so it never enters
+                the box and the tabs keep the bar's whole height. */}
+            <div
+                className="happy-tabbed-pane__bar flex h-(--happy-tabbed-pane-band-height) flex-none items-stretch shadow-[inset_0_-1px_0_var(--border)]"
+                data-happy-desktop-ui="tabbed-pane-bar"
+            >
+                {/* The strip scrolls horizontally and never vertically, with the
+                    browser's own bar (styles/scrollbar.css): the band is a fixed
+                    height, so when the tabs overflow the track arrives inside
+                    the band and nothing moves. The trailing edge fades out
+                    while more tabs remain out of view. */}
                 <div
-                    className="happy-tabbed-pane__scroller"
+                    className="happy-tabbed-pane__scroller flex min-w-0 flex-[0_1_auto] overflow-x-auto overflow-y-hidden data-[fade-end]:[mask-image:linear-gradient(to_right,black_calc(100%_-_36px),transparent)]"
                     data-fade-end={local.overflowFade && overflowEnd ? "" : undefined}
                     data-happy-desktop-ui="tabbed-pane-scroller"
                     onScroll={
@@ -163,16 +195,26 @@ export function TabbedPane(props: TabbedPaneProps) {
                         return () => observer.disconnect();
                     }}
                 >
-                    {/* The strip is only as wide as the tabs. The action follows
-                        this shrinkable scrollport outside its clip, so it stays
-                        beside short strips and reachable beside long ones. */}
+                    {/* The strip fills the scrollport. The scrollport's own
+                        basis is the tabs at their full width, so a short strip
+                        keeps the following action beside its last tab; when the
+                        bar is narrower the scrollport shrinks, and equal tabs
+                        give way with it. Content-sized tabs keep their full
+                        titles and scroll. */}
                     <div
-                        className="happy-tabbed-pane__strip"
+                        className={cn(
+                            "happy-tabbed-pane__strip flex min-w-0 flex-auto items-center px-1",
+                            contentSized && "min-w-max flex-none",
+                        )}
                         data-happy-desktop-ui="tabbed-pane-strip"
                     >
                         <Tabs
                             activeId={local.activeId}
-                            className="happy-tabbed-pane__tabs"
+                            className={cn(
+                                // In the integrated window band the root fills the strip's height.
+                                "happy-tabbed-pane__tabs min-w-0 flex-auto in-data-[navigation-chrome=integrated]:self-stretch",
+                                contentSized && "min-w-max flex-none",
+                            )}
                             closeLabel={local.closeLabel}
                             closeShortcut={local.closeShortcut}
                             closePresentation={local.closePresentation}
@@ -186,6 +228,7 @@ export function TabbedPane(props: TabbedPaneProps) {
                             onTransfer={local.onTransfer}
                             size={local.size ?? "small"}
                             tabMenuItems={local.tabMenuItems}
+                            tabSizing={contentSized ? "content" : "equal"}
                             tabs={local.tabs}
                             transferTargets={local.transferTargets}
                             transferable={local.transferable}
@@ -193,23 +236,37 @@ export function TabbedPane(props: TabbedPaneProps) {
                     </div>
                 </div>
                 {local.actions ? (
+                    /* Outside the clipping scrollport, so a shortcut hint can
+                       float below the control instead of widening the bar. */
                     <div
-                        className="happy-tabbed-pane__actions"
+                        className="happy-tabbed-pane__actions flex flex-none items-center gap-1 pr-2"
                         data-happy-desktop-ui="tabbed-pane-actions"
                     >
                         {local.actions}
                     </div>
                 ) : null}
                 {local.trailing ? (
+                    /* Held against the bar's far edge whatever the tabs do. The
+                       16px gutter is the ChannelHeader's, which lines it up with
+                       the header control directly above it; an editor strip uses
+                       the panel inset on both sides. */
                     <div
-                        className="happy-tabbed-pane__trailing"
+                        className={cn(
+                            "happy-tabbed-pane__trailing ml-auto flex flex-none items-center gap-1",
+                            contentSized ? "px-(--happy-panel-inset)" : "pr-4 pl-2",
+                        )}
                         data-happy-desktop-ui="tabbed-pane-trailing"
                     >
                         {local.trailing}
                     </div>
                 ) : null}
             </div>
-            <div className="happy-tabbed-pane__body" data-happy-desktop-ui="tabbed-pane-body">
+            {/* The body, not the pane, owns scrolling: `min-h-0` lets it shrink
+                inside the column instead of pushing the bar out of view. */}
+            <div
+                className="happy-tabbed-pane__body relative flex min-h-0 min-w-0 flex-1 flex-col"
+                data-happy-desktop-ui="tabbed-pane-body"
+            >
                 {local.children}
             </div>
         </div>

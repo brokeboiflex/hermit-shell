@@ -1,7 +1,26 @@
-import { useLayoutEffect, useState, type CSSProperties } from "react";
-import { Icon } from "./Icon";
+import { useState, type CSSProperties } from "react";
+import { BracesIcon, CopyIcon, GitBranchIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
+import {
+    Popover,
+    PopoverContent,
+    PopoverDescription,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverTrigger,
+} from "./components/ui/popover";
+import { Separator } from "./components/ui/separator";
 import { LivePerformanceIndicator, type LivePerformanceStore } from "./LivePerformanceIndicator";
-import { Octicon } from "./vectorIcons/VectorIcon";
+import { cn } from "./lib/utils";
 
 export type DevBuildMenuProps = {
     /** Branch the development window was built from. */
@@ -25,149 +44,135 @@ function branchLabel(branch: string, label: string | undefined): string {
 }
 
 /**
- * C-177 DevBuildMenu — the development-only identity and workbench trigger.
- * The branch name sits quietly in the sidebar footer; its transient menu opens
- * upward like the composer model picker so development tools stay out of the
- * main navigation. Once opened, the popover stays put until the trigger is
- * clicked again; Escape and action completion remain explicit dismissals.
+ * C-177 DevBuildMenu — the development-only identity and workbench trigger,
+ * on shadcn's Popover: a ghost Button with the braces glyph and the branch in
+ * the sidebar footer opens, upward, a PopoverHeader (Development, the branch)
+ * over Items for Open Blueprint and Copy worktree path and the live renderer
+ * Table. Once opened it stays put until the trigger is pressed again or Escape
+ * closes it; a press elsewhere leaves it open, and an action closes it.
  */
 export function DevBuildMenu(props: DevBuildMenuProps) {
     const [open, setOpen] = useState(false);
     const name = branchLabel(props.branch, props.label);
-
-    // eslint-disable-next-line happy-react/no-layout-effect -- Escape is the keyboard equivalent of clicking the trigger again; the listener exists only while the sticky popover is open
-    useLayoutEffect(() => {
-        if (!open) return;
-        const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key === "Escape") setOpen(false);
-        };
-        document.addEventListener("keydown", closeOnEscape, true);
-        return () => {
-            document.removeEventListener("keydown", closeOnEscape, true);
-        };
-    }, [open]);
-
     return (
         <div
-            className={["happy-dev-build-menu", props.className].filter(Boolean).join(" ")}
+            className={cn("relative flex min-w-0 flex-auto", props.className)}
             data-happy-desktop-ui="dev-build-menu"
             data-open={open ? "" : undefined}
             style={props.style}
         >
-            <button
-                aria-expanded={open}
-                aria-haspopup="dialog"
-                aria-label={`Development build: ${name}`}
-                className="happy-dev-build-menu__trigger"
-                data-happy-desktop-ui="dev-build-menu-trigger"
-                onClick={() => setOpen((current) => !current)}
-                title={props.path ?? name}
-                type="button"
+            <Popover
+                onOpenChange={(next, details) => {
+                    // Sticky: only the trigger, Escape, or an action closes it.
+                    if (!next && details.reason === "outside-press") return;
+                    setOpen(next);
+                }}
+                open={open}
             >
-                <Icon name="braces" size={16} />
-                <span
-                    className="happy-dev-build-menu__trigger-label"
-                    data-happy-desktop-ui="dev-build-menu-trigger-label"
+                <PopoverTrigger
+                    render={
+                        <Button
+                            aria-label={`Development build: ${name}`}
+                            className="max-w-full min-w-0"
+                            data-happy-desktop-ui="dev-build-menu-trigger"
+                            size="sm"
+                            title={props.path ?? name}
+                            variant="ghost"
+                        />
+                    }
                 >
-                    {name}
-                </span>
-            </button>
-            {open ? (
-                <div
+                    <BracesIcon />
+                    <span className="truncate" data-happy-desktop-ui="dev-build-menu-trigger-label">
+                        {name}
+                    </span>
+                </PopoverTrigger>
+                <PopoverContent
+                    align="start"
                     aria-label="Development panel"
-                    aria-modal="false"
-                    className="happy-dev-build-menu__menu"
                     data-happy-desktop-ui="dev-build-menu-popover"
-                    role="dialog"
+                    side="top"
                 >
-                    <div
-                        className="happy-dev-build-menu__eyebrow"
-                        data-happy-desktop-ui="dev-build-menu-eyebrow"
-                    >
-                        Development
-                    </div>
-                    {props.onBlueprintOpen ? (
-                        <>
-                            <button
-                                className="happy-dev-build-menu__item"
-                                data-happy-desktop-ui="dev-build-menu-blueprint"
-                                onClick={() => {
-                                    props.onBlueprintOpen?.();
-                                    setOpen(false);
-                                }}
-                                type="button"
-                            >
-                                <span
-                                    className="happy-dev-build-menu__item-icon"
-                                    data-happy-desktop-ui="dev-build-menu-blueprint-icon"
-                                >
-                                    <Icon name="braces" size={16} />
-                                </span>
-                                <span className="happy-dev-build-menu__item-copy">
-                                    <span>Open Blueprint</span>
-                                    <span className="happy-dev-build-menu__item-detail">
-                                        Component workbench
-                                    </span>
-                                </span>
-                            </button>
-                            <div
-                                aria-hidden="true"
-                                className="happy-dev-build-menu__separator"
-                                data-happy-desktop-ui="dev-build-menu-separator"
-                            />
-                        </>
+                    <PopoverHeader>
+                        <PopoverTitle>Development</PopoverTitle>
+                        <PopoverDescription
+                            data-happy-desktop-ui="dev-build-menu-branch"
+                            title={name}
+                        >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                                <GitBranchIcon className="size-3.5 shrink-0" />
+                                <span className="truncate">{name}</span>
+                            </span>
+                        </PopoverDescription>
+                    </PopoverHeader>
+                    {props.onBlueprintOpen || props.onCopyPath ? (
+                        <ItemGroup>
+                            {props.onBlueprintOpen ? (
+                                <Item size="sm">
+                                    <ItemMedia variant="icon">
+                                        <BracesIcon />
+                                    </ItemMedia>
+                                    <ItemContent>
+                                        <ItemTitle>Blueprint</ItemTitle>
+                                        <ItemDescription>Component workbench</ItemDescription>
+                                    </ItemContent>
+                                    <ItemActions>
+                                        <Button
+                                            data-happy-desktop-ui="dev-build-menu-blueprint"
+                                            onClick={() => {
+                                                props.onBlueprintOpen?.();
+                                                setOpen(false);
+                                            }}
+                                            size="sm"
+                                            variant="outline"
+                                        >
+                                            Open
+                                        </Button>
+                                    </ItemActions>
+                                </Item>
+                            ) : null}
+                            {props.onCopyPath ? (
+                                <Item size="sm">
+                                    <ItemMedia variant="icon">
+                                        <CopyIcon />
+                                    </ItemMedia>
+                                    <ItemContent className="min-w-0">
+                                        <ItemTitle>Worktree path</ItemTitle>
+                                        {props.path ? (
+                                            <ItemDescription title={props.path}>
+                                                {/* One line: a path is read by its
+                                                    start, never wrapped mid-name. */}
+                                                <span className="block truncate">{props.path}</span>
+                                            </ItemDescription>
+                                        ) : null}
+                                    </ItemContent>
+                                    <ItemActions>
+                                        <Button
+                                            aria-label="Copy worktree path"
+                                            data-happy-desktop-ui="dev-build-menu-copy-path"
+                                            onClick={() => {
+                                                props.onCopyPath?.();
+                                                setOpen(false);
+                                            }}
+                                            size="sm"
+                                            variant="outline"
+                                        >
+                                            Copy
+                                        </Button>
+                                    </ItemActions>
+                                </Item>
+                            ) : null}
+                        </ItemGroup>
                     ) : null}
-                    <div
-                        className="happy-dev-build-menu__branch"
-                        data-happy-desktop-ui="dev-build-menu-branch"
-                        title={name}
-                    >
-                        <Octicon name="git-branch" size={16} />
-                        <span>{name}</span>
-                    </div>
                     {props.performance ? (
                         <>
-                            <div
-                                aria-hidden="true"
-                                className="happy-dev-build-menu__separator"
-                                data-happy-desktop-ui="dev-build-menu-performance-separator"
-                            />
-                            <div
-                                className="happy-dev-build-menu__performance"
-                                data-happy-desktop-ui="dev-build-menu-performance"
-                            >
+                            <Separator data-happy-desktop-ui="dev-build-menu-performance-separator" />
+                            <div data-happy-desktop-ui="dev-build-menu-performance">
                                 <LivePerformanceIndicator store={props.performance} />
                             </div>
                         </>
                     ) : null}
-                    {props.onCopyPath ? (
-                        <button
-                            className="happy-dev-build-menu__item"
-                            data-happy-desktop-ui="dev-build-menu-copy-path"
-                            onClick={() => {
-                                props.onCopyPath?.();
-                                setOpen(false);
-                            }}
-                            type="button"
-                        >
-                            <span
-                                className="happy-dev-build-menu__item-icon"
-                                data-happy-desktop-ui="dev-build-menu-copy-path-icon"
-                            >
-                                <Icon name="copy" size={16} />
-                            </span>
-                            <span className="happy-dev-build-menu__item-copy">
-                                <span>Copy worktree path</span>
-                                {props.path ? (
-                                    <span className="happy-dev-build-menu__item-detail">
-                                        {props.path}
-                                    </span>
-                                ) : null}
-                            </span>
-                        </button>
-                    ) : null}
-                </div>
-            ) : null}
+                </PopoverContent>
+            </Popover>
         </div>
     );
 }

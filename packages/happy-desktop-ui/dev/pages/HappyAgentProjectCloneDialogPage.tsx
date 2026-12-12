@@ -1,41 +1,20 @@
-import type { ReactNode } from "react";
 import { HappyAgentProjectCloneDialog } from "../../src/HappyAgentProjectCloneDialog";
 import { ComponentPage, Specimen } from "../kit";
+import { DialogTrigger } from "../specimenDialog";
 
 export const componentNumber = "C-256";
 
-/** Gives each fixed overlay a desktop-sized, clipping-safe specimen window. */
-function frame(children: ReactNode) {
-    return (
-        <div
-            style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--surface-pressed-overlay)",
-                borderRadius: "8px",
-                height: "420px",
-                overflow: "hidden",
-                position: "relative",
-                transform: "translateZ(0)",
-                width: "760px",
-            }}
-        >
-            {children}
-        </div>
-    );
+/** Cancel, the close button, Escape and a press outside all close the open state. */
+function handlers(close: () => void) {
+    return { onClose: close, onRepositoryChange: () => undefined, onSubmit: close };
 }
-
-const handlers = {
-    onClose: () => undefined,
-    onRepositoryChange: () => undefined,
-    onSubmit: () => undefined,
-};
 
 export function HappyAgentProjectCloneDialogPage() {
     return (
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="Cloning a GitHub repository onto one Hermit Agent: paste a GitHub URL or write owner/repository, then let that Hermit Agent create the checkout."
+            summary="Cloning a GitHub repository onto one Hermit Agent: paste a GitHub URL or write owner/repository, then let that Hermit Agent create the checkout. Each trigger opens one state of the stock dialog, which shadcn draws over the whole window."
             title="HappyAgentProjectCloneDialog"
         >
             <Specimen
@@ -44,7 +23,9 @@ export function HappyAgentProjectCloneDialogPage() {
                 number="01"
                 stage="app"
             >
-                {frame(<HappyAgentProjectCloneDialog {...handlers} repository="" />)}
+                <DialogTrigger>
+                    {(close) => <HappyAgentProjectCloneDialog {...handlers(close)} repository="" />}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -53,13 +34,15 @@ export function HappyAgentProjectCloneDialogPage() {
                 number="02"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectCloneDialog
-                        {...handlers}
-                        repository="anthropics/claude-code"
-                        submitting
-                    />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectCloneDialog
+                            {...handlers(close)}
+                            repository="anthropics/claude-code"
+                            submitting
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -68,13 +51,15 @@ export function HappyAgentProjectCloneDialogPage() {
                 number="03"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectCloneDialog
-                        {...handlers}
-                        error="GitHub could not find a repository at that address."
-                        repository="octo-org/missing-project"
-                    />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectCloneDialog
+                            {...handlers(close)}
+                            error="GitHub could not find a repository at that address."
+                            repository="octo-org/missing-project"
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -83,13 +68,15 @@ export function HappyAgentProjectCloneDialogPage() {
                 number="04"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentProjectCloneDialog
-                        {...handlers}
-                        repository="owner/project"
-                        submitDisabledReason="This Hermit Agent is reconnecting. Try again when it is online."
-                    />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentProjectCloneDialog
+                            {...handlers(close)}
+                            repository="owner/project"
+                            submitDisabledReason="This Hermit Agent is reconnecting. Try again when it is online."
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
         </ComponentPage>
     );

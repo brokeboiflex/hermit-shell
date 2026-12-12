@@ -1,4 +1,7 @@
+import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { useState } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
+import { cn } from "./lib/utils";
 
 /** One local day of token use, as the grid draws it. */
 export interface UsageActivityDay {
@@ -67,6 +70,15 @@ function levelsOf(days: readonly UsageActivityDay[]): (tokens: number) => number
     };
 }
 
+/** A cell's shade by level: the muted fill, then the primary ink at four strengths. */
+const LEVEL_FILL = [
+    "bg-muted",
+    "bg-primary/25",
+    "bg-primary/45",
+    "bg-primary/70",
+    "bg-primary",
+] as const;
+
 /**
  * Opens on today: the newest weeks are at the end. Module-level, so React sees
  * one ref for the grid's whole life and does not scroll it back on a re-render.
@@ -84,15 +96,15 @@ function tokensText(tokens: number): string {
  * day, its shade the day's tokens against the other days shown. Only the days
  * handed to it are drawn; nothing is padded before the first.
  *
- * Hovering a cell shows its date, its total and the models that spent most
- * that day, in one bubble laid over the grid, so the grid itself never moves.
+ * Hovering or focusing a cell shows its date, its total and the models that
+ * spent most that day in one stock Tooltip shared by every cell (each cell is
+ * a detached trigger carrying its day as the payload), so the grid itself
+ * never moves. Cells are placed absolutely inside a box sized to the grid, on
+ * a 12px pitch, so hovering never reflows it.
  */
 export function UsageActivityGrid(props: UsageActivityGridProps) {
-    // The bubble is fixed to the viewport, so a grid that scrolls sideways
-    // cannot clip it; it is placed from the hovered cell's own box.
-    const [hovered, setHovered] = useState<
-        { readonly index: number; readonly x: number; readonly y: number } | undefined
-    >();
+    // One popup for every cell of this grid, for the grid's whole life.
+    const [bubble] = useState(() => TooltipPrimitive.createHandle());
     const variant = props.variant ?? "year";
     const days = props.days;
     const level = levelsOf(days);
@@ -121,31 +133,37 @@ export function UsageActivityGrid(props: UsageActivityGridProps) {
         (month, index) =>
             months[index + 1] === undefined || months[index + 1]!.column - month.column >= 3,
     );
-    const shown = hovered === undefined ? undefined : days[hovered.index];
     return (
         <div
-            className="happy-usage-activity"
+            className="flex max-w-full overflow-x-auto overflow-y-hidden"
             data-happy-desktop-ui="usage-activity-grid"
             data-variant={variant}
             ref={scrollToToday}
         >
-            <div className="happy-usage-activity__body">
+            <div className="flex flex-none gap-1.5">
                 {variant === "year" ? (
-                    <div aria-hidden="true" className="happy-usage-activity__weekdays">
+                    // Under the month row: its 16px line and 4px gap.
+                    <div
+                        aria-hidden="true"
+                        className="flex flex-none flex-col gap-0.5 pt-5 text-[9px] leading-[10px] text-muted-foreground"
+                    >
                         {WEEKDAY_LABELS.map((label, row) => (
-                            <span key={row}>{label}</span>
+                            <span className="h-2.5" key={row}>
+                                {label}
+                            </span>
                         ))}
                     </div>
                 ) : null}
-                <div className="happy-usage-activity__plot">
+                <div className="flex flex-none flex-col gap-1">
                     {variant === "year" ? (
                         <div
                             aria-hidden="true"
-                            className="happy-usage-activity__months"
+                            className="relative h-4 text-[11px] leading-4 whitespace-nowrap text-muted-foreground"
                             style={{ width: `${String(columns * STEP - GAP)}px` }}
                         >
                             {monthLabels.map((month) => (
                                 <span
+                                    className="absolute top-0"
                                     key={month.column}
                                     style={{ left: `${String(month.column * STEP)}px` }}
                                 >
@@ -156,8 +174,7 @@ export function UsageActivityGrid(props: UsageActivityGridProps) {
                     ) : null}
                     <div
                         aria-label={props["aria-label"]}
-                        className="happy-usage-activity__cells"
-                        onPointerLeave={() => setHovered(undefined)}
+                        className="relative flex-none"
                         role="img"
                         style={{
                             width: `${String(columns * STEP - GAP)}px`,
@@ -167,59 +184,56 @@ export function UsageActivityGrid(props: UsageActivityGridProps) {
                         {days.map((day, index) => {
                             const { column, row } = position(index);
                             return (
-                                <span
-                                    className="happy-usage-activity__cell"
-                                    data-level={level(day.tokens)}
+                                <TooltipTrigger
+                                    delay={0}
+                                    handle={bubble}
                                     key={day.date}
-                                    onPointerEnter={(event) => {
-                                        const box = event.currentTarget.getBoundingClientRect();
-                                        setHovered({
-                                            index,
-                                            x: box.left + box.width / 2,
-                                            y: box.top,
-                                        });
-                                    }}
-                                    style={{
-                                        left: `${String(column * STEP)}px`,
-                                        top: `${String(row * STEP)}px`,
-                                    }}
+                                    payload={index}
+                                    render={
+                                        <span
+                                            className={cn(
+                                                "absolute size-2.5 rounded-[2px] hover:outline hover:outline-muted-foreground",
+                                                LEVEL_FILL[level(day.tokens)],
+                                            )}
+                                            data-level={level(day.tokens)}
+                                            style={{
+                                                left: `${String(column * STEP)}px`,
+                                                top: `${String(row * STEP)}px`,
+                                            }}
+                                        />
+                                    }
                                 />
                             );
                         })}
-                        {shown && hovered ? (
-                            <div
-                                className="happy-usage-activity__bubble"
-                                data-happy-desktop-ui="usage-activity-bubble"
-                                data-side={
-                                    hovered.x < 160
-                                        ? "start"
-                                        : hovered.x > window.innerWidth - 160
-                                          ? "end"
-                                          : undefined
-                                }
-                                style={{
-                                    left: `${String(hovered.x)}px`,
-                                    top: `${String(hovered.y)}px`,
-                                }}
-                            >
-                                <strong>{DAY_TEXT.format(dayOf(shown.date))}</strong>
+                    </div>
+                </div>
+            </div>
+            <Tooltip handle={bubble}>
+                {({ payload }) => {
+                    const shown = typeof payload === "number" ? days[payload] : undefined;
+                    return shown ? (
+                        <TooltipContent data-happy-desktop-ui="usage-activity-bubble">
+                            <div className="flex flex-col gap-0.5 tabular-nums">
+                                <span className="font-medium">
+                                    {DAY_TEXT.format(dayOf(shown.date))}
+                                </span>
                                 <span>
                                     {shown.tokens > 0 ? tokensText(shown.tokens) : "No usage"}
                                 </span>
                                 {shown.models.slice(0, 3).map((model) => (
                                     <span
-                                        className="happy-usage-activity__bubble-model"
+                                        className="flex justify-between gap-3 opacity-70"
                                         key={model.modelId}
                                     >
-                                        <span>{model.modelId}</span>
+                                        <span className="font-mono">{model.modelId}</span>
                                         <span>{TOKENS.format(model.tokens)}</span>
                                     </span>
                                 ))}
                             </div>
-                        ) : null}
-                    </div>
-                </div>
-            </div>
+                        </TooltipContent>
+                    ) : null;
+                }}
+            </Tooltip>
         </div>
     );
 }

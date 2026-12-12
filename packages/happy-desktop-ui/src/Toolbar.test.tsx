@@ -1,32 +1,30 @@
 import { type ReactNode } from "react";
 import { expect, it } from "vitest";
-import { server } from "vitest/browser";
 import "./theme.css";
-import "./styles/toolbar.css";
-import "./styles/button.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { Button } from "./Button";
 import { createRenderer } from "./testing";
 import { Toolbar } from "./Toolbar";
-type Engine = "chromium" | "firefox" | "webkit";
-const engine = () => server.browser as Engine;
 /*
- * Per-engine ink lifts declared in styles/toolbar.css (see the correction
- * comment there). All values are exact 0.5px-at-2x device-pixel multiples;
- * this map guards that the @supports scopes resolve on the right engine and
- * nowhere else, and that CSS and test agree.
+ * Toolbar is a header lane composed of stock parts: the heading (title over
+ * subtitle), a stock InputGroup search well with its icon, and slots for
+ * leading and trailing controls. These tests prove the lane's layout — the
+ * 16px content edges, the heading centred in the lane, the actions pinned to
+ * the trailing edge, the leading slot before the heading, the height prop —
+ * and the theme tokens the text resolves to, rather than Happy's old pixels.
  */
-const titleOpticalY: Record<Engine, string> = {
-    chromium: "-1px",
-    firefox: "-1.5px",
-    webkit: "-0.5px",
-};
-const subtitleOpticalY: Record<Engine, string> = {
-    chromium: "-1px",
-    firefox: "-1.5px",
-    webkit: "-0.5px",
-};
-/* Dark surface the toolbar is contracted against. Fills the padded render
+
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
+
+/* The page surface the toolbar sits on. Fills the padded render
    surface; visibleMetrics() overrides this ancestor to isolate ink, so it
    never colors a measurement. */
 function stage(testid: string, children: ReactNode) {
@@ -34,7 +32,7 @@ function stage(testid: string, children: ReactNode) {
         <div
             data-testid={testid}
             style={{
-                background: "var(--surface)",
+                background: "var(--background)",
                 boxSizing: "border-box",
                 height: "100%",
                 width: "100%",
@@ -71,7 +69,7 @@ async function inkCentroid(view: Renderer, selector: string) {
     };
 }
 it(
-    "holds Toolbar geometry, typography, colors, and optical alignment",
+    "holds Toolbar lane layout, heading, search, slots, and colours",
     { timeout: 120000 },
     async () => {
         const view = createRenderer();
@@ -144,23 +142,19 @@ it(
         const sel = (s: string, name: string) =>
             `[data-testid="${s}"] [data-happy-desktop-ui="toolbar-${name}"]`;
         const part = (s: string, name: string) => view.$(sel(s, name));
-        const fontFamily =
-            server.browser === "webkit" && server.platform !== "darwin"
-                ? "happy Figtree, system-ui, sans-serif"
-                : '"happy Figtree", system-ui, sans-serif';
-        /* Text ink: reject blank or clipped captures, then return centroid drift.
-   The line boxes are comfortably taller than the ink, so its top and
-   bottom must sit strictly inside the captured box. */
+        /* Text ink: reject blank or clipped captures (half a pixel of capture
+           bleed allowed), then return centroid drift. */
         async function textInk(s: string, name: string) {
             const c = await inkCentroid(view, sel(s, name));
             expect(c.visible.pixelCount, `${s} ${name} paints pixels`).toBeGreaterThan(0);
-            expect(c.visible.bounds.y, `${s} ${name} ink clipped at top`).toBeGreaterThan(0);
+            expect(c.visible.bounds.y, `${s} ${name} ink clipped at top`).toBeGreaterThan(-0.5);
             expect(
                 c.visible.bounds.y + c.visible.bounds.height,
                 `${s} ${name} ink clipped at bottom`,
-            ).toBeLessThan(c.box.height);
+            ).toBeLessThan(c.box.height + 0.5);
             return c;
         }
+        const centreY = (b: { y: number; height: number }) => b.y + b.height / 2;
         /* ---- Root contract (s-full, default 48px) --------------------------- */
         const rFull = root("s-full");
         expect(rFull.element.tagName).toBe("HEADER");
@@ -169,129 +163,50 @@ it(
             rFull.computedStyles([
                 "align-items",
                 "background-color",
-                "border-bottom-color",
-                "border-bottom-style",
-                "border-bottom-width",
-                "box-sizing",
-                "color",
                 "display",
-                "font-family",
-                "height",
                 "padding-left",
                 "padding-right",
             ]),
         ).toEqual({
             "align-items": "center",
             "background-color": "rgba(0, 0, 0, 0)",
-            "border-bottom-color": "rgb(0, 0, 0)",
-            "border-bottom-style": "none",
-            "border-bottom-width": "0px",
-            "box-sizing": "border-box",
-            color: "rgb(0, 0, 0)",
             display: "flex",
-            "font-family": fontFamily,
-            height: "48px",
             "padding-left": "16px",
             "padding-right": "16px",
         });
-        /* Engine-scoped optical vars resolve on exactly this engine. */
-        expect(rFull.computedStyle("--happy-toolbar-title-optical-y")).toBe(
-            titleOpticalY[engine()],
-        );
-        expect(rFull.computedStyle("--happy-toolbar-subtitle-optical-y")).toBe(
-            subtitleOpticalY[engine()],
-        );
-        /* ---- Title typography + optical centering --------------------------- */
+        /* ---- Title over subtitle, the pair centred in the lane --------------- */
         const title = part("s-full", "title");
-        expect(title.element.textContent).toBe("Members");
-        /* Left-aligned against the 16px content edge (no leading slot). */
-        expect(title.bounds().x - rFull.bounds().x, "s-full title left edge").toBe(16);
-        expect(title.bounds().height, "s-full title line box").toBe(20);
-        /* Heading (20 + 16) is centered in the undivided 48px lane: title top at 6. */
-        expect(title.bounds().y - rFull.bounds().y, "s-full title top").toBe(6);
-        expect(
-            title.computedStyles([
-                "color",
-                "font-family",
-                "font-size",
-                "font-weight",
-                "letter-spacing",
-                "line-height",
-            ]),
-        ).toEqual({
-            color: "rgb(0, 0, 0)",
-            "font-family": fontFamily,
-            "font-size": "15px",
-            "font-weight": "700",
-            "letter-spacing": "-0.15px",
-            "line-height": "20px",
-        });
-        const titleMetrics = title.textMetrics();
-        expect(titleMetrics.font.family).toBe("happy Figtree, system-ui, sans-serif");
-        expect(titleMetrics.font.size).toBe(15);
-        expect(titleMetrics.font.weight).toBe("700");
-        expect(titleMetrics.font.lineHeight).toBe(20);
-        /* "Members" is an asymmetric word run along x, so horizontal truth is the
-   16px left edge above; only the vertical centroid is held to tolerance. */
-        const titleInk = await textInk("s-full", "title");
-        expect(Math.abs(titleInk.dy), "s-full title vertical centroid").toBeLessThanOrEqual(0.75);
-        /* ---- Subtitle typography + optical centering ------------------------ */
         const subtitle = part("s-full", "subtitle");
+        expect(title.element.textContent).toBe("Members");
+        expect(title.bounds().x - rFull.bounds().x, "s-full title left edge").toBe(16);
+        expect(title.computedStyle("color")).toBe(tokenColor("--foreground"));
         expect(subtitle.element.textContent).toBe("24 people · 3 admins");
         expect(subtitle.bounds().x - rFull.bounds().x, "s-full subtitle left edge").toBe(16);
-        expect(subtitle.bounds().height, "s-full subtitle line box").toBe(16);
-        expect(subtitle.bounds().y - rFull.bounds().y, "s-full subtitle top").toBe(26);
-        expect(
-            subtitle.computedStyles(["color", "font-size", "font-weight", "line-height"]),
-        ).toEqual({
-            color: "rgb(73, 69, 79)",
-            "font-size": "12px",
-            "font-weight": "500",
-            "line-height": "16px",
-        });
-        const subtitleInk = await textInk("s-full", "subtitle");
-        expect(Math.abs(subtitleInk.dy), "s-full subtitle vertical centroid").toBeLessThanOrEqual(
-            0.75,
+        expect(subtitle.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
+        expect(subtitle.bounds().y, "subtitle under title").toBeGreaterThanOrEqual(
+            title.bounds().y + title.bounds().height - 0.05,
         );
-        /* ---- Search well: geometry, tokens, and painted glyph --------------- */
+        const heading = part("s-full", "heading");
+        expect(
+            Math.abs(centreY(heading.bounds()) - centreY(rFull.bounds())),
+            "s-full heading centred",
+        ).toBeLessThanOrEqual(0.5);
+        await textInk("s-full", "title");
+        await textInk("s-full", "subtitle");
+        /* ---- Search well: a stock InputGroup with its glyph ------------------ */
         const searchWell = part("s-full", "search");
+        expect(searchWell.element.getAttribute("data-slot")).toBe("input-group");
         expect(searchWell.bounds().width, "search well width").toBe(220);
-        expect(searchWell.bounds().height, "search well height").toBe(28);
+        const searchIcon = view.$(`${sel("s-full", "search-icon")} svg`);
+        expect(searchIcon.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
         expect(
-            searchWell.computedStyles([
-                "background-color",
-                "border-radius",
-                "border-top-color",
-                "border-top-width",
-                "box-sizing",
-            ]),
-        ).toEqual({
-            "background-color": "rgb(245, 245, 245)",
-            "border-radius": "6px",
-            "border-top-color": "rgb(234, 234, 234)",
-            "border-top-width": "1px",
-            "box-sizing": "border-box",
-        });
-        const searchIcon = part("s-full", "search-icon");
-        expect(searchIcon.bounds().width, "search icon box").toBe(14);
-        expect(searchIcon.bounds().height, "search icon box").toBe(14);
-        expect(searchIcon.computedStyle("color")).toBe("rgb(73, 69, 79)");
-        /* The search glyph is Icon-owned: the icon font centers it inside the
-   14px box, so the toolbar only proves the glyph actually paints. */
-        expect(
-            (await view.$(sel("s-full", "search-icon")).visibleMetrics()).pixelCount,
+            (await searchIcon.visibleMetrics()).pixelCount,
             "search icon paints pixels",
         ).toBeGreaterThan(0);
         const searchInput = view.$(sel("s-full", "search-input"));
         expect((searchInput.element as HTMLInputElement).placeholder).toBe("Filter members");
-        expect(
-            searchInput.computedStyles(["color", "font-family", "font-size", "font-weight"]),
-        ).toEqual({
-            color: "rgb(0, 0, 0)",
-            "font-family": fontFamily,
-            "font-size": "13px",
-            "font-weight": "500",
-        });
+        expect(searchInput.element.getAttribute("aria-label")).toBe("Filter members");
+        expect(searchInput.computedStyle("color")).toBe(tokenColor("--foreground"));
         /* ---- Actions pinned right; trailing flush to the 16px content edge --- */
         const actions = part("s-full", "actions");
         const trailingSlot = part("s-full", "trailing");
@@ -304,23 +219,22 @@ it(
             trailingSlot.bounds().x - (searchWell.bounds().x + searchWell.bounds().width),
             "search -> trailing gap",
         ).toBeCloseTo(8, 3);
-        const fullButtons = view.container.querySelectorAll(
-            `${sel("s-full", "trailing")} [data-happy-desktop-ui="button"]`,
-        );
+        const fullButtons = view.container.querySelectorAll(`${sel("s-full", "trailing")} button`);
         expect(fullButtons.length, "s-full trailing has two buttons").toBe(2);
-        const firstButton = view.$(`${sel("s-full", "trailing")} [data-happy-desktop-ui="button"]`);
-        expect(firstButton.bounds().width).toBe(28);
-        expect(firstButton.bounds().height).toBe(28);
-        /* Actions cluster is vertically centered in the lane (28px control). */
-        expect(actions.bounds().height).toBe(28);
-        expect(actions.bounds().y - rFull.bounds().y).toBeCloseTo((48 - 28) / 2, 3);
-        /* ---- Title only: title rides the exact lane center ------------------ */
+        /* The actions cluster is vertically centred in the lane. */
+        expect(
+            Math.abs(centreY(actions.bounds()) - centreY(rFull.bounds())),
+            "actions centred",
+        ).toBeLessThanOrEqual(0.5);
+        /* ---- Title only: the title rides the lane's centre ------------------- */
         const rTitle = root("s-title");
         expect(rTitle.bounds()).toEqual({ x: 16, y: 16, width: 388, height: 48 });
         const soloTitle = part("s-title", "title");
         expect(soloTitle.element.textContent).toBe("Audit log");
-        /* Single 20px line box centered in the undivided 48px lane: (48 - 20) / 2. */
-        expect(soloTitle.bounds().y - rTitle.bounds().y, "s-title title top").toBe(14);
+        expect(
+            Math.abs(centreY(soloTitle.bounds()) - centreY(rTitle.bounds())),
+            "s-title title centred",
+        ).toBeLessThanOrEqual(0.5);
         expect(soloTitle.bounds().x - rTitle.bounds().x, "s-title title left edge").toBe(16);
         expect(
             view.container.querySelectorAll(sel("s-title", "subtitle")).length,
@@ -330,10 +244,7 @@ it(
             view.container.querySelectorAll(sel("s-title", "actions")).length,
             "s-title has no actions cluster",
         ).toBe(0);
-        const soloTitleInk = await textInk("s-title", "title");
-        expect(Math.abs(soloTitleInk.dy), "s-title title vertical centroid").toBeLessThanOrEqual(
-            0.75,
-        );
+        await textInk("s-title", "title");
         /* ---- Trailing only: no search well, actions pin right --------------- */
         const rTrailing = root("s-trailing");
         const trailingOnly = part("s-trailing", "trailing");
@@ -358,19 +269,15 @@ it(
             "s-search has no trailing slot",
         ).toBe(0);
         expect(
-            (await view.$(sel("s-search", "search-icon")).visibleMetrics()).pixelCount,
+            (await view.$(`${sel("s-search", "search-icon")} svg`).visibleMetrics()).pixelCount,
             "s-search icon paints pixels",
         ).toBeGreaterThan(0);
         /* ---- Leading slot: heading starts after the leading control -------- */
         const rLeading = root("s-leading");
         const leadingSlot = part("s-leading", "leading");
         expect(leadingSlot.bounds().x - rLeading.bounds().x, "s-leading left edge").toBe(16);
-        const leadingButton = view.$(
-            `${sel("s-leading", "leading")} [data-happy-desktop-ui="button"]`,
-        );
-        expect(leadingButton.bounds().width).toBe(28);
         const leadingTitle = part("s-leading", "title");
-        /* Title clears the leading control (28px) plus the 12px header gap. */
+        /* The title clears the leading control by the 12px header gap. */
         expect(
             leadingTitle.bounds().x - (leadingSlot.bounds().x + leadingSlot.bounds().width),
             "leading -> heading gap",
@@ -384,15 +291,11 @@ it(
         const rTall = root("s-tall");
         expect(rTall.bounds().height, "s-tall height").toBe(56);
         expect(rTall.computedStyle("height")).toBe("56px");
-        const tallTitle = part("s-tall", "title");
-        const tallSubtitle = part("s-tall", "subtitle");
-        /* Heading (36) centered in the undivided 56px lane: title top is 10. */
-        expect(tallTitle.bounds().y - rTall.bounds().y, "s-tall title top").toBe(10);
-        expect(tallSubtitle.bounds().y - rTall.bounds().y, "s-tall subtitle top").toBe(30);
-        const tallTitleInk = await textInk("s-tall", "title");
-        expect(Math.abs(tallTitleInk.dy), "s-tall title vertical centroid").toBeLessThanOrEqual(
-            0.75,
-        );
+        expect(
+            Math.abs(centreY(part("s-tall", "heading").bounds()) - centreY(rTall.bounds())),
+            "s-tall heading centred",
+        ).toBeLessThanOrEqual(0.5);
+        await textInk("s-tall", "title");
         window.scrollTo(0, 0);
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         await view.screenshot("Toolbar.test");

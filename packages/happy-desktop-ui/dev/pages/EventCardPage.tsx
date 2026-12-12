@@ -17,11 +17,11 @@ export function EventCardPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Compact 44px status-transition row — icon chip, truncating title with inline meta, right-aligned from → to lane or badge, mono time."
+            summary="Compact status-transition record as a stock outline Item — icon media, truncating title with inline meta, then from → to or a Badge and the time as its actions."
             title="EventCard"
         >
             <Specimen
-                detail="44px row · radius 8 · 24px inset chip · from muted → to full-contrast · mono time"
+                detail="outline Item size sm · icon media · from muted → to full-contrast · time"
                 label="Status transition"
                 number="01"
                 stage="app"
@@ -36,7 +36,7 @@ export function EventCardPage() {
                         title="Push notifications drop on cold start"
                         to="In review"
                     />
-                    <DimensionRule label="680 px max · 44 px high" />
+                    <DimensionRule label="680 px max" />
                 </div>
             </Specimen>
 
@@ -72,7 +72,7 @@ export function EventCardPage() {
             </Specimen>
 
             <Specimen
-                detail="Title-only rows stay 44px; no chip, no side lane"
+                detail="Title-only rows keep the Item height; no media, no actions"
                 label="Minimal"
                 number="03"
                 stage="app"
