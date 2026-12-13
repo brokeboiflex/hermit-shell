@@ -13,7 +13,9 @@ Two programs are involved on each computer:
 
 Everything below was built and checked on one Mac, between two Hermit Agents
 on the same machine. See [What has not been tested](#what-has-not-been-tested)
-before trusting a step on real hardware.
+before trusting a step on real hardware, and
+[section 9](#9-test-it-on-the-mac-and-the-pc) for the checklist that tests it
+on your own Mac, PC and phone.
 
 ## 1. The Mac
 
@@ -118,7 +120,9 @@ that builds one unsigned `happy-agent-win32-x64.exe` with everything inside it.
     ```
 
 The run of 2026-11-29 built version `0.4.48-windows-ci.1` from commit
-`8139b59c2` and passed the workflow's own checks on a Windows machine.
+`8139b59c2` and passed the workflow's own checks on a Windows machine. That
+build predates the Bible, project folders, hooks and the startup fixes: run the
+workflow again, or build from source, for a current agent.
 
 Windows SmartScreen warns about an unsigned program: **More info**, then **Run
 anyway**. The agent's command sandbox needs a one-time
@@ -339,6 +343,64 @@ on every computer.
   by itself, also with changes made on other computers.
 - On the phone, the computer's **Bible** screen shows its files, adds a note,
   and adds a photo or file to `inbox/`.
+
+## 9. Test it on the Mac and the PC
+
+Run these in order; each needs the ones before it. Every step says what you
+should see when it works. Most of the time goes into the PC's first build.
+
+### Before you start
+
+- The PC runs a current Hermit Agent, from source (section 2) on the latest
+  `main`. The executable from 2026-11-29 is too old for steps 6 and 8.
+- The PC runs Hermit Desktop from source (section 2), so it has
+  **Settings › Devices** too.
+- Both computers are on the same home network, the PC on Ethernet (step 7
+  needs it), and Hermit is open on the Mac.
+
+### The checklist
+
+1. **The agent on the PC.** In the agent's folder on the PC:
+   `node packages\happy-agent\dist\cli.js status`.
+   Works if: it says the agent is running.
+2. **Link the two computers.** Section 3.
+   Works if: **Settings › Devices** on each computer lists the other as online,
+   with its processor, memory and graphics. If Windows or macOS asks whether to
+   allow network connections, allow it (on Windows, for private networks).
+3. **A task on the other computer.** In a chat on the Mac: "Ask the PC which
+   graphics card it has and how much free disk space."
+   Works if: the answer names the PC's card, not the Mac's.
+4. **Files both ways.** In a chat on the Mac: "Send `~/Desktop/<a file>` to the
+   PC's Downloads folder", then "Fetch it back from the PC as `<name>-back`".
+   Works if: the file opens on the PC, the copy back opens on the Mac, and both
+   show under **Settings › Devices › File transfers**. To test resuming, send a
+   folder of a few gigabytes and unplug the PC's network cable for ten seconds
+   halfway: the transfer finishes without starting over.
+5. **Images from ComfyUI on the PC.** Start ComfyUI on the PC with at least one
+   checkpoint model (section 4).
+   Works if: the PC's row on the Mac shows an **Images** line with the ComfyUI
+   version and a model count, and "Generate a 1024×1024 image of a red hermit
+   crab on the PC" puts a PNG in `~/Happy/Generated` on the Mac. Then attach a
+   picture and ask "Make this a watercolor on the PC".
+6. **The Bible on both.** On the PC, sign git in first (`gh auth login`, then
+   `gh auth setup-git`), then section 8.
+   Works if: a note made with **New note** on the Mac appears on the PC's Bible
+   page within a few seconds, and one made on the PC appears on the Mac.
+7. **Wake the PC.** Set it up once (section 6), then put the PC to sleep.
+   Works if: **Wake** on the PC's row on the Mac wakes it, and the row turns
+   online again.
+8. **The phone.** Pair it directly with each computer (section 7).
+   Works if: the phone shows each computer's projects, **New Project** browses
+   the PC's folders, **Settings › Devices** on the phone lists both computers,
+   and **Wake** there wakes the sleeping PC.
+
+### When a step fails
+
+Write down the step number and the exact message on screen. The agent's log
+is `~/.happy/agent/observation/agent.log` on the Mac; on the PC, use the log
+paths that the agent's `start` command prints. Paste the message and the end of
+both logs into a Claude session in this repository with "devices test step N
+failed".
 
 ## What has not been tested
 
