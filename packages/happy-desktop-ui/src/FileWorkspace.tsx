@@ -1,6 +1,6 @@
 import { FilesIcon } from "lucide-react";
 import { useState, type MouseEventHandler, type ReactNode } from "react";
-import { usePanelRef } from "react-resizable-panels";
+import type { PanelImperativeHandle } from "react-resizable-panels";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./components/ui/resizable";
 import { Toggle } from "./components/ui/toggle";
 import { EmptyState } from "./EmptyState";
@@ -23,15 +23,16 @@ export interface FileWorkspaceProps {
  */
 export function FileWorkspace(props: FileWorkspaceProps) {
     const [filesVisible, setFilesVisible] = useState(true);
-    const browserPanelRef = usePanelRef();
+    // The Files panel's handle is kept in state, not a ref: the toggle is handed
+    // to `children` during render, where reading a ref is not allowed.
+    const [browserPanel, setBrowserPanel] = useState<PanelImperativeHandle | null>(null);
     const toggleFiles = () => {
-        const panel = browserPanelRef.current;
-        if (!panel) {
+        if (!browserPanel) {
             setFilesVisible((visible) => !visible);
             return;
         }
-        if (panel.isCollapsed()) panel.expand();
-        else panel.collapse();
+        if (browserPanel.isCollapsed()) browserPanel.expand();
+        else browserPanel.collapse();
     };
     return (
         <div className="flex min-h-0 min-w-0 flex-1">
@@ -65,7 +66,7 @@ export function FileWorkspace(props: FileWorkspaceProps) {
                         const nextVisible = size.inPixels > 0;
                         if (nextVisible !== filesVisible) setFilesVisible(nextVisible);
                     }}
-                    panelRef={browserPanelRef}
+                    panelRef={setBrowserPanel}
                 >
                     <aside
                         aria-label="Workspace files"
