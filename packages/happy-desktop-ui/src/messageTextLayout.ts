@@ -649,15 +649,18 @@ function richCursorEqual(a: RichInlineCursor, b: RichInlineCursor): boolean {
     );
 }
 /**
- * Difference between actual shaped canvas width and Pretext's sum-of-graphemes
+ * Difference between actual shaped canvas width and Pretext's estimated
  * `occupiedWidth` for a line that starts or ends inside an emergency-broken
- * word. Returns a negative delta when intra-word kerning makes the line narrower.
+ * word. Negative when intra-word kerning makes the line narrower; positive
+ * when Pretext's pair-context estimate on a long (>96-grapheme) word slightly
+ * underestimates the shaped width.
  */
 function emergencyBreakWidthDelta(
     items: readonly MarkdownInlineItem[],
     mat: RichInlineLine,
     startsMidWord: boolean,
     endsMidWord: boolean,
+    allowPositive = false,
 ): number {
     let delta = 0;
     const indices = new Set<number>();
@@ -676,16 +679,18 @@ function emergencyBreakWidthDelta(
         const trimmed = frag.text.trimEnd();
         if (trimmed.length === 0) continue;
         const shaped = canvasTextWidth(item.font, trimmed);
-        if (shaped > 0 && shaped < frag.occupiedWidth) delta += shaped - frag.occupiedWidth;
+        if (shaped > 0 && (allowPositive || shaped < frag.occupiedWidth))
+            delta += shaped - frag.occupiedWidth;
     }
     return delta;
 }
 /**
  * Pretext cuts an overflowing word between graphemes by summing individual
- * grapheme advances, which drops intra-word kerning on both the prefix
- * (`metada`) and the remaining tail (`ity` before `and`). When a line starts
- * or ends mid-word, check whether the shaped width leaves room for more text
- * inside `measure`.
+ * grapheme advances (or pair-context advances past 96 graphemes), which can
+ * diverge slightly from the actual shaped prefix/tail width. When a line
+ * starts or ends mid-word, verify its shaped width against `measure`, pulling
+ * more text when kerning leaves room and retreating in WebKit when pair-context
+ * slightly underestimates a long broken word's shaped width.
  */
 function emergencyBreakRefit(
     items: readonly MarkdownInlineItem[],
@@ -701,8 +706,23 @@ function emergencyBreakRefit(
         const endsMidWord = current.end.graphemeIndex > 0;
         if (!startsMidWord && !endsMidWord) return current;
         const mat = materializeRichInlineLineRange(measured, current);
-        const delta = emergencyBreakWidthDelta(items, mat, startsMidWord, endsMidWord);
-        let budget = (endsMidWord ? measure : relaxedMeasure) - delta;
+        const allowPositive = WEBKIT_INLINE_SLICE && endsMidWord;
+        const delta = emergencyBreakWidthDelta(
+            items,
+            mat,
+            startsMidWord,
+            endsMidWord,
+            allowPositive,
+        );
+        const limit = endsMidWord ? measure : relaxedMeasure;
+        if (allowPositive && delta > 0 && current.width + delta > limit) {
+            const tightBudget = Math.max(0, limit - delta - 0.001);
+            const retreated = layoutNextRichInlineLineRange(measured, tightBudget, cursor);
+            if (retreated === null || richCursorEqual(retreated.end, current.end)) return current;
+            current = retreated;
+            continue;
+        }
+        let budget = limit - Math.min(0, delta);
         if (endsMidWord) {
             const last = mat.fragments.at(-1);
             const item = last === undefined ? undefined : items[last.itemIndex];
@@ -726,14 +746,19 @@ function emergencyBreakRefit(
                 }
             }
         }
-        const limit = endsMidWord ? measure : relaxedMeasure;
         if (budget <= limit + 0.001) return current;
         const candidate = layoutNextRichInlineLineRange(measured, budget, cursor);
         if (candidate === null || richCursorEqual(candidate.end, current.end)) return current;
         const candEndsMidWord = candidate.end.graphemeIndex > 0;
         const candLimit = candEndsMidWord ? measure : relaxedMeasure;
         const candMat = materializeRichInlineLineRange(measured, candidate);
-        const candDelta = emergencyBreakWidthDelta(items, candMat, startsMidWord, candEndsMidWord);
+        const candDelta = emergencyBreakWidthDelta(
+            items,
+            candMat,
+            startsMidWord,
+            candEndsMidWord,
+            WEBKIT_INLINE_SLICE && candEndsMidWord,
+        );
         if (candidate.width + candDelta <= candLimit) {
             current = candidate;
             continue;

@@ -94,6 +94,12 @@
     /* The veil a chat wallpaper sits under, so text keeps its contrast on it.
        Declared in every theme block so each mixes its own background. */
     --happy-chat-wallpaper-veil: color-mix(in srgb, var(--background) 82%, transparent);
+    /* Stock shadcn's `@utility shimmer` defaults `--_highlight` to
+       `oklch(from currentColor ...)` inside `color-mix(..., currentColor 50%)`,
+       which aborts WebKit 26.5 (`WebCore::Style::Color::resolvedColor`). Supplying
+       shadcn's public `--shimmer-color` hook with a resolved token avoids the
+       relative-currentColor crash while keeping the stock shimmer gradient. */
+    --shimmer-color: oklch(from var(--foreground) l c h / 0.2);
 
     /* A glyph row mark's tile: the hue's ink on the same hue very light,
        one hue per kind of row, as the phone's grouped home draws them (iOS
@@ -278,6 +284,7 @@
     /* Declared again so they resolve against this scope's own tokens. */
     --activity-elevated-line: color-mix(in srgb, var(--review-accent) 40%, var(--foreground));
     --happy-chat-wallpaper-veil: color-mix(in srgb, var(--background) 82%, transparent);
+    --shimmer-color: oklch(from var(--foreground) max(0.8, calc(l + 0.4)) c h / 1);
     --diff-added-bg: #0d2e1f;
     --diff-added-border: #3fb950;
     --diff-removed-bg: #3f1b23;

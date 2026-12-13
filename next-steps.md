@@ -88,33 +88,22 @@ honor `AGENTS.md` / `DESIGN.md`. Stock shadcn uses `ScrollArea`, which draws a
 JS-driven scrollbar. Confirm whether to keep native scrollbars permanently or lift
 the repo rule and adopt `ScrollArea`.
 
+## Pre-existing on main
+
+Verified against detached `origin/main` (`46d31df6`) in `main-baseline`:
+
+- `long-chat-scroll` (Electron gym): fails on `46d31df6` with identical `perKeystroke.commits: 1.02` (`MessageList: 0.01`, `ConversationEntryView: 0.1`, `Tabs: 0.02`, `AppShell: 0.02`, `Sidebar: 0.01`) during concurrent SSE streaming.
+- `mixed-replay` (Electron gym): fails on `46d31df6` at `waitForSessionUiReady` (`strict mode violation: locator('[data-happy-desktop-ui="conversation-view"]') resolved to 2 elements` under React `<Activity>`); `MessageList` parked-resize clamping (`Math.min(focus.itemOffset, size)`) is unchanged from `main` when a 256-line row shrinks below `itemOffset` across a 288–340px toggle.
+- `mobile-pairing-method` (Electron gym): fails on `46d31df6` with identical `Timeout 30000ms exceeded` waiting for `getByRole('button', { name: 'Connect phone' })` (`happy_integration = false`).
+- WebKit `+8px` horizontal-scrollbar delta (`MessageMarkdownTable`, `ConversationRowGeometry`, `ConversationAnsweredQuestionGeometry`): fails on `46d31df6` identically (`MessageMarkdownTable.test.tsx` 15/20 failed, `fits at 360px: predicted 152px, painted 160.000px`; `ConversationRowGeometry.test.tsx` 2/14 failed, `rich-with-identity` +8px and `preview-channels-agent` +32px across 4 tables; `ConversationAnsweredQuestionGeometry.test.tsx` 6/46 failed, `model=964, paint=972` at width 180px).
+
 ## Remaining items before merge / release
 
-### 1. Full WebKit UI suite on Playwright WebKit 26.5
+### 1. WebKit regressions fixed; pre-existing WebKit scrollbar delta remains
 
-Playwright WebKit 26.5 (`webkit-2311`) on this macOS host terminates its
-WebContent process (`Browser connection was closed`) on tests that trigger hover
-or screenshot captures (e.g. `AgentActivityRow.test.tsx`, `Chrome.geometry.test.tsx`
-trailing-slot hover test, `ConversationAnsweredQuestionGeometry.test.tsx`). In
-addition, WebKit shows an 8px horizontal-scrollbar height delta on markdown tables
-(`MessageMarkdownTable.test.tsx`, `ConversationRowGeometry.test.tsx`) and a 1-line
-font-shaping delta on `MessageParagraphGeometry.test.tsx` (`source 6` at `412px`).
-Run the full WebKit project on a non-crashing Playwright/WebKit build before
-release.
+Both branch-only WebKit regressions are fixed and verified across WebKit, Chromium, and Firefox: `MessageParagraphGeometry.test.tsx` (1/1) via WebKit `endsMidWord` positive-delta retreat in `src/messageTextLayout.ts`, and the WebKit 26.5 `WebCore::Style::Color::resolvedColor` crash (`Chrome.geometry.test.tsx` 3/3, `AgentActivityRow.test.tsx` 8/8, `MessageReferences.test.tsx` 8/8, `HappyAgentUserInputPrompt.test.tsx` 3/3, and `ConversationAnsweredQuestionGeometry.test.tsx` 46/46 executed without crash) by providing resolved `--shimmer-color` tokens in `src/theme.css` for shadcn's `@utility shimmer`. Only the pre-existing `+8px` WebKit horizontal-scrollbar delta above remains.
 
-### 2. Three pre-existing Electron gym workloads
-
-- `long-chat-scroll` (`composerTypingRun`): fails `leaked.length > 0`
-  (`perKeystroke.commits: 1.02`) when 1 of 132 keystrokes coincides with React 19
-  flushing a background SSE `useSyncExternalStore` commit while 4 streams run.
-- `mixed-replay`: 8/10 scroll-stability phases + `changedFileSelection` pass;
-  `panel-toggle` and `sidebar-toggle` parked phases exceed `modelAnchorOffset`
-  tolerance when row 27 (256 lines) shrinks from ~24,000px to ~13,052px across a
-  340px width jump.
-- `mobile-pairing-method`: hangs at `Connect phone` in the gym environment where
-  `happy_integration = false`.
-
-### 3. Tooling follow-ups (non-blocking)
+### 2. Tooling follow-ups (non-blocking)
 
 - Add checks to the shadcn rails audit script for direct `@base-ui/react` imports
   outside `src/components/ui`, `components/ui/scroll-area` imports, and
