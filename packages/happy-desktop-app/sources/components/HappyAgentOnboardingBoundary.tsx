@@ -1,7 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { useTheme } from "shadcn-theme-provider";
 import {
-    experimentsStoreNoop,
     happyAgentMobileConnectorStoreUnfollowed,
     type ExperimentsStore,
     type HappyAgentClockStore,
@@ -61,15 +60,7 @@ export function HappyAgentOnboardingBoundary(props: {
         methodStore.get,
         methodStore.get,
     );
-    const experimentsStore = props.experiments ?? experimentsStoreNoop;
-    const experiments = useSyncExternalStore(
-        experimentsStore.subscribe,
-        experimentsStore.get,
-        experimentsStore.get,
-    );
-    // Until Direct is turned on in Experiments, pairing is Relay alone.
-    const relayOnly = !experiments.directConnection;
-    const method = relayOnly ? "relay" : methodSnapshot.method;
+    const method = methodSnapshot.method;
     const online = props.online;
     // The relay offer leads to methods: the direct pairing opens with it,
     // and the connector is read only while Direct is on screen.
@@ -79,7 +70,6 @@ export function HappyAgentOnboardingBoundary(props: {
     const pairingOptions = useAppMobilePairingOptions({
         layout: "setup",
         method,
-        relayOnly,
         // Choosing Direct asks for a direct code.
         onMethodSelect: (next) => {
             if (next === "direct") props.store.mobile.direct.pairingOpen();

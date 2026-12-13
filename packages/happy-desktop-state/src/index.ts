@@ -65,6 +65,7 @@ export * from "./happyAgent/happyAgentIntegrationStore.js";
 export * from "./happyAgent/happyAgentMobileConnectorStore.js";
 export * from "./happyAgent/happyAgentMeshComfyui.js";
 export * from "./happyAgent/happyAgentMeshStore.js";
+export * from "./happyAgent/happyAgentDevicesStore.js";
 export * from "./happyAgent/happyAgentMeshTransferStore.js";
 export * from "./happyAgent/happyAgentBibleStore.js";
 export * from "./happyAgent/happyAgentBibleFilesStore.js";

@@ -552,14 +552,7 @@ function DesktopOnboardingGate(props: {
         props.mobilePairingMethod.get,
         props.mobilePairingMethod.get,
     );
-    const experiments = useSyncExternalStore(
-        props.experiments.subscribe,
-        props.experiments.get,
-        props.experiments.get,
-    );
-    // Until Direct is turned on in Experiments, pairing is Relay alone.
-    const relayOnly = !experiments.directConnection;
-    const method = relayOnly ? "relay" : methodSnapshot.method;
+    const method = methodSnapshot.method;
     const view = snapshot.onboarding ? localOnboardingView(snapshot) : undefined;
     const linkPhase =
         view?.kind === "happy-mobile-desktop" && view.step.kind === "link"
@@ -570,7 +563,6 @@ function DesktopOnboardingGate(props: {
     const pairingOptions = useAppMobilePairingOptions({
         layout: "setup",
         method,
-        relayOnly,
         // Choosing Direct asks for a direct code.
         onMethodSelect: (next) => {
             if (next === "direct") props.store.happyMobileDirect().pairingOpen();

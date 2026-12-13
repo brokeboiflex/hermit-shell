@@ -7,6 +7,11 @@ import { FieldDescription } from "../../components/ui/field";
 import { Spinner } from "../../components/ui/spinner";
 import { CopyButton } from "../../CopyButton";
 import { EmptyState } from "../../EmptyState";
+import {
+    MobileDirectPairingPanel,
+    mobileDirectPairingEngaged,
+    type MobileDirectConnectorState,
+} from "../../MobileDirectConnection";
 import { Modal } from "../../Modal";
 import { ModalOverlay } from "../../ModalOverlay";
 import { SegmentedControl, type SegmentedControlSegment } from "../../SegmentedControl";
@@ -14,8 +19,18 @@ import { TextField } from "../../TextField";
 import type { HappyAgentDeviceLinkFailure } from "./happyAgentDeviceLinkFailure";
 import { HappyAgentDeviceLinkProblem } from "./HappyAgentDeviceLinkProblem";
 
-/** The half in front: this computer shows a code, or takes one another computer shows. */
-export type HappyAgentDeviceAddSide = "show" | "enter";
+/** Which tab is in front: using your phone (default), showing a code, or entering one. */
+export type HappyAgentDeviceAddSide = "phone" | "show" | "enter";
+
+/** Direct phone pairing state shown under the "Use your phone" tab. */
+export interface HappyAgentDevicePhonePairing {
+    readonly connector: MobileDirectConnectorState;
+    readonly now: number;
+    readonly starting?: boolean;
+    readonly confirming?: boolean;
+    readonly cancelling?: boolean;
+    readonly actionError?: string;
+}
 
 /** Showing a code made on this computer. */
 export type HappyAgentDeviceCodeShown =
@@ -58,9 +73,17 @@ export interface HappyAgentDeviceAdding {
 
 export interface HappyAgentDeviceAddDialogProps {
     readonly adding: HappyAgentDeviceAdding;
+    /** Direct phone pairing state for the "Use your phone" tab. */
+    readonly phone?: HappyAgentDevicePhonePairing;
     /** Why actions cannot currently reach this Happy Agent. */
     readonly unavailable?: string;
     onSideSelect(side: HappyAgentDeviceAddSide): void;
+    /** Starts or retries direct phone pairing under the "Use your phone" tab. */
+    onPhoneStart?(): void;
+    /** Confirms that the four verification emoji match. */
+    onPhoneConfirm?(): void;
+    /** Rejects or cancels direct phone pairing. */
+    onPhoneReject?(): void;
     /** Asks for a code to show, the first one or a new one. */
     onCodeShow(): void;
     /** Stops the code on show from working. */
@@ -79,6 +102,7 @@ export interface HappyAgentDeviceAddDialogProps {
 }
 
 const SIDES: SegmentedControlSegment[] = [
+    { value: "phone", label: "Use your phone" },
     { value: "show", label: "Show a code" },
     { value: "enter", label: "Enter a code" },
 ];
@@ -102,9 +126,14 @@ export function HappyAgentDeviceAddDialog(props: HappyAgentDeviceAddDialogProps)
     const { adding } = props;
     // An entered code is the Happy Agent's to finish, so the dialog stays for its answer.
     const waiting = adding.entered.status === "pending";
+    const phoneEngaged =
+        adding.side === "phone" &&
+        props.phone !== undefined &&
+        mobileDirectPairingEngaged(props.phone.connector);
     // The dim only closes a dialog with nothing in it to lose to a stray click.
     const resting =
         !waiting &&
+        !phoneEngaged &&
         adding.code === "" &&
         adding.shown.status !== "creating" &&
         adding.shown.status !== "open";
@@ -121,23 +150,30 @@ export function HappyAgentDeviceAddDialog(props: HappyAgentDeviceAddDialogProps)
                 size="medium"
                 title="Add device"
             >
-                {/* One height for every state: the tallest is a long code, when it stops
-                    working, and three lines of note. */}
+                {/* One height for every state across all three tabs so switching tabs never resizes the card. */}
                 <div
-                    className="flex h-88 flex-col gap-4"
+                    className="flex h-96 flex-col gap-4"
                     data-happy-desktop-ui="happy-agent-device-add-body"
                 >
                     <SegmentedControl
-                        aria-label="Which computer shows the code"
+                        aria-label="How to add a device"
                         fullWidth
                         onChange={(value) =>
-                            props.onSideSelect(value === "enter" ? "enter" : "show")
+                            props.onSideSelect(
+                                value === "enter" ? "enter" : value === "show" ? "show" : "phone",
+                            )
                         }
                         segments={SIDES}
                         size="medium"
                         value={adding.side}
                     />
-                    {adding.side === "show" ? <ShowPanel {...props} /> : <EnterPanel {...props} />}
+                    {adding.side === "phone" ? (
+                        <PhonePanel {...props} />
+                    ) : adding.side === "show" ? (
+                        <ShowPanel {...props} />
+                    ) : (
+                        <EnterPanel {...props} />
+                    )}
                 </div>
             </Modal>
         </ModalOverlay>
@@ -159,6 +195,12 @@ function actions(props: HappyAgentDeviceAddDialogProps): ReactNode {
             Done
         </Button>
     );
+    if (adding.side === "phone") {
+        const phoneCompleted =
+            props.phone?.connector.kind === "ready" &&
+            props.phone.connector.connector.pairing?.status === "completed";
+        return phoneCompleted ? done : close;
+    }
     if (adding.side === "enter") {
         if (adding.entered.status === "joined") return done;
         return (
@@ -210,6 +252,70 @@ function actions(props: HappyAgentDeviceAddDialogProps): ReactNode {
                       : "Show a code"}
             </Button>
         </>
+    );
+}
+
+function PhonePanel(props: HappyAgentDeviceAddDialogProps) {
+    const { phone } = props;
+    if (!phone) {
+        return (
+            <Panel outcome>
+                <EmptyState
+                    description="Direct phone pairing is not available on this connection. Use Show a code or Enter a code instead."
+                    icon="link"
+                    size="inline"
+                    title="Phone pairing unavailable"
+                />
+            </Panel>
+        );
+    }
+    const completed =
+        phone.connector.kind === "ready" &&
+        phone.connector.connector.pairing?.status === "completed";
+    if (completed) {
+        return (
+            <Panel outcome>
+                <EmptyState
+                    description="Phone connected. Finish on your phone — choose whether to link this computer with your other computers too. The map updates by itself."
+                    icon="check-circle"
+                    size="inline"
+                    title="Phone connected"
+                />
+            </Panel>
+        );
+    }
+    const verifying =
+        phone.connector.kind === "ready" &&
+        (phone.connector.connector.pairing?.status === "verifying" ||
+            (phone.connector.connector.pairing?.status === "waiting" &&
+                phone.connector.connector.pairing.device !== null));
+    return (
+        <Panel outcome={verifying}>
+            <MobileDirectPairingPanel
+                {...(phone.actionError ? { actionError: phone.actionError } : {})}
+                cancelling={phone.cancelling}
+                codeAside={
+                    <div className="mt-2 flex flex-col gap-2">
+                        <ol className="flex list-decimal flex-col gap-1 pl-4 text-xs text-muted-foreground">
+                            <li>Open Hermit on your phone and scan this QR code.</li>
+                            <li>Confirm that both screens show the same four emoji.</li>
+                        </ol>
+                        <FieldDescription>{INCOMING}</FieldDescription>
+                    </div>
+                }
+                codeSize={164}
+                codeStacked={false}
+                confirming={phone.confirming}
+                connector={phone.connector}
+                density="compact"
+                now={phone.now}
+                onConfirm={() => props.onPhoneConfirm?.()}
+                onReject={() => props.onPhoneReject?.()}
+                onStart={() => props.onPhoneStart?.()}
+                starting={phone.starting}
+                {...(props.unavailable === undefined ? {} : { unavailable: props.unavailable })}
+            />
+        </Panel>
     );
 }
 

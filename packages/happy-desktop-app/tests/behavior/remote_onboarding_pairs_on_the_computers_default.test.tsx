@@ -108,7 +108,6 @@ function boundary(
         subscribe: () => () => undefined,
     } as unknown as HappyAgentProfileStore;
     const experiments = experimentsStoreCreate();
-    experiments.featureUpdate("directConnection", true, "experiments");
     const view = render(
         <HappyAgentOnboardingBoundary
             clock={clock}

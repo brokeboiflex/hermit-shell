@@ -157,8 +157,8 @@ export interface HappyAgentMeshJoin {
     readonly status: HappyAgentMeshJoinStatus;
 }
 
-/** Which half of adding a device is in front: showing a code, or entering one. */
-export type HappyAgentMeshLinkingSide = "invite" | "join";
+/** Which tab of adding a device is in front: using your phone, showing a code, or entering one. */
+export type HappyAgentMeshLinkingSide = "phone" | "invite" | "join";
 
 /** The open Add device surface. Each half keeps its own state behind the other. */
 export interface HappyAgentMeshLinking {
@@ -228,8 +228,8 @@ export interface HappyAgentMeshStore {
      * computer shows online only once the Happy Agent reports its link back.
      */
     nodeWake(nodeId: MeshNodeId): void;
-    /** Opens the Add device surface. Nothing is asked of the Happy Agent yet. */
-    linkingOpen(): void;
+    /** Opens the Add device surface (defaulting to Use your phone). Nothing is asked of the Happy Agent yet. */
+    linkingOpen(side?: HappyAgentMeshLinkingSide): void;
     /**
      * Closes the Add device surface and asks the Happy Agent to stop honouring
      * its code. A code being entered is the Happy Agent's to finish, so the
@@ -285,7 +285,7 @@ const INITIAL: HappyAgentMeshSnapshot = {
 const PENDING: HappyAgentMeshNodeWake = { kind: "pending" };
 
 const LINKING_OPENED: HappyAgentMeshLinking = {
-    side: "invite",
+    side: "phone",
     invitation: { kind: "idle" },
     join: { code: "", status: { kind: "idle" } },
 };
@@ -738,12 +738,14 @@ export function happyAgentMeshStoreCreate(deps: HappyAgentMeshStoreDeps): HappyA
                     }),
             );
         },
-        linkingOpen() {
+        linkingOpen(side) {
             const current = store.getState();
             if (disposed || current.linking !== null) return;
             if (current.mesh.kind !== "ready" || !current.mesh.pairing) return;
             opened += 1;
-            store.setState({ linking: LINKING_OPENED });
+            store.setState({
+                linking: side === undefined ? LINKING_OPENED : { ...LINKING_OPENED, side },
+            });
         },
         linkingClose() {
             if (disposed || store.getState().linking?.join.status.kind === "pending") return;

@@ -21,6 +21,7 @@ import {
     HappyAgentDeviceAddDialog,
     type HappyAgentDeviceAddSide,
     type HappyAgentDeviceAdding,
+    type HappyAgentDevicePhonePairing,
 } from "./HappyAgentDeviceAddDialog";
 import {
     HappyAgentDeviceRemoveDialog,
@@ -124,6 +125,8 @@ export interface HappyAgentLinkedDevice extends HappyAgentDevice {
      * it is removed there and not here.
      */
     readonly fromSettingsFile?: boolean;
+    /** Plain-text summary of the link's control direction for the list view. */
+    readonly controlSummary?: string;
 }
 
 /** What is known of this computer and the ones linked with it. */
@@ -146,6 +149,8 @@ export type HappyAgentDevicesState =
 
 export interface HappyAgentDevicesSettingsProps {
     readonly devices: HappyAgentDevicesState;
+    /** Optional visual device map composed above the list. */
+    readonly deviceMap?: ReactNode;
     /** The reference time "connected 5 minutes ago" is drawn against (epoch ms). */
     readonly now: number;
     /** Why actions cannot currently reach this Happy Agent. */
@@ -158,9 +163,14 @@ export interface HappyAgentDevicesSettingsProps {
     onWakeAssist?(id: string): Promise<void>;
     /** The open Add device dialog, if any. */
     readonly adding?: HappyAgentDeviceAdding;
+    /** Direct phone pairing state for the Add device dialog's "Use your phone" tab. */
+    readonly addingPhone?: HappyAgentDevicePhonePairing;
     onDeviceAddOpen?(): void;
     onDeviceAddClose?(): void;
     onDeviceAddSideSelect?(side: HappyAgentDeviceAddSide): void;
+    onPhoneStart?(): void;
+    onPhoneConfirm?(): void;
+    onPhoneReject?(): void;
     /** Asks for a code to show on this computer. */
     onCodeShow?(): void;
     onCodeCancel?(): void;
@@ -208,6 +218,11 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
                     {props.unavailable}
                 </Banner>
             ) : null}
+            {props.deviceMap ? (
+                <HappyAgentSettingsSection rows="cards" title="Device map">
+                    {props.deviceMap}
+                </HappyAgentSettingsSection>
+            ) : null}
             {devices.kind === "ready" ? (
                 <>
                     {devices.self ? (
@@ -239,7 +254,7 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
                                                 <ItemContent className="min-w-56">
                                                     <ItemTitle>Add a device</ItemTitle>
                                                     <ItemDescription>
-                                                        Link another of your computers with a
+                                                        Link another computer using your phone or a
                                                         one-time code
                                                     </ItemDescription>
                                                 </ItemContent>
@@ -291,7 +306,7 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
                         ) : null}
                     </HappyAgentSettingsSection>
                 </>
-            ) : (
+            ) : props.deviceMap ? null : (
                 <HappyAgentSettingsSection rows="cards">
                     {devices.kind === "loading" ? (
                         <HappyAgentSettingsPending label="Reading devices…" />
@@ -320,11 +335,15 @@ export function HappyAgentDevicesSettings(props: HappyAgentDevicesSettingsProps)
             {linkable && props.adding ? (
                 <HappyAgentDeviceAddDialog
                     adding={props.adding}
+                    {...(props.addingPhone ? { phone: props.addingPhone } : {})}
                     onClose={() => props.onDeviceAddClose?.()}
                     onCodeCancel={() => props.onCodeCancel?.()}
                     onCodeChange={(code) => props.onCodeChange?.(code)}
                     onCodeShow={() => props.onCodeShow?.()}
                     onCodeSubmit={() => props.onCodeSubmit?.()}
+                    onPhoneConfirm={() => props.onPhoneConfirm?.()}
+                    onPhoneReject={() => props.onPhoneReject?.()}
+                    onPhoneStart={() => props.onPhoneStart?.()}
                     onSideSelect={(side) => props.onDeviceAddSideSelect?.(side)}
                     {...(props.onDeviceAddAssist
                         ? { onFailureAssist: props.onDeviceAddAssist }
@@ -410,7 +429,11 @@ function LinkedRow(props: {
             <ItemMedia variant="icon">
                 <MonitorIcon />
             </ItemMedia>
-            <DeviceIdentity device={device} since={linkedSince(device, props.now)} />
+            <DeviceIdentity
+                controlSummary={device.controlSummary}
+                device={device}
+                since={linkedSince(device, props.now)}
+            />
             <ItemActions>
                 <HappyAgentSettingsStatus
                     label={device.online ? "Online" : "Offline"}
@@ -528,6 +551,7 @@ const PLATFORM_LABELS: Record<string, string> = {
 function DeviceIdentity(props: {
     readonly device: HappyAgentDevice;
     readonly since: string | undefined;
+    readonly controlSummary?: string;
 }) {
     const { details } = props.device;
     return (
@@ -545,6 +569,9 @@ function DeviceIdentity(props: {
                     : "Hasn’t shared its details yet"}
             </ItemDescription>
             {props.since === undefined ? null : <ItemDescription>{props.since}</ItemDescription>}
+            {props.controlSummary === undefined ? null : (
+                <ItemDescription>{props.controlSummary}</ItemDescription>
+            )}
         </ItemContent>
     );
 }

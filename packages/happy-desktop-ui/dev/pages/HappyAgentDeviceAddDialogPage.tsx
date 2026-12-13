@@ -3,6 +3,7 @@ import {
     type HappyAgentDeviceAdding,
     type HappyAgentDeviceCodeEntered,
     type HappyAgentDeviceCodeShown,
+    type HappyAgentDevicePhonePairing,
 } from "../../src";
 import { ComponentPage, Specimen } from "../kit";
 import { DialogTrigger } from "../specimenDialog";
@@ -14,8 +15,82 @@ export const componentNumber = "C-353";
 const noop = () => undefined;
 const asked = () => Promise.resolve();
 
+const NOW = 1_795_000_000_000;
 /** A fixed moment, so "Works until" photographs the same. */
 const EXPIRES_AT = 1_795_000_600_000;
+
+const phoneWaiting: HappyAgentDevicePhonePairing = {
+    now: NOW,
+    connector: {
+        kind: "ready",
+        connector: {
+            status: "open",
+            pairing: {
+                id: "pq7xk2m9r4t8w1y5z3a6b0c2",
+                status: "waiting",
+                qr: "happy://direct?eyJ2IjoxLCJhIjoidGNFWEFNUExFIiwicCI6MjQ3ODEsInQiOiJBZDMiLCJuIjoiU3RldmUncyBNYWMiLCJlIjoxNzk1MDAwMzAwMDAwfQ",
+                expiresAt: NOW + 5 * 60_000,
+                device: null,
+                emoji: null,
+                desktopConfirmed: false,
+                mobileConfirmed: false,
+                error: null,
+            },
+            devices: [],
+            error: null,
+        },
+    },
+};
+
+const phoneVerifying: HappyAgentDevicePhonePairing = {
+    now: NOW,
+    connector: {
+        kind: "ready",
+        connector: {
+            status: "open",
+            pairing: {
+                id: "pq7xk2m9r4t8w1y5z3a6b0c2",
+                status: "verifying",
+                qr: null,
+                expiresAt: NOW + 4 * 60_000,
+                device: { name: "Steve’s iPhone", platform: "ios" },
+                emoji: ["🐶", "🎸", "🍕", "🚀"],
+                desktopConfirmed: false,
+                mobileConfirmed: true,
+                error: null,
+            },
+            devices: [],
+            error: null,
+        },
+    },
+};
+
+const phoneCompleted: HappyAgentDevicePhonePairing = {
+    now: NOW,
+    connector: {
+        kind: "ready",
+        connector: {
+            status: "open",
+            pairing: {
+                id: "pq7xk2m9r4t8w1y5z3a6b0c2",
+                status: "completed",
+                qr: null,
+                expiresAt: NOW + 4 * 60_000,
+                device: { name: "Steve’s iPhone", platform: "ios" },
+                emoji: ["🐶", "🎸", "🍕", "🚀"],
+                desktopConfirmed: true,
+                mobileConfirmed: true,
+                error: null,
+            },
+            devices: [],
+            error: null,
+        },
+    },
+};
+
+function phoneAdding(): HappyAgentDeviceAdding {
+    return { side: "phone", shown: { status: "idle" }, code: "", entered: { status: "idle" } };
+}
 
 const LONG_NAME =
     "Render farm workstation in the basement rack, second shelf from the top, the loud one";
@@ -45,12 +120,34 @@ interface Screen {
     readonly label: string;
     readonly detail: string;
     readonly adding: HappyAgentDeviceAdding;
+    readonly phone?: HappyAgentDevicePhonePairing;
     readonly unavailable?: string;
     /** Without a Chief of Staff to ask. */
     readonly unassisted?: boolean;
 }
 
 const screens: readonly Screen[] = [
+    {
+        name: "phone-qr",
+        label: "Use your phone, QR ready (default tab)",
+        detail: "Direct pairing QR code beside the two steps and incoming-connections note",
+        adding: phoneAdding(),
+        phone: phoneWaiting,
+    },
+    {
+        name: "phone-verifying",
+        label: "Use your phone, four emoji",
+        detail: "Confirming the four verification emoji after scanning",
+        adding: phoneAdding(),
+        phone: phoneVerifying,
+    },
+    {
+        name: "phone-completed",
+        label: "Use your phone, finish on your phone",
+        detail: "Phone connected; the person finishes linking other computers on the phone",
+        adding: phoneAdding(),
+        phone: phoneCompleted,
+    },
     {
         name: "show-idle",
         label: "Show a code, before one is asked for",
@@ -275,11 +372,15 @@ export function HappyAgentDeviceAddDialogPage() {
                         {(close) => (
                             <HappyAgentDeviceAddDialog
                                 adding={screen.adding}
+                                {...(screen.phone ? { phone: screen.phone } : {})}
                                 onClose={close}
                                 onCodeCancel={noop}
                                 onCodeChange={noop}
                                 onCodeShow={noop}
                                 onCodeSubmit={noop}
+                                onPhoneConfirm={noop}
+                                onPhoneReject={noop}
+                                onPhoneStart={noop}
                                 onSideSelect={noop}
                                 {...(screen.unassisted ? {} : { onFailureAssist: asked })}
                                 {...(screen.unavailable === undefined

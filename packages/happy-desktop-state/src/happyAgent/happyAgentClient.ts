@@ -134,6 +134,10 @@ import {
 } from "./happyAgentMobileConnectorStore.js";
 import { happyAgentMeshStoreCreate, type HappyAgentMeshStore } from "./happyAgentMeshStore.js";
 import {
+    happyAgentDevicesStoreCreate,
+    type HappyAgentDevicesStore,
+} from "./happyAgentDevicesStore.js";
+import {
     happyAgentMeshTransferStoreCreate,
     type HappyAgentMeshTransferStore,
 } from "./happyAgentMeshTransferStore.js";
@@ -220,6 +224,11 @@ export interface HappyAgentWorkspaceClient {
      * Agent without the mesh says so through the store.
      */
     mesh(): HappyAgentMeshStore;
+    /**
+     * The visual device map for this Happy Agent: tiles, control arrows,
+     * pending changes, and outside-the-flow devices derived from mesh records.
+     */
+    devices(): HappyAgentDevicesStore;
     /**
      * The file transfers between this computer and the ones linked with it,
      * followed and stopped. Materialized on first access; a Happy Agent that
@@ -672,6 +681,7 @@ export function happyAgentWorkspaceClientCreate(
             sync: deps.connection.sync,
         }));
     let meshStore: HappyAgentMeshStore | undefined;
+    let devicesStore: HappyAgentDevicesStore | undefined;
     let meshTransferStore: HappyAgentMeshTransferStore | undefined;
     let bibleStore: HappyAgentBibleStore | undefined;
     let bibleFilesStore: HappyAgentBibleFilesStore | undefined;
@@ -1043,6 +1053,14 @@ export function happyAgentWorkspaceClientCreate(
             });
             return meshStore;
         },
+        devices() {
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
+            devicesStore ??= happyAgentDevicesStoreCreate({
+                client: deps.client,
+                sync: deps.connection.sync,
+            });
+            return devicesStore;
+        },
         meshTransfers() {
             if (disposed) throw new Error("The Hermit Agent client is disposed.");
             meshTransferStore ??= happyAgentMeshTransferStoreCreate({
@@ -1290,6 +1308,8 @@ export function happyAgentWorkspaceClientCreate(
             happyIntegrationStore = undefined;
             meshStore?.[Symbol.dispose]();
             meshStore = undefined;
+            devicesStore?.[Symbol.dispose]();
+            devicesStore = undefined;
             meshTransferStore?.[Symbol.dispose]();
             meshTransferStore = undefined;
             bibleFilesStore?.[Symbol.dispose]();

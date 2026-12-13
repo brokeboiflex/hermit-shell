@@ -1057,7 +1057,24 @@ export {
     type HappyAgentDeviceAdding,
     type HappyAgentDeviceCodeEntered,
     type HappyAgentDeviceCodeShown,
+    type HappyAgentDevicePhonePairing,
 } from "./pages/settings/HappyAgentDeviceAddDialog";
+export {
+    DeviceMap,
+    type DeviceMapComputerLink,
+    type DeviceMapComputerTile,
+    type DeviceMapConnectivity,
+    type DeviceMapLinkNotice,
+    type DeviceMapLinkWant,
+    type DeviceMapPairPreview,
+    type DeviceMapPendingChange,
+    type DeviceMapPhoneLink,
+    type DeviceMapPhoneTile,
+    type DeviceMapPlatform,
+    type DeviceMapProps,
+    type DeviceMapState,
+    type DeviceMapTile,
+} from "./pages/settings/DeviceMap";
 export {
     HappyAgentDeviceRemoveDialog,
     type HappyAgentDeviceRemoval,

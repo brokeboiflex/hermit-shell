@@ -156,14 +156,47 @@ pnpm dev
 
 Start Hermit Agent before the app here too.
 
-## 3. Link the two computers
+## 3. Link your computers and manage who controls whom
 
-Both must be on the same network, or both on your Tailscale network.
+Both computers must be on the same network, or both on your Tailscale network.
+
+### Add a computer using your phone (default)
+
+1. On the new computer: **Settings › Devices › Add device**. It opens on **Use
+   your phone** and shows a QR code.
+2. In Hermit on your phone: **Start › Scan QR code** (or **Settings › Devices ›
+   Add a computer**).
+3. Both screens show four emoji. If they match, confirm on both.
+4. If the phone already knows other computers, it asks once: **Phone only** or
+   **Phone and my other computers** (both ways, with every computer on the
+   phone).
+5. The desktop says **Phone connected. Finish on your phone.** The device map
+   updates by itself.
+
+### Manage links on the device map
+
+**Settings › Devices** opens on the **device map** (with the detailed list
+underneath): this computer sits at the centre, paired phones above, and linked
+computers around it. Arrows show who can control whom: two arrowheads for both
+ways, one arrowhead for one way, and no line for not linked. Known devices with
+no arrow to this computer's group sit in the **Not linked** strip below the map.
+
+Click an arrow (or two devices in turn) to change a pair: **Both ways**,
+**Only A uses B**, **Only B uses A**, or **Not linked**. If another computer is
+offline, the change shows as a dashed arrow with a clock and finishes by itself
+once that computer comes back online. Click a tile's settings button to view
+details, **Wake** a sleeping computer, **Remove phone**, or **Unlink from
+everything**.
+
+### Fallback: link with a one-time code
+
+If two computers have no phone in common:
 
 1. On the Mac: **Settings › Devices › Add device › Show a code**.
 2. The first time, macOS asks whether to allow incoming connections. Allow it.
 3. On the PC: **Settings › Devices › Add device › Enter a code**, paste, **Link**.
-4. Each computer now lists the other, with its processor, memory and graphics.
+4. Each computer now shows the other on the map (both ways) and in the list,
+   with its processor, memory and graphics.
 
 A code works for ten minutes and for one computer. Closing the dialog cancels
 it. If the PC has no Hermit Desktop, give the code to the admin bot in a chat
@@ -268,16 +301,20 @@ Device Management**. The App Store needs a paid Apple Developer Program team in
 
 ### Pair it with a computer
 
-1. In Hermit Desktop: **Settings › Experimental**, turn on **Direct phone
-   connection**.
-2. **Settings › Mobile access › Connect a phone**, choose **Direct**. A QR code
-   appears.
-3. In Hermit on the phone: **Start**, then **Scan QR code**.
-4. Both screens show four emoji. If they match, confirm on both.
+Direct phone connection is enabled by default under **Mobile access**,
+onboarding, and **Settings › Devices › Add device** (Relay stays as the second
+option under **Mobile access** and onboarding for older phone apps).
 
-Pair each computer the same way. They appear as separate entries; switch
-between them in the app. **Settings › Devices** on the phone lists the
-computers linked to the one you are connected to, with **Wake**.
+1. In Hermit Desktop: open **Settings › Devices › Add device** (opens on **Use
+   your phone**) or **Settings › Mobile access › Connect a phone** (opens on
+   **Direct**). A QR code appears.
+2. In Hermit on the phone: **Start**, then **Scan QR code**.
+3. Both screens show four emoji. If they match, confirm on both.
+4. When pairing a second computer, choose **Phone only** or **Phone and my
+   other computers** on your phone to link your computers automatically.
+
+**Settings › Devices** on the phone and desktop both show the device map, with
+arrows for who can control whom, **Wake**, and pair settings.
 
 How the phone reaches the computer depends on the agent's settings:
 

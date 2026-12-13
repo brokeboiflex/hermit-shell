@@ -50,6 +50,7 @@ import {
     happyAgentIntegrationStoreNoop,
     happyAgentMobileConnectorStoreNoop,
     happyAgentMobileConnectorStoreUnfollowed,
+    happyAgentDevicesStoreNoop,
     happyAgentMeshStoreNoop,
     happyAgentIntegrationRemovalIncomplete,
     happyAgentVersionAtLeast,
@@ -465,14 +466,11 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
         experimentsStore.get,
     );
     const methodStore = props.mobilePairingMethod ?? mobilePairingMethodStoreNoop;
-    const { method: pairingMethodPicked } = useSyncExternalStore(
+    const { method: pairingMethod } = useSyncExternalStore(
         methodStore.subscribe,
         methodStore.get,
         methodStore.get,
     );
-    // Until Direct is turned on in Experiments, pairing is Relay alone.
-    const pairingRelayOnly = !experiments.directConnection;
-    const pairingMethod = pairingRelayOnly ? "relay" : pairingMethodPicked;
     const projectsVisibilityStore = props.projectsVisibility ?? projectsVisibilityStoreNoop;
     const projectsVisibility = useSyncExternalStore(
         projectsVisibilityStore.subscribe,
@@ -775,7 +773,6 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                   pairingOptions: appMobilePairingOptions({
                       layout: "settings",
                       method: pairingMethod,
-                      relayOnly: pairingRelayOnly,
                       onMethodSelect: pairingMethodSelect,
                       relay:
                           happyIntegration.setup.kind === "link"
@@ -1024,7 +1021,6 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                               pairingOptions: appMobilePairingOptions({
                                   layout: "dialog",
                                   method: pairingMethod,
-                                  relayOnly: pairingRelayOnly,
                                   onMethodSelect: pairingMethodSelect,
                                   relay: appMobileRelayFromIntegration(happyIntegration),
                                   relayStarting: happyIntegration.pairingStarting,
@@ -1068,7 +1064,11 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                 // Mounting this is what reads and follows the linked computers,
                 // so both last only while the category is the one on screen.
                 <AppDevicesSettings
+                    devices={host?.session?.devices?.() ?? happyAgentDevicesStoreNoop}
                     mesh={host?.session?.mesh?.() ?? happyAgentMeshStoreNoop}
+                    {...(host?.session?.mobileConnector
+                        ? { mobileConnector: host.session.mobileConnector() }
+                        : {})}
                     {...(host?.session?.meshTransfers
                         ? { transfers: host.session.meshTransfers() }
                         : {})}

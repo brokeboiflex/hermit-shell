@@ -9,8 +9,7 @@ import { gymElectronVideoRecord } from "./launch.js";
  * this computer's default, Direct on macOS and Relay elsewhere. Choosing the
  * other method swaps its code in the same place, nothing is kept when the page
  * opens again, and "Use Relay" under the direct code goes to Relay. The Direct
- * connection section is on Mobile Access either way. Direct is offered only
- * with its experiment on, so the run turns it on first.
+ * connection section is on Mobile Access either way.
  */
 
 const ROWS = '[data-happy-desktop-ui="sidebar-item"]';
@@ -102,10 +101,6 @@ export async function mobilePairingMethodRun(
             timeout: 30_000,
         });
 
-        await categoryOpen(page, "experimental");
-        const directSwitch = page.getByRole("switch", { name: "Direct phone connection" });
-        if ((await directSwitch.getAttribute("aria-checked")) !== "true")
-            await directSwitch.click();
         await categoryOpen(page, "mobile-access");
         const section = await directSection(page);
         await pairingOpen(page);
