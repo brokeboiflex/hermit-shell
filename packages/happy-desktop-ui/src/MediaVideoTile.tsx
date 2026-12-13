@@ -1,12 +1,17 @@
+import { ExpandIcon, PauseIcon, PlayIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import {
+    useId,
     useRef,
     useState,
     type CSSProperties,
     type KeyboardEvent as ReactKeyboardEvent,
-    type PointerEvent as ReactPointerEvent,
 } from "react";
+import { AspectRatio } from "./components/ui/aspect-ratio";
+import { Button } from "./components/ui/button";
+import { Item } from "./components/ui/item";
+import { Slider } from "./components/ui/slider";
+import { cn } from "./lib/utils";
 import { mediaVideoFrameRecord } from "./mediaVideoFrames";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 
 export type MediaVideoTileProps = {
     className?: string;
@@ -92,7 +97,7 @@ function timeFormat(seconds: number): string {
  * clock's seconds.
  */
 export function MediaVideoTile(props: MediaVideoTileProps) {
-    const root = useRef<HTMLSpanElement>(null);
+    const root = useRef<HTMLDivElement>(null);
     const video = useRef<HTMLVideoElement>(null);
     const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
     const moved = useRef(0);
@@ -111,7 +116,9 @@ export function MediaVideoTile(props: MediaVideoTileProps) {
     const known = Number.isFinite(playback.duration) && playback.duration > 0;
 
     const progressFills = () =>
-        root.current?.querySelectorAll<HTMLElement>(".happy-media-video-tile__played") ?? [];
+        root.current?.querySelectorAll<HTMLElement>(
+            '[data-happy-desktop-ui="media-video-tile-played"]',
+        ) ?? [];
     /* The exact fraction, painted once, with any glide let go. */
     const progressPaint = (element: HTMLVideoElement) => {
         const duration = element.duration;
@@ -176,32 +183,49 @@ export function MediaVideoTile(props: MediaVideoTileProps) {
         progressPaint(element);
         if (playback.phase === "idle") update({ phase: "paused" });
     };
-    const seekPointer = (event: ReactPointerEvent<HTMLSpanElement>) => {
-        const rect = event.currentTarget.getBoundingClientRect();
-        if (rect.width <= 0) return;
-        seekTo(((event.clientX - rect.left) / rect.width) * playback.duration);
-    };
-    const seekKey = (event: ReactKeyboardEvent<HTMLSpanElement>) => {
-        const time = video.current?.currentTime ?? 0;
-        const target =
-            event.key === "ArrowLeft" || event.key === "ArrowDown"
-                ? time - SEEK_STEP
-                : event.key === "ArrowRight" || event.key === "ArrowUp"
-                  ? time + SEEK_STEP
-                  : event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? playback.duration
-                      : undefined;
-        if (target === undefined) return;
+    /* The slider's own step is a second; the arrows move the recording's
+       usual five. */
+    const seekKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (!known || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+        const back = event.key === "ArrowLeft" || event.key === "ArrowDown";
+        const ahead = event.key === "ArrowRight" || event.key === "ArrowUp";
+        if (!back && !ahead) return;
         event.preventDefault();
-        seekTo(target);
+        event.stopPropagation();
+        seekTo((video.current?.currentTime ?? 0) + (back ? -SEEK_STEP : SEEK_STEP));
     };
 
     const playing = playback.phase === "playing";
-    return (
-        <span
-            className={["happy-media-video-tile", props.className].filter(Boolean).join(" ")}
+    const timelineLabel = useId();
+    /* What shows when. Not playing (before the first play, paused, ended): the
+       play mark and the timeline always, so the tile reads as a recording and
+       its length and position are in view; the pointer adds the corners.
+       Playing: everything while the pointer moves over it, resting after a
+       moment of stillness; otherwise only the thin line. Keyboard focus inside
+       brings everything, so a control is never operated unseen. Hidden
+       controls take no clicks. */
+    const wake =
+        "group-[:hover:not([data-resting])]/tile:opacity-100 group-has-[:focus-visible]/tile:opacity-100";
+    const wakePointer =
+        "group-[:hover:not([data-resting])]/tile:pointer-events-auto group-has-[:focus-visible]/tile:pointer-events-auto";
+    const fade = "transition-opacity duration-150 motion-reduce:transition-none";
+    const tileRatio =
+        props.width !== undefined && props.height !== undefined && props.height > 0
+            ? props.width / props.height
+            : undefined;
+    const tileBody = (
+        <div
+            className={cn(
+                // Every part inside is an overlay of this one box, so the box is
+                // exactly the one the layout reserved and nothing in it moves as
+                // the chrome comes and goes. Both axes are a container: a short,
+                // wide recording keeps fewer controls.
+                "group/tile relative box-border flex flex-none overflow-hidden rounded-md bg-muted @container-size data-resting:cursor-none",
+                // The hairline is drawn over the picture, not around it, exactly
+                // as a picture's.
+                "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border after:content-['']",
+                tileRatio === undefined ? props.className : cn("size-full", props.className),
+            )}
             data-happy-desktop-ui="media-video-tile"
             data-playback={playback.phase}
             data-testid={props["data-testid"]}
@@ -209,16 +233,12 @@ export function MediaVideoTile(props: MediaVideoTileProps) {
                 if (playing) chromeWake();
             }}
             ref={root}
-            style={
-                props.width === undefined || props.height === undefined
-                    ? props.style
-                    : { ...props.style, width: `${props.width}px`, height: `${props.height}px` }
-            }
+            style={tileRatio === undefined ? props.style : undefined}
         >
             {/* eslint-disable-next-line jsx-a11y/media-has-caption -- a presented file has no caption track to offer */}
             <video
                 aria-label={props.name}
-                className="happy-media-video-tile__video"
+                className="absolute inset-0 block size-full bg-transparent object-contain"
                 data-happy-desktop-ui="media-video-tile-video"
                 // A different recording is a different element: a new address
                 // on the same one would leave the old transfer running.
@@ -274,106 +294,172 @@ export function MediaVideoTile(props: MediaVideoTileProps) {
                 src={props.url}
             />
             {/* The frame is the play button: a click anywhere on the recording
-                is the oldest control in the medium. */}
-            <button
+                is the oldest control in the medium. It is an empty stock Item
+                pressed as a button (the Item docs' render pattern) laid over
+                the recording, which is the whole of its look; the Item gives
+                it the stock focus ring. */}
+            <Item
                 aria-label={playing ? `Pause ${props.name}` : `Play ${props.name}`}
-                className="happy-media-video-tile__surface"
+                className="absolute inset-0"
                 data-happy-desktop-ui="media-video-tile-surface"
                 onClick={toggle}
-                type="button"
+                render={<button type="button" />}
             />
+            {/* The thin line a playing recording keeps along its bottom edge
+                while the chrome is away. The tile's corners clip it into their
+                curve. The fill is scaled from the left by the painted fraction:
+                a transform, so a frame of progress is a compositor change. */}
+            {playing ? (
+                <span
+                    aria-hidden="true"
+                    className={cn(
+                        "pointer-events-none absolute inset-x-0 bottom-0 flex h-[3px] bg-muted/50",
+                        fade,
+                        "group-[:hover:not([data-resting])]/tile:opacity-0 group-has-[:focus-visible]/tile:opacity-0",
+                    )}
+                    data-happy-desktop-ui="media-video-tile-line"
+                >
+                    <span
+                        className="absolute inset-0 origin-left bg-primary [transform:scaleX(var(--happy-media-video-tile-progress,0))]"
+                        data-happy-desktop-ui="media-video-tile-played"
+                    />
+                </span>
+            ) : null}
+            {/* The controls' layer: a column of the corner row, the centre and
+                the timeline, inset 8px. The corner row and the timeline are both
+                28px, so the centre mark sits on the frame's true middle. The
+                layer lets every click through to the surface; only a control
+                takes one. */}
             <span
-                className="happy-media-video-tile__line"
-                data-happy-desktop-ui="media-video-tile-line"
-                aria-hidden="true"
-            >
-                <span className="happy-media-video-tile__played" />
-            </span>
-            <span
-                className="happy-media-video-tile__chrome"
+                className="pointer-events-none absolute inset-0 box-border flex flex-col gap-2 p-2"
                 data-happy-desktop-ui="media-video-tile-chrome"
             >
-                <span className="happy-media-video-tile__corners">
-                    <span className="happy-media-video-tile__corner">
+                {/* Too short for the corners above the timeline: expand and mute
+                    go, and remain in the full viewer. */}
+                <span
+                    className={cn(
+                        "flex h-7 flex-none items-center justify-between opacity-0 [@container(max-height:79px)]:hidden",
+                        fade,
+                        wake,
+                        wakePointer,
+                    )}
+                >
+                    <span className="flex gap-2">
                         {props.onOpen ? (
-                            <button
+                            <Button
                                 aria-label={`Open ${props.name}`}
-                                className="happy-media-video-tile__control"
                                 data-happy-desktop-ui="media-video-tile-open"
                                 onClick={() => {
                                     video.current?.pause();
                                     props.onOpen?.();
                                 }}
-                                type="button"
+                                size="icon-sm"
+                                variant="secondary"
                             >
-                                <Ionicon name="expand-outline" size={14} />
-                            </button>
+                                <ExpandIcon />
+                            </Button>
                         ) : null}
                     </span>
-                    <span className="happy-media-video-tile__corner">
-                        <button
+                    <span className="flex gap-2">
+                        <Button
                             aria-label={playback.muted ? "Unmute" : "Mute"}
                             aria-pressed={playback.muted}
-                            className="happy-media-video-tile__control"
                             data-happy-desktop-ui="media-video-tile-mute"
                             onClick={() => {
                                 const element = video.current;
                                 if (element) element.muted = !element.muted;
                             }}
-                            type="button"
+                            size="icon-sm"
+                            variant="secondary"
                         >
-                            <Ionicon
-                                name={playback.muted ? "volume-mute" : "volume-high"}
-                                size={14}
-                            />
-                        </button>
+                            {playback.muted ? <VolumeXIcon /> : <Volume2Icon />}
+                        </Button>
                     </span>
                 </span>
-                <span className="happy-media-video-tile__middle">
+                {/* Too short for the play mark between the corners and the
+                    timeline: the timeline stays, and a click on the frame still
+                    plays. The mark itself only says what a click will do. */}
+                <span className="flex min-h-0 flex-1 basis-0 items-center justify-center [@container(max-height:135px)]:hidden">
                     <span
                         aria-hidden="true"
-                        className="happy-media-video-tile__center"
+                        className={cn("flex", fade, playing ? cn("opacity-0", wake) : undefined)}
                         data-happy-desktop-ui="media-video-tile-center"
                     >
-                        <Ionicon name={playing ? "pause" : "play"} size={20} />
+                        <Button size="icon-lg" tabIndex={-1} variant="secondary">
+                            {playing ? <PauseIcon /> : <PlayIcon />}
+                        </Button>
                     </span>
                 </span>
                 <span
-                    className="happy-media-video-tile__bar"
+                    className={cn(
+                        "flex h-7 flex-none items-center gap-2 rounded-full bg-background/80 px-3 text-foreground backdrop-blur-md",
+                        fade,
+                        playing ? cn("opacity-0", wake, wakePointer) : "pointer-events-auto",
+                    )}
                     data-happy-desktop-ui="media-video-tile-bar"
                 >
-                    <span aria-hidden="true" className="happy-media-video-tile__time">
+                    {/* Tabular digits, so the readout never shuffles its own
+                        width; a tile this narrow keeps the timeline and lets the
+                        readouts go. */}
+                    <span
+                        aria-hidden="true"
+                        className="flex-none font-mono text-[11px] font-medium tabular-nums @max-[160px]:hidden"
+                    >
                         {timeFormat(playback.second)}
                     </span>
-                    <span
-                        aria-label={`Position in ${props.name}`}
-                        aria-valuemax={known ? Math.floor(playback.duration) : 0}
-                        aria-valuemin={0}
-                        aria-valuenow={playback.second}
-                        aria-valuetext={`${timeFormat(playback.second)} of ${timeFormat(playback.duration)}`}
-                        className="happy-media-video-tile__timeline"
+                    <div
+                        className="flex min-w-0 flex-1 basis-0 items-center"
                         data-happy-desktop-ui="media-video-tile-timeline"
-                        onKeyDown={seekKey}
-                        onPointerDown={(event) => {
-                            event.currentTarget.setPointerCapture(event.pointerId);
-                            seekPointer(event);
-                        }}
-                        onPointerMove={(event) => {
-                            if (event.currentTarget.hasPointerCapture(event.pointerId))
-                                seekPointer(event);
-                        }}
-                        role="slider"
-                        tabIndex={0}
                     >
-                        <span className="happy-media-video-tile__track">
-                            <span className="happy-media-video-tile__played" />
+                        <span className="sr-only" id={timelineLabel}>
+                            Position in {props.name}
                         </span>
-                    </span>
-                    <span aria-hidden="true" className="happy-media-video-tile__time">
+                        <Slider
+                            aria-labelledby={timelineLabel}
+                            disabled={!known}
+                            format={{
+                                style: "unit",
+                                unit: "second",
+                                unitDisplay: "long",
+                                maximumFractionDigits: 0,
+                            }}
+                            largeStep={SEEK_STEP}
+                            max={known ? playback.duration : 1}
+                            min={0}
+                            onKeyDownCapture={seekKey}
+                            onValueChange={(value) =>
+                                seekTo(Array.isArray(value) ? (value[0] ?? 0) : value)
+                            }
+                            step={1}
+                            value={[known ? Math.min(playback.second, playback.duration) : 0]}
+                        />
+                    </div>
+                    <span
+                        aria-hidden="true"
+                        className="flex-none font-mono text-[11px] font-medium tabular-nums @max-[160px]:hidden"
+                    >
                         {known ? `-${timeFormat(playback.duration - playback.second)}` : "--:--"}
                     </span>
                 </span>
             </span>
-        </span>
+        </div>
     );
+    if (tileRatio !== undefined)
+        return (
+            <AspectRatio
+                className="flex-none"
+                ratio={tileRatio}
+                style={
+                    {
+                        ...props.style,
+                        "--ratio": tileRatio,
+                        width: `${props.width}px`,
+                        height: `${props.height}px`,
+                    } as CSSProperties
+                }
+            >
+                {tileBody}
+            </AspectRatio>
+        );
+    return tileBody;
 }

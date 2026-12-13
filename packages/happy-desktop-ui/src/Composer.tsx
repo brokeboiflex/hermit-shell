@@ -5,6 +5,7 @@ import {
     useState,
     type ChangeEvent,
     type ClipboardEvent as ReactClipboardEvent,
+    type ComponentProps,
     type CSSProperties,
     type DragEvent as ReactDragEvent,
     type FormEvent,
@@ -12,11 +13,41 @@ import {
     type MouseEvent as ReactMouseEvent,
     type ReactNode,
 } from "react";
+import {
+    ArrowUpIcon,
+    AtSignIcon,
+    PaperclipIcon,
+    PlusIcon,
+    SmileIcon,
+    SquareIcon,
+    XIcon,
+} from "lucide-react";
 import { AudienceToggle, type AudienceValue } from "./AudienceToggle";
-import { CommandPicker, type CommandPickerItem } from "./CommandPicker";
+import type { CommandPickerItem } from "./CommandPicker";
 import { Avatar, type ToneName } from "./Avatar";
-import { Badge } from "./Badge";
-import { Button } from "./Button";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import {
+    Combobox,
+    ComboboxChipsInput,
+    ComboboxCollection,
+    ComboboxContent,
+    ComboboxEmpty,
+    ComboboxGroup,
+    ComboboxItem,
+    ComboboxLabel,
+    ComboboxList,
+    useComboboxAnchor,
+} from "./components/ui/combobox";
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupButton,
+    InputGroupText,
+    InputGroupTextarea,
+} from "./components/ui/input-group";
+import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
+import { Spinner } from "./components/ui/spinner";
 import {
     ComposerAttachmentPreviews,
     type ComposerAttachmentPreview,
@@ -58,18 +89,24 @@ const kindIcons: Record<ContextKind, IconName> = {
     file: "doc",
     run: "play",
 };
-/** Attached-context row for the composer: 24px chips with kind icons. */
+/**
+ * Attached context for the composer: one stock Badge per item, with its kind
+ * glyph leading as badge-example's "Icon Left" marks it, and a ghost icon
+ * Button beside it that removes it.
+ */
 export function ContextChips(props: ContextChipsProps) {
     return (
         <div
-            className={["happy-context-chips", props.className].filter(Boolean).join(" ")}
+            className={["flex flex-wrap items-center gap-1.5", props.className]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="context-chips"
             data-testid={props["data-testid"]}
             style={props.style}
         >
             {props.label ? (
                 <span
-                    className="happy-context-chips__label"
+                    className="text-xs font-medium text-muted-foreground"
                     data-happy-desktop-ui="context-chips-label"
                 >
                     {props.label}
@@ -77,41 +114,33 @@ export function ContextChips(props: ContextChipsProps) {
             ) : null}
             {props.items.map((item) => (
                 <span
-                    className="happy-context-chips__chip"
-                    key={item.id}
-                    data-kind={item.kind}
+                    className="inline-flex items-center"
                     data-happy-desktop-ui="context-chips-chip"
+                    data-kind={item.kind}
+                    key={item.id}
                 >
-                    <span
-                        className="happy-context-chips__icon"
-                        data-happy-desktop-ui="context-chips-icon"
-                    >
-                        <Icon name={kindIcons[item.kind]} size={12} />
-                    </span>
-                    <span
-                        className="happy-context-chips__text"
-                        data-happy-desktop-ui="context-chips-text"
-                    >
-                        {item.label}
-                    </span>
-                    {item.detail ? (
-                        <span
-                            className="happy-context-chips__detail"
-                            data-happy-desktop-ui="context-chips-detail"
-                        >
-                            {item.detail}
-                        </span>
-                    ) : null}
+                    <Badge variant="secondary">
+                        <Icon data-icon="inline-start" name={kindIcons[item.kind]} />
+                        <span data-happy-desktop-ui="context-chips-text">{item.label}</span>
+                        {item.detail ? (
+                            <span
+                                className="text-muted-foreground"
+                                data-happy-desktop-ui="context-chips-detail"
+                            >
+                                {item.detail}
+                            </span>
+                        ) : null}
+                    </Badge>
                     {!props.readOnly && props.onRemove ? (
-                        <button
+                        <Button
                             aria-label={`Remove ${item.label}`}
-                            className="happy-context-chips__remove"
                             data-happy-desktop-ui="context-chips-remove"
                             onClick={() => props.onRemove?.(item.id)}
-                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
                         >
-                            <Icon name="close" size={12} />
-                        </button>
+                            <XIcon />
+                        </Button>
                     ) : null}
                 </span>
             ))}
@@ -139,8 +168,8 @@ export type Mentionable = {
     tone?: ToneName;
 };
 export type MentionPickerProps = {
-    /** Optional controlled highlight; defaults to the first filtered mention. */
-    activeId?: string;
+    /** The pointer or the arrow keys moved the highlight onto another row. */
+    onActiveChange?: (id: string) => void;
     className?: string;
     "data-testid"?: string;
     /** Visible heading for the picker (default "Mentions"). */
@@ -152,40 +181,26 @@ export type MentionPickerProps = {
     query: string;
     style?: CSSProperties;
 };
-function filterMentions(mentions: Mentionable[], query: string) {
-    const needle = query.trim().toLowerCase();
-    return needle
-        ? mentions.filter((mention) => mention.name.toLowerCase().includes(needle))
-        : mentions;
-}
-/**
- * Raised popover listing the mention candidates it is given. It spans the
- * composer it belongs to and wears the command picker's geometry — quiet
- * section headings over one-line 32px rows — so `@` and `/` are one surface.
- */
-export function MentionPicker(props: MentionPickerProps) {
-    const candidates = () => props.mentions ?? [];
-    const activeId = () => props.activeId ?? candidates()[0]?.id;
-    const row = (mention: Mentionable) => (
-        <button
-            aria-selected={mention.id === activeId() ? "true" : "false"}
-            key={mention.id}
-            className="happy-mention-picker__row"
-            data-active={mention.id === activeId() ? "" : undefined}
-            data-happy-desktop-ui="mention-picker-row"
-            data-mention-id={mention.id}
-            onClick={() => props.onSelect(mention)}
-            role="option"
-            type="button"
-        >
+
+/** One row of the `/` or `@` picker; the combobox's items are these. */
+type PickerItem =
+    | { readonly kind: "command"; readonly id: string; readonly command: CommandPickerItem }
+    | { readonly kind: "mention"; readonly id: string; readonly mention: Mentionable };
+
+/** The picker's one titled group, in the shape the combobox docs group items. */
+type PickerGroup = { readonly value: string; readonly items: readonly PickerItem[] };
+
+const pickerItemLabel = (item: PickerItem) =>
+    item.kind === "command" ? item.command.slash : item.mention.name;
+const pickerItemSame = (a: PickerItem, b: PickerItem) => a.kind === b.kind && a.id === b.id;
+
+/** A mention candidate's row: its glyph or Avatar, its name, and what it is in muted ink. */
+function MentionRow(props: { readonly mention: Mentionable }) {
+    const mention = props.mention;
+    return (
+        <>
             {mention.icon ? (
-                <span
-                    aria-hidden="true"
-                    className="happy-mention-picker__icon"
-                    data-happy-desktop-ui="mention-picker-icon"
-                >
-                    <Icon name={mention.icon} size={16} />
-                </span>
+                <Icon name={mention.icon} />
             ) : (
                 <Avatar
                     imageUrl={mention.imageUrl}
@@ -195,61 +210,134 @@ export function MentionPicker(props: MentionPickerProps) {
                     type={mention.person ? "human" : "agent"}
                 />
             )}
-            <span
-                className="happy-mention-picker__meta"
-                data-happy-desktop-ui="mention-picker-meta"
-            >
-                <span
-                    className="happy-mention-picker__name"
-                    data-happy-desktop-ui="mention-picker-name"
-                >
-                    {mention.name}
-                </span>
-                {mention.description ? (
-                    <span
-                        className="happy-mention-picker__description"
-                        data-happy-desktop-ui="mention-picker-description"
-                    >
-                        {mention.description}
-                    </span>
-                ) : null}
+            <span className="truncate" data-happy-desktop-ui="mention-picker-name">
+                {mention.name}
             </span>
-            {mention.status
-                ? ((status) => (
-                      <Badge
-                          className="happy-mention-picker__status"
-                          label={status}
-                          variant={status === "ready" ? "success" : "warning"}
-                      />
-                  ))(mention.status)
-                : null}
-        </button>
+            {mention.description ? (
+                <span
+                    className="min-w-0 flex-1 truncate text-muted-foreground"
+                    data-happy-desktop-ui="mention-picker-description"
+                >
+                    {mention.description}
+                </span>
+            ) : null}
+            {mention.status ? (
+                <Badge className="ml-auto" variant="outline">
+                    {mention.status === "working" ? <Spinner data-icon="inline-start" /> : null}
+                    {mention.status}
+                </Badge>
+            ) : null}
+        </>
     );
+}
+
+/** A slash command's row: its glyph, the command, and what it does in muted ink. */
+function CommandRow(props: { readonly command: CommandPickerItem }) {
+    return (
+        <>
+            <Icon name={props.command.icon} />
+            <span
+                className="shrink-0 whitespace-nowrap"
+                data-happy-desktop-ui="command-picker-slash"
+            >
+                {props.command.slash}
+            </span>
+            <span
+                className="min-w-0 flex-1 truncate text-muted-foreground"
+                data-happy-desktop-ui="command-picker-description"
+            >
+                {props.command.description}
+            </span>
+        </>
+    );
+}
+
+/** The picker's list: one ComboboxGroup under its ComboboxLabel, as the combobox docs group items. */
+function PickerList() {
+    return (
+        <ComboboxList>
+            {(group: PickerGroup) => (
+                <ComboboxGroup items={[...group.items]} key={group.value}>
+                    <ComboboxLabel>{group.value}</ComboboxLabel>
+                    <ComboboxCollection>
+                        {(item: PickerItem) => (
+                            <ComboboxItem
+                                data-command-id={item.kind === "command" ? item.id : undefined}
+                                data-happy-desktop-ui={
+                                    item.kind === "command"
+                                        ? "command-picker-row"
+                                        : "mention-picker-row"
+                                }
+                                data-mention-id={item.kind === "mention" ? item.id : undefined}
+                                key={`${item.kind}:${item.id}`}
+                                value={item}
+                            >
+                                {item.kind === "command" ? (
+                                    <CommandRow command={item.command} />
+                                ) : (
+                                    <MentionRow mention={item.mention} />
+                                )}
+                            </ComboboxItem>
+                        )}
+                    </ComboboxCollection>
+                </ComboboxGroup>
+            )}
+        </ComboboxList>
+    );
+}
+
+function filterMentions(mentions: Mentionable[], query: string) {
+    const needle = query.trim().toLowerCase();
+    return needle
+        ? mentions.filter((mention) => mention.name.toLowerCase().includes(needle))
+        : mentions;
+}
+
+const mentionItems = (mentions: readonly Mentionable[]): PickerItem[] =>
+    mentions.map((mention) => ({ kind: "mention", id: mention.id, mention }));
+
+/**
+ * The mention candidates it is given, standalone: the stock Combobox list the
+ * composer's `@` picker shows, rendered inline (Base UI's `inline` combobox)
+ * so it can stand on a page by itself. The composer itself does not use it;
+ * it hangs the same rows from its draft in a ComboboxContent.
+ *
+ * Props only — the owner filters and commits.
+ */
+export function MentionPicker(props: MentionPickerProps) {
+    const candidates = props.mentions ?? [];
+    const label = props.label ?? "Mentions";
+    const groups: PickerGroup[] =
+        candidates.length === 0 ? [] : [{ value: label, items: mentionItems(candidates) }];
     return (
         <div
-            aria-label={props.label ?? "Mentions"}
-            className={["happy-mention-picker", props.className].filter(Boolean).join(" ")}
+            aria-label={label}
+            className={props.className}
             data-happy-desktop-ui="mention-picker"
             data-testid={props["data-testid"]}
-            role="listbox"
             style={props.style}
         >
-            <div
-                className="happy-mention-picker__header"
-                data-happy-desktop-ui="mention-picker-header"
+            <Combobox<PickerItem>
+                autoHighlight
+                filter={null}
+                inline
+                isItemEqualToValue={pickerItemSame}
+                itemToStringLabel={pickerItemLabel}
+                items={groups}
+                onItemHighlighted={(item) => {
+                    if (item) props.onActiveChange?.(item.id);
+                }}
+                onValueChange={(item) => {
+                    if (item?.kind === "mention") props.onSelect(item.mention);
+                }}
+                open
+                value={null}
             >
-                {props.label ?? "Mentions"}
-            </div>
-            {candidates().length > 0 ? (
-                candidates().map(row)
-            ) : (
-                <div
-                    className="happy-mention-picker__empty"
-                    data-happy-desktop-ui="mention-picker-empty"
-                >
+                <ComboboxEmpty data-happy-desktop-ui="mention-picker-empty">
                     No mentions match “{props.query}”
-                </div>
-            )}
+                </ComboboxEmpty>
+                {candidates.length > 0 ? <PickerList /> : null}
+            </Combobox>
         </div>
     );
 }
@@ -259,7 +347,7 @@ export type ComposerProps = {
     attachmentAccept?: string;
     /** Allows more than one file in the native picker. */
     attachmentMultiple?: boolean;
-    /** Draft files rendered as compact square previews above the text. */
+    /** Draft files rendered as compact previews above the text. */
     attachmentPreviews?: readonly ComposerAttachmentPreview[];
     /**
      * Current message destination. Supplying it (with `onAudienceChange`)
@@ -277,11 +365,11 @@ export type ComposerProps = {
     contextItems?: ContextItem[];
     /**
      * Slash commands offered for the current draft, already filtered by the
-     * owner. Supplying them (with `onCommandSelect`) renders the command
-     * popover and gives the arrow keys, Enter, and Tab to it.
+     * owner. Supplying them (with `onCommandSelect`) opens the command list
+     * and gives the arrow keys, Enter, and Tab to it.
      */
     commands?: readonly CommandPickerItem[];
-    /** Chooses a command from the popover; the owner may invoke it or expand it in the draft. */
+    /** Chooses a command from the list; the owner may invoke it or expand it in the draft. */
     onCommandSelect?: (id: string) => void;
     "data-testid"?: string;
     disabled?: boolean;
@@ -387,8 +475,6 @@ export type ComposerProps = {
     style?: CSSProperties;
     value: string;
 };
-const LINE_HEIGHT = 22;
-const MIN_LINES = 1;
 
 /** A draft with no mentions in it. */
 const NO_TAGS: ComposerDraft["tags"] = [];
@@ -411,46 +497,17 @@ const RECALLING_INPUT = new Set([
 ]);
 
 /**
- * How far an edge fade may reach into the draft. It is a ceiling, never a fixed
- * band: a fade is only ever as tall as the line fragment the scrollport is
- * already cutting, so a line that is entirely visible — with its selection and
- * its caret — is never painted over.
- */
-const MAX_FADE = 10;
-
-/**
- * The half-leading between a line box's edge and its glyphs: (22 - 16) / 2 for
- * the draft's 16px text on 22px lines. A cut no deeper than this takes leading
- * only — no glyph is sliced — so it needs no fade. Browsers park the draft
- * exactly there: scrolling the caret into view reveals the caret's own box, not
- * the leading below it, leaving the line a couple of pixels short of aligned.
- * Without this the caret's own line, fully legible, was fed to the bottom fade.
- */
-const LINE_LEADING = 3;
-
-/**
- * The fade for one cut line, from how much of it the scrollport hides. It never
- * exceeds the hidden part — softening a cut is proportional to the cut, so a
- * line missing 2px is not covered by a 10px band — nor the visible fragment, so
- * a whole line, its selection, and its caret are never painted over.
- */
-function cutLineFade(hidden: number) {
-    if (hidden <= LINE_LEADING) return 0;
-    return Math.min(LINE_HEIGHT - hidden, hidden, MAX_FADE);
-}
-
-/**
- * Points inside the card that already belong to something: a control, a link,
- * an editable area, an attachment chip whose name stays selectable, or a
- * popover that owns its own pointer and keyboard interaction. Everything else
- * in the card is the draft's own dead space.
+ * Points inside the input group that already belong to something: a control, a
+ * link, an editable area, an attachment whose name stays selectable, or a
+ * popup that owns its own pointer and keyboard interaction. Everything else in
+ * the group is the draft's own dead space.
  */
 const SURFACE_CLAIMED_TARGETS =
-    '[data-happy-desktop-ui="composer-popover"], [data-happy-desktop-ui="composer-emoji-popover"], [data-happy-desktop-ui="composer-stop-popover"], [data-happy-desktop-ui="context-chips-chip"], button, input, textarea, select, a, [contenteditable], [tabindex], [role="button"], [role="combobox"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"]';
+    '[data-happy-desktop-ui="composer-popover"], [data-happy-desktop-ui="composer-emoji-popover"], [data-happy-desktop-ui="composer-stop-popover"], [data-happy-desktop-ui="context-chips-chip"], [data-happy-desktop-ui="composer-attachment"], button, input, textarea, select, a, [contenteditable], [tabindex], [role="button"], [role="combobox"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"]';
 
 /**
- * Below the card the composer stops being one input surface. The footer row
- * carries the session's own controls and agent-authored status text, which
+ * Below the input group the composer stops being one input surface. The footer
+ * row carries the session's own controls and agent-authored status text, which
  * stays selectable and never hands the caret to the draft.
  */
 const FOOTER_TARGETS =
@@ -467,11 +524,6 @@ function dragCarriesFiles(transfer: DataTransfer | null): boolean {
     return transfer !== null && Array.from(transfer.types).includes("Files");
 }
 
-/**
- * Message composer: focus-within surface card with a one-line resting textarea
- * that grows through eight lines, context chips, capability-driven file/mention/emoji actions,
- * a primary send control, and keyboard-accessible picker popovers.
- */
 /** How many frames `composerTypingFocusAtEnd` waits for the draft to arrive. */
 const DRAFT_ARRIVAL_FRAMES = 60;
 
@@ -498,10 +550,29 @@ export function composerTypingFocusAtEnd(tail: string): void {
     settle();
 }
 
+/** The handlers the stock Combobox input merges with its own, typed for the textarea it renders. */
+type DraftInputProps = Partial<ComponentProps<typeof ComboboxChipsInput>>;
+
+/**
+ * Message composer: shadcn's input-group-demo prompt box. A stock InputGroup
+ * holds the draft — an InputGroupTextarea that grows with its text up to eight
+ * lines and then scrolls — the attachments above it in a block-start addon,
+ * and the action row below it in a block-end addon: attach, mention and emoji
+ * InputGroupButtons, the owner's model control, and the round send (or stop)
+ * button.
+ *
+ * The `/` command and `@` mention pickers are shadcn's Combobox: the draft is
+ * the combobox's input (Base UI's Combobox.Input rendering the stock
+ * InputGroupTextarea, as the stock ComboboxInput renders its InputGroupInput)
+ * and ComboboxContent hangs above the InputGroup, as wide as it. The combobox
+ * owns the highlight and the arrow keys, Enter and pointer choice while a list
+ * is open; every other key stays the draft's.
+ */
 export function Composer(props: ComposerProps) {
     const composerEl = useRef<HTMLDivElement>(null);
+    const pickerEl = useRef<HTMLDivElement>(null);
+    const anchor = useComboboxAnchor();
     const fileInputEl = useRef<HTMLInputElement>(null);
-    const inputEl = useRef<HTMLDivElement>(null);
     const textareaEl = useRef<HTMLTextAreaElement>(null);
     const textareaAttach = useCallback((element: HTMLTextAreaElement | null) => {
         textareaEl.current = element;
@@ -544,14 +615,8 @@ export function Composer(props: ComposerProps) {
     const wasBusy = useRef(Boolean(props.disabled || props.pending));
     const [mentionStart, setMentionStart] = useState<number | null>(null);
     const [typedMentionQuery, setTypedMentionQuery] = useState("");
-    const [activeIndex, setActiveIndex] = useState(0);
-    /*
-     * Which command Enter would run. It is an index rather than an id because
-     * the offered list narrows as the draft is typed; the index is clamped into
-     * the current list on every read, so a shrinking list moves the highlight
-     * instead of losing it.
-     */
-    const [commandIndex, setCommandIndex] = useState(0);
+    /* The row the combobox has highlighted, which Tab takes as Enter does. */
+    const highlighted = useRef<PickerItem | undefined>(undefined);
     const [emojiOpen, setEmojiOpen] = useState(false);
     const [emojiQuery, setEmojiQuery] = useState("");
     /* Whether Stop has asked to stop the subagents and is waiting for an answer. */
@@ -609,22 +674,30 @@ export function Composer(props: ComposerProps) {
             ? filterMentions(mentions(), typedMentionQuery)
             : mentions();
     const mentionOpen = () => !busy && mentionStart !== null && mentions().length > 0;
-    const activeMention = () => {
-        const list = filtered();
-        if (list.length === 0) return undefined;
-        return list[Math.min(activeIndex, list.length - 1)];
-    };
     const commands = () => props.commands ?? [];
     const commandOpen = () => !busy && commands().length > 0 && props.onCommandSelect !== undefined;
-    const activeCommand = () => {
-        const list = commands();
-        if (list.length === 0) return undefined;
-        return list[Math.min(commandIndex, list.length - 1)];
-    };
+    const pickerOpen = commandOpen() || mentionOpen();
     const selectCommand = (id: string) => {
-        setCommandIndex(0);
         props.onCommandSelect?.(id);
         textareaEl.current?.focus();
+    };
+    const pickerGroups = (): PickerGroup[] => {
+        if (commandOpen())
+            return [
+                {
+                    value: "Commands",
+                    items: commands().map((command) => ({
+                        kind: "command",
+                        id: command.id,
+                        command,
+                    })),
+                },
+            ];
+        if (!mentionOpen()) return [];
+        const list = filtered();
+        return list.length === 0
+            ? []
+            : [{ value: props.mentionPickerLabel ?? "Mentions", items: mentionItems(list) }];
     };
     const canSend = () =>
         !busy &&
@@ -678,39 +751,9 @@ export function Composer(props: ComposerProps) {
         if (!props.audience) return;
         props.onAudienceChange?.(props.audience === "agents" ? "people" : "agents");
     };
-    /*
-     * Sizes the two edge fades from the scrolled draft itself. Every line box is
-     * exactly LINE_HEIGHT tall, so what the scrollport cuts at each end is the
-     * remainder of the offset: none of it at a line-aligned position — which is
-     * where the draft rests after typing or an arrow key, and where both fades
-     * collapse to nothing — and up to a line elsewhere. cutLineFade turns that
-     * cut into a band, so a badly cut line is softened rather than erased and a
-     * barely cut one is left alone, which is what keeps whole lines, selections,
-     * and the caret out of the fades entirely.
-     *
-     * The measurement is written straight to the wrapper because only the
-     * committed textarea knows where its own viewport sits, and a scroll gesture
-     * must not re-render the composer on every frame to say so.
-     */
-    const draftFadeSync = (el: HTMLElement) => {
-        const wrapper = inputEl.current;
-        if (!wrapper) return;
-        // How much of the first visible line the top edge has taken, and how
-        // much of the last one the bottom edge is holding back. Either being
-        // zero means that end cuts nothing and gets no fade.
-        const cutAbove = el.scrollTop % LINE_HEIGHT;
-        const cutBelow =
-            (LINE_HEIGHT - ((el.scrollTop + el.clientHeight) % LINE_HEIGHT)) % LINE_HEIGHT;
-        const hasBelow = el.scrollHeight - el.clientHeight - el.scrollTop > 0.5;
-        const top = cutLineFade(cutAbove);
-        const bottom = hasBelow ? cutLineFade(cutBelow) : 0;
-        wrapper.style.setProperty("--happy-composer-fade-top", `${top}px`);
-        wrapper.style.setProperty("--happy-composer-fade-bottom", `${bottom}px`);
-    };
     const closeMention = () => {
         setMentionStart(null);
         setTypedMentionQuery("");
-        setActiveIndex(0);
     };
     const closeEmoji = () => {
         setEmojiOpen(false);
@@ -734,14 +777,14 @@ export function Composer(props: ComposerProps) {
         props.focusOnType === true && !busy,
         busy ? undefined : props.focusKey,
     );
-    // eslint-disable-next-line happy-react/no-layout-effect -- composer popovers require one document-level outside-pointer listener whose lifetime follows the mounted composer and is completely cleaned up
+    // eslint-disable-next-line happy-react/no-layout-effect -- the `@` picker closes on a press outside the composer, which needs one document-level pointer listener whose lifetime follows the mounted composer and is completely cleaned up
     useLayoutEffect(() => {
         const onPointerDown = (event: PointerEvent) => {
-            if (!composerEl.current?.contains(event.target as Node)) closePopovers();
-            // The stop question is answered by its own two actions or by
-            // pressing anywhere else, the composer's own text included.
-            if (stopConfirmOpen && !stopAnchorEl.current?.contains(event.target as Node))
-                stopConfirmClose("none");
+            const target = event.target as Node;
+            // The `/` and `@` lists portal into document.body, outside the
+            // composer's box, and are still the composer's own.
+            if (!composerEl.current?.contains(target) && !pickerEl.current?.contains(target))
+                closeMention();
         };
         document.addEventListener("pointerdown", onPointerDown);
         return () => document.removeEventListener("pointerdown", onPointerDown);
@@ -842,7 +885,6 @@ export function Composer(props: ComposerProps) {
             closeMention();
             return;
         }
-        if (mentionStart !== start || typedMentionQuery !== query) setActiveIndex(0);
         setMentionStart(start);
         setTypedMentionQuery(query);
     };
@@ -871,6 +913,10 @@ export function Composer(props: ComposerProps) {
         );
         props.onMentionSelect?.(mention);
     };
+    const pickerSelect = (item: PickerItem) => {
+        if (item.kind === "command") selectCommand(item.id);
+        else selectMention(item.mention);
+    };
     const triggerMention = () => {
         const el = textareaEl.current;
         if (!el || busy || !mentionsSupported()) return;
@@ -883,23 +929,19 @@ export function Composer(props: ComposerProps) {
         draftCommit(composerDraftReplace(draft, caret, el.selectionEnd ?? caret, insertion));
         setMentionStart(caret + insertion.length - 1);
         setTypedMentionQuery("");
-        setActiveIndex(0);
         const nextCaret = caret + insertion.length;
         focusAt(nextCaret);
     };
-    const triggerEmoji = () => {
-        if (busy || emoji().length === 0) return;
-        closeMention();
-        rememberSelection();
-        const open = !emojiOpen;
-        setEmojiOpen(open);
-        setEmojiQuery("");
-        queueMicrotask(() => {
-            if (!open) return;
-            composerEl.current
-                ?.querySelector<HTMLInputElement>('[data-happy-desktop-ui="emoji-picker"] input')
-                ?.focus();
-        });
+    const emojiOpenChange = (open: boolean) => {
+        if (open) {
+            if (busy || emoji().length === 0) return;
+            closeMention();
+            rememberSelection();
+            setEmojiQuery("");
+            setEmojiOpen(true);
+            return;
+        }
+        closeEmoji();
     };
     const selectEmoji = (id: string) => {
         const item = emoji().find((candidate) => candidate.id === id);
@@ -933,7 +975,48 @@ export function Composer(props: ComposerProps) {
             restoreFocusAfterSend.current = false;
         });
     };
-    const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    const onKeyDown = (
+        event: ReactKeyboardEvent<HTMLTextAreaElement> & { preventBaseUIHandler?: () => void },
+    ) => {
+        /*
+         * The draft is the combobox's input, and Base UI's input handles Home,
+         * End and the arrow keys as a one-line field would. Only while a list
+         * is open do the arrow keys and Enter belong to it; every other key is
+         * the draft's own.
+         */
+        /* The row Enter or Tab takes: the highlighted one, or the first when
+           the list opened without a highlight (the @ button on an empty
+           draft). A list with no matching rows claims neither key, so Enter
+           still sends. */
+        const pickerRow = (): PickerItem | undefined =>
+            pickerOpen ? (highlighted.current ?? pickerGroups()[0]?.items[0]) : undefined;
+        const plainKey =
+            !event.nativeEvent.isComposing &&
+            !event.shiftKey &&
+            !event.altKey &&
+            !event.metaKey &&
+            !event.ctrlKey;
+        if (pickerOpen && plainKey && (event.key === "ArrowDown" || event.key === "ArrowUp"))
+            return;
+        if (plainKey && event.key === "Enter") {
+            const row = pickerRow();
+            if (row !== undefined) {
+                event.preventDefault();
+                if (highlighted.current === undefined) {
+                    // Base UI has no highlighted row to choose, so the first is chosen here.
+                    event.preventBaseUIHandler?.();
+                    pickerSelect(row);
+                }
+                // Otherwise the combobox chooses the highlighted row itself.
+                return;
+            }
+            // A command list with nothing matching still holds Enter: the draft is the command.
+            if (commandOpen()) {
+                event.preventDefault();
+                return;
+            }
+        }
+        event.preventBaseUIHandler?.();
         if (
             event.key === "Tab" &&
             event.shiftKey &&
@@ -956,66 +1039,24 @@ export function Composer(props: ComposerProps) {
             event.preventDefault();
             return;
         }
-        if (commandOpen()) {
-            const list = commands();
-            if (event.key === "ArrowDown") {
+        if (pickerOpen && event.key === "Tab" && !event.shiftKey) {
+            const item = pickerRow();
+            if (item) {
                 event.preventDefault();
-                setCommandIndex((index) => (Math.min(index, list.length - 1) + 1) % list.length);
-                return;
-            }
-            if (event.key === "ArrowUp") {
-                event.preventDefault();
-                setCommandIndex(
-                    (index) => (Math.min(index, list.length - 1) - 1 + list.length) % list.length,
-                );
-                return;
-            }
-            if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) {
-                event.preventDefault();
-                const command = activeCommand();
-                if (command) selectCommand(command.id);
-                return;
-            }
-            if (event.key === "Escape") {
-                // The whole draft is the command being typed, so dismissing the
-                // popover and clearing what opened it are the same act.
-                event.preventDefault();
-                setCommandIndex(0);
-                props.onValueChange("");
+                pickerSelect(item);
                 return;
             }
         }
-        if (mentionOpen()) {
-            const list = filtered();
-            if (event.key === "ArrowDown" && list.length > 0) {
-                event.preventDefault();
-                setActiveIndex((index) => (index + 1) % list.length);
-                return;
-            }
-            if (event.key === "ArrowUp" && list.length > 0) {
-                event.preventDefault();
-                setActiveIndex((index) => (index - 1 + list.length) % list.length);
-                return;
-            }
-            if (
-                (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) &&
-                list.length > 0
-            ) {
-                event.preventDefault();
-                const mention = activeMention();
-                if (mention) selectMention(mention);
-                return;
-            }
-            if (event.key === "Escape") {
-                event.preventDefault();
-                closeMention();
-                return;
-            }
-        }
-        if (emojiOpen && event.key === "Escape") {
+        if (commandOpen() && event.key === "Escape") {
+            // The whole draft is the command being typed, so dismissing the
+            // list and clearing what opened it are the same act.
             event.preventDefault();
-            closeEmoji();
-            textareaEl.current?.focus();
+            props.onValueChange("");
+            return;
+        }
+        if (mentionOpen() && event.key === "Escape") {
+            event.preventDefault();
+            closeMention();
             return;
         }
         /*
@@ -1042,8 +1083,6 @@ export function Composer(props: ComposerProps) {
         }
     };
     const onInput = (event: FormEvent<HTMLTextAreaElement>) => {
-        // A new query is a new list; start its highlight at the top.
-        setCommandIndex(0);
         const el = event.currentTarget;
         const pending = pendingDraft.current;
         let next = pending;
@@ -1091,7 +1130,7 @@ export function Composer(props: ComposerProps) {
      * Answering `dragover` is what makes the drop possible at all: an
      * unprevented one leaves the browser's own default in charge, which opens
      * the dropped file over the page. It repeats for as long as the pointer is
-     * over the card, so it is also what raises the card's drop state.
+     * over the group, so it is also what raises the drop state.
      */
     const dragOverSurface = (event: ReactDragEvent<HTMLDivElement>) => {
         if (!dropAvailable() || !dragCarriesFiles(event.dataTransfer)) return;
@@ -1101,10 +1140,10 @@ export function Composer(props: ComposerProps) {
     };
     const dragLeaveSurface = (event: ReactDragEvent<HTMLDivElement>) => {
         if (!dropActive) return;
-        // `dragleave` also fires on every boundary crossed *inside* the card —
+        // `dragleave` also fires on every boundary crossed *inside* the group —
         // into the textarea, onto a control — so the pointer's own position is
         // what says whether the drag has really left it. Leaving the window
-        // reports a point outside the card too, which is the same answer.
+        // reports a point outside the group too, which is the same answer.
         const bounds = event.currentTarget.getBoundingClientRect();
         const inside =
             event.clientX >= bounds.left &&
@@ -1122,12 +1161,12 @@ export function Composer(props: ComposerProps) {
     /*
      * The same claim the composer makes over unclaimed typing, made over a file
      * nothing else on the surface wants: a screenshot dragged at the transcript,
-     * the sidebar, or the gap beside the card is meant for this conversation,
+     * the sidebar, or the gap beside the group is meant for this conversation,
      * and the draft is the only place on the surface that can hold it. Left
      * alone the browser would navigate the whole window onto that file instead.
      *
      * A surface that answers the drag itself has already prevented the event by
-     * the time it reaches the window, and so has the card above, which is what
+     * the time it reaches the window, and so has the group above, which is what
      * keeps one drop from being attached twice.
      */
     // eslint-disable-next-line happy-react/no-layout-effect -- claiming a file drop no surface wants requires window-level drag listeners whose lifetime follows the mounted composer, which no handler on a rendered element can express
@@ -1139,7 +1178,7 @@ export function Composer(props: ComposerProps) {
             event.preventDefault();
             if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
             // Whatever the pointer is over, this composer is where the file will
-            // land, so the card says so for the whole flight of the drag.
+            // land, so it says so for the whole flight of the drag.
             setDropActive(true);
         };
         const onDragLeave = (event: DragEvent) => {
@@ -1173,18 +1212,16 @@ export function Composer(props: ComposerProps) {
     /*
      * The composer is one input surface, not a small textarea surrounded by
      * dead padding. Keep native and semantic controls in charge of their own
-     * pointer interactions, but direct every other point in the card to the
-     * editable control. Popovers are visually adjacent to the card but own
-     * their separate keyboard interactions, and the footer row below the card
-     * is not part of the input surface at all.
+     * pointer interactions, but direct every other point in the group to the
+     * editable control. The footer row below the group is not part of the
+     * input surface at all.
      *
      * It runs on mousedown and suppresses that event's default, which is the
      * whole point: pressing a plain <div> otherwise hands focus to the nearest
      * focusable ancestor — the document body — right after this handler asked
-     * for the textarea, so the card looked inert everywhere but the text itself.
-     * Only dead space is defaulted away; claimed targets return first and keep
-     * their own press behavior, including the text selection that starts inside
-     * the textarea and the footer.
+     * for the textarea. Only dead space is defaulted away; claimed targets
+     * return first and keep their own press behavior, including the text
+     * selection that starts inside the textarea and the footer.
      */
     const focusTextareaFromSurface = (event: ReactMouseEvent<HTMLDivElement>) => {
         // Composing is the primary button's job. A secondary or middle press is
@@ -1209,33 +1246,84 @@ export function Composer(props: ComposerProps) {
         mentionLayerEnd === 0
             ? ""
             : draft.text.slice(0, mentionLayerBreak === -1 ? draft.text.length : mentionLayerBreak);
-    const draftTextarea = (
-        <textarea
-            className="happy-composer__textarea"
-            data-claims-typing={props.focusOnType === true && !busy ? "" : undefined}
-            data-happy-desktop-ui="composer-textarea"
-            disabled={props.disabled}
-            readOnly={props.pending}
-            onBlur={() => {
-                rememberSelection();
-                props.onFocusChange?.(false);
-            }}
-            onClick={rememberSelection}
-            onFocus={() => props.onFocusChange?.(true)}
-            onInput={onInput}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            onScroll={(event) => draftFadeSync(event.currentTarget)}
-            onSelect={rememberSelection}
-            placeholder={props.placeholder}
-            ref={textareaAttach}
-            rows={MIN_LINES}
-            value={draft.text}
-        />
+    const draftInputProps = {
+        onBlur: () => {
+            rememberSelection();
+            props.onFocusChange?.(false);
+        },
+        onClick: rememberSelection,
+        onFocus: () => props.onFocusChange?.(true),
+        onInput,
+        onKeyDown,
+        onPaste,
+        onSelect: rememberSelection,
+        ref: textareaAttach,
+    } as unknown as DraftInputProps;
+    /*
+     * The stock InputGroup draws itself disabled (`has-disabled`) when anything
+     * inside it is natively disabled. Only a closed composer is: while it is
+     * open, a control that cannot act right now (send with nothing to send, the
+     * actions during a pending send) is `aria-disabled` through Base UI's
+     * `focusableWhenDisabled`, so the group keeps its stock look.
+     */
+    const inGroupFocusable = !props.disabled;
+    const sendButton = stopShown() ? (
+        <div className="flex" data-happy-desktop-ui="composer-stop-anchor" ref={stopAnchorEl}>
+            {props.running ? (
+                <InputGroupButton
+                    aria-label="Stop the agent"
+                    data-action="stop"
+                    onClick={() => props.onStop?.()}
+                    size="icon-xs"
+                    variant="default"
+                >
+                    <SquareIcon />
+                </InputGroupButton>
+            ) : (
+                <ConfirmPopover
+                    confirmLabel="Stop subagents"
+                    message="Agents this chat started will stop their current work. Nothing is archived."
+                    onCancel={() => stopConfirmClose("stop")}
+                    onConfirm={() => {
+                        stopConfirmClose("draft");
+                        props.onSubagentsStop?.();
+                    }}
+                    open={stopConfirmOpen && stopConfirmAvailable}
+                    title="Stop all subagents?"
+                    tone="danger"
+                >
+                    <InputGroupButton
+                        aria-expanded={stopConfirmOpen}
+                        aria-haspopup="dialog"
+                        aria-label="Stop subagents"
+                        data-action="stop"
+                        onClick={() =>
+                            stopConfirmOpen ? stopConfirmClose("stop") : setStopConfirmOpen(true)
+                        }
+                        size="icon-xs"
+                        variant="default"
+                    >
+                        <SquareIcon />
+                    </InputGroupButton>
+                </ConfirmPopover>
+            )}
+        </div>
+    ) : (
+        <InputGroupButton
+            aria-label="Send message"
+            data-action="send"
+            disabled={!canSend()}
+            focusableWhenDisabled={inGroupFocusable}
+            onClick={send}
+            size="icon-xs"
+            variant="default"
+        >
+            {props.pending ? <Spinner /> : <ArrowUpIcon />}
+        </InputGroupButton>
     );
     return (
         <div
-            className={["happy-composer", props.className].filter(Boolean).join(" ")}
+            className={["flex min-w-0 flex-col gap-1", props.className].filter(Boolean).join(" ")}
             aria-busy={props.pending ? "true" : undefined}
             data-audience={audienceEnabled() ? "" : undefined}
             data-agents={audienceEnabled() && props.audience === "agents" ? "" : undefined}
@@ -1252,256 +1340,185 @@ export function Composer(props: ComposerProps) {
             onMouseDown={focusTextareaFromSurface}
             onBlur={(event) => {
                 const next = event.relatedTarget;
-                if (next && !event.currentTarget.contains(next as Node)) closePopovers();
+                if (next && !event.currentTarget.contains(next as Node)) closeMention();
             }}
             style={props.style}
             ref={composerEl}
         >
-            <div className="happy-composer__surface" data-happy-desktop-ui="composer-surface">
-                {(props.attachmentPreviews?.length ?? 0) > 0 ? (
+            <Combobox<PickerItem>
+                autoHighlight
+                filter={null}
+                inputValue={draft.text}
+                isItemEqualToValue={pickerItemSame}
+                itemToStringLabel={pickerItemLabel}
+                items={pickerGroups()}
+                onItemHighlighted={(item) => {
+                    highlighted.current = item;
+                }}
+                onValueChange={(item) => {
+                    if (item) pickerSelect(item);
+                }}
+                open={pickerOpen}
+                openOnInputClick={false}
+                value={null}
+            >
+                <InputGroup data-happy-desktop-ui="composer-surface" ref={anchor}>
+                    {/* The draft and its mention tints scroll together in one
+                        native scroller capped at eight lines; the textarea
+                        itself grows to the whole draft inside it. */}
                     <div
-                        className="happy-composer__attachments"
-                        data-happy-desktop-ui="composer-attachment-previews"
+                        className="relative max-h-44 w-full overflow-y-auto [scrollbar-gutter:stable]"
+                        data-happy-desktop-ui="composer-input"
+                        data-scrollbar-always=""
                     >
-                        <ComposerAttachmentPreviews
-                            items={props.attachmentPreviews ?? []}
-                            onOpen={props.onAttachmentPreviewOpen}
-                            onRemove={props.onContextRemove}
-                            readOnly={busy || !props.onContextRemove}
+                        {mentionsSupported() ? (
+                            <ComposerMentionLayer tags={draft.tags} text={mentionLayerText} />
+                        ) : null}
+                        <ComboboxChipsInput
+                            {...draftInputProps}
+                            data-claims-typing={
+                                props.focusOnType === true && !busy ? "" : undefined
+                            }
+                            data-happy-desktop-ui="composer-textarea"
+                            disabled={props.disabled}
+                            placeholder={props.placeholder}
+                            readOnly={props.pending}
+                            // Positioned so it paints over the mention tints behind it.
+                            render={<InputGroupTextarea className="relative" rows={1} />}
                         />
                     </div>
-                ) : null}
-                {(props.contextItems?.length ?? 0) > 0 ? (
-                    <div
-                        className="happy-composer__context"
-                        data-happy-desktop-ui="composer-context"
-                    >
-                        <ContextChips
-                            items={props.contextItems ?? []}
-                            onRemove={props.onContextRemove}
-                            readOnly={!props.onContextRemove}
-                        />
-                    </div>
-                ) : null}
-                <div
-                    className="happy-composer__input"
-                    data-happy-desktop-ui="composer-input"
-                    ref={inputEl}
-                >
-                    <div className="happy-composer__textarea-scroll" data-scrollbar-always="">
-                        {!mentionsSupported() ? (
-                            draftTextarea
-                        ) : (
-                            <div
-                                className="happy-composer__mention-scroller"
-                                onScroll={(event) => draftFadeSync(event.currentTarget)}
-                            >
-                                <ComposerMentionLayer tags={draft.tags} text={mentionLayerText} />
-                                {draftTextarea}
-                            </div>
-                        )}
-                    </div>
-                    {/* Decorative edge fades: the draft dissolves into the card
-                        where it runs past the visible lines, so a clipped line
-                        is never cut on a hard edge. */}
-                    <div
-                        aria-hidden="true"
-                        className="happy-composer__fade happy-composer__fade--top"
-                        data-happy-desktop-ui="composer-fade-top"
-                    />
-                    <div
-                        aria-hidden="true"
-                        className="happy-composer__fade happy-composer__fade--bottom"
-                        data-happy-desktop-ui="composer-fade-bottom"
-                    />
-                </div>
-                <div className="happy-composer__toolbar" data-happy-desktop-ui="composer-toolbar">
-                    <div
-                        className="happy-composer__leading"
-                        data-happy-desktop-ui="composer-leading"
-                    >
+                    {(props.attachmentPreviews?.length ?? 0) > 0 ||
+                    (props.contextItems?.length ?? 0) > 0 ? (
+                        <InputGroupAddon
+                            align="block-start"
+                            data-happy-desktop-ui="composer-attachment-previews"
+                        >
+                            {(props.attachmentPreviews?.length ?? 0) > 0 ? (
+                                <ComposerAttachmentPreviews
+                                    items={props.attachmentPreviews ?? []}
+                                    onOpen={props.onAttachmentPreviewOpen}
+                                    onRemove={props.onContextRemove}
+                                    readOnly={busy || !props.onContextRemove}
+                                />
+                            ) : null}
+                            {(props.contextItems?.length ?? 0) > 0 ? (
+                                <ContextChips
+                                    data-happy-desktop-ui="composer-context"
+                                    items={props.contextItems ?? []}
+                                    onRemove={props.onContextRemove}
+                                    readOnly={!props.onContextRemove}
+                                />
+                            ) : null}
+                        </InputGroupAddon>
+                    ) : null}
+                    <InputGroupAddon align="block-end" data-happy-desktop-ui="composer-toolbar">
                         {hasAttachmentAction() ? (
-                            <Button
+                            <InputGroupButton
                                 aria-label="Attach file"
                                 disabled={busy}
-                                icon="plus"
-                                iconOnly
+                                focusableWhenDisabled={inGroupFocusable}
                                 onClick={triggerAttachment}
-                                size="small"
-                                variant="ghost"
-                            />
+                                size="icon-xs"
+                                variant="outline"
+                            >
+                                <PlusIcon />
+                            </InputGroupButton>
                         ) : null}
                         {mentionsSupported() ? (
-                            <Button
+                            <InputGroupButton
                                 aria-label="Mention someone"
                                 disabled={busy}
-                                icon="at"
-                                iconOnly
+                                focusableWhenDisabled={inGroupFocusable}
                                 onClick={triggerMention}
-                                size="small"
-                                variant="ghost"
-                            />
+                                size="icon-xs"
+                            >
+                                <AtSignIcon />
+                            </InputGroupButton>
                         ) : null}
                         {emoji().length > 0 ? (
-                            <Button
-                                aria-expanded={emojiOpen ? "true" : "false"}
-                                aria-haspopup="dialog"
-                                aria-label="Add emoji"
-                                disabled={busy}
-                                icon="smile"
-                                iconOnly
-                                onClick={triggerEmoji}
-                                size="small"
-                                variant="ghost"
-                            />
-                        ) : null}
-                    </div>
-                    <div
-                        className="happy-composer__trailing"
-                        data-happy-desktop-ui="composer-trailing"
-                    >
-                        {props.modelControl ? (
-                            <div
-                                className="happy-composer__model"
-                                data-happy-desktop-ui="composer-model"
-                            >
-                                {props.modelControl}
-                            </div>
-                        ) : null}
-                        {stopShown() ? (
-                            <div
-                                className="happy-composer__stop-anchor"
-                                data-happy-desktop-ui="composer-stop-anchor"
-                                ref={stopAnchorEl}
-                            >
-                                {props.running ? (
-                                    <Button
-                                        aria-label="Stop the agent"
-                                        className="happy-composer__send happy-composer__stop"
-                                        data-action="stop"
-                                        icon="stop"
-                                        iconOnly
-                                        onClick={() => props.onStop?.()}
-                                        size="small"
-                                        variant="primary"
-                                    />
-                                ) : (
-                                    <Button
-                                        aria-expanded={stopConfirmOpen}
-                                        aria-haspopup="dialog"
-                                        aria-label="Stop subagents"
-                                        className="happy-composer__send happy-composer__stop"
-                                        data-action="stop"
-                                        icon="stop"
-                                        iconOnly
-                                        onClick={() =>
-                                            stopConfirmOpen
-                                                ? stopConfirmClose("stop")
-                                                : setStopConfirmOpen(true)
-                                        }
-                                        size="small"
-                                        variant="primary"
-                                    />
-                                )}
-                                {stopConfirmOpen && stopConfirmAvailable ? (
-                                    <div
-                                        className="happy-composer__stop-popover"
-                                        data-happy-desktop-ui="composer-stop-popover"
-                                    >
-                                        <ConfirmPopover
-                                            confirmLabel="Stop subagents"
-                                            message="Agents this chat started will stop their current work. Nothing is archived."
-                                            onCancel={() => stopConfirmClose("stop")}
-                                            onConfirm={() => {
-                                                stopConfirmClose("draft");
-                                                props.onSubagentsStop?.();
-                                            }}
-                                            title="Stop all subagents?"
-                                            tone="danger"
+                            <Popover onOpenChange={emojiOpenChange} open={emojiOpen && !busy}>
+                                <PopoverTrigger
+                                    render={
+                                        <InputGroupButton
+                                            aria-label="Add emoji"
+                                            disabled={busy}
+                                            focusableWhenDisabled={inGroupFocusable}
+                                            size="icon-xs"
                                         />
-                                    </div>
-                                ) : null}
-                            </div>
-                        ) : (
-                            <Button
-                                aria-label="Send message"
-                                className="happy-composer__send"
-                                disabled={!canSend()}
-                                icon="arrow-up"
-                                iconOnly
-                                onClick={send}
-                                size="small"
-                                variant="primary"
-                            />
-                        )}
-                    </div>
-                </div>
-                {commandOpen() ? (
-                    <div
-                        className="happy-composer__popover"
-                        data-happy-desktop-ui="composer-popover"
-                        onMouseDown={(event) => event.preventDefault()}
-                    >
-                        <CommandPicker
-                            activeId={activeCommand()?.id}
-                            items={commands()}
-                            onSelect={selectCommand}
-                        />
-                    </div>
-                ) : null}
-                {mentionOpen() ? (
-                    <div
-                        className="happy-composer__popover"
-                        data-happy-desktop-ui="composer-popover"
-                        onMouseDown={(event) => event.preventDefault()}
-                    >
-                        <MentionPicker
-                            activeId={activeMention()?.id}
-                            label={props.mentionPickerLabel}
-                            mentions={filtered()}
-                            onSelect={selectMention}
-                            query={mentionQuery()}
-                        />
-                    </div>
-                ) : null}
-                {emojiOpen && !busy ? (
-                    <div
-                        aria-label="Choose emoji"
-                        className="happy-composer__popover happy-composer__popover--emoji"
-                        data-happy-desktop-ui="composer-emoji-popover"
-                        onKeyDown={(event) => {
-                            if (event.key !== "Escape") return;
-                            event.preventDefault();
-                            closeEmoji();
-                            textareaEl.current?.focus();
-                        }}
-                        role="dialog"
-                    >
-                        <EmojiPicker
-                            emoji={filteredEmoji()}
-                            onQueryChange={setEmojiQuery}
-                            onSelect={selectEmoji}
-                            query={emojiQuery}
-                            recent={props.recentEmoji}
-                        />
-                    </div>
-                ) : null}
-                {props.onAttachmentsSelect && !props.onAttachFile ? (
-                    <input
-                        accept={props.attachmentAccept}
-                        aria-hidden="true"
-                        className="happy-composer__file-input"
-                        multiple={props.attachmentMultiple}
-                        onChange={selectAttachments}
-                        ref={fileInputEl}
-                        tabIndex={-1}
-                        type="file"
-                    />
-                ) : null}
-            </div>
+                                    }
+                                >
+                                    <SmileIcon />
+                                </PopoverTrigger>
+                                <PopoverContent
+                                    align="start"
+                                    aria-label="Choose emoji"
+                                    className="w-auto"
+                                    data-happy-desktop-ui="composer-emoji-popover"
+                                    finalFocus={textareaEl}
+                                    side="top"
+                                >
+                                    <EmojiPicker
+                                        emoji={filteredEmoji()}
+                                        onQueryChange={setEmojiQuery}
+                                        onSelect={selectEmoji}
+                                        query={emojiQuery}
+                                        recent={props.recentEmoji}
+                                    />
+                                </PopoverContent>
+                            </Popover>
+                        ) : null}
+                        {/* `contributions` stay withheld (see the prop), so the
+                            attachment stays the leftmost control. */}
+                        {dropActive && dropAccepted() ? (
+                            <InputGroupText data-happy-desktop-ui="composer-drop-hint">
+                                <PaperclipIcon />
+                                Drop to attach
+                            </InputGroupText>
+                        ) : null}
+                        <div
+                            className="ml-auto flex min-w-0 items-center gap-2"
+                            data-happy-desktop-ui="composer-trailing"
+                        >
+                            {props.modelControl ? (
+                                <div
+                                    className="flex min-w-0 items-center"
+                                    data-happy-desktop-ui="composer-model"
+                                >
+                                    {props.modelControl}
+                                </div>
+                            ) : null}
+                            {sendButton}
+                        </div>
+                    </InputGroupAddon>
+                </InputGroup>
+                <ComboboxContent
+                    anchor={anchor}
+                    data-happy-desktop-ui="composer-popover"
+                    ref={pickerEl}
+                    side="top"
+                    sideOffset={8}
+                >
+                    <ComboboxEmpty data-happy-desktop-ui="mention-picker-empty">
+                        No mentions match “{mentionQuery()}”
+                    </ComboboxEmpty>
+                    <PickerList />
+                </ComboboxContent>
+            </Combobox>
+            {props.onAttachmentsSelect && !props.onAttachFile ? (
+                <input
+                    accept={props.attachmentAccept}
+                    aria-hidden="true"
+                    className="sr-only"
+                    multiple={props.attachmentMultiple}
+                    onChange={selectAttachments}
+                    ref={fileInputEl}
+                    tabIndex={-1}
+                    type="file"
+                />
+            ) : null}
             {audienceEnabled() || props.footerControl ? (
                 <div
-                    className="happy-composer__footer"
+                    className="flex h-7 flex-none items-center gap-2 px-3"
                     data-happy-desktop-ui={
                         audienceEnabled() ? "composer-audience" : "composer-footer"
                     }

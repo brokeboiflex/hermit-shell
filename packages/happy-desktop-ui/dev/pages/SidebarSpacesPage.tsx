@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Button } from "../../src/Button";
+import { ArchiveIcon } from "lucide-react";
+import { Button } from "../../src/components/ui/button";
 import { Sidebar, type SidebarSection } from "../../src/Sidebar";
 import { SidebarFooter } from "../../src/SidebarFooter";
 import { SidebarSpaces, type SidebarSpace } from "../../src/SidebarSpaces";
@@ -12,8 +13,8 @@ function Frame(props: { children: ReactNode; height: number }) {
     return (
         <div
             style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--divider)",
+                background: "var(--sidebar)",
+                border: "1px solid var(--border)",
                 display: "flex",
                 height: `${String(props.height)}px`,
                 overflow: "hidden",
@@ -148,13 +149,9 @@ export function SidebarSpacesPage() {
                     <Frame height={520}>
                         <LiveSpaces
                             leading={
-                                <Button
-                                    aria-label="Archive"
-                                    icon="archive"
-                                    iconOnly
-                                    size="small"
-                                    variant="ghost"
-                                />
+                                <Button aria-label="Archive" size="icon-sm" variant="ghost">
+                                    <ArchiveIcon />
+                                </Button>
                             }
                         />
                     </Frame>
@@ -181,7 +178,7 @@ export function SidebarSpacesPage() {
                             <LiveSpaces />
                             <div
                                 style={{
-                                    borderTop: "1px solid var(--divider)",
+                                    borderTop: "1px solid var(--sidebar-border)",
                                     display: "flex",
                                     flex: "none",
                                     alignItems: "center",
@@ -247,13 +244,9 @@ export function SidebarSpacesPage() {
                             <StripOnly
                                 activeSpaceId="work"
                                 leading={
-                                    <Button
-                                        aria-label="Archive"
-                                        icon="archive"
-                                        iconOnly
-                                        size="small"
-                                        variant="ghost"
-                                    />
+                                    <Button aria-label="Archive" size="icon-sm" variant="ghost">
+                                        <ArchiveIcon />
+                                    </Button>
                                 }
                             />
                         </Frame>

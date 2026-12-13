@@ -7,7 +7,8 @@ import {
     HappyAgentSettingsShell,
     type HappyAgentSettingsCategory,
 } from "../../src/pages/settings/HappyAgentSettingsShell";
-import { ComponentPage, FullScreenSpecimen } from "../kit";
+import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogScreen } from "../specimenDialog";
 import { direct, relayWaiting } from "./mobilePairingFixtures";
 import { directSectionSpecimen, pairingOptionsSpecimen } from "./mobilePairingSpecimens";
 
@@ -57,6 +58,11 @@ const screens: readonly {
     readonly id: string;
     readonly label: string;
     readonly props: HappyAgentMobileSettingsProps;
+    /**
+     * What the screen adds while its stock dialog is open. A dialog covers the
+     * whole window, so such a screen opens it from a trigger, one at a time.
+     */
+    readonly dialog?: Partial<HappyAgentMobileSettingsProps>;
 }[] = [
     {
         id: "not-set-up",
@@ -74,6 +80,8 @@ const screens: readonly {
             ...handlers,
             configured: false,
             status: "pairing" as const,
+        },
+        dialog: {
             pairingOptions: pairingOptionsSpecimen("dialog", {
                 direct: direct.waiting,
                 relay: relayWaiting,
@@ -85,9 +93,8 @@ const screens: readonly {
     {
         id: "direct",
         label: "Linked · direct code dialog",
-        props: {
-            ...paired,
-            direct: directSectionSpecimen(direct.waiting),
+        props: { ...paired, direct: directSectionSpecimen(direct.waiting) },
+        dialog: {
             pairingOptions: pairingOptionsSpecimen("dialog", {
                 direct: direct.waiting,
                 relay: { kind: "connected" },
@@ -104,25 +111,23 @@ const screens: readonly {
     {
         id: "disconnect",
         label: "Disconnect · confirmation",
-        props: { ...paired, management: { kind: "disconnect", pending: false } },
+        props: paired,
+        dialog: { management: { kind: "disconnect", pending: false } },
     },
 ];
 
-/** The transform makes a confirmation's fixed dim cover this viewport, not the page. */
 function shell(children: ReactNode) {
     return (
-        <div style={{ transform: "translateZ(0)" }}>
-            <HappyAgentSettingsShell
-                activeCategoryId="mobile-access"
-                categories={categories}
-                description="This Hermit Agent's connection to your phones"
-                onCategorySelect={noop}
-                onClose={noop}
-                title="Mobile access"
-            >
-                {children}
-            </HappyAgentSettingsShell>
-        </div>
+        <HappyAgentSettingsShell
+            activeCategoryId="mobile-access"
+            categories={categories}
+            description="This Hermit Agent's connection to your phones"
+            onCategorySelect={noop}
+            onClose={noop}
+            title="Mobile access"
+        >
+            {children}
+        </HappyAgentSettingsShell>
     );
 }
 
@@ -136,6 +141,30 @@ export function MobileAccessFlowPage() {
             {windows.flatMap((window) =>
                 screens.map((screen, index) => {
                     const number = String(index + 1).padStart(2, "0");
+                    const dialog = screen.dialog;
+                    if (dialog)
+                        return (
+                            <Specimen
+                                detail={`${String(window.width)} × ${String(window.height)} · ${window.id} window`}
+                                key={`${window.id}-${screen.id}`}
+                                label={screen.label}
+                                number={number}
+                            >
+                                <DialogScreen window={window}>
+                                    {(open, close) =>
+                                        shell(
+                                            <HappyAgentMobileSettings
+                                                {...screen.props}
+                                                {...(open ? dialog : {})}
+                                                onManagementCancel={close}
+                                                onManagementConfirm={close}
+                                                onPairingOptionsClose={close}
+                                            />,
+                                        )
+                                    }
+                                </DialogScreen>
+                            </Specimen>
+                        );
                     return (
                         <FullScreenSpecimen
                             key={`${window.id}-${screen.id}`}

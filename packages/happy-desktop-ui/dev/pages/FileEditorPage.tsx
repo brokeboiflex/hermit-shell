@@ -35,14 +35,8 @@ function frame(
     const name = tab.path.split("/").at(-1) ?? tab.path;
     return (
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                height: `${height}px`,
-                overflow: "hidden",
-                width: "640px",
-            }}
+            className="flex w-160 flex-col overflow-hidden rounded-lg border bg-background"
+            style={{ height: `${height}px` }}
         >
             <TabbedPane
                 activeId={tab.path}
@@ -68,7 +62,7 @@ export function FileEditorPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="A tab-owned text editor: the tab carries the file name and unsaved dot; a compact 32px diff-style path row sits over the code; there is no Save button or bottom path. Cmd/Ctrl+S saves."
+            summary="A tab-owned text editor: the tab carries the file name and unsaved dot; a 48px path row sits over the code; there is no Save button or bottom path. Cmd/Ctrl+S saves."
             title="FileEditor"
         >
             <Specimen
@@ -87,7 +81,7 @@ export function FileEditorPage() {
                             value={sample}
                         />,
                     )}
-                    <DimensionRule label="640 px surface · 32 px tab · 32 px path row" />
+                    <DimensionRule label="640 px surface · 32 px tab strip · 48 px path row" />
                 </div>
             </Specimen>
 

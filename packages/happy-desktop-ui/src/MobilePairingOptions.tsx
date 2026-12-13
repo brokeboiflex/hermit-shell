@@ -1,7 +1,10 @@
+import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Banner } from "./Banner";
-import { Box } from "./Box";
-import { Button } from "./Button";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "./components/ui/card";
+import { ItemDescription } from "./components/ui/item";
+import { Spinner } from "./components/ui/spinner";
 import {
     MobileDirectPairingPanel,
     mobileDirectPairingEngaged,
@@ -111,6 +114,10 @@ const METHOD_SEGMENTS: SegmentedControlSegment[] = [
  * directly, its emoji step takes the whole surface. With `method` one slot
  * shows at a time, in the same place, under a Direct | Relay control, each
  * with a tag on its corner.
+ *
+ * In Settings it is a stock Card (CardHeader with CardTitle and CardAction
+ * holding Close); in setup and in a dialog its slots stand bare. Two slots sit
+ * side by side and stack once the surface is narrower than 600px.
  */
 export function MobilePairingOptions(props: MobilePairingOptionsProps) {
     const method = props.method;
@@ -130,6 +137,10 @@ export function MobilePairingOptions(props: MobilePairingOptionsProps) {
         headed && props.relay.kind === "waiting" ? props.relay.expiresAt : undefined;
     const codeSize = CODE_SIZE[props.layout];
     const switchable = method !== undefined && !props.methodFixed;
+    // The code stands over its copy link in a dialog and in setup, where a
+    // code's 160px column has no room beside it; beside it otherwise, where one
+    // method's side column keeps its width.
+    const stacked = props.layout === "dialog" || setup;
     const direct = (
         <MobileDirectPairingPanel
             {...(props.directActionError ? { actionError: props.directActionError } : {})}
@@ -140,34 +151,38 @@ export function MobilePairingOptions(props: MobilePairingOptionsProps) {
                       codeAside: (
                           <>
                               {props.layout === "dialog" ? (
-                                  <span className="happy-mobile-pairing-options__hint">
+                                  <span className="mt-2 text-sm">
                                       On your phone, tap + and scan this code.
                                   </span>
                               ) : null}
                               {/* Setup has no height to spare; its control names Relay for older apps. */}
                               {switchable && !setup ? (
-                                  <Box
-                                      className="happy-mobile-pairing-options__fallback"
+                                  <div
+                                      className={
+                                          stacked
+                                              ? "mt-3 flex flex-col items-center"
+                                              : "mt-3 flex flex-col items-start"
+                                      }
                                       data-happy-desktop-ui="mobile-pairing-options-fallback"
                                   >
-                                      <span className="happy-mobile-pairing-options__fallback-text">
-                                          Older phone app?
-                                      </span>
+                                      <ItemDescription>Older phone app?</ItemDescription>
                                       <Button
                                           data-testid="mobile-pairing-use-relay"
                                           onClick={() => props.onMethodSelect?.("relay")}
-                                          size="small"
+                                          size="sm"
                                           variant="ghost"
                                       >
                                           Use Relay
                                       </Button>
-                                  </Box>
+                                  </div>
                               ) : null}
                           </>
                       ),
                   }
                 : {})}
             codeSize={codeSize}
+            codeStacked={stacked}
+            codeSideFixed={single && !stacked}
             density={setup ? "compact" : "regular"}
             confirming={props.directConfirming}
             connector={props.direct}
@@ -184,74 +199,117 @@ export function MobilePairingOptions(props: MobilePairingOptionsProps) {
         method !== "relay" &&
         props.direct.kind === "ready" &&
         props.direct.connector.pairing?.status === "completed";
-    return (
-        <Box
-            className="happy-mobile-pairing-options"
-            data-engaged={engaged ? "" : undefined}
-            data-happy-desktop-ui="mobile-pairing-options"
-            data-layout={props.layout}
-            data-method={method}
-            data-testid={props["data-testid"]}
+    const slots = (
+        <div
+            className={
+                setup
+                    ? "flex w-full justify-center gap-6"
+                    : "flex w-full flex-col items-stretch gap-4 @min-[600px]/pairing:flex-row"
+            }
         >
-            {props.layout === "settings" && props.onClose ? (
-                <Box className="happy-mobile-pairing-options__header">
-                    <span className="happy-mobile-pairing-options__heading">Connect a phone</span>
-                    <Button
-                        onClick={props.onClose}
-                        size="small"
-                        variant={completed ? "primary" : "ghost"}
-                    >
-                        {completed ? "Done" : "Close"}
-                    </Button>
-                </Box>
-            ) : null}
-            {props.layout !== "setup" && props.unavailable ? (
-                <Banner tone="warning" title="Hermit Agent unavailable">
-                    {props.unavailable}
-                </Banner>
-            ) : null}
-            {!switchable ? null : (
-                <SegmentedControl
-                    aria-label="Pairing method"
-                    className="happy-mobile-pairing-options__method"
-                    data-testid="mobile-pairing-method"
-                    onChange={(value) => {
-                        const next = value === "direct" ? "direct" : "relay";
-                        if (next !== method) props.onMethodSelect?.(next);
-                    }}
-                    segments={METHOD_SEGMENTS}
-                    size="small"
-                    value={method}
-                />
+            {engaged || method === "direct" ? null : (
+                <PairingSlot
+                    detail={RELAY_DETAIL}
+                    expiresAt={relayExpiry}
+                    fill={!setup || single || engaged}
+                    heading={!single}
+                    method="relay"
+                    now={props.now}
+                    setup={setup}
+                    title={RELAY_TITLE}
+                >
+                    <RelaySlot
+                        {...props}
+                        codeSideFixed={single && !stacked}
+                        codeSize={codeSize}
+                        codeStacked={stacked}
+                        countdown={!headed}
+                    />
+                </PairingSlot>
             )}
-            <Box className="happy-mobile-pairing-options__slots">
-                {engaged || method === "direct" ? null : (
-                    <PairingSlot
-                        detail={RELAY_DETAIL}
-                        expiresAt={relayExpiry}
-                        heading={!single}
-                        method="relay"
-                        now={props.now}
-                        title={RELAY_TITLE}
-                    >
-                        <RelaySlot {...props} codeSize={codeSize} countdown={!headed} />
-                    </PairingSlot>
-                )}
-                {method === "relay" ? null : (
-                    <PairingSlot
-                        detail={DIRECT_DETAIL}
-                        expiresAt={directExpiry}
-                        now={props.now}
-                        // Setup has no height to spare once the emoji step leads; its question names it.
-                        heading={!single && !(engaged && setup)}
-                        method="direct"
-                        title={DIRECT_TITLE}
-                    >
-                        {direct}
-                    </PairingSlot>
-                )}
-            </Box>
-        </Box>
+            {method === "relay" ? null : (
+                <PairingSlot
+                    detail={DIRECT_DETAIL}
+                    expiresAt={directExpiry}
+                    fill={!setup || single || engaged}
+                    now={props.now}
+                    // Setup has no height to spare once the emoji step leads; its question names it.
+                    heading={!single && !(engaged && setup)}
+                    method="direct"
+                    setup={setup}
+                    title={DIRECT_TITLE}
+                >
+                    {direct}
+                </PairingSlot>
+            )}
+        </div>
+    );
+    const control = !switchable ? null : (
+        <SegmentedControl
+            aria-label="Pairing method"
+            className="self-center"
+            data-testid="mobile-pairing-method"
+            onChange={(value) => {
+                const next = value === "direct" ? "direct" : "relay";
+                if (next !== method) props.onMethodSelect?.(next);
+            }}
+            segments={METHOD_SEGMENTS}
+            size="small"
+            value={method}
+        />
+    );
+    const unavailable =
+        props.layout !== "setup" && props.unavailable ? (
+            <Alert>
+                <TriangleAlertIcon />
+                <AlertTitle>Hermit Agent unavailable</AlertTitle>
+                <AlertDescription>{props.unavailable}</AlertDescription>
+            </Alert>
+        ) : null;
+    const attributes = {
+        "data-engaged": engaged ? "" : undefined,
+        "data-happy-desktop-ui": "mobile-pairing-options",
+        "data-layout": props.layout,
+        "data-method": method,
+        "data-testid": props["data-testid"],
+    };
+    const qrSizing =
+        "data-[layout=setup]:[--happy-qr-code-size:var(--happy-setup-pairing-qr-size,136px)] data-[layout=setup]:data-method:[--happy-qr-code-size:var(--happy-setup-pairing-single-qr-size,168px)]";
+    if (props.layout === "settings")
+        return (
+            <Card {...attributes} className="w-full">
+                {props.onClose ? (
+                    <CardHeader>
+                        <CardTitle>Connect a phone</CardTitle>
+                        <CardAction>
+                            <Button
+                                onClick={props.onClose}
+                                size="sm"
+                                variant={completed ? "default" : "ghost"}
+                            >
+                                {completed ? "Done" : "Close"}
+                            </Button>
+                        </CardAction>
+                    </CardHeader>
+                ) : null}
+                <CardContent>
+                    <div className="@container/pairing flex flex-col gap-4">
+                        {unavailable}
+                        {control}
+                        {slots}
+                    </div>
+                </CardContent>
+            </Card>
+        );
+    return (
+        <div
+            {...attributes}
+            className={`@container/pairing flex w-full flex-col gap-4 ${qrSizing}`}
+        >
+            {unavailable}
+            {control}
+            {slots}
+        </div>
     );
 }
 
@@ -259,36 +317,73 @@ function PairingSlot(props: {
     readonly children: ReactNode;
     readonly detail: string;
     readonly expiresAt: number | undefined;
+    /** The slot takes its share of the row; in setup two headed slots keep their own width. */
+    readonly fill: boolean;
     readonly heading: boolean;
     readonly method: "relay" | "direct";
     readonly now: number;
+    /** Setup sets the heading beside the code, its countdown under it. */
+    readonly setup: boolean;
     readonly title: string;
 }) {
     return (
         <section
             aria-label={props.title}
-            className="happy-mobile-pairing-options__slot"
+            className={
+                props.setup
+                    ? props.fill
+                        ? "flex min-w-0 flex-auto flex-row-reverse items-center gap-4"
+                        : "flex min-w-0 flex-1 flex-row-reverse items-center justify-center gap-4"
+                    : "flex min-w-0 flex-1 flex-col items-center gap-4"
+            }
             data-happy-desktop-ui="mobile-pairing-options-slot"
             data-method={props.method}
         >
             {props.heading ? (
-                <Box className="happy-mobile-pairing-options__slot-heading">
-                    <span className="happy-mobile-pairing-options__slot-title">{props.title}</span>
-                    <span className="happy-mobile-pairing-options__slot-detail">
+                <div
+                    className={
+                        props.setup
+                            ? "flex max-w-32 min-w-0 flex-1 flex-col items-start gap-0.5 text-start"
+                            : "flex max-w-70 flex-col items-center gap-0.5 text-center"
+                    }
+                >
+                    <h3 className="text-sm leading-snug font-medium text-foreground">
+                        {props.title}
+                    </h3>
+                    <p
+                        className={
+                            props.setup
+                                ? "text-left text-xs leading-normal text-muted-foreground"
+                                : "text-center text-xs leading-normal text-muted-foreground"
+                        }
+                    >
                         {props.detail}
-                    </span>
+                    </p>
                     {props.expiresAt === undefined ? null : (
                         <PairingExpiry expiresAt={props.expiresAt} now={props.now} />
                     )}
-                </Box>
+                </div>
             ) : null}
-            <Box className="happy-mobile-pairing-options__slot-body">{props.children}</Box>
+            <div
+                className={
+                    props.setup && !props.fill
+                        ? "flex max-w-40 flex-none flex-col items-center justify-center"
+                        : "flex w-full flex-auto flex-col items-center justify-center"
+                }
+            >
+                {props.children}
+            </div>
         </section>
     );
 }
 
 function RelaySlot(
-    props: MobilePairingOptionsProps & { readonly codeSize: number; readonly countdown: boolean },
+    props: MobilePairingOptionsProps & {
+        readonly codeSideFixed: boolean;
+        readonly codeSize: number;
+        readonly codeStacked: boolean;
+        readonly countdown: boolean;
+    },
 ) {
     const { relay } = props;
     switch (relay.kind) {
@@ -304,7 +399,9 @@ function RelaySlot(
                     // Setup shows it plain, like the download code before it.
                     {...(props.layout === "setup" ? {} : { mark: "link" as const })}
                     now={props.now}
+                    sideFixed={props.codeSideFixed}
                     size={props.codeSize}
+                    stacked={props.codeStacked}
                     testId="happy-mobile-relay"
                 />
             );
@@ -342,12 +439,11 @@ function RelaySlot(
                     {props.onRelayRetry ? (
                         <PairingActions>
                             <Button
-                                disabled={props.unavailable !== undefined}
-                                loading={props.relayStarting}
+                                disabled={props.unavailable !== undefined || props.relayStarting}
                                 onClick={props.onRelayRetry}
-                                size="small"
-                                variant="primary"
+                                size="sm"
                             >
+                                {props.relayStarting ? <Spinner data-icon="inline-start" /> : null}
                                 Try again
                             </Button>
                         </PairingActions>

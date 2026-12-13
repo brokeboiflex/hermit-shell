@@ -1,13 +1,20 @@
-import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type ReactNode } from "react";
-import { Button } from "./Button";
-import { Banner } from "./Banner";
-import type { Dimension } from "./dimensions";
+import { Alert, AlertAction, AlertDescription } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+} from "./components/ui/card";
+import { Progress, ProgressLabel, ProgressValue } from "./components/ui/progress";
+import { Spinner } from "./components/ui/spinner";
+import { cn } from "./lib/utils";
 import { LottieScene, type LottieSceneName } from "./LottieScene";
 import { OnboardingSky } from "./OnboardingSky";
-import { ScrollArea } from "./Scrollbar";
 import { SetupCommand } from "./SetupCommand";
-import { Spinner } from "./Spinner";
 import type { ThemeMode } from "./ThemeScope";
 import { WindowDragRegion } from "./TitleBar";
 
@@ -19,16 +26,23 @@ export function SetupHandoff(props: {
     readonly onRetry: () => void;
 }) {
     return (
-        <div className="happy-setup-handoff" data-happy-desktop-ui="setup-handoff">
+        <div
+            className="flex size-full min-h-0 min-w-0 flex-1 flex-col"
+            data-happy-desktop-ui="setup-handoff"
+        >
             {props.error ? (
-                <Banner
-                    tone="neutral"
-                    action={props.busy ? undefined : { label: "Try again", onClick: props.onRetry }}
-                >
-                    {props.error}
-                </Banner>
+                <Alert className="m-3 w-auto">
+                    <AlertDescription>{props.error}</AlertDescription>
+                    {props.busy ? null : (
+                        <AlertAction>
+                            <Button onClick={props.onRetry} size="sm" variant="outline">
+                                Try again
+                            </Button>
+                        </AlertAction>
+                    )}
+                </Alert>
             ) : null}
-            <div className="happy-setup-handoff__content">{props.children}</div>
+            <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">{props.children}</div>
         </div>
     );
 }
@@ -54,9 +68,9 @@ export type SetupPageProgress =
       };
 
 /**
- * The live line just under the page's words: what is happening right now, and
- * how far it has got. Every page that is waiting on something says so in this
- * one place instead of wherever its body has room.
+ * The live line under the page's words: what is happening right now, and how
+ * far it has got. Every page that is waiting on something says so in this one
+ * place instead of wherever its body has room.
  */
 export interface SetupPageStatus {
     readonly label: string;
@@ -70,8 +84,6 @@ export interface SetupPageStatus {
 export interface SetupPageAction {
     readonly label: string;
     readonly disabled?: boolean;
-    /** Omit for the standard 240px action. */
-    readonly width?: Dimension;
     /**
      * This action is running. The spinner goes on the button and the page keeps
      * everything else exactly where it was: an attempt started from here is not
@@ -82,8 +94,8 @@ export interface SetupPageAction {
     /**
      * Reported instead of the spinner while this action is busy, when the flow
      * has something measurable to report. The button gives way to the bar in
-     * place, at the same height, so pressing it changes what the page says
-     * rather than where anything sits.
+     * place, so pressing it changes what the page says rather than where
+     * anything sits.
      */
     readonly progress?: SetupPageProgress;
     /** Takes focus with the page, so Enter answers it. */
@@ -99,7 +111,7 @@ export interface SetupPageSecondaryAction {
 }
 
 export interface SetupPageProps {
-    /** A retained, compact stage indicator above the scrolling page content. */
+    /** A retained, compact stage indicator above the page's card. */
     readonly steps?: ReactNode;
     readonly className?: string;
     readonly "data-testid"?: string;
@@ -109,14 +121,11 @@ export interface SetupPageProps {
     /** Ambient pictures between the backdrop and the page, never information. */
     readonly decoration?: ReactNode;
     /**
-     * Stable identity of the setup stage. Changing it dissolves the new page
-     * content into the retained frame; updates within one stage stay still.
+     * Stable identity of the setup stage. Changing it dissolves the new card
+     * into the retained frame; updates within one stage stay still.
      */
     readonly transitionKey?: string;
-    /**
-     * The animation that says what is happening. Omitted by a page whose body is
-     * already its own picture — the install terminal, or the two-panel fork.
-     */
+    /** The animation that says what is happening. Omitted by a page that is a choice. */
     readonly scene?: LottieSceneName;
     /**
      * A press anywhere on the scene's square. It is not announced: it is for
@@ -124,15 +133,17 @@ export interface SetupPageProps {
      */
     readonly onScenePress?: () => void;
     /**
-     * Where the words sit. `line` (the default) hangs them from the window's
-     * centre line under a fixed scene square, so they hold one height across
-     * the sequence. `centered` drops the scene square and centres title and
-     * content together above the footer, for a page that is a choice rather
-     * than a report.
+     * `line` (the default) shows the scene above the title; `centered` is a
+     * page that is a choice rather than a report, and draws no scene.
      */
     readonly placement?: "line" | "centered";
+    /**
+     * How wide the card is: `default` is the login card's measure, `wide` is
+     * for a page whose content sits side by side, such as two pairing codes.
+     */
+    readonly size?: "default" | "wide";
     readonly title: string;
-    /** One short line under the title; may carry an inline link. Reserved when absent. */
+    /** One short line under the title; may carry an inline link. */
     readonly copy?: ReactNode;
     readonly status?: SetupPageStatus;
     /** Keep the main content anchored while status/errors appear, wrap, or clear. */
@@ -143,291 +154,252 @@ export interface SetupPageProps {
      * page that offers a command it does not need is a page that looks broken.
      */
     readonly command?: string;
-    /** What the page is for, under its words: columns, a QR code, a form. */
+    /** What the page is for, under its words: a list, a QR code, a form. */
     readonly children?: ReactNode;
-    /** Pinned to the foot of the page, at the same place on every page. */
+    /** The card's primary action. */
     readonly action?: SetupPageAction;
-    /** Under the primary action, in a slot every page reserves whether or not it is used. */
+    /** Under the primary action: a quiet way out. */
     readonly secondary?: SetupPageSecondaryAction;
     /**
-     * One quiet line in that same slot when it holds no secondary action, such
-     * as why the primary action is not available yet.
+     * One quiet line under the card when it offers no way out, such as why the
+     * primary action is not available yet.
      */
     readonly footnote?: string;
-    /** Pinned to the bottom-right corner, outside the page's own bands. */
+    /** Pinned to the bottom-right corner of the window. */
     readonly help?: ReactNode;
     /** Pinned top-left where the connection rail's first tile stands: whose setup this is. */
     readonly identity?: ReactNode;
 }
 
 /**
- * C-252 SetupPage — one step of setup, as one centred page.
+ * C-252 SetupPage — one step of setup, as the login block draws a sign-in: a
+ * stock Card centred on a painted background.
  *
- * Every state of first-run setup is the same three places:
+ * The background is the onboarding sky when the page has one; the card holds
+ * the scene, the title and its line (CardHeader), the live status, a command
+ * and whatever the step is for (CardContent), and the primary action with a
+ * quiet way out under it (CardFooter). The step bar stands above the card, as
+ * login-03's mark does; the identity tile and help sit in the window corners.
  *
- *   header   scene and title; the title sits on the window's centre line
- *   core     subtitle and status line right under it, then what the page is
- *            for, hanging from that line
- *   footer   the primary action and a reserved slot under it for a way out,
- *            pinned to the bottom
- *
- * So the words, the content, and the button stay where they are as the
- * sequence moves; only what is written in them changes.
- *
- * Onboarding may supply a compact stage indicator. It stays outside the
- * transitioning content and reports actual stages, not individual loading states.
- *
- * The scene is illustration and never information. `LottieScene` renders
- * nothing until its worker runtime arrives, and nothing at all in an engine that
- * cannot have one, so the title and copy carry the whole meaning of every page
- * and its stage keeps a fixed square whether the art comes or not.
+ * The scene is illustration and never information: `LottieScene` renders
+ * nothing until its worker runtime arrives, so the title and copy carry the
+ * whole meaning of every page.
  *
  * It fills the window of an Electron app that draws no native title bar, so it
- * owns the drag lane across its own top edge, out of the flow, the way every
- * other full-window state does.
+ * owns the drag lane across its own top edge, out of the flow.
  *
  * Props only: what a step means and what its action does belong to the flow.
  */
 export function SetupPage(props: SetupPageProps) {
-    const [local] = partitionComponentProps(props, [
-        "className",
-        "data-testid",
-        "style",
-        "backdrop",
-        "decoration",
-        "transitionKey",
-        "scene",
-        "onScenePress",
-        "title",
-        "copy",
-        "status",
-        "statusReserved",
-        "command",
-        "children",
-        "action",
-        "secondary",
-        "footnote",
-        "help",
-        "identity",
-        "placement",
-        "steps",
-    ]);
-    const centered = local.placement === "centered";
-    // The subtitle keeps its line when a page has none, so the status and
-    // content below start at one height. A centred page carries it in the
-    // header, with the title, above its content.
-    const lead = (
-        <div className="happy-setup-page__lead">
-            <p className="happy-setup-page__copy" data-happy-desktop-ui="setup-page-copy">
-                {local.copy}
-            </p>
-            {local.statusReserved ? (
-                <div
-                    aria-label="Status"
-                    className="happy-setup-page__status-slot"
-                    data-happy-desktop-ui="setup-page-status-slot"
-                    role="region"
-                    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- long recovery messages scroll in this bounded region, which keyboard users must be able to focus
-                    tabIndex={local.status ? 0 : -1}
-                >
-                    {local.status ? (
-                        <SetupStatus
-                            status={local.status}
-                            tone={local.backdrop ? "inverse" : "default"}
-                        />
-                    ) : null}
-                </div>
-            ) : local.status ? (
-                <SetupStatus status={local.status} tone={local.backdrop ? "inverse" : "default"} />
-            ) : null}
+    const centered = props.placement === "centered";
+    const status = props.status ? <SetupStatus status={props.status} /> : null;
+    const statusBlock = props.statusReserved ? (
+        <div
+            aria-label="Status"
+            className="flex h-15 flex-none flex-col justify-center-safe overflow-auto wrap-anywhere"
+            data-happy-desktop-ui="setup-page-status-slot"
+            role="region"
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- long recovery messages scroll in this bounded region, which keyboard users must be able to focus
+            tabIndex={props.status ? 0 : -1}
+        >
+            {status}
         </div>
+    ) : (
+        status
     );
+    const content =
+        statusBlock !== null || props.command !== undefined || props.children !== undefined;
+    const action = props.action;
+    const footer = action !== undefined || props.secondary !== undefined;
     return (
         <div
-            className={["happy-setup-page", local.className].filter(Boolean).join(" ")}
+            className={cn(
+                "relative flex size-full flex-col overflow-hidden bg-background text-foreground",
+                props.className,
+            )}
+            data-backdrop={props.backdrop?.kind}
             data-happy-desktop-ui="setup-page"
-            data-appearance={local.backdrop?.appearance}
-            data-backdrop={local.backdrop?.kind}
-            data-transition={local.transitionKey === undefined ? undefined : ""}
-            data-testid={local["data-testid"]}
-            data-steps={local.steps ? "true" : undefined}
-            data-identity={local.identity ? "true" : undefined}
+            data-identity={props.identity ? "true" : undefined}
             data-placement={centered ? "centered" : undefined}
-            style={local.style}
+            data-steps={props.steps ? "true" : undefined}
+            data-testid={props["data-testid"]}
+            style={props.style}
         >
-            {local.backdrop ? <OnboardingSky appearance={local.backdrop.appearance} /> : null}
-            {local.decoration}
+            {props.backdrop ? <OnboardingSky appearance={props.backdrop.appearance} /> : null}
+            {props.decoration}
             <WindowDragRegion />
-            {local.steps ? <div className="happy-setup-page__steps">{local.steps}</div> : null}
-            <ScrollArea
-                axes="both"
-                className="happy-setup-page__scroll"
-                viewportClassName="happy-setup-page__scroll-viewport"
-            >
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]">
                 <div
-                    className="happy-setup-page__body"
-                    data-happy-desktop-ui="setup-page-body"
-                    key={local.transitionKey}
+                    className={cn(
+                        "flex flex-[1_0_auto] flex-col items-center px-6 pb-16",
+                        // Clear of the drag lane, and of the step bar when there is one.
+                        props.steps ? "pt-28" : "pt-16",
+                    )}
                 >
-                    {/* Scene and title, packed to the bottom of a band that ends
-                        on the centre line, so the title sits at the same height on
-                        every page. A centred page has no scene square at all. */}
                     <div
-                        className="happy-setup-page__header"
-                        data-happy-desktop-ui="setup-page-header"
+                        className={cn(
+                            "my-auto flex w-full flex-col gap-4",
+                            props.size === "wide" ? "max-w-2xl" : "max-w-sm",
+                            props.transitionKey !== undefined &&
+                                "animate-in duration-300 fade-in motion-reduce:animate-none",
+                        )}
+                        data-happy-desktop-ui="setup-page-body"
+                        key={props.transitionKey}
                     >
-                        {centered ? null : (
-                            /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a hidden, pointer-only gesture by design */
-                            <span
-                                className="happy-setup-page__stage"
-                                data-happy-desktop-ui="setup-page-stage"
-                                onClick={local.onScenePress}
-                            >
-                                {local.scene ? (
-                                    <LottieScene
-                                        name={local.scene}
-                                        // The picture repeats what the title already says, so
-                                        // the only thing worth offering is one more play.
-                                        replayLabel={local.title}
-                                        size={80}
-                                    />
-                                ) : null}
-                            </span>
-                        )}
-                        <h1
-                            className="happy-setup-page__title"
-                            data-happy-desktop-ui="setup-page-title"
-                        >
-                            {local.title}
-                        </h1>
-                        {centered ? lead : null}
-                    </div>
-                    <div className="happy-setup-page__core" data-happy-desktop-ui="setup-page-core">
-                        {centered ? null : lead}
-                        {local.command === undefined ? null : (
-                            <SetupCommand command={local.command} label="command" />
-                        )}
-                        {local.children === undefined ? null : (
-                            <div
-                                className="happy-setup-page__slot"
-                                data-happy-desktop-ui="setup-page-slot"
-                            >
-                                {local.children}
-                            </div>
-                        )}
-                    </div>
-                    {/* The band under the content matches the header's above it,
-                        so the content sits in the middle and the words centre in
-                        the band between it and the step bar. */}
-                    {centered ? <div className="happy-setup-page__balance" aria-hidden /> : null}
-                    {/* Both slots are always reserved, so the primary action sits
-                        at one height on every page whether or not a page offers a
-                        way out under it. */}
-                    <div
-                        className="happy-setup-page__footer"
-                        data-happy-desktop-ui="setup-page-footer"
-                    >
-                        <div className="happy-setup-page__footer-primary">
-                            {local.action
-                                ? ((action) =>
-                                      action.busy && action.progress ? (
-                                          <SetupProgress
-                                              label={action.label}
-                                              progress={action.progress}
-                                          />
-                                      ) : (
-                                          <Button
-                                              // eslint-disable-next-line jsx-a11y/no-autofocus -- a page that asks one thing starts the keyboard there
-                                              autoFocus={action.autoFocus}
-                                              disabled={action.disabled}
-                                              loading={action.busy}
-                                              onClick={action.onSelect}
-                                              size="large"
-                                              width={action.width ?? 240}
-                                          >
-                                              {action.label}
-                                          </Button>
-                                      ))(local.action)
-                                : null}
-                        </div>
-                        <div className="happy-setup-page__footer-secondary">
-                            {local.secondary ? (
-                                <Button
-                                    disabled={local.secondary.disabled}
-                                    onClick={local.secondary.onSelect}
-                                    size="large"
-                                    variant="ghost"
-                                    width={240}
-                                >
-                                    {local.secondary.label}
-                                </Button>
-                            ) : local.footnote ? (
-                                <p
-                                    className="happy-setup-page__footnote"
-                                    data-happy-desktop-ui="setup-page-footnote"
-                                >
-                                    {local.footnote}
-                                </p>
+                        <Card>
+                            <CardHeader>
+                                {/* Centred, as login-03 centres its card's header. */}
+                                <div className="flex flex-col items-center gap-1 text-center">
+                                    {!centered && props.scene ? (
+                                        /* eslint-disable-next-line jsx-a11y/click-events-have-key-events -- a hidden, pointer-only gesture by design */
+                                        <div
+                                            className="mb-2 flex size-16 items-center justify-center"
+                                            data-happy-desktop-ui="setup-page-stage"
+                                            onClick={props.onScenePress}
+                                        >
+                                            <LottieScene
+                                                name={props.scene}
+                                                // The picture repeats what the title already says, so
+                                                // the only thing worth offering is one more play.
+                                                replayLabel={props.title}
+                                                size={64}
+                                            />
+                                        </div>
+                                    ) : null}
+                                    <CardTitle>
+                                        <h1 data-happy-desktop-ui="setup-page-title">
+                                            {props.title}
+                                        </h1>
+                                    </CardTitle>
+                                    {props.copy === undefined ? null : (
+                                        <CardDescription data-happy-desktop-ui="setup-page-copy">
+                                            {props.copy}
+                                        </CardDescription>
+                                    )}
+                                </div>
+                            </CardHeader>
+                            {content ? (
+                                <CardContent>
+                                    <div
+                                        className="flex flex-col gap-4"
+                                        data-happy-desktop-ui="setup-page-core"
+                                    >
+                                        {statusBlock}
+                                        {props.command === undefined ? null : (
+                                            <SetupCommand command={props.command} label="command" />
+                                        )}
+                                        {props.children}
+                                    </div>
+                                </CardContent>
                             ) : null}
-                        </div>
+                            {footer ? (
+                                <CardFooter
+                                    className="flex-col gap-2"
+                                    data-happy-desktop-ui="setup-page-footer"
+                                >
+                                    {action ? (
+                                        action.busy && action.progress ? (
+                                            <SetupProgress
+                                                label={action.label}
+                                                progress={action.progress}
+                                            />
+                                        ) : (
+                                            <Button
+                                                autoFocus={action.autoFocus}
+                                                className="w-full"
+                                                disabled={action.disabled || action.busy}
+                                                onClick={action.onSelect}
+                                                size="lg"
+                                            >
+                                                {action.busy ? (
+                                                    <Spinner data-icon="inline-start" />
+                                                ) : null}
+                                                {action.label}
+                                            </Button>
+                                        )
+                                    ) : null}
+                                    {props.secondary ? (
+                                        <Button
+                                            className="w-full"
+                                            disabled={props.secondary.disabled}
+                                            onClick={props.secondary.onSelect}
+                                            size="lg"
+                                            variant="ghost"
+                                        >
+                                            {props.secondary.label}
+                                        </Button>
+                                    ) : null}
+                                </CardFooter>
+                            ) : null}
+                        </Card>
+                        {props.footnote && !props.secondary ? (
+                            <p
+                                className="px-6 text-center text-sm text-muted-foreground"
+                                data-happy-desktop-ui="setup-page-footnote"
+                            >
+                                {props.footnote}
+                            </p>
+                        ) : null}
                     </div>
                 </div>
-            </ScrollArea>
-            {local.help ? (
-                <div className="happy-setup-page__help" data-happy-desktop-ui="setup-page-help">
-                    {local.help}
+            </div>
+            {props.steps ? (
+                <div
+                    className={cn(
+                        "absolute inset-x-0 top-0 z-10 flex justify-center pt-[calc(var(--happy-window-controls-height)+16px)] pb-2",
+                        props.identity ? "px-17" : "px-8",
+                    )}
+                    data-happy-desktop-ui="setup-page-steps"
+                >
+                    {props.steps}
                 </div>
             ) : null}
-            {local.identity ? (
+            {props.help ? (
                 <div
-                    className="happy-setup-page__identity"
+                    className="absolute right-6 bottom-6 z-10"
+                    data-happy-desktop-ui="setup-page-help"
+                >
+                    {props.help}
+                </div>
+            ) : null}
+            {props.identity ? (
+                <div
+                    className="absolute top-[calc(var(--happy-window-controls-height)+8px)] left-3.5 z-10 flex"
                     data-happy-desktop-ui="setup-page-identity"
                 >
-                    {local.identity}
+                    {props.identity}
                 </div>
             ) : null}
         </div>
     );
 }
 
-/** The header's live line: a bar when the work has a length, a quiet line otherwise. */
-function SetupStatus(props: {
-    readonly status: SetupPageStatus;
-    readonly tone: "default" | "inverse";
-}) {
+/** The card's live line: a bar when the work has a length, a quiet line otherwise. */
+function SetupStatus(props: { readonly status: SetupPageStatus }) {
     const { status } = props;
-    if (status.progress)
-        return <SetupProgress label={status.label} progress={status.progress} tone={props.tone} />;
+    if (status.progress) return <SetupProgress label={status.label} progress={status.progress} />;
     return (
         <p
-            className="happy-setup-page__status"
+            className="flex items-center gap-2 text-sm text-muted-foreground"
             data-happy-desktop-ui="setup-page-status"
-            data-tone={props.tone}
             role="status"
         >
-            {status.busy ? <Spinner size={14} tone={props.tone} /> : null}
+            {status.busy ? <Spinner aria-hidden="true" /> : null}
             <span>{status.label}</span>
         </p>
     );
 }
 
 /**
- * The action's own progress, in the place the action was.
- *
- * A bar rather than a spinner because a download has a length: a spinner says
- * only that something is happening, which someone watching a first install
- * already knows and is not what they are waiting to learn. It occupies the same
- * height as the button it replaces, so the page does not move when it appears.
- *
- * `waiting` is drawn as a sweep across the empty track instead of an empty bar.
- * A bar sitting at zero looks stuck, and the two moments this state covers —
- * before the first byte, and while what arrived is being checked and unpacked —
- * are exactly when someone is most likely to think it has died.
+ * A download's progress, as the stock Progress with its label: the share that
+ * has arrived and both sizes once bytes are counted, and a spinner beside the
+ * label while nothing is measured yet — before the first byte and while what
+ * arrived is checked — so an empty bar never reads as a stalled one.
  */
 export interface SetupProgressProps {
     readonly label: string;
     readonly progress: SetupPageProgress;
-    /** Uses the light ink intended for a photographic or dark backdrop. */
+    /** Kept for callers that drew the bar on a dark backdrop; the stock bar has one look. */
     readonly tone?: "default" | "inverse";
 }
 
@@ -435,42 +407,23 @@ export function SetupProgress(props: SetupProgressProps) {
     const measured = props.progress.kind === "measured" ? props.progress : undefined;
     const fraction = measured ? Math.min(1, Math.max(0, measured.fraction)) : 0;
     return (
-        <div
-            className="happy-setup-page__progress"
+        <Progress
+            aria-label={props.label}
+            className="w-full"
             data-happy-desktop-ui="setup-page-progress"
             data-state={props.progress.kind}
-            data-tone={props.tone ?? "default"}
+            // Absent while nothing is measured, which is what tells a screen
+            // reader this is indeterminate rather than stalled at zero.
+            value={measured ? Math.round(fraction * 100) : null}
         >
-            <span
-                aria-label={props.label}
-                aria-valuemax={100}
-                aria-valuemin={0}
-                // Absent while nothing is measured, which is what tells a screen
-                // reader this is indeterminate rather than stalled at zero.
-                aria-valuenow={measured ? Math.round(fraction * 100) : undefined}
-                className="happy-setup-page__progress-track"
-                data-happy-desktop-ui="setup-page-progress-track"
-                role="progressbar"
-            >
-                <span
-                    className="happy-setup-page__progress-fill"
-                    data-happy-desktop-ui="setup-page-progress-fill"
-                    style={
-                        measured
-                            ? ({ "--happy-progress": String(fraction) } as CSSProperties)
-                            : undefined
-                    }
-                />
-            </span>
-            <span
-                className="happy-setup-page__progress-line"
-                data-happy-desktop-ui="setup-page-progress-line"
-            >
-                <span className="happy-setup-page__progress-label">{props.label}</span>
-                {measured?.detail === undefined ? null : (
-                    <span className="happy-setup-page__progress-detail">{measured.detail}</span>
-                )}
-            </span>
-        </div>
+            <ProgressLabel>{props.label}</ProgressLabel>
+            {measured === undefined ? (
+                <Spinner aria-hidden="true" className="ml-auto" />
+            ) : measured.detail === undefined ? (
+                <ProgressValue />
+            ) : (
+                <ProgressValue>{() => measured.detail}</ProgressValue>
+            )}
+        </Progress>
     );
 }

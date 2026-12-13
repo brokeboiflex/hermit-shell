@@ -1,8 +1,20 @@
 import { useLayoutEffect, useState, type ComponentType, type ReactNode } from "react";
+import { MonitorIcon, MoonIcon, StarIcon, SunIcon } from "lucide-react";
+import { useTheme } from "shadcn-theme-provider";
 import "../src/index";
-import { Icon } from "../src/Icon";
-import { SegmentedControl } from "../src/SegmentedControl";
-import { ThemeScope, type ThemeMode } from "../src/ThemeScope";
+import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from "../src/components/ui/breadcrumb";
+import { Button, buttonVariants } from "../src/components/ui/button";
+import { Separator } from "../src/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "../src/components/ui/toggle-group";
+import { Select } from "../src/Select";
+import { ThemeScope } from "../src/ThemeScope";
+import type { ThemeMode } from "../src/themes";
 import "./workbench.css";
 
 type PageModule = Readonly<Record<string, unknown>>;
@@ -52,6 +64,12 @@ const pages = Object.entries(modules)
 
 const defaultPageId = pages.find((page) => page.id === "icon")?.id ?? pages[0]?.id ?? "";
 
+/** The page picker's choices, as `C-019 · Select`, in plan order. */
+const pageOptions = pages.map((page) => ({
+    value: page.id,
+    label: `${page.componentNumber} · ${page.label}`,
+}));
+
 function pageFromHash(): string {
     const id = window.location.hash.slice(1).toLowerCase();
     return pages.some((page) => page.id === id) ? id : defaultPageId;
@@ -65,11 +83,16 @@ export interface WorkbenchProps {
     readonly hashAddressed?: boolean;
 }
 
-/** The retained component index, selector, appearance controls, and active Blueprint page. */
+/**
+ * The retained component index, selector, appearance controls, and active
+ * Blueprint page. It sits under the ThemeProvider (shadcn-theme-provider) of
+ * whatever mounts it, the standalone Blueprint's root or the app's, so its
+ * Appearance switch is that provider's mode.
+ */
 export function Workbench(props: WorkbenchProps = {}) {
     const hashAddressed = props.hashAddressed ?? true;
     const [active, setActive] = useState(hashAddressed ? pageFromHash() : defaultPageId);
-    const [appearance, setAppearance] = useState<ThemeMode>("system");
+    const theme = useTheme();
     // eslint-disable-next-line happy-react/no-layout-effect -- standalone Blueprint navigation is driven by the browser hash and requires one synchronously cleaned-up hashchange listener
     useLayoutEffect(() => {
         if (!hashAddressed) return;
@@ -82,78 +105,96 @@ export function Workbench(props: WorkbenchProps = {}) {
         setActive(id);
     };
     const selected = pages.find((page) => page.id === active) ?? pages[0];
+    // The login blocks' brand: a small primary tile holding a lucide icon, then the name.
     const brandContent: ReactNode = (
         <>
-            <span>
-                <Icon name="star" size={14} />
+            <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                <StarIcon className="size-4" />
             </span>
-            <strong>happy-desktop-ui</strong>
-            <i>component plans</i>
+            happy-desktop-ui
         </>
     );
     return (
-        <ThemeScope mode={appearance} scrollbarVisibility="automatic">
-            <div className="workbench-shell">
-                <header className="workbench-header">
-                    {hashAddressed ? (
-                        <a
-                            aria-label="happy-desktop-ui home"
-                            className="workbench-brand"
-                            href={`#${defaultPageId}`}
-                        >
-                            {brandContent}
-                        </a>
-                    ) : (
-                        <button
-                            aria-label="happy-desktop-ui home"
-                            className="workbench-brand"
-                            onClick={() => selectPage(defaultPageId)}
-                            type="button"
-                        >
-                            {brandContent}
-                        </button>
-                    )}
-                    <div className="header-axis" aria-hidden="true">
-                        <i />
-                        <span>16 px minor · 80 px major</span>
-                        <i />
-                    </div>
-                    <div
-                        aria-label="Blueprint appearance"
-                        className="workbench-appearance"
-                        role="group"
-                    >
-                        <span>Appearance</span>
-                        <SegmentedControl
-                            onChange={(value) => setAppearance(value as ThemeMode)}
-                            segments={[
-                                { value: "system", label: "Auto" },
-                                { value: "light", label: "Light", icon: "sun" },
-                                { value: "dark", label: "Dark", icon: "moon" },
-                            ]}
-                            size="small"
-                            value={appearance}
-                        />
-                    </div>
-                    <label className="component-select">
-                        <span>Page</span>
-                        <span className="component-select-field">
-                            <select
-                                aria-label="Open component page"
-                                onInput={(event) => selectPage(event.currentTarget.value)}
-                                value={selected?.id ?? ""}
+        <ThemeScope scheme={theme.resolvedMode} scrollbarVisibility="automatic">
+            <div className="workbench-shell bg-background text-foreground">
+                {/* shadcn's sidebar-16 site header: sticky, a ghost home button,
+                    a vertical separator, the breadcrumb, controls pushed right. */}
+                <header className="sticky top-0 z-50 flex w-full items-center border-b bg-background">
+                    <div className="flex h-12 w-full items-center gap-2 px-4">
+                        {/* A link in the standalone Blueprint, which owns its address,
+                            and a button when embedded, where the address is the
+                            app's. Both are a stock ghost Button; the link takes
+                            buttonVariants, as the button docs' "As Link" does. */}
+                        {hashAddressed ? (
+                            <a
+                                aria-label="happy-desktop-ui home"
+                                className={buttonVariants({ variant: "ghost" })}
+                                href={`#${defaultPageId}`}
                             >
-                                {pages.map((page) => (
-                                    <option key={page.id} value={page.id}>
-                                        {`${page.componentNumber} · ${page.label}`}
-                                    </option>
-                                ))}
-                            </select>
-                            <span className="component-select-chevron">
-                                <Icon name="chevron-down" size={14} />
-                            </span>
-                        </span>
-                    </label>
+                                {brandContent}
+                            </a>
+                        ) : (
+                            <Button
+                                aria-label="happy-desktop-ui home"
+                                onClick={() => selectPage(defaultPageId)}
+                                variant="ghost"
+                            >
+                                {brandContent}
+                            </Button>
+                        )}
+                        {/* sidebar-16 cuts its separator to 16px; here the row it
+                            stretches across is 16px, as the separator example's
+                            fixed-height row sets a vertical separator's length. */}
+                        <div className="mr-2 flex h-4">
+                            <Separator orientation="vertical" />
+                        </div>
+                        <Breadcrumb>
+                            <BreadcrumbList>
+                                <BreadcrumbItem>Component plans</BreadcrumbItem>
+                                <BreadcrumbSeparator />
+                                <BreadcrumbItem>
+                                    <BreadcrumbPage>
+                                        {selected
+                                            ? `${selected.componentNumber} · ${selected.label}`
+                                            : null}
+                                    </BreadcrumbPage>
+                                </BreadcrumbItem>
+                            </BreadcrumbList>
+                        </Breadcrumb>
+                        <div className="ml-auto flex items-center gap-2">
+                            <ToggleGroup
+                                aria-label="Blueprint appearance"
+                                onValueChange={(next) => {
+                                    const mode = next[0];
+                                    if (mode !== undefined && mode !== theme.mode)
+                                        theme.setMode(mode as ThemeMode);
+                                }}
+                                size="sm"
+                                value={[theme.mode]}
+                            >
+                                <ToggleGroupItem value="system">
+                                    <MonitorIcon />
+                                    Auto
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="light">
+                                    <SunIcon />
+                                    Light
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="dark">
+                                    <MoonIcon />
+                                    Dark
+                                </ToggleGroupItem>
+                            </ToggleGroup>
+                            <Select
+                                aria-label="Open component page"
+                                onValueChange={selectPage}
+                                options={pageOptions}
+                                size="small"
+                                value={selected?.id ?? ""}
+                                width={232}
+                            />
+                        </div>
+                    </div>
                 </header>
                 <div className="blueprint-field">{selected ? <selected.page /> : null}</div>
             </div>

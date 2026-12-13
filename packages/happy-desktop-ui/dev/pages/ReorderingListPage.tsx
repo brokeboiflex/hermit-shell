@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Button } from "../../src/components/ui/button";
+import { Item, ItemActions, ItemContent, ItemTitle } from "../../src/components/ui/item";
 import { REORDERING_LIST_STATIC, ReorderingList } from "../../src/ReorderingList";
 import { ComponentPage, Specimen } from "../kit";
 
@@ -16,17 +18,6 @@ const ENTRIES: readonly Entry[] = [
     { id: "d", label: "Water the plants" },
     { id: "e", label: "Call the bank" },
 ];
-
-const rowStyle = {
-    alignItems: "center",
-    background: "var(--surface-high)",
-    borderRadius: "10px",
-    boxSizing: "border-box",
-    display: "flex",
-    flex: "1 1 auto",
-    gap: "8px",
-    padding: "0 12px",
-} as const;
 
 function moved(entries: readonly Entry[], key: string, toIndex: number): readonly Entry[] {
     const from = entries.findIndex((entry) => entry.id === key);
@@ -46,7 +37,7 @@ function LiveList() {
             <ReorderingList
                 aria-label="Errands"
                 footer={
-                    <button
+                    <Button
                         onClick={() => {
                             setAdded(added + 1);
                             setEntries([
@@ -57,10 +48,10 @@ function LiveList() {
                                 },
                             ]);
                         }}
-                        type="button"
+                        variant="outline"
                     >
                         Add one (footer: never dragged)
-                    </button>
+                    </Button>
                 }
                 gap={4}
                 itemHeight={40}
@@ -68,16 +59,23 @@ function LiveList() {
                 items={entries}
                 onMove={(key, toIndex) => setEntries(moved(entries, key, toIndex))}
                 renderItem={(entry) => (
-                    <div style={rowStyle}>
-                        <span style={{ flex: "1 1 auto" }}>{entry.label}</span>
-                        <button
-                            {...REORDERING_LIST_STATIC}
-                            onClick={() => setEntries(entries.filter((other) => other !== entry))}
-                            type="button"
-                        >
-                            Remove
-                        </button>
-                    </div>
+                    <Item size="xs" variant="outline">
+                        <ItemContent>
+                            <ItemTitle>{entry.label}</ItemTitle>
+                        </ItemContent>
+                        <ItemActions>
+                            <Button
+                                {...REORDERING_LIST_STATIC}
+                                onClick={() =>
+                                    setEntries(entries.filter((other) => other !== entry))
+                                }
+                                size="xs"
+                                variant="ghost"
+                            >
+                                Remove
+                            </Button>
+                        </ItemActions>
+                    </Item>
                 )}
                 style={{ gap: "12px" }}
             />
@@ -114,7 +112,13 @@ export function ReorderingListPage() {
                         itemHeight={40}
                         itemKey={(entry) => entry.id}
                         items={ENTRIES.slice(0, 3)}
-                        renderItem={(entry) => <div style={rowStyle}>{entry.label}</div>}
+                        renderItem={(entry) => (
+                            <Item size="xs" variant="outline">
+                                <ItemContent>
+                                    <ItemTitle>{entry.label}</ItemTitle>
+                                </ItemContent>
+                            </Item>
+                        )}
                     />
                 </div>
             </Specimen>

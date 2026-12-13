@@ -2,6 +2,8 @@ import { useState } from "react";
 import { AppShell } from "../../src/AppShell";
 import { ConnectionShell, type ConnectionShellItem } from "../../src/ConnectionShell";
 import { ConnectionSurface } from "../../src/ConnectionSurface";
+import { Field, FieldLabel } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
 import { ProfileSetupScreen } from "../../src/ProfileSetupScreen";
 import { SplashScreen } from "../../src/SplashScreen";
 import { Sidebar } from "../../src/Sidebar";
@@ -272,14 +274,17 @@ export function ConnectionShellPage() {
                                         padding: 32,
                                     }}
                                 >
-                                    <h2>{item.label}</h2>
-                                    <label>
-                                        Local draft{" "}
-                                        <input
+                                    <h2 className="text-lg font-medium">{item.label}</h2>
+                                    <Field className="max-w-sm">
+                                        <FieldLabel htmlFor={`${item.id}-draft`}>
+                                            Local draft
+                                        </FieldLabel>
+                                        <Input
                                             aria-label={`${item.label} draft`}
                                             defaultValue="Keep this draft when switching"
+                                            id={`${item.id}-draft`}
                                         />
-                                    </label>
+                                    </Field>
                                 </div>
                             </ConnectionSurface>
                         ))}

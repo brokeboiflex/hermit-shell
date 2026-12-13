@@ -1,7 +1,10 @@
 {
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
-        "types": ["node", "vite/client"]
+        "types": ["node", "vite/client"],
+        "paths": {
+            "@/*": ["../happy-desktop-ui/src/*"]
+        }
     },
     "include": ["sources", "vite.config.ts", "vite.main.config.ts", "vite.preload.config.ts"]
 }

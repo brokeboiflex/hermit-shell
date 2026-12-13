@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
-import { Banner } from "./Banner";
-import { Box } from "./Box";
-import { Button } from "./Button";
+import { CheckIcon, CircleAlertIcon, MinusIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card";
+import { FieldDescription } from "./components/ui/field";
+import { Item, ItemContent, ItemGroup, ItemMedia } from "./components/ui/item";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
 
@@ -39,10 +41,9 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
     return (
         <ModalOverlay onDismiss={cancel}>
             <Modal
-                className="happy-mobile-access-confirmation"
                 data-testid={props["data-testid"]}
                 footer={
-                    <Box className="happy-mobile-access-confirmation__actions">
+                    <>
                         <Button
                             disabled={confirmation.pending}
                             onClick={props.onCancel}
@@ -54,7 +55,7 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
                             data-testid="mobile-access-confirm"
                             disabled={confirmation.pending}
                             onClick={props.onConfirm}
-                            variant="danger"
+                            variant="destructive"
                         >
                             {confirmation.pending
                                 ? removes
@@ -62,7 +63,7 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
                                     : "Disconnecting…"
                                 : "Disconnect"}
                         </Button>
-                    </Box>
+                    </>
                 }
                 icon="unlink"
                 onClose={cancel}
@@ -70,19 +71,18 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
                 title="Disconnect this computer?"
                 tone="danger"
             >
-                <Box className="happy-mobile-access-confirmation__body">
+                <div className="flex flex-col gap-3">
                     {confirmation.error ? (
-                        <Banner
-                            tone="danger"
-                            title={
-                                removes ? "Couldn't remove this computer" : "Could not disconnect"
-                            }
-                        >
-                            {confirmation.error}
-                        </Banner>
+                        <Alert variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertTitle>
+                                {removes ? "Couldn't remove this computer" : "Could not disconnect"}
+                            </AlertTitle>
+                            <AlertDescription>{confirmation.error}</AlertDescription>
+                        </Alert>
                     ) : null}
                     {removes ? <RemoveComputerBody /> : <DisconnectBody />}
-                </Box>
+                </div>
             </Modal>
         </ModalOverlay>
     );
@@ -91,21 +91,23 @@ export function MobileAccessConfirmation(props: MobileAccessConfirmationProps) {
 function DisconnectBody() {
     return (
         <>
-            <p className="happy-mobile-access-confirmation__lead">
+            <p className="text-sm">
                 This removes this Hermit Agent&apos;s saved pairing with Happy Mobile. Phones can no
                 longer start or steer its sessions until you connect again.
             </p>
-            <Group title="Stays as it is">
-                <ul className="happy-mobile-access-confirmation__list">
-                    <li>Your Happy account and every phone signed in to it</li>
-                    <li>Session history already on your phones</li>
-                    <li>Sessions running on this computer</li>
-                </ul>
-            </Group>
-            <p className="happy-mobile-access-confirmation__note">
+            <Group
+                items={[
+                    "Your Happy account and every phone signed in to it",
+                    "Session history already on your phones",
+                    "Sessions running on this computer",
+                ]}
+                kind="kept"
+                title="Stays as it is"
+            />
+            <FieldDescription>
                 This does not sign out or remove any phone. To remove one phone, log out of Happy on
                 that phone.
-            </p>
+            </FieldDescription>
         </>
     );
 }
@@ -113,37 +115,61 @@ function DisconnectBody() {
 function RemoveComputerBody() {
     return (
         <>
-            <p className="happy-mobile-access-confirmation__lead">
+            <p className="text-sm">
                 This removes this computer from your Happy account. Your phones stop showing it and
                 the chats it published, and they can no longer start or steer its sessions. To use
                 it from your phone again, connect this computer again.
             </p>
-            <Group title="Removed">
-                <ul className="happy-mobile-access-confirmation__list">
-                    <li>This computer, on every phone signed in to your Happy account</li>
-                    <li>Chats this computer published to Happy</li>
-                </ul>
-            </Group>
-            <Group title="Stays as it is">
-                <ul className="happy-mobile-access-confirmation__list">
-                    <li>Your Happy account and every phone signed in to it</li>
-                    <li>Sessions and history on this computer</li>
-                    <li>Other computers on your account</li>
-                </ul>
-            </Group>
-            <p className="happy-mobile-access-confirmation__note">
+            <Group
+                items={[
+                    "This computer, on every phone signed in to your Happy account",
+                    "Chats this computer published to Happy",
+                ]}
+                kind="removed"
+                title="Removed"
+            />
+            <Group
+                items={[
+                    "Your Happy account and every phone signed in to it",
+                    "Sessions and history on this computer",
+                    "Other computers on your account",
+                ]}
+                kind="kept"
+                title="Stays as it is"
+            />
+            <FieldDescription>
                 This does not sign out or remove any phone. If this computer can&apos;t reach Happy,
                 it stays linked and you can try again.
-            </p>
+            </FieldDescription>
         </>
     );
 }
 
-function Group(props: { readonly title: string; readonly children: ReactNode }) {
+/** One group of what happens: a stock Card holding an ItemGroup of consequences. */
+function Group(props: {
+    readonly title: string;
+    readonly kind: "removed" | "kept";
+    readonly items: readonly string[];
+}) {
     return (
-        <Box className="happy-mobile-access-confirmation__group">
-            <span className="happy-mobile-access-confirmation__group-title">{props.title}</span>
-            {props.children}
-        </Box>
+        <Card size="sm">
+            <CardHeader>
+                <CardTitle>{props.title}</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <ItemGroup>
+                    {props.items.map((entry) => (
+                        <Item key={entry} role="listitem" size="xs">
+                            <ItemMedia className="mt-0.5 self-start" variant="icon">
+                                {props.kind === "removed" ? <MinusIcon /> : <CheckIcon />}
+                            </ItemMedia>
+                            <ItemContent className="min-w-0">
+                                <FieldDescription>{entry}</FieldDescription>
+                            </ItemContent>
+                        </Item>
+                    ))}
+                </ItemGroup>
+            </CardContent>
+        </Card>
     );
 }

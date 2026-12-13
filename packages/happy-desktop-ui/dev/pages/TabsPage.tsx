@@ -87,7 +87,8 @@ export function TabsPage() {
             summary="Horizontal tab bar on a bottom hairline — leading icons, trailing count badges, and a 2px accent underline on the active tab. Three contract heights."
             title="Tabs"
         >
-            <div className="specimen-grid specimen-grid--sizes">
+            {/* One size per row: a whole inbox strip is wider than a third of the page. */}
+            <div className="specimen-grid">
                 <Specimen detail="32px high · 12px label" label="Small" number="T-01" stage="app">
                     <Stack rule="height 32 · pad 0 12 · gap 6">
                         <Bar active="unread" size="small" tabs={inboxTabs} width={520} />

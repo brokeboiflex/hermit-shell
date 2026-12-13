@@ -1,12 +1,25 @@
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
+import { Fragment } from "react";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
+import { Card, CardContent } from "../../components/ui/card";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemFooter,
+    ItemGroup,
+    ItemMedia,
+    ItemSeparator,
+    ItemTitle,
+} from "../../components/ui/item";
+import { Progress } from "../../components/ui/progress";
 import { EmptyState } from "../../EmptyState";
-import { IconTile } from "../../IconTile";
 import { relativeTime } from "../../relativeTime";
-import { Spinner } from "../../Spinner";
 import { systemMonitorBytes } from "../surfaces/systemMonitorFormat";
-import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
+import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 
 /**
@@ -87,20 +100,19 @@ function canMove(status: HappyAgentTransferStatus): boolean {
  * C-352 HappyAgentTransfers — the File transfers group of the Devices
  * category: what agents are moving between the computers, and what they moved.
  *
- * Agents start transfers; this only shows them and stops one that is moving. A
- * row keeps one size through every state: its progress track and its two lines
- * of detail are always there, and Cancel's box is held where it is not offered,
- * so progress, an ending or a refused Cancel moves nothing under it.
+ * Agents start transfers; this only shows them and stops one that is moving.
+ * The list is a stock ItemGroup in the section's Card; a row is an Item whose
+ * footer holds the stock Progress over two lines of detail. A row keeps one
+ * size through every state: its progress track and its two lines of detail are
+ * always there, and Cancel's box is held where it is not offered, so progress,
+ * an ending or a refused Cancel moves nothing under it.
  */
 export function HappyAgentTransfers(props: HappyAgentTransfersProps) {
     const { transfers } = props;
     return (
         <HappyAgentSettingsSection rows="cards" title="File transfers">
             {transfers.kind === "loading" ? (
-                <Box className="happy-agent-settings__pending">
-                    <Spinner size={16} />
-                    <span>Reading transfers…</span>
-                </Box>
+                <HappyAgentSettingsPending label="Reading transfers…" />
             ) : transfers.kind === "read-failed" ? (
                 <Banner tone="danger" title="Transfers unavailable">
                     {transfers.message}
@@ -113,19 +125,23 @@ export function HappyAgentTransfers(props: HappyAgentTransfersProps) {
                     title="No transfers yet"
                 />
             ) : (
-                <HappyAgentSettingsGroup>
-                    <ul aria-label="File transfers" className="happy-agent-transfers">
-                        {transfers.transfers.map((transfer) => (
-                            <TransferRow
-                                key={transfer.id}
-                                now={props.now}
-                                onTransferCancel={props.onTransferCancel}
-                                transfer={transfer}
-                                unavailable={props.unavailable}
-                            />
-                        ))}
-                    </ul>
-                </HappyAgentSettingsGroup>
+                <Card>
+                    <CardContent>
+                        <ItemGroup aria-label="File transfers">
+                            {transfers.transfers.map((transfer, index) => (
+                                <Fragment key={transfer.id}>
+                                    {index > 0 ? <ItemSeparator /> : null}
+                                    <TransferRow
+                                        now={props.now}
+                                        onTransferCancel={props.onTransferCancel}
+                                        transfer={transfer}
+                                        unavailable={props.unavailable}
+                                    />
+                                </Fragment>
+                            ))}
+                        </ItemGroup>
+                    </CardContent>
+                </Card>
             )}
         </HappyAgentSettingsSection>
     );
@@ -227,77 +243,58 @@ function TransferRow(props: {
             ? transfer.source
             : `${transfer.source}\n→ ${transfer.destination}`;
     return (
-        <li
-            className="happy-agent-transfer"
+        <Item
             data-happy-desktop-ui="happy-agent-transfer"
             data-status={transfer.status}
+            role="listitem"
         >
-            <Box className="happy-agent-transfer__head">
-                <IconTile
-                    ionicon={
-                        transfer.direction === "incoming"
-                            ? "arrow-down-outline"
-                            : "arrow-up-outline"
-                    }
-                    tone={transfer.direction === "incoming" ? "blue" : "indigo"}
-                />
-                <Box className="happy-agent-transfer__identity">
-                    <span className="happy-agent-transfer__name" title={path}>
-                        {transfer.name}
-                    </span>
-                    <span className="happy-agent-transfer__where">
-                        <span className="happy-agent-transfer__computer" title={where}>
-                            {where}
-                        </span>
-                        <span className="happy-agent-transfer__when">{` · ${when}`}</span>
-                    </span>
-                </Box>
-                <Box className="happy-agent-transfer__state">
-                    <HappyAgentSettingsStatus label={status.label} variant={status.variant} />
-                    {/* The button's box is held while it is not offered, so the row never resizes. */}
-                    <Box
-                        className="happy-agent-transfer__action"
-                        data-shown={movable ? "true" : "false"}
+            <ItemMedia variant="icon">
+                {transfer.direction === "incoming" ? <ArrowDownIcon /> : <ArrowUpIcon />}
+            </ItemMedia>
+            <ItemContent className="min-w-56">
+                <ItemTitle className="max-w-full" title={path}>
+                    <span className="truncate">{transfer.name}</span>
+                </ItemTitle>
+                <ItemDescription title={where}>{`${where} · ${when}`}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+                <HappyAgentSettingsStatus label={status.label} variant={status.variant} />
+                {/* The button's box is held while it is not offered, so the row never resizes. */}
+                <span className={movable ? "flex" : "invisible flex"}>
+                    <Button
+                        aria-label={`Cancel moving ${transfer.name}`}
+                        disabled={!movable || cancelling || props.unavailable !== undefined}
+                        loading={movable && cancelling}
+                        onClick={() => props.onTransferCancel(transfer.id)}
+                        size="small"
+                        title={props.unavailable}
+                        variant="secondary"
                     >
-                        <Button
-                            aria-label={`Cancel moving ${transfer.name}`}
-                            disabled={!movable || cancelling || props.unavailable !== undefined}
-                            loading={movable && cancelling}
-                            onClick={() => props.onTransferCancel(transfer.id)}
-                            size="small"
-                            title={props.unavailable}
-                            variant="secondary"
-                        >
-                            Cancel
-                        </Button>
-                    </Box>
-                </Box>
-            </Box>
-            <Box className="happy-agent-transfer__detail">
-                {/* The track is always there, so an ending changes a colour and nothing else. */}
-                <div
-                    aria-label={`Progress of ${transfer.name}`}
-                    aria-valuemax={100}
-                    aria-valuemin={0}
-                    aria-valuenow={known ? Math.round(fraction * 100) : undefined}
-                    className="happy-agent-transfer__track"
-                    data-status={transfer.status}
-                    role="progressbar"
-                >
-                    <span
-                        className="happy-agent-transfer__fill"
-                        style={{ width: `${(fraction * 100).toFixed(1)}%` }}
-                    />
-                </div>
-                <span
-                    className="happy-agent-transfer__text"
-                    data-tone={detail.problem ? "problem" : undefined}
-                    role="status"
-                    title={detail.text}
-                >
-                    {detail.text}
+                        Cancel
+                    </Button>
                 </span>
-            </Box>
-        </li>
+            </ItemActions>
+            <ItemFooter>
+                <div className="flex w-full flex-col gap-2">
+                    {/* The track is always there, so an ending changes the words and nothing else. */}
+                    <Progress
+                        aria-label={`Progress of ${transfer.name}`}
+                        value={known ? Math.round(fraction * 100) : null}
+                    />
+                    <p
+                        className={
+                            detail.problem
+                                ? "line-clamp-2 min-h-[2lh] text-sm [overflow-wrap:anywhere] text-destructive"
+                                : "line-clamp-2 min-h-[2lh] text-sm [overflow-wrap:anywhere] text-muted-foreground"
+                        }
+                        data-tone={detail.problem ? "problem" : undefined}
+                        role="status"
+                        title={detail.text}
+                    >
+                        {detail.text}
+                    </p>
+                </div>
+            </ItemFooter>
+        </Item>
     );
 }

@@ -6,19 +6,36 @@ import type {
     HappyAgentSurfaceMessagesSnapshot,
     HappyAgentSurfaceOutgoingMessage,
 } from "happy-desktop-state";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
+import { PencilIcon, Trash2Icon, UsersIcon, XIcon } from "lucide-react";
+import { Alert, AlertAction, AlertDescription } from "../../components/ui/alert";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogMedia,
+    AlertDialogTitle,
+} from "../../components/ui/alert-dialog";
+import { Button } from "../../components/ui/button";
+import { ButtonGroup } from "../../components/ui/button-group";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
 import { ConversationDock } from "../../ConversationDock";
 import { CONTENT_MEASURE, messageRowHeight } from "../../conversationRowHeight";
-import { EmptyState } from "../../EmptyState";
 import { Message, MessageList } from "../../Message";
 import {
     messageTextLayoutCacheCreate,
     messageTextLayoutFontGenerationGet,
     messageTextLayoutFontGenerationSubscribe,
 } from "../../messageTextLayout";
-import { Modal } from "../../Modal";
-import { ModalOverlay } from "../../ModalOverlay";
 import {
     HappyAgentSurfaceHeader,
     type HappyAgentSurfaceChatToggle,
@@ -188,86 +205,103 @@ export function HappyAgentMessagesSurfacePage(props: HappyAgentMessagesSurfacePa
         snapshot.failure === undefined &&
         editing === undefined &&
         props.unavailable === undefined ? undefined : (
-            <div className="happy-agent-messages-surface__above-composer">
+            <div className="flex flex-col gap-2">
                 {props.unavailable === undefined ? null : (
-                    <Banner tone="neutral">{props.unavailable}</Banner>
+                    <Alert>
+                        <AlertDescription>{props.unavailable}</AlertDescription>
+                    </Alert>
                 )}
                 {snapshot.failure === undefined ? null : (
-                    <Banner
-                        data-testid="happy-agent-messages-failure"
-                        onDismiss={props.onFailureDismiss}
-                        tone="danger"
-                    >
-                        {snapshot.failure.message}
-                    </Banner>
+                    <Alert data-testid="happy-agent-messages-failure" variant="destructive">
+                        <AlertDescription>{snapshot.failure.message}</AlertDescription>
+                        <AlertAction>
+                            <Button
+                                aria-label="Dismiss"
+                                onClick={props.onFailureDismiss}
+                                size="icon-xs"
+                                variant="ghost"
+                            >
+                                <XIcon />
+                            </Button>
+                        </AlertAction>
+                    </Alert>
                 )}
                 {editing === undefined ? null : (
                     <div
-                        className="happy-agent-messages-surface__editing"
+                        className="flex items-center justify-between gap-2 pl-3 text-sm text-muted-foreground"
                         data-happy-desktop-ui="happy-agent-messages-surface-editing"
                         data-testid="happy-agent-messages-editing"
                     >
-                        <span className="happy-agent-messages-surface__editing-label">
-                            Editing message
-                        </span>
-                        <Button onClick={props.onMessageEditCancel} size="small" variant="ghost">
+                        <span>Editing message</span>
+                        <Button onClick={props.onMessageEditCancel} size="sm" variant="ghost">
                             Cancel
                         </Button>
                     </div>
                 )}
             </div>
         );
+    /*
+     * A floating toolbar over the reader's own message. It leaves the flow on
+     * purpose: rows are laid out from their text alone, so controls that came
+     * and went with the pointer may not move anything. It straddles the row's
+     * top edge, over the padding between messages rather than over the text.
+     */
     const actions = (message: HappyAgentSurfaceMessage) => (
         <div
-            className="happy-agent-messages-surface__actions"
+            className="pointer-events-none absolute -top-3.5 right-5 z-1 opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
             data-happy-desktop-ui="happy-agent-messages-surface-actions"
         >
-            <Button
-                aria-label="Edit message"
-                icon="edit"
-                iconOnly
-                onClick={() => props.onMessageEditStart(message.id)}
-                size="small"
-                variant="ghost"
-            />
-            <Button
-                aria-label="Delete message"
-                icon="trash"
-                iconOnly
-                onClick={() => setDeleting(message.id)}
-                size="small"
-                variant="ghost"
-            />
+            <ButtonGroup>
+                <Button
+                    aria-label="Edit message"
+                    onClick={() => props.onMessageEditStart(message.id)}
+                    size="icon-xs"
+                    variant="outline"
+                >
+                    <PencilIcon />
+                </Button>
+                <Button
+                    aria-label="Delete message"
+                    onClick={() => setDeleting(message.id)}
+                    size="icon-xs"
+                    variant="outline"
+                >
+                    <Trash2Icon />
+                </Button>
+            </ButtonGroup>
         </div>
+    );
+    const emptyState = (title: string, description: string) => (
+        <Empty>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <UsersIcon />
+                </EmptyMedia>
+                <EmptyTitle>{title}</EmptyTitle>
+                <EmptyDescription>{description}</EmptyDescription>
+            </EmptyHeader>
+        </Empty>
     );
     const body = () => {
         if (snapshot.status === "missing")
-            return (
-                <div className="happy-agent-messages-surface__empty">
-                    <EmptyState
-                        description="It may belong to a Hermit Agent this one can’t reach."
-                        icon="users"
-                        size="panel"
-                        title="This chat isn’t here"
-                    />
-                </div>
+            return emptyState(
+                "This chat isn’t here",
+                "It may belong to a Hermit Agent this one can’t reach.",
             );
         if (rows.length === 0)
-            return (
-                <div className="happy-agent-messages-surface__empty">
-                    {snapshot.status === "ready" ? (
-                        <EmptyState
-                            description={`Everyone in ${props.surface.name} reads and writes here.`}
-                            icon="users"
-                            size="panel"
-                            title="No messages yet"
-                        />
-                    ) : null}
-                </div>
+            return snapshot.status === "ready" ? (
+                emptyState(
+                    "No messages yet",
+                    `Everyone in ${props.surface.name} reads and writes here.`,
+                )
+            ) : (
+                <div className="flex min-h-0 flex-auto" />
             );
         return (
             <MessageList
-                className="happy-agent-messages-surface__list"
+                // The scrollport stays full-bleed; only its content column is
+                // capped, on the page's column.
+                className="[&_[data-happy-desktop-ui=message-list-content]]:mx-auto [&_[data-happy-desktop-ui=message-list-content]]:w-full [&_[data-happy-desktop-ui=message-list-content]]:max-w-(--happy-agent-surface-column)"
                 estimateDependencies={[viewer?.userId, expanded]}
                 estimateRowSize={rowHeight}
                 estimateRowWidth={contentWidth}
@@ -287,7 +321,7 @@ export function HappyAgentMessagesSurfacePage(props: HappyAgentMessagesSurfacePa
                     const editable = mine && row.kind === "message" && !deleted;
                     return (
                         <div
-                            className="happy-agent-messages-surface__row"
+                            className="group/row relative data-editing:bg-muted"
                             data-editing={editing?.messageId === message.id ? "" : undefined}
                             data-happy-desktop-ui="happy-agent-messages-surface-row"
                             data-message-id={message.id}
@@ -311,7 +345,16 @@ export function HappyAgentMessagesSurfacePage(props: HappyAgentMessagesSurfacePa
     };
     return (
         <div
-            className={["happy-agent-messages-surface", props.className].filter(Boolean).join(" ")}
+            className={[
+                // The conversation and its composer are centred on the content
+                // column, as a conversation with an agent is, or across the
+                // whole pane. The header's name starts over the faces, 20px
+                // into the column as every message is.
+                "flex bg-background text-foreground min-h-0 w-full min-w-0 flex-1 flex-col [--happy-agent-surface-column-inset:20px] [--happy-agent-surface-column:var(--happy-content-measure)] data-[width=expanded]:[--happy-content-measure:100%]",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-messages-surface"
             data-testid={props["data-testid"]}
             data-width={expanded ? "expanded" : "centered"}
@@ -345,38 +388,38 @@ export function HappyAgentMessagesSurfacePage(props: HappyAgentMessagesSurfacePa
                 }
                 submitDisabled={props.unavailable !== undefined}
             />
-            {deleting === undefined ? null : (
-                <ModalOverlay onDismiss={() => setDeleting(undefined)}>
-                    <Modal
-                        footer={
-                            <>
-                                <Button onClick={() => setDeleting(undefined)} variant="ghost">
-                                    Cancel
-                                </Button>
-                                <Button
-                                    data-testid="happy-agent-messages-delete-confirm"
-                                    onClick={() => {
-                                        props.onMessageDelete(deleting);
-                                        setDeleting(undefined);
-                                    }}
-                                    variant="danger"
-                                >
-                                    Delete
-                                </Button>
-                            </>
-                        }
-                        icon="trash"
-                        onClose={() => setDeleting(undefined)}
-                        size="small"
-                        title="Delete this message?"
-                    >
-                        <p className="happy-agent-messages-surface__confirm">
+            <AlertDialog
+                onOpenChange={(open) => {
+                    if (!open) setDeleting(undefined);
+                }}
+                open={deleting !== undefined}
+            >
+                <AlertDialogContent size="sm">
+                    <AlertDialogHeader>
+                        <AlertDialogMedia>
+                            <Trash2Icon />
+                        </AlertDialogMedia>
+                        <AlertDialogTitle>Delete this message?</AlertDialogTitle>
+                        <AlertDialogDescription>
                             Everyone in {props.surface.name} will see that it was deleted. This
                             can’t be undone.
-                        </p>
-                    </Modal>
-                </ModalOverlay>
-            )}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            data-testid="happy-agent-messages-delete-confirm"
+                            onClick={() => {
+                                if (deleting !== undefined) props.onMessageDelete(deleting);
+                                setDeleting(undefined);
+                            }}
+                            variant="destructive"
+                        >
+                            Delete
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }

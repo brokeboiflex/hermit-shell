@@ -1,16 +1,32 @@
 import { parseDiffFromFile, type SelectedLineRange } from "@pierre/diffs";
 import { CodeView, useStableCallback, type CodeViewHandle } from "@pierre/diffs/react";
 import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Banner } from "./Banner";
-import { Button } from "./Button";
+import {
+    ChevronDownIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    ChevronUpIcon,
+    CircleAlertIcon,
+    FileDiffIcon,
+    FoldVerticalIcon,
+    LocateIcon,
+    UnfoldVerticalIcon,
+    WrapTextIcon,
+} from "lucide-react";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import { ButtonGroup } from "./components/ui/button-group";
+import { Toggle } from "./components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
 import { DiffFileTitle } from "./DiffFileTitle";
+import { cn } from "./lib/utils";
 import {
     PIERRE_DIFF_HEADER_CLICK_CSS,
     PIERRE_DIFF_HEADER_CSS,
+    PIERRE_DIFF_SURFACE_CLASS,
     PIERRE_PANE_CSS,
 } from "./pierreCodeSurface";
 import { ReviewComment } from "./ReviewComment";
-import { SegmentedControl } from "./SegmentedControl";
 import { ReviewStreamFileActions } from "./ReviewStreamFileActions";
 import type { ChangedFileDiffCommentSide } from "./ChangedFileDiff";
 
@@ -647,179 +663,207 @@ export function ReviewStream(props: ReviewStreamProps) {
     const allCollapsed =
         props.files.length > 0 && props.files.every((file) => props.collapsed?.has(file.path));
 
+    const total = Math.max(props.total ?? props.files.length, props.files.length);
+
     return (
         <section
             aria-label="Changes in this workspace"
-            className={["happy-review-stream", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex size-full min-h-0 flex-col bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="review-stream"
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            <div className="happy-review-stream__bar" data-happy-desktop-ui="review-stream-bar">
-                <span className="happy-review-stream__count">
-                    {(() => {
-                        const total = Math.max(
-                            props.total ?? props.files.length,
-                            props.files.length,
-                        );
-                        const counted =
-                            total === 1 ? "1 changed file" : `${String(total)} changed files`;
-                        // One file at a time says which one, because the count
-                        // on its own would read as a stream that lost the rest.
-                        return props.singleFile === undefined
-                            ? counted
-                            : `File ${String(props.singleFile.index)} of ${String(total)}`;
-                    })()}
+            <div
+                className="flex h-10 shrink-0 items-center justify-between gap-2 border-b px-2"
+                data-happy-desktop-ui="review-stream-bar"
+            >
+                {/* What is being reviewed, said plainly. It is the only label the
+                    stream has: the files name themselves in their own headers. */}
+                <span className="truncate text-xs text-muted-foreground">
+                    {props.singleFile === undefined
+                        ? total === 1
+                            ? "1 changed file"
+                            : `${String(total)} changed files`
+                        : // One file at a time says which one, because the count
+                          // on its own would read as a stream that lost the rest.
+                          `File ${String(props.singleFile.index)} of ${String(total)}`}
                 </span>
-                <span className="happy-review-stream__bar-end">
-                    {props.singleFile === undefined ? null : (
-                        <span className="happy-review-stream__steps">
+                <span className="flex shrink-0 items-center gap-2">
+                    <ButtonGroup aria-label="Move through this review">
+                        {props.singleFile === undefined ? null : (
+                            <ButtonGroup>
+                                <Button
+                                    aria-label="Previous file"
+                                    data-testid="review-stream-previous-file"
+                                    disabled={props.singleFile.index <= 1}
+                                    onClick={() => props.singleFile?.onPrevious()}
+                                    size="icon-sm"
+                                    variant="outline"
+                                >
+                                    <ChevronLeftIcon />
+                                </Button>
+                                <Button
+                                    aria-label="Next file"
+                                    data-testid="review-stream-next-file"
+                                    disabled={
+                                        props.singleFile.index >=
+                                        Math.max(props.total ?? props.files.length, 1)
+                                    }
+                                    onClick={() => props.singleFile?.onNext()}
+                                    size="icon-sm"
+                                    variant="outline"
+                                >
+                                    <ChevronRightIcon />
+                                </Button>
+                            </ButtonGroup>
+                        )}
+                        <ButtonGroup>
                             <Button
-                                aria-label="Previous file"
-                                // The same chevron as the step forward, painted
-                                // the other way round: one step at both ends of
-                                // the change, the way the panel affordance is
-                                // one control at both edges of the window.
-                                className="happy-review-stream__step-back"
-                                data-testid="review-stream-previous-file"
-                                disabled={props.singleFile.index <= 1}
-                                icon="chevron-right"
-                                iconOnly
-                                onClick={() => props.singleFile?.onPrevious()}
-                                size="small"
-                                variant="ghost"
-                            />
+                                aria-label="Previous change"
+                                data-testid="review-stream-previous-change"
+                                onClick={() => stopGo(-1)}
+                                size="icon-sm"
+                                variant="outline"
+                            >
+                                <ChevronUpIcon />
+                            </Button>
                             <Button
-                                aria-label="Next file"
-                                data-testid="review-stream-next-file"
-                                disabled={
-                                    props.singleFile.index >=
-                                    Math.max(props.total ?? props.files.length, 1)
-                                }
-                                icon="chevron-right"
-                                iconOnly
-                                onClick={() => props.singleFile?.onNext()}
-                                size="small"
-                                variant="ghost"
-                            />
-                        </span>
-                    )}
-                    <span className="happy-review-stream__steps">
-                        <Button
-                            aria-label="Previous change"
-                            data-testid="review-stream-previous-change"
-                            icon="chevron-up"
-                            iconOnly
-                            onClick={() => stopGo(-1)}
-                            size="small"
-                            variant="ghost"
-                        />
-                        <Button
-                            aria-label="Next change"
-                            data-testid="review-stream-next-change"
-                            icon="chevron-down"
-                            iconOnly
-                            onClick={() => stopGo(1)}
-                            size="small"
-                            variant="ghost"
-                        />
-                    </span>
-                    {readingPath === undefined ? null : (
-                        <Button
-                            aria-label="Back to the top of this file"
-                            data-testid="review-stream-reading-locate"
-                            icon="locate"
-                            iconOnly
-                            onClick={() =>
-                                view.current?.scrollTo({
-                                    type: "item",
-                                    id: readingPath,
-                                    align: "start",
-                                    behavior: "smooth",
-                                })
-                            }
-                            size="small"
-                            variant="ghost"
-                        />
-                    )}
-                    {props.onFilesCollapsedSet === undefined ? null : (
-                        <Button
-                            aria-label={allCollapsed ? "Open every file" : "Close every file"}
-                            data-testid="review-stream-collapse-all"
-                            icon={allCollapsed ? "unfold" : "fold"}
-                            iconOnly
-                            onClick={() => props.onFilesCollapsedSet?.(!allCollapsed)}
-                            size="small"
-                            variant="ghost"
-                        />
-                    )}
+                                aria-label="Next change"
+                                data-testid="review-stream-next-change"
+                                onClick={() => stopGo(1)}
+                                size="icon-sm"
+                                variant="outline"
+                            >
+                                <ChevronDownIcon />
+                            </Button>
+                        </ButtonGroup>
+                        {readingPath === undefined &&
+                        props.onFilesCollapsedSet === undefined ? null : (
+                            <ButtonGroup>
+                                {readingPath === undefined ? null : (
+                                    <Button
+                                        aria-label="Back to the top of this file"
+                                        data-testid="review-stream-reading-locate"
+                                        onClick={() =>
+                                            view.current?.scrollTo({
+                                                type: "item",
+                                                id: readingPath,
+                                                align: "start",
+                                                behavior: "smooth",
+                                            })
+                                        }
+                                        size="icon-sm"
+                                        variant="outline"
+                                    >
+                                        <LocateIcon />
+                                    </Button>
+                                )}
+                                {props.onFilesCollapsedSet === undefined ? null : (
+                                    <Button
+                                        aria-label={
+                                            allCollapsed ? "Open every file" : "Close every file"
+                                        }
+                                        data-testid="review-stream-collapse-all"
+                                        onClick={() => props.onFilesCollapsedSet?.(!allCollapsed)}
+                                        size="icon-sm"
+                                        variant="outline"
+                                    >
+                                        {allCollapsed ? (
+                                            <UnfoldVerticalIcon />
+                                        ) : (
+                                            <FoldVerticalIcon />
+                                        )}
+                                    </Button>
+                                )}
+                            </ButtonGroup>
+                        )}
+                    </ButtonGroup>
                     {props.onViewChange === undefined ? null : (
-                        <SegmentedControl
+                        <ToggleGroup
                             aria-label="How every diff in this review is drawn"
                             data-testid="review-stream-view"
-                            onChange={(value) =>
-                                props.onViewChange?.(value === "split" ? "split" : "unified")
-                            }
-                            segments={[
-                                { value: "unified", label: "Unified" },
-                                { value: "split", label: "Split" },
-                            ]}
-                            size="compact"
-                            value={props.view === "split" ? "split" : "unified"}
-                        />
+                            onValueChange={(next) => {
+                                const value = next[0];
+                                if (value === "unified" || value === "split")
+                                    props.onViewChange?.(value);
+                            }}
+                            size="sm"
+                            value={[props.view === "split" ? "split" : "unified"]}
+                        >
+                            <ToggleGroupItem value="unified">Unified</ToggleGroupItem>
+                            <ToggleGroupItem value="split">Split</ToggleGroupItem>
+                        </ToggleGroup>
                     )}
                     {props.onWrapChange === undefined ? null : (
-                        <Button
+                        <Toggle
                             data-testid="review-stream-wrap"
-                            onClick={() => props.onWrapChange?.(props.wrap !== true)}
-                            size="small"
-                            variant="ghost"
+                            onPressedChange={(pressed) => props.onWrapChange?.(pressed)}
+                            pressed={props.wrap === true}
+                            size="sm"
+                            variant="outline"
                         >
-                            {props.wrap === true ? "Wrap" : "No wrap"}
-                        </Button>
+                            <WrapTextIcon data-icon="inline-start" />
+                            Wrap
+                        </Toggle>
                     )}
                 </span>
             </div>
 
             {props.singleFile === undefined ? null : (
-                <Banner
-                    className="happy-review-stream__oversize"
-                    data-testid="review-stream-oversize"
-                    icon="file-diff"
-                    tone="info"
-                >
-                    This change is too large to read in one scroll, so its files are shown one at a
-                    time.
-                </Banner>
+                <Alert className="m-2 w-auto" data-testid="review-stream-oversize" role="status">
+                    <FileDiffIcon />
+                    <AlertDescription>
+                        This change is too large to read in one scroll, so its files are shown one
+                        at a time.
+                    </AlertDescription>
+                </Alert>
             )}
 
             {props.failures === undefined || props.failures.length === 0 ? null : (
-                <Banner
-                    className="happy-review-stream__failures"
-                    data-testid="review-stream-failures"
-                    icon="alert"
-                    {...(props.onFailuresRetry === undefined
-                        ? {}
-                        : { action: { label: "Try again", onClick: props.onFailuresRetry } })}
-                    title={
-                        props.failures.length === 1
+                /* Above the stream rather than inside it: what is missing from a
+                   review is not something to scroll to. */
+                <Alert className="m-2 w-auto" data-testid="review-stream-failures" role="status">
+                    <CircleAlertIcon />
+                    <AlertTitle>
+                        {props.failures.length === 1
                             ? "One file could not be read"
-                            : `${String(props.failures.length)} files could not be read`
-                    }
-                    tone="warning"
-                >
-                    {props.failures.join(", ")}
-                </Banner>
+                            : `${String(props.failures.length)} files could not be read`}
+                    </AlertTitle>
+                    <AlertDescription>{props.failures.join(", ")}</AlertDescription>
+                    {props.onFailuresRetry === undefined ? null : (
+                        <AlertAction>
+                            <Button onClick={props.onFailuresRetry} size="xs" variant="outline">
+                                Try again
+                            </Button>
+                        </AlertAction>
+                    )}
+                </Alert>
             )}
 
-            <div className="happy-review-stream__body" ref={readingWatch}>
+            {/* Holds the renderer so the stream has something of its own to
+                watch: a scroll event does not bubble, and the scrollport is the
+                renderer's element. */}
+            <div className="relative flex min-h-0 flex-auto flex-col" ref={readingWatch}>
                 {picked === undefined ? null : (
                     <div
                         // A copy for the eye of a header that stays in the
                         // stream and keeps its own controls: the copy is never
                         // what assistive technology or the keyboard reaches.
                         aria-hidden="true"
-                        className="happy-review-stream__reading"
+                        className={cn(
+                            /* The header of the file being read, picked up. It
+                               lies over the top of the scrollport rather than
+                               above it, so showing it is a change of paint
+                               rather than of layout; it is opaque because it
+                               lies over moving code, and hidden rather than
+                               unmounted, because building a renderer the moment
+                               the reader crosses a header is a stutter. */
+                            "absolute inset-x-0 top-0 z-1 flex h-(--happy-subheader-height) flex-col overflow-hidden bg-background",
+                            !pinned && "pointer-events-none invisible",
+                        )}
                         data-clickable={props.onFileCollapsedToggle === undefined ? undefined : ""}
                         data-happy-desktop-ui="review-stream-reading"
                         data-pinned={pinned ? "" : undefined}
@@ -836,7 +880,7 @@ export function ReviewStream(props: ReviewStreamProps) {
                         }}
                     >
                         <CodeView<ReviewStreamAnnotation>
-                            className="happy-diff-surface"
+                            className={PIERRE_DIFF_SURFACE_CLASS}
                             items={picked}
                             options={pickedOptions}
                             renderHeaderMetadata={headerMetadata}
@@ -845,7 +889,12 @@ export function ReviewStream(props: ReviewStreamProps) {
                     </div>
                 )}
                 <CodeView<ReviewStreamAnnotation>
-                    className="happy-review-stream__renderer happy-diff-surface"
+                    /* One scrollport for every file together: the renderer
+                       virtualizes the whole review against this box. */
+                    className={cn(
+                        "happy-review-stream__renderer min-h-0 flex-auto overflow-x-hidden overflow-y-auto",
+                        PIERRE_DIFF_SURFACE_CLASS,
+                    )}
                     items={annotated}
                     options={options}
                     ref={view}

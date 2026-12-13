@@ -1,6 +1,7 @@
 import { Badge } from "../../src/Badge";
 import { Box } from "../../src/Box";
 import { Button } from "../../src/Button";
+import { FieldGroup, FieldSeparator } from "../../src/components/ui/field";
 import { FormRow } from "../../src/FormRow";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 
@@ -10,12 +11,12 @@ export function FormRowPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Settings row: label + optional muted description on the left, a trailing control slot, inline or stacked, with a hairline divider so rows tile into a list."
+            summary="Settings row on a stock shadcn Field: FieldContent with the label and optional description, then the control, inline (horizontal) or stacked (vertical). Rows carry no divider; a list is a FieldGroup, split by FieldSeparators."
             title="Form row"
         >
             <div className="specimen-grid">
                 <Specimen
-                    detail="inline · label + description · 16px vertical padding"
+                    detail="inline · label + description"
                     label="Inline"
                     number="F-01"
                     stage="surface"
@@ -60,7 +61,7 @@ export function FormRowPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="stacked · control drops below the text at 12px gap"
+                    detail="stacked · control below the text"
                     label="Stacked"
                     number="F-03"
                     stage="surface"
@@ -106,49 +107,54 @@ export function FormRowPage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="rows tile into a settings list — one hairline between each"
+                    detail="rows in a stock FieldGroup, split by FieldSeparators"
                     label="Settings list"
                     number="F-05"
                     stage="surface"
                 >
-                    <div style={{ display: "grid", width: "480px", padding: "8px 24px 24px" }}>
-                        <FormRow
-                            control={
-                                <Button size="small" variant="secondary">
-                                    Manage
-                                </Button>
-                            }
-                            description="Require a code from an authenticator app on sign in"
-                            label="Two-factor authentication"
-                        />
-                        <FormRow
-                            control={<Badge icon="check" label="ON" variant="success" />}
-                            description="Show a preview of new messages in notifications"
-                            label="Message previews"
-                        />
-                        <FormRow
-                            control={
-                                <Box
-                                    height={24}
-                                    style={{
-                                        borderRadius: "var(--happy-radius-sm)",
-                                        background: "var(--text-link)",
-                                    }}
-                                    width={24}
-                                />
-                            }
-                            description="Accent color used across the app"
-                            label="Theme color"
-                        />
-                        <FormRow
-                            control={
-                                <Button size="small" variant="danger">
-                                    Sign out
-                                </Button>
-                            }
-                            description="End this session on this device"
-                            label="Sessions"
-                        />
+                    <div style={{ width: "480px", padding: "24px" }}>
+                        <FieldGroup>
+                            <FormRow
+                                control={
+                                    <Button size="small" variant="secondary">
+                                        Manage
+                                    </Button>
+                                }
+                                description="Require a code from an authenticator app on sign in"
+                                label="Two-factor authentication"
+                            />
+                            <FieldSeparator />
+                            <FormRow
+                                control={<Badge icon="check" label="ON" variant="success" />}
+                                description="Show a preview of new messages in notifications"
+                                label="Message previews"
+                            />
+                            <FieldSeparator />
+                            <FormRow
+                                control={
+                                    <Box
+                                        height={24}
+                                        style={{
+                                            borderRadius: "calc(var(--radius) * 0.6)",
+                                            background: "var(--text-link)",
+                                        }}
+                                        width={24}
+                                    />
+                                }
+                                description="Accent color used across the app"
+                                label="Theme color"
+                            />
+                            <FieldSeparator />
+                            <FormRow
+                                control={
+                                    <Button size="small" variant="danger">
+                                        Sign out
+                                    </Button>
+                                }
+                                description="End this session on this device"
+                                label="Sessions"
+                            />
+                        </FieldGroup>
                     </div>
                 </Specimen>
             </div>

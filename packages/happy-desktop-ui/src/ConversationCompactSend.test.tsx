@@ -437,7 +437,8 @@ it.each([false, true])(
             const paragraph = row.querySelector<HTMLElement>(".happy-message__plain-text")!;
             expect(paragraph.getBoundingClientRect().height).toBe(240);
             expect(paragraph.getBoundingClientRect().top).toBeGreaterThanOrEqual(bounds.top);
-            expect(paragraph.getBoundingClientRect().bottom).toBe(top - 8);
+            // The clamped paragraph ends above the control that unfolds it.
+            expect(paragraph.getBoundingClientRect().bottom).toBeLessThanOrEqual(top);
             expect(following).toBe(false);
         } finally {
             view.destroy();

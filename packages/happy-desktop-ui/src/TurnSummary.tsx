@@ -1,6 +1,8 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { CheckIcon, CopyIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
 import { partitionComponentProps } from "./componentProps";
-import { Icon } from "./Icon";
+import { cn } from "./lib/utils";
 import { Tooltip } from "./Tooltip";
 
 export interface TurnSummaryProps {
@@ -89,31 +91,45 @@ export function TurnSummary(props: TurnSummaryProps) {
             // The browser owns clipboard permission; keep the copy affordance retryable.
         }
     };
+    const afterTrace = local.className?.includes("happy-turn-status--after-trace") === true;
     return (
         <div
-            className={["happy-turn-summary", local.className].filter(Boolean).join(" ")}
+            // The settled line closes the prose above it, so it keeps that
+            // prose's 16px/24px measure in the transcript's quiet ink. Its
+            // width, height and insets are the owning transcript's placement.
+            className={cn(
+                "happy-turn-summary flex w-full flex-none items-center gap-2 text-base text-muted-foreground",
+                afterTrace ? "min-h-9 pt-1" : "min-h-8",
+                local.className,
+            )}
             data-happy-desktop-ui="turn-summary"
             data-status={local.status}
             data-testid={local["data-testid"]}
             style={local.style}
         >
             {local.status === "complete" && local.copyText !== undefined ? (
-                <button
+                /* The copy action leads the settled line; its negative inline
+                   margin puts the glyph's own left edge on the transcript's
+                   text column instead of the button's padding box, and its
+                   negative block margin keeps the line its 24px. */
+                <Button
                     aria-label={copied ? "Final message copied" : "Copy final message"}
-                    className="happy-turn-summary__copy"
+                    className="-my-0.5 -ml-1.5"
                     data-copied={copied ? "" : undefined}
                     data-happy-desktop-ui="turn-summary-copy"
                     onClick={() => void copy()}
-                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
                 >
-                    <Icon name={copied ? "check" : "copy"} size={16} />
-                </button>
+                    {copied ? <CheckIcon className="text-(color:--success)" /> : <CopyIcon />}
+                </Button>
             ) : null}
-            <Tooltip className="happy-turn-summary__detail" label={detail} placement="top">
-                <span
-                    className="happy-turn-summary__label"
-                    data-happy-desktop-ui="turn-summary-label"
-                >
+            {/* The token detail hangs off the label, not the whole row: the row
+                runs the full width of the transcript and is mostly empty, so
+                anchoring the hover to the words keeps the pointer from opening
+                it in passing. */}
+            <Tooltip className="shrink-0" label={detail} placement="top">
+                <span className="shrink-0 tabular-nums" data-happy-desktop-ui="turn-summary-label">
                     {label}
                 </span>
             </Tooltip>

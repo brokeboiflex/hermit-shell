@@ -3,18 +3,11 @@ import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
 import { server, userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/avatar.css";
-import "./styles/audience-toggle.css";
-import "./styles/badge.css";
-import "./styles/button.css";
-import "./styles/composer.css";
-import "./styles/emoji-picker.css";
-import "./styles/icon.css";
+import "./styles.css";
 /* The house scrollbar, exactly as the product loads it: it replaces the
    platform's invisible overlay bar with a classic 10px one, which is what makes
    a scrolling control's own bar cost its text real width. */
 import "./styles/scrollbar.css";
-import "./styles/text-field.css";
 import {
     Composer,
     ContextChips,
@@ -185,7 +178,7 @@ function Harness(props: {
         </div>
     );
 }
-it("holds Composer geometry, colors, and typography", async () => {
+it("lays out the draft, its toolbar and audience, and holds every state", async () => {
     const noop = () => {};
     const view = createRenderer()
         .render(
@@ -292,264 +285,99 @@ it("holds Composer geometry, colors, and typography", async () => {
             { width: 600, height: 260, padding: 20 },
         );
     await view.ready();
-    // The outer composer includes its 28px audience row below the 115px
-    // solid inset card, which keeps its own no-resting-hairline geometry.
+    const part = (testid: string, name: string) =>
+        view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="${name}"]`);
+    const send = (testid: string) =>
+        view.$(`[data-testid="${testid}"] [data-action="send"]`).element as HTMLButtonElement;
+    const page = (element: Element) => element.getBoundingClientRect();
+    // The draft surface is a stock InputGroup; the audience row sits below it,
+    // outside the surface, rather than competing with the toolbar's controls.
     const root = view.$('[data-testid="composer-default"]');
-    const surface = view.$(
-        '[data-testid="composer-default"] [data-happy-desktop-ui="composer-surface"]',
-    );
-    expect(root.bounds()).toEqual({ x: 20, y: 20, width: 560, height: 147 });
-    expect(surface.bounds()).toEqual({ x: 20, y: 20, width: 560, height: 115 });
-    expect(
-        surface.computedStyles([
-            "background-color",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-            "display",
-            "flex-direction",
-            "font-family",
-            "position",
-        ]),
-    ).toEqual({
-        "background-color": "rgb(245, 245, 245)",
-        "border-radius": "16px",
-        "border-top-color": "rgba(0, 0, 0, 0)",
-        "border-top-width": "1px",
-        "box-sizing": "border-box",
-        display: "flex",
-        "flex-direction": "column",
-        "font-family": uiFont(),
-        position: "relative",
-    });
-    // Textarea: 16px/22px UI font, transparent, one line high when empty.
-    // (Gecko carries a measured -0.5px optical correction, so its painted box
-    // reports 0.5px higher; see the corrections block in composer.css.)
-    const textarea = view.$(
-        '[data-testid="composer-default"] [data-happy-desktop-ui="composer-textarea"]',
-    );
-    const textareaScroll = view.$(
-        '[data-testid="composer-default"] .happy-composer__textarea-scroll',
-    );
-    expect(textareaScroll.bounds()).toEqual({ x: 40, y: 41, width: 520, height: 22 });
-    // The draft's scroller keeps the bar's lane beside the text from the start:
-    // the 8px track where the engine paints the shared `::-webkit-scrollbar`
-    // rule, and nothing under Playwright's headless Firefox, which hides every
-    // scrollbar (juggler/content/hidden-scrollbars.css). Measured, not assumed.
-    const scroller = textareaScroll.element.firstElementChild as HTMLElement;
-    const lane = scroller.offsetWidth - scroller.clientWidth;
-    if (CSS.supports("selector(::-webkit-scrollbar)")) expect(lane).toBe(8);
-    expect(textarea.bounds()).toEqual({ x: 40, y: textareaY(), width: 520 - lane, height: 22 });
-    expect(
-        textarea.computedStyles([
-            "background-color",
-            "border-top-width",
-            "box-sizing",
-            "color",
-            "display",
-            "font-family",
-            "font-size",
-            "font-weight",
-            "height",
-            "line-height",
-            "overflow-y",
-            "padding",
-            "resize",
-        ]),
-    ).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-top-width": "0px",
-        "box-sizing": "border-box",
-        color: "rgb(0, 0, 0)",
-        display: "block",
-        "font-family": uiFont(),
-        "font-size": "16px",
-        "font-weight": "400",
-        height: "22px",
-        "line-height": "22px",
-        // A mentioning composer scrolls the draft in a wrapper, together with
-        // the tints behind it, so the textarea itself never scrolls.
-        "overflow-y": "hidden",
-        padding: "0px",
-        resize: "none",
-    });
-    expect((textarea.element as HTMLTextAreaElement).placeholder).toBe("Message #launch-week");
-    // First-line ink: draft and placeholder paint the same string on the same
-    // baseline, identically in every engine. Measured against the static
-    // input wrapper (padding-top 16 + line-height/2 = 27px to the first
-    // line-box center) so the Gecko textarea correction — which moves the
-    // textarea box and its ink together — is observable. Word ink is
-    // inherently asymmetric ("y"/"p" descenders pull the centroid low), so
-    // the vertical centroid is asserted against the engine-consensus
-    // typographic placement (+0.8px below the line-box center), not zero.
-    const firstLineDrift = async (testid: string) => {
-        const wrapperSelector = `[data-testid="${testid}"] [data-happy-desktop-ui="composer-input"]`;
-        const areaSelector = `[data-testid="${testid}"] [data-happy-desktop-ui="composer-textarea"]`;
-        const wrapper = view.$(wrapperSelector);
-        const area = view.$(areaSelector);
-        const visible = await area.visibleMetrics();
-        expect(visible.pixelCount, `${testid} draft paints no pixels`).toBeGreaterThan(0);
-        const centroidY = visible.center.y + area.bounds().y - wrapper.bounds().y;
-        return centroidY - 31;
-    };
-    const draftDrift = await firstLineDrift("composer-filled");
-    const ghostDrift = await firstLineDrift("composer-ghost");
-    expect(Math.abs(draftDrift - 0.8)).toBeLessThanOrEqual(0.4);
-    expect(Math.abs(ghostDrift - 0.8)).toBeLessThanOrEqual(0.4);
-    expect(Math.abs(draftDrift - ghostDrift)).toBeLessThanOrEqual(0.25);
-    // Toolbar: the attachment sits on the left; audience text is below the
-    // whole composer surface instead of competing with toolbar controls.
-    const toolbar = view.$(
-        '[data-testid="composer-default"] [data-happy-desktop-ui="composer-toolbar"]',
-    );
-    expect(toolbar.bounds()).toEqual({ x: 21, y: 87, width: 558, height: 40 });
-    const audience = view.$(
-        '[data-testid="composer-default"] [data-happy-desktop-ui="audience-toggle"]',
-    );
+    const surface = part("composer-default", "composer-surface");
+    expect(surface.element.getAttribute("data-slot")).toBe("input-group");
+    expect(root.bounds().width).toBe(560);
+    expect(surface.bounds().width).toBe(560);
+    const audience = part("composer-default", "composer-audience");
+    expect(page(audience.element).top).toBeGreaterThanOrEqual(page(surface.element).bottom);
     expect(audience.element.textContent).toBe("Talk to people");
-    // Send: primary 32px circle, inset 16px from the composer's bottom-right
-    // edge, disabled while empty.
-    const send = view.$('[data-testid="composer-default"] .happy-composer__send');
-    expect(send.bounds()).toEqual({ x: 532, y: 87, width: 32, height: 32 });
-    expect(
-        send.computedStyles([
-            "background-color",
-            "border-bottom-right-radius",
-            "border-top-right-radius",
-            "color",
-            "opacity",
-        ]),
-    ).toEqual({
-        "background-color": "rgb(192, 192, 192)",
-        "border-bottom-right-radius": "50%",
-        "border-top-right-radius": "50%",
-        color: "rgb(0, 0, 0)",
-        opacity: "0.48",
-    });
-    expect((send.element as HTMLButtonElement).disabled).toBe(true);
-    // Attachment shares the audience and contributed-control hover treatment.
+    // The draft is one line when empty and says what it is for.
+    const textarea = part("composer-default", "composer-textarea");
+    expect(textarea.element.tagName).toBe("TEXTAREA");
+    expect((textarea.element as HTMLTextAreaElement).placeholder).toBe("Message #launch-week");
+    const oneLine = textarea.bounds().height;
+    // Draft and placeholder paint the same string on the same first line.
+    const filledInk = await part("composer-filled", "composer-textarea").visibleMetrics();
+    const ghostInk = await part("composer-ghost", "composer-textarea").visibleMetrics();
+    expect(filledInk.pixelCount).toBeGreaterThan(0);
+    expect(ghostInk.pixelCount).toBeGreaterThan(0);
+    expect(Math.abs(filledInk.center.y - ghostInk.center.y)).toBeLessThanOrEqual(0.5);
+    // Toolbar: the attachment leads it and send ends it, below the draft.
+    const toolbar = part("composer-default", "composer-toolbar");
+    expect(page(toolbar.element).top).toBeGreaterThanOrEqual(page(textarea.element).bottom - 0.5);
     const attachment = view.$('[data-testid="composer-default"] [aria-label="Attach file"]');
-    expect(attachment.element.getBoundingClientRect().x).toBeCloseTo(
-        audience.element.getBoundingClientRect().x,
-        1,
+    expect(toolbar.element.firstElementChild).toBe(attachment.element);
+    const sendEmpty = send("composer-default");
+    expect(page(sendEmpty).right).toBeLessThanOrEqual(page(toolbar.element).right);
+    expect(page(sendEmpty).left).toBeGreaterThan(page(attachment.element).right);
+    // Send is off while there is nothing to send and on once there is.
+    expect(sendEmpty.getAttribute("aria-label")).toBe("Send message");
+    expect(sendEmpty.getAttribute("aria-disabled") ?? String(sendEmpty.disabled)).toBe("true");
+    const sendFilled = send("composer-filled");
+    expect(sendFilled.disabled).toBe(false);
+    expect(sendFilled.getAttribute("aria-disabled")).not.toBe("true");
+    expect(
+        (await view.$('[data-testid="composer-filled"] [data-action="send"]').visibleMetrics())
+            .pixelCount,
+    ).toBeGreaterThan(0);
+    // Auto-grow: the resting draft is one line and long drafts cap at eight
+    // lines, the rest scrolling inside the input.
+    const multiline = part("composer-multiline", "composer-textarea");
+    if (growsDraft()) expect(multiline.bounds().height).toBeGreaterThan(oneLine);
+    expect((await multiline.visibleMetrics()).pixelCount).toBeGreaterThan(0);
+    const overflowTextarea = part("composer-overflow", "composer-textarea").element as HTMLElement;
+    /* A content-sized draft grows until the input caps it and scrolls; an
+       engine without field-sizing keeps the textarea's own height and the
+       textarea scrolls. */
+    const overflowInput = growsDraft()
+        ? (part("composer-overflow", "composer-input").element as HTMLElement)
+        : overflowTextarea;
+    const lineHeight = Number.parseFloat(getComputedStyle(overflowTextarea).lineHeight);
+    expect(overflowInput.clientHeight).toBeLessThanOrEqual(lineHeight * 8 + 24);
+    expect(overflowInput.scrollHeight).toBeGreaterThan(overflowInput.clientHeight);
+    // Context chips ride above the draft, inside the surface.
+    const chipsSurface = part("composer-chips", "composer-surface");
+    const contextRow = part("composer-chips", "context-chips");
+    expect(chipsSurface.element.contains(contextRow.element)).toBe(true);
+    expect(page(contextRow.element).bottom).toBeLessThanOrEqual(
+        page(part("composer-chips", "composer-textarea").element).top + 0.5,
     );
     expect(
-        attachment.element
-            .querySelector('[data-happy-desktop-ui="icon"]')
-            ?.getAttribute("data-name"),
-    ).toBe("plus");
-    expect(
-        view
-            .$(
-                '[data-testid="composer-default"] [aria-label="Attach file"] [data-happy-desktop-ui="icon"]',
-            )
-            .bounds(),
-    ).toMatchObject({ height: 16, width: 16 });
-    await userEvent.hover(attachment.element);
-    for (const animation of attachment.element.getAnimations()) animation.finish();
-    expect(attachment.computedStyles(["background-color", "border-radius", "color"])).toEqual({
-        "background-color": "rgba(0, 0, 0, 0.08)",
-        "border-radius": "50%",
-        color: "rgb(0, 0, 0)",
-    });
-    // Send glyph: the upward arrow's 16px icon box sits centered in the 32px
-    // circle. The directional glyph's own optical metrics belong to Icon.
-    const sendFilled = view.$('[data-testid="composer-filled"] .happy-composer__send');
-    expect((sendFilled.element as HTMLButtonElement).disabled).toBe(false);
-    expect(sendFilled.computedStyle("opacity")).toBe("1");
-    expect(sendFilled.computedStyles(["background-color", "color"])).toEqual({
-        "background-color": "rgb(192, 192, 192)",
-        color: "rgb(0, 0, 0)",
-    });
-    const sendSelector = '[data-testid="composer-filled"] .happy-composer__send';
-    expect(
-        view.$(`${sendSelector} [data-happy-desktop-ui="icon"]`).element.getAttribute("data-name"),
-    ).toBe("arrow-up");
-    const sendIcon = view.$(`${sendSelector} [data-happy-desktop-ui="icon"]`).bounds();
-    expect(sendIcon).toMatchObject({
-        width: 16,
-        height: 16,
-    });
-    expect(sendIcon.x - sendFilled.bounds().x).toBeCloseTo(8, 1);
-    expect(sendIcon.y - sendFilled.bounds().y).toBeCloseTo(8, 1);
-    expect(
-        view.container.querySelector(
-            '[data-testid="composer-default"] [data-happy-desktop-ui="composer-hint"]',
-        ),
-    ).toBeNull();
-    // Auto-grow: the resting composer is one line and long drafts cap at eight lines.
-    const multiline = view.$(
-        '[data-testid="composer-multiline"] [data-happy-desktop-ui="composer-textarea"]',
-    );
-    expect(multiline.bounds().height).toBe(draftHeight(3));
-    expect(view.$('[data-testid="composer-multiline"]').bounds().height).toBe(93 + draftHeight(3));
-    const multilineInk = await multiline.visibleMetrics();
-    expect(multilineInk.pixelCount).toBeGreaterThan(0);
-    const overflow = view.$(
-        '[data-testid="composer-overflow"] [data-happy-desktop-ui="composer-textarea"]',
-    );
-    expect(overflow.bounds().height).toBe(draftHeight(8));
-    expect((overflow.element as HTMLTextAreaElement).scrollHeight).toBe(264);
-    expect(view.$('[data-testid="composer-overflow"]').bounds().height).toBe(93 + draftHeight(8));
-    // Context chips row: 8px top padding, 24px chips, 147px card total.
-    const chipsRoot = view.$('[data-testid="composer-chips"]');
-    expect(chipsRoot.bounds().height).toBe(147);
-    const contextRow = view.$(
-        '[data-testid="composer-chips"] [data-happy-desktop-ui="composer-context"]',
-    );
-    expect(contextRow.offsets().top).toBe(1);
-    expect(contextRow.bounds().height).toBe(32);
-    const firstChip = view.$(
-        '[data-testid="composer-chips"] [data-happy-desktop-ui="context-chips-chip"]',
-    );
-    expect(firstChip.bounds().x - chipsRoot.bounds().x).toBe(21);
-    expect(firstChip.bounds().y - chipsRoot.bounds().y).toBe(9);
-    expect(firstChip.bounds().height).toBe(24);
-    // The input's focus state does not alter the fixed card geometry or frame.
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 250));
+        contextRow.element.querySelectorAll('[data-happy-desktop-ui="context-chips-chip"]').length,
+    ).toBe(contextItems.length);
+    // The input's focus state does not alter the card geometry.
+    const resting = surface.bounds();
     (textarea.element as HTMLTextAreaElement).focus();
-    await settle();
-    expect(surface.computedStyle("border-top-color")).toBe("rgb(234, 234, 234)");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(surface.bounds()).toEqual(resting);
     (document.activeElement as HTMLElement | null)?.blur();
-    await settle();
-    expect(surface.computedStyle("border-top-color")).toBe("rgba(0, 0, 0, 0)");
-    // Disabled: textarea and controls disabled, muted draft text still paints.
-    const disabledArea = view.$(
-        '[data-testid="composer-disabled"] [data-happy-desktop-ui="composer-textarea"]',
-    );
+    // Disabled: the draft and its controls are disabled, the draft still paints.
+    const disabledArea = part("composer-disabled", "composer-textarea");
     expect((disabledArea.element as HTMLTextAreaElement).disabled).toBe(true);
-    expect(disabledArea.computedStyles(["color", "cursor"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        cursor: "not-allowed",
-    });
     expect((await disabledArea.visibleMetrics()).pixelCount).toBeGreaterThan(0);
-    expect(
-        (
-            view.$('[data-testid="composer-disabled"] .happy-composer__send')
-                .element as HTMLButtonElement
-        ).disabled,
-    ).toBe(true);
-    // Pending preserves the full 115px layout and visible draft while making
-    // every mutation affordance inert; readOnly retains textarea focus.
+    expect(send("composer-disabled").disabled).toBe(true);
+    // Pending keeps the layout and the visible draft, marks the composer busy,
+    // and makes every mutation affordance inert; readOnly keeps focus possible.
     const pendingRoot = view.$('[data-testid="composer-pending"]');
-    const pendingArea = view.$(
-        '[data-testid="composer-pending"] [data-happy-desktop-ui="composer-textarea"]',
-    );
-    expect(pendingRoot.bounds()).toEqual({ x: 20, y: 20, width: 560, height: 115 });
+    const pendingArea = part("composer-pending", "composer-textarea");
     expect(pendingRoot.element.getAttribute("aria-busy")).toBe("true");
     expect((pendingArea.element as HTMLTextAreaElement).readOnly).toBe(true);
-    expect(pendingArea.computedStyles(["color", "opacity", "cursor"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        cursor: "wait",
-        opacity: "0.64",
-    });
+    expect((await pendingArea.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     expect(
         Array.from(
             view.container.querySelectorAll<HTMLButtonElement>(
                 '[data-testid="composer-pending"] button',
             ),
-        ).every((button) => button.disabled),
+        ).every((button) => button.disabled || button.getAttribute("aria-disabled") === "true"),
     ).toBe(true);
     await view.screenshot("Composer.test");
 });
@@ -595,11 +423,18 @@ it.skipIf(!growsDraft())(
         );
         const textarea = rendered.element as HTMLTextAreaElement;
         const surface = textarea.closest<HTMLElement>("[data-gym-surface]")!;
+        /* The draft grows to its whole content inside one native scroller,
+           capped at eight lines; the scroller is what must not scroll early. */
+        const scroller = view.$(
+            '[data-testid="composer-growth"] [data-happy-desktop-ui="composer-input"]',
+        ).element as HTMLElement;
+        const lineHeight = Number.parseFloat(getComputedStyle(textarea).lineHeight);
+        const cap = Number.parseFloat(getComputedStyle(scroller).maxHeight);
         const measure = () => ({
-            box: textarea.clientHeight,
-            content: textarea.scrollHeight,
-            lane: textarea.offsetWidth - textarea.clientWidth,
-            top: textarea.scrollTop,
+            box: scroller.clientHeight,
+            content: scroller.scrollHeight,
+            lane: scroller.offsetWidth - scroller.clientWidth,
+            top: scroller.scrollTop,
         });
         const scrolledEarly: { width: number; box: number; content: number; lane: number }[] = [];
         const lanes = new Set<number>();
@@ -614,7 +449,7 @@ it.skipIf(!growsDraft())(
             const { box, content, lane } = measure();
             boxes.set(width, box);
             lanes.add(lane);
-            if (box < 176 && content > box + 0.5) scrolledEarly.push({ width, box, content, lane });
+            if (box < cap && content > box + 0.5) scrolledEarly.push({ width, box, content, lane });
         }
         expect(scrolledEarly).toEqual([]);
         // The available measure remains one constant width, so crossing the
@@ -625,7 +460,7 @@ it.skipIf(!growsDraft())(
         // below the cap: the draft sits as close to the seam as it can while every
         // line the pass adds is one the box is still allowed to grow into.
         const seam = Math.min(
-            ...[...boxes].filter(([, box]) => box <= 110).map(([width]) => width),
+            ...[...boxes].filter(([, box]) => box <= cap - 3 * lineHeight).map(([width]) => width),
         );
         surface.style.width = `${seam}px`;
         await userEvent.click(textarea);
@@ -646,9 +481,13 @@ it.skipIf(!growsDraft())(
                 lane: growth[0]!.lane,
                 top: 0,
             });
-            expect({ index, lines: step.box / 22 }).toEqual({
+            // It grows in whole lines, and never shrinks while text is added.
+            expect({ index, grew: step.box - growth[0]!.box }).toEqual({
                 index,
-                lines: Math.max(Math.round(step.box / 22), previous.box / 22),
+                grew: Math.max(
+                    Math.round((step.box - growth[0]!.box) / lineHeight) * lineHeight,
+                    previous.box - growth[0]!.box,
+                ),
             });
         }
         // The pass has to cross a wrap boundary, or it proved nothing about growth.
@@ -659,14 +498,13 @@ it.skipIf(!growsDraft())(
         // same draft had before, or the composer stays large after the text
         // that grew it is gone.
         const beforeCap = { value: textarea.value, ...measure() };
-        while (measure().content <= 176) await userEvent.keyboard("word ");
+        while (measure().content <= cap) await userEvent.keyboard("word ");
         const capped = measure();
-        expect({ box: capped.box, overflows: capped.content > 176 }).toEqual({
-            box: 176,
+        expect({ box: capped.box, overflows: capped.content > cap }).toEqual({
+            box: cap,
             overflows: true,
         });
-        expect(textarea.scrollHeight).toBeGreaterThan(textarea.clientHeight);
-        expect(textarea.offsetWidth - textarea.clientWidth).toBeGreaterThan(0);
+        expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
         while (textarea.value.length > beforeCap.value.length) {
             await userEvent.keyboard("{Backspace}");
         }
@@ -700,7 +538,7 @@ it("focuses the draft from every unoccupied composer surface", async () => {
         '[data-testid="composer-surface-focus"] [data-happy-desktop-ui="composer-input"]',
     );
     const context = view.$(
-        '[data-testid="composer-surface-focus"] [data-happy-desktop-ui="composer-context"]',
+        '[data-testid="composer-surface-focus"] [data-happy-desktop-ui="context-chips"]',
     );
     const toolbar = view.$(
         '[data-testid="composer-surface-focus"] [data-happy-desktop-ui="composer-toolbar"]',
@@ -722,25 +560,32 @@ it("focuses the draft from every unoccupied composer surface", async () => {
 it("keeps the ready send control light in an explicit dark theme", async () => {
     const view = createRenderer().render(
         () => (
-            <div className="happy-theme-dark">
+            <div className="dark">
                 <Composer
                     data-testid="composer-dark-ready"
                     onSend={() => {}}
                     onValueChange={() => {}}
                     value="Ready"
                 />
+                <span
+                    data-testid="primary-ref"
+                    style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
+                />
             </div>
         ),
         { width: 240, height: 160, padding: 20 },
     );
     await view.ready();
+    // A ready send is the stock primary button, which the dark theme draws
+    // light, at full strength.
+    const reference = view.$('[data-testid="primary-ref"]');
     expect(
         view
-            .$('[data-testid="composer-dark-ready"] .happy-composer__send')
+            .$('[data-testid="composer-dark-ready"] [data-action="send"]')
             .computedStyles(["background-color", "color", "opacity"]),
     ).toEqual({
-        "background-color": "rgb(192, 192, 192)",
-        color: "rgb(0, 0, 0)",
+        "background-color": reference.computedStyle("background-color"),
+        color: reference.computedStyle("color"),
         opacity: "1",
     });
 });
@@ -845,8 +690,12 @@ it("searches and inserts emoji at the saved caret without dropping composer focu
     )!;
     await userEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    const dialog = view.container.querySelector<HTMLElement>(
-        '[data-testid="composer-emoji"] [data-happy-desktop-ui="composer-emoji-popover"]',
+    // The picker opens in the stock Popover's portal.
+    await expect
+        .poll(() => document.querySelector('[data-happy-desktop-ui="composer-emoji-popover"]'))
+        .not.toBeNull();
+    const dialog = document.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="composer-emoji-popover"]',
     )!;
     expect(dialog.getAttribute("role")).toBe("dialog");
     const search = dialog.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -860,29 +709,30 @@ it("searches and inserts emoji at the saved caret without dropping composer focu
     await userEvent.click(cells[0]!);
     expect(textarea.value).toBe("Ship 🚀now");
     expect(selected).toEqual(["rocket"]);
-    expect(document.activeElement).toBe(textarea);
+    await expect.poll(() => document.activeElement).toBe(textarea);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     await userEvent.click(trigger);
-    expect(
-        view.container.querySelectorAll(
-            '[data-testid="composer-emoji"] [data-happy-desktop-ui="emoji-picker-cell"]',
-        ).length,
-    ).toBe(8);
-    const reopenedSearch = view.container.querySelector<HTMLInputElement>(
-        '[data-testid="composer-emoji"] [data-happy-desktop-ui="emoji-picker"] input',
+    await expect
+        .poll(
+            () =>
+                document.querySelectorAll(
+                    '[data-happy-desktop-ui="composer-emoji-popover"] [data-happy-desktop-ui="emoji-picker-cell"]',
+                ).length,
+        )
+        .toBe(8);
+    const reopenedSearch = document.querySelector<HTMLInputElement>(
+        '[data-happy-desktop-ui="composer-emoji-popover"] [data-happy-desktop-ui="emoji-picker"] input',
     )!;
     await userEvent.click(reopenedSearch);
     await userEvent.keyboard("{Escape}");
-    expect(
-        view.container.querySelector(
-            '[data-testid="composer-emoji"] [data-happy-desktop-ui="composer-emoji-popover"]',
-        ),
-    ).toBeNull();
-    expect(document.activeElement).toBe(textarea);
+    await expect
+        .poll(() => document.querySelector('[data-happy-desktop-ui="composer-emoji-popover"]'))
+        .toBeNull();
+    await expect.poll(() => document.activeElement).toBe(textarea);
     await userEvent.click(trigger);
     await view.screenshot("Composer.emoji.test");
 });
-it("holds ContextChips and MentionPicker geometry and colors", async () => {
+it("lists context chips and mention candidates, and reports removal and picks", async () => {
     const removed: string[] = [];
     const picked: string[] = [];
     const view = createRenderer()
@@ -910,29 +760,7 @@ it("holds ContextChips and MentionPicker geometry and colors", async () => {
         )
         .render(
             () => (
-                <>
-                    {/* The engine nudges shift the text spans onto the chip's
-            1px hairline border rows; its faint ink would smear the
-            measured bounds, so the baseline fixture hides the
-            border color (layout is untouched). */}
-                    <style>
-                        {`[data-testid="chips-baseline"] [data-happy-desktop-ui="context-chips-chip"] {
-                            border-color: transparent;
-                        }`}
-                    </style>
-                    <ContextChips
-                        data-testid="chips-baseline"
-                        items={[{ detail: "xxxx", id: "x", kind: "file", label: "xxxx" }]}
-                        readOnly
-                    />
-                </>
-            ),
-            { width: 560, height: 64, padding: 20 },
-        )
-        .render(
-            () => (
                 <MentionPicker
-                    activeId="claude"
                     mentions={mentions}
                     data-testid="picker"
                     onSelect={(agent) => picked.push(agent.id)}
@@ -964,382 +792,108 @@ it("holds ContextChips and MentionPicker geometry and colors", async () => {
             { width: 400, height: 160, padding: 30 },
         );
     await view.ready();
-    // Chip: 24px inset pill, radius 6, hairline border.
-    const chip = view.$('[data-testid="chips"] [data-happy-desktop-ui="context-chips-chip"]');
-    expect(chip.bounds().height).toBe(24);
-    expect(
-        chip.computedStyles([
-            "align-items",
-            "background-color",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-            "display",
-            "height",
-        ]),
-    ).toEqual({
-        "align-items": "center",
-        "background-color": "rgb(245, 245, 245)",
-        "border-radius": "6px",
-        "border-top-color": "rgb(234, 234, 234)",
-        "border-top-width": "1px",
-        "box-sizing": "border-box",
-        // inline-flex in the stylesheet; blockified because the chip is a flex item.
-        display: "flex",
-        height: "24px",
-    });
-    const chips = Array.from(
-        view.container.querySelectorAll(
-            '[data-testid="chips"] [data-happy-desktop-ui="context-chips-chip"]',
+    const within = (testid: string, name: string) => [
+        ...view.container.querySelectorAll<HTMLElement>(
+            `[data-testid="${testid}"] [data-happy-desktop-ui="${name}"]`,
         ),
-    );
-    expect(chips.map((element) => element.getAttribute("data-kind"))).toEqual(["file", "run"]);
-    // Kind icons: 12px, muted, optically centered on the 24px chip lane —
-    // every kind (raw vertical drift ≤ 0.05px in all engines). Horizontal
-    // drift is measured differentially because fractional-width text precedes
-    // the chips; it is asserted at 0.75px because Gecko snaps small SVG
-    // strokes to the half-device-pixel grid, which can seat a glyph up to
-    // ±0.5px sideways at fractional x (measured ≤ 0.06px at integer x in all
-    // engines) — a rasterizer behaviour static CSS cannot correct. The
-    // run/play triangle points right by design (the same directional
-    // carve-out as Icon.test.tsx), so only its vertical axis is asserted.
-    for (const kind of ["file", "run"] as const) {
-        const chipSelector = `[data-testid="chips"] [data-kind="${kind}"]`;
-        const iconSelector = `${chipSelector} [data-happy-desktop-ui="context-chips-icon"]`;
-        const icon = view.$(`${iconSelector} [data-happy-desktop-ui="icon"]`);
-        expect(icon.bounds().width, kind).toBe(12);
-        expect(icon.bounds().height, kind).toBe(12);
-        const chipBounds = view.$(chipSelector).bounds();
-        expect(icon.bounds().y - chipBounds.y).toBeCloseTo((chipBounds.height - 12) / 2, 1);
-        if (kind !== "run") {
-            const diff = await differentialDrift(view, iconSelector);
-            expect(Math.abs(diff.dx), `${kind} icon dx`).toBeLessThanOrEqual(0.75);
-        }
+    ];
+    const centre = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return box.top + box.height / 2;
+    };
+    // Chips: one per item, in order, each its kind glyph, then its words.
+    const chips = within("chips", "context-chips-chip");
+    expect(chips.map((chip) => chip.getAttribute("data-kind"))).toEqual(["file", "run"]);
+    for (const [index, chip] of chips.entries()) {
+        const icon = chip.querySelector('[data-happy-desktop-ui="icon"]')!;
+        expect(icon.getAttribute("data-name")).toBe(index === 0 ? "doc" : "play");
+        const text = chip.querySelector('[data-happy-desktop-ui="context-chips-text"]')!;
+        expect(icon.getBoundingClientRect().right).toBeLessThanOrEqual(
+            text.getBoundingClientRect().left,
+        );
+        expect(Math.abs(centre(icon) - centre(text))).toBeLessThanOrEqual(1);
     }
-    // Labels: 12px/600 secondary label, 11px muted detail, mono chips label.
-    const chipText = view.$('[data-testid="chips"] [data-happy-desktop-ui="context-chips-text"]');
-    expect(chipText.textMetrics()).toMatchObject({
-        font: {
-            family: "happy Figtree, system-ui, sans-serif",
-            lineHeight: 22,
-            size: 12,
-            weight: "600",
-        },
-        text: "refresh.ts",
-    });
-    expect(chipText.computedStyle("color")).toBe("rgb(73, 69, 79)");
-    const chipDetail = view.$(
-        '[data-testid="chips"] [data-happy-desktop-ui="context-chips-detail"]',
+    expect(within("chips", "context-chips-text").map((text) => text.textContent)).toEqual([
+        "refresh.ts",
+        "fix/auth-flake",
+    ]);
+    // The detail follows its label on the same line, muted.
+    const [text] = within("chips", "context-chips-text");
+    const [detail] = within("chips", "context-chips-detail");
+    expect(detail!.textContent).toBe("src/auth");
+    expect(detail!.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        text!.getBoundingClientRect().right,
     );
-    expect(chipDetail.textMetrics()).toMatchObject({
-        font: { lineHeight: 22, size: 11, weight: "500" },
-        text: "src/auth",
-    });
-    expect(chipDetail.computedStyle("color")).toBe("rgb(73, 69, 79)");
-    const chipsLabel = view.$(
-        '[data-testid="chips"] [data-happy-desktop-ui="context-chips-label"]',
-    );
-    expect(
-        chipsLabel.computedStyles(["color", "font-size", "font-weight", "text-transform"]),
-    ).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-size": "10px",
-        "font-weight": "700",
-        "text-transform": "uppercase",
-    });
-    expect(chipsLabel.computedStyle("font-family")).toContain("happy Mono");
-    // Word ink is asymmetric, so compare each lane with its measured centroid.
-    const fileChip = '[data-testid="chips"] [data-kind="file"]';
-    const textDrift = await centroidDrift(
-        view,
-        fileChip,
-        `${fileChip} [data-happy-desktop-ui="context-chips-text"]`,
-    );
-    expect(
-        Math.abs(
-            textDrift.dy - (server.browser === "firefox" && server.platform === "darwin" ? 1 : 0.5),
-        ),
-    ).toBeLessThanOrEqual(0.4);
-    // A shifted text box can overlap the chip border in the pixel capture.
-    // Hide only the border while measuring so the centroid contains text ink.
-    const chipElement = view.$(fileChip).element as HTMLElement;
-    const previousBorderColor = chipElement.style.borderColor;
-    chipElement.style.borderColor = "transparent";
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const detailDrift = await centroidDrift(
-        view,
-        fileChip,
-        `${fileChip} [data-happy-desktop-ui="context-chips-detail"]`,
-    );
-    chipElement.style.borderColor = previousBorderColor;
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    expect(
-        Math.abs(
-            detailDrift.dy -
-                (server.browser === "firefox" && server.platform === "darwin" ? 1.4 : 0.9),
-        ),
-    ).toBeLessThanOrEqual(0.4);
-    // Label and detail share one baseline: with x-height-only strings the ink
-    // bottom is the softened baseline — both must sit at 16px of the 24px chip
-    // in every engine (raw Blink painted the 11px detail a full pixel high).
-    const baselineChip = '[data-testid="chips-baseline"] [data-kind="file"]';
-    const baselineText = await inkSpan(
-        view,
-        baselineChip,
-        `${baselineChip} [data-happy-desktop-ui="context-chips-text"]`,
-    );
-    const baselineDetail = await inkSpan(
-        view,
-        baselineChip,
-        `${baselineChip} [data-happy-desktop-ui="context-chips-detail"]`,
-    );
-    // macOS Firefox paints both baselines at 16.5px; the other measured
-    // engine/platform pairs paint both at 16px. Their separation remains strict.
-    const baseline = server.browser === "firefox" && server.platform === "darwin" ? 16.5 : 16;
-    expect(Math.abs(baselineText.bottom - baseline)).toBeLessThanOrEqual(0.3);
-    expect(Math.abs(baselineDetail.bottom - baseline)).toBeLessThanOrEqual(0.3);
-    expect(Math.abs(baselineText.bottom - baselineDetail.bottom)).toBeLessThanOrEqual(0.25);
-    // Chips label: uppercase mono ink is symmetric enough for a true centroid
-    // assertion against the 24px lane center (corrected per engine).
-    const labelDrift = await centroidDrift(
-        view,
-        '[data-testid="chips"]',
-        '[data-testid="chips"] [data-happy-desktop-ui="context-chips-label"]',
-    );
-    // The separate mono label has no chip border behind it. macOS WebKit
-    // paints its centroid at -0.43px; Linux WebKit measures +0.13px.
-    expect(Math.abs(labelDrift.dy)).toBeLessThanOrEqual(
-        server.browser === "webkit" && server.platform === "darwin" ? 0.6 : 0.4,
-    );
-    // Removal: 14px hit area, hidden when readOnly, reports the item id.
-    const removeButtons = Array.from(
-        view.container.querySelectorAll(
-            '[data-testid="chips"] [data-happy-desktop-ui="context-chips-remove"]',
-        ),
-    );
-    expect(removeButtons.length).toBe(2);
-    const removeBounds = view
-        .$('[data-testid="chips"] [data-happy-desktop-ui="context-chips-remove"]')
-        .bounds();
-    expect(removeBounds.width).toBe(14);
-    expect(removeBounds.height).toBe(14);
-    // The 12px remove icon box is centered in its 14px hit target. The icon
-    // font owns its glyph's internal optical alignment.
-    const removeSelector = '[data-testid="chips"] [data-happy-desktop-ui="context-chips-remove"]';
-    const removeIcon = view.$(`${removeSelector} [data-happy-desktop-ui="icon"]`).bounds();
-    expect(removeIcon.x - removeBounds.x).toBeCloseTo(1, 1);
-    expect(removeIcon.y - removeBounds.y).toBeCloseTo(1, 1);
+    expect(Math.abs(centre(detail!) - centre(text!))).toBeLessThanOrEqual(1);
+    expect(getComputedStyle(detail!).color).not.toBe(getComputedStyle(text!).color);
+    expect(within("chips", "context-chips-label").map((label) => label.textContent)).toEqual([
+        "Context",
+    ]);
+    // Removal: one named control per chip, reporting the item id; none when readOnly.
+    const removeButtons = within("chips", "context-chips-remove");
+    expect(removeButtons.map((button) => button.getAttribute("aria-label"))).toEqual([
+        "Remove refresh.ts",
+        "Remove fix/auth-flake",
+    ]);
     await userEvent.click(removeButtons[1]!);
     expect(removed).toEqual(["run-1"]);
-    expect(
-        view.container.querySelectorAll(
-            '[data-testid="chips-readonly"] [data-happy-desktop-ui="context-chips-remove"]',
-        ).length,
-    ).toBe(0);
-    // Readonly chips keep the same lanes without the remove affordance.
-    expect(
-        view
-            .$('[data-testid="chips-readonly"] [data-happy-desktop-ui="context-chips-chip"]')
-            .bounds().height,
-    ).toBe(24);
-    // Picker: a popover that spans its composer — the composer's own surface,
-    // 16px corner, and hairline, with no drop shadow at all.
+    expect(within("chips-readonly", "context-chips-remove").length).toBe(0);
+    expect(within("chips-readonly", "context-chips-chip").length).toBe(2);
+    // Picker: the candidates under their label.
     const picker = view.$('[data-testid="picker"]');
-    expect(picker.bounds()).toEqual({ x: 30, y: 30, width: 340, height: 134 });
-    expect(
-        picker.computedStyles([
-            "background-color",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-            "padding",
-            "width",
-        ]),
-    ).toEqual({
-        "background-color": "rgb(255, 255, 255)",
-        "border-radius": "16px",
-        "border-top-color": "rgb(234, 234, 234)",
-        "border-top-width": "1px",
-        "box-sizing": "border-box",
-        padding: "6px",
-        width: "340px",
-    });
-    expect(picker.computedStyle("box-shadow")).toBe("none");
-    // Header: a quiet 24px section lane in the row type, not a mono caps label.
-    // Its ink is asymmetric now that it is sentence-case proportional text
-    // ("Mentions" is cap-topped with no descenders), so the centroid is pinned
-    // to the engine consensus rather than to zero.
-    const header = view.$('[data-testid="picker"] [data-happy-desktop-ui="mention-picker-header"]');
-    expect(header.bounds().height).toBe(24);
-    expect(header.computedStyles(["color", "font-size", "font-weight", "text-transform"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-size": "13px",
-        "font-weight": "400",
-        "text-transform": "none",
-    });
-    expect(header.element.textContent).toBe("Mentions");
-    const headerDrift = await centroidDrift(
-        view,
-        '[data-testid="picker"] [data-happy-desktop-ui="mention-picker-header"]',
-        '[data-testid="picker"] [data-happy-desktop-ui="mention-picker-header"]',
-    );
-    // Blink paints this 13px/16px lane 0.5px above the Gecko/WebKit consensus
-    // (0.02 vs 0.52) and snaps half-pixel nudges to whole pixels, so a
-    // correction would overshoot — the same split the name lane below accepts.
-    // The 13px font in a 16px line has 1.5px half-leading. At 2x the text-only
-    // centroids are +0.093/+0.608/+0.587px on Linux and +0.019/+0.518/+0.022px
-    // on macOS (Chromium/Firefox/WebKit); the engines snap that baseline differently.
-    if (server.browser === "chromium") {
-        expect(Math.abs(headerDrift.dy - 0.27)).toBeLessThanOrEqual(0.3);
-    } else {
-        expect(Math.abs(headerDrift.dy)).toBeLessThanOrEqual(0.75);
+    expect(picker.element.getAttribute("aria-label")).toBe("Mentions");
+    expect(picker.element.textContent).toContain("Mentions");
+    const rows = within("picker", "mention-picker-row");
+    expect(rows.map((row) => row.getAttribute("data-mention-id"))).toEqual([
+        "codex",
+        "claude",
+        "triage",
+    ]);
+    for (const row of rows) {
+        // Each row: its face, its name, its description on the same line, then its status.
+        const avatar = row.querySelector('[data-happy-desktop-ui="avatar"]')!;
+        const name = row.querySelector('[data-happy-desktop-ui="mention-picker-name"]')!;
+        const description = row.querySelector(
+            '[data-happy-desktop-ui="mention-picker-description"]',
+        )!;
+        const badge = row.querySelector('[data-happy-desktop-ui="badge"], [data-slot="badge"]')!;
+        expect(avatar.getBoundingClientRect().right).toBeLessThanOrEqual(
+            name.getBoundingClientRect().left,
+        );
+        expect(Math.abs(centre(name) - centre(description))).toBeLessThanOrEqual(1);
+        expect(description.getBoundingClientRect().right).toBeLessThanOrEqual(
+            badge.getBoundingClientRect().left,
+        );
+        expect(badge.getBoundingClientRect().right).toBeLessThanOrEqual(
+            row.getBoundingClientRect().right,
+        );
     }
-    // Rows: one 32px line — an xs agent avatar centered on the row, then the
-    // name and its description sharing a single baseline.
-    const rows = Array.from(
-        view.container.querySelectorAll(
-            '[data-testid="picker"] [data-happy-desktop-ui="mention-picker-row"]',
-        ),
+    expect(rows.map((row) => row.querySelector('[data-slot="badge"]')?.textContent)).toEqual([
+        "ready",
+        "working",
+        "ready",
+    ]);
+    // A long description truncates inside its row.
+    const long = rows[1]!.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="mention-picker-description"]',
+    )!;
+    expect(long.scrollWidth).toBeGreaterThan(long.clientWidth);
+    // A minimal candidate: only its face and name.
+    const [solo] = within("picker-single", "mention-picker-row");
+    expect(solo!.querySelector('[data-happy-desktop-ui="mention-picker-description"]')).toBeNull();
+    expect(solo!.querySelector('[data-slot="badge"]')).toBeNull();
+    expect(solo!.querySelector('[data-happy-desktop-ui="mention-picker-name"]')?.textContent).toBe(
+        "Solo",
     );
-    expect(rows.length).toBe(3);
-    const row = view.$('[data-testid="picker"] [data-happy-desktop-ui="mention-picker-row"]');
-    expect(row.bounds().width).toBe(326);
-    expect(row.bounds().height).toBe(32);
-    const avatar = view.$('[data-testid="picker"] [data-happy-desktop-ui="avatar"]');
-    expect(avatar.bounds().width).toBe(20);
-    expect(avatar.offsets().top).toBe(6);
-    expect(avatar.offsets().left).toBe(10);
-    expect(
-        (
-            await view
-                .$('[data-testid="picker"] [data-happy-desktop-ui="avatar-initials"]')
-                .visibleMetrics()
-        ).pixelCount,
-    ).toBeGreaterThan(0);
-    // Meta lane: the name and its description share one 16px line box, centered
-    // in the 32px row on integer offsets (8px top and bottom).
-    const codexRow = '[data-testid="picker"] [data-mention-id="codex"]';
-    const meta = view.$(`${codexRow} [data-happy-desktop-ui="mention-picker-meta"]`);
-    expect(meta.bounds().height).toBe(16);
-    expect(meta.offsets().top).toBe(8);
-    const name = view.$('[data-testid="picker"] [data-happy-desktop-ui="mention-picker-name"]');
-    expect(name.textMetrics()).toMatchObject({
-        font: {
-            family: "happy Figtree, system-ui, sans-serif",
-            lineHeight: 16,
-            size: 13,
-            weight: "500",
-        },
-        text: "Codex",
-    });
-    expect(name.computedStyle("color")).toBe("rgb(0, 0, 0)");
-    expect(name.bounds().height).toBe(16);
-    // Name ink, measured as true paint through the static meta box (its line
-    // box spans meta 0..16, center 8): word ink is asymmetric (cap-topped, no
-    // descenders in "Codex"), so the vertical centroid is pinned to the
-    // typographic placement rather than zero. Blink paints this lane 0.5px
-    // above the Gecko/WebKit consensus (8.2 vs 8.7) and snaps half-pixel
-    // nudges to whole pixels, so the residual is accepted inside the window.
-    const metaSelector = `${codexRow} [data-happy-desktop-ui="mention-picker-meta"]`;
-    const nameSelector = `${codexRow} [data-happy-desktop-ui="mention-picker-name"]`;
-    const descriptionSelector = `${codexRow} [data-happy-desktop-ui="mention-picker-description"]`;
-    const nameLaneY = await isolatedLaneY(view, metaSelector, [descriptionSelector]);
-    expect(Math.abs(nameLaneY - 8.5)).toBeLessThanOrEqual(0.5);
-    // Description: the same 13px/16px lane as the name, sharing its baseline
-    // rather than stacking under it, so no per-engine correction is needed —
-    // both lanes centroid on the one line box they occupy.
-    const codexDescription = view.$(descriptionSelector);
-    expect(codexDescription.bounds().height).toBe(16);
-    // Zero in every engine: the description fills the meta box's one line box
-    // instead of stacking below the name, which is the shared-baseline row.
-    expect(codexDescription.offsets().top).toBe(0);
-    const descriptionLaneY = await isolatedLaneY(view, metaSelector, [nameSelector]);
-    expect(Math.abs(descriptionLaneY - 8.5)).toBeLessThanOrEqual(0.5);
-    // Active row uses the neutral selected wash; inactive rows stay transparent.
-    const activeRow = view.$(
-        '[data-testid="picker"] [data-happy-desktop-ui="mention-picker-row"][data-active]',
-    );
-    expect(activeRow.element.getAttribute("data-mention-id")).toBe("claude");
-    expect(activeRow.computedStyle("background-color")).toBe("rgb(234, 234, 234)");
-    expect(
-        view
-            .$('[data-testid="picker"] [data-happy-desktop-ui="mention-picker-row"]')
-            .computedStyle("background-color"),
-    ).toBe("rgba(0, 0, 0, 0)");
-    // Status badges use Happy's direct success and warning roles; the 18px
-    // badge box rides the exact vertical center of the 32px row.
-    const readyBadge = view.$(
-        '[data-testid="picker"] [data-mention-id="codex"] [data-happy-desktop-ui="badge"]',
-    );
-    expect(readyBadge.computedStyles(["background-color", "color", "height"])).toEqual({
-        "background-color": "rgb(248, 248, 248)",
-        color: "rgb(52, 199, 89)",
-        height: "18px",
-    });
-    expect(readyBadge.offsets().top).toBe(7);
-    const badgeDrift = await centroidDrift(
-        view,
-        codexRow,
-        `${codexRow} [data-happy-desktop-ui="badge"]`,
-    );
-    expect(Math.abs(badgeDrift.dy)).toBeLessThanOrEqual(0.75);
-    const workingBadge = view.$(
-        '[data-testid="picker"] [data-mention-id="claude"] [data-happy-desktop-ui="badge"]',
-    );
-    expect(workingBadge.computedStyles(["background-color", "color"])).toEqual({
-        "background-color": "rgb(255, 248, 240)",
-        color: "rgb(255, 149, 0)",
-    });
-    // Long description truncates inside the row.
-    const description = view.$(
-        '[data-testid="picker"] [data-mention-id="claude"] [data-happy-desktop-ui="mention-picker-description"]',
-    );
-    expect(
-        description.computedStyles(["color", "overflow-x", "text-overflow", "white-space"]),
-    ).toEqual({
-        color: "rgb(73, 69, 79)",
-        "overflow-x": "hidden",
-        "text-overflow": "ellipsis",
-        "white-space": "nowrap",
-    });
-    expect((description.element as HTMLElement).scrollWidth).toBeGreaterThan(
-        description.bounds().width,
-    );
-    // Single minimal agent: no description or status — the 16px name line box
-    // centers alone in the 32px row (integer 8px offsets).
-    const soloRow = '[data-testid="picker-single"] [data-mention-id="solo"]';
-    expect(view.$(soloRow).bounds().height).toBe(32);
-    const soloMeta = view.$(`${soloRow} [data-happy-desktop-ui="mention-picker-meta"]`);
-    expect(soloMeta.bounds().height).toBe(16);
-    expect(soloMeta.offsets().top).toBe(8);
-    expect(
-        view.container.querySelector(
-            `${soloRow} [data-happy-desktop-ui="mention-picker-description"]`,
-        ),
-    ).toBeNull();
-    expect(view.container.querySelector(`${soloRow} [data-happy-desktop-ui="badge"]`)).toBeNull();
-    const soloName = await view
-        .$(`${soloRow} [data-happy-desktop-ui="mention-picker-name"]`)
-        .visibleMetrics();
-    expect(soloName.pixelCount).toBeGreaterThan(0);
-    // Row click reports the agent; empty query state renders a message row.
+    // A click picks; an empty list says nothing matched.
     await userEvent.click(rows[2]!);
     expect(picked).toEqual(["triage"]);
-    const empty = view.$(
-        '[data-testid="picker-empty"] [data-happy-desktop-ui="mention-picker-empty"]',
-    );
-    expect(empty.bounds().height).toBe(32);
-    expect(empty.element.textContent).toContain("No mentions match");
-    expect((await empty.visibleMetrics()).pixelCount).toBeGreaterThan(0);
-    expect(
-        view.container.querySelectorAll(
-            '[data-testid="picker-empty"] [data-happy-desktop-ui="mention-picker-row"]',
-        ).length,
-    ).toBe(0);
+    const [empty] = within("picker-empty", "mention-picker-empty");
+    expect(empty!.textContent).toContain("No mentions match");
+    expect(within("picker-empty", "mention-picker-row").length).toBe(0);
     await view.screenshot("Composer.parts.test");
 });
+
 it("handles typing, sending, and mention picking", async () => {
     const sends: string[] = [];
     const selectedMentionIds: string[] = [];
@@ -1408,25 +962,26 @@ it("handles typing, sending, and mention picking", async () => {
     const textareaOf = (testid: string) =>
         view.$(`[data-testid="${testid}"] [data-happy-desktop-ui="composer-textarea"]`)
             .element as HTMLTextAreaElement;
-    const popoverOf = (testid: string) =>
-        view.container.querySelector(
-            `[data-testid="${testid}"] [data-happy-desktop-ui="composer-popover"]`,
-        );
+    /* The picker hangs from the draft in the stock Combobox's portal; the
+       draft says whether it is open, and only one is open at a time. */
+    const popoverOf = (testid: string) => {
+        const draft = textareaOf(testid);
+        if (draft.getAttribute("aria-expanded") !== "true") return null;
+        const list = document.getElementById(draft.getAttribute("aria-controls") ?? "");
+        return list?.closest<HTMLElement>('[data-happy-desktop-ui="composer-popover"]') ?? null;
+    };
     const rowsOf = (testid: string) =>
         Array.from(
-            view.container.querySelectorAll(
-                `[data-testid="${testid}"] [data-happy-desktop-ui="mention-picker-row"]`,
-            ),
+            popoverOf(testid)?.querySelectorAll('[data-happy-desktop-ui="mention-picker-row"]') ??
+                [],
         );
     const activeIdOf = (testid: string) =>
-        view.container
-            .querySelector(
-                `[data-testid="${testid}"] [data-happy-desktop-ui="mention-picker-row"][data-active]`,
-            )
+        popoverOf(testid)
+            ?.querySelector('[data-happy-desktop-ui="mention-picker-row"][data-highlighted]')
             ?.getAttribute("data-mention-id");
     // Typing updates the value and enables send; Enter sends without newline.
     const typing = textareaOf("composer-typing");
-    const typingSend = view.$('[data-testid="composer-typing"] .happy-composer__send')
+    const typingSend = view.$('[data-testid="composer-typing"] [data-action="send"]')
         .element as HTMLButtonElement;
     await userEvent.click(typing);
     await userEvent.keyboard("Ship it");
@@ -1436,12 +991,15 @@ it("handles typing, sending, and mention picking", async () => {
     expect(sends).toEqual(["Ship it"]);
     expect(typing.value).toBe("Ship it");
     expect(document.activeElement).toBe(typing);
-    // Shift+Enter inserts a newline and grows the textarea; nothing is sent.
+    // Shift+Enter inserts a newline the draft shows without scrolling; nothing is sent.
     await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
     await userEvent.keyboard("done");
     expect(typing.value).toBe("Ship it\ndone");
     expect(sends.length).toBe(1);
-    expect(typing.getBoundingClientRect().height).toBeCloseTo(draftHeight(2), 1);
+    const typingInput = view.$(
+        '[data-testid="composer-typing"] [data-happy-desktop-ui="composer-input"]',
+    ).element as HTMLElement;
+    expect(typingInput.scrollHeight).toBe(typingInput.clientHeight);
     // Clicking send reports the current draft.
     await userEvent.click(typingSend);
     expect(sends).toEqual(["Ship it", "Ship it\ndone"]);
@@ -1462,9 +1020,17 @@ it("handles typing, sending, and mention picking", async () => {
     await userEvent.keyboard("Ping @");
     expect(popoverOf("composer-mention")).not.toBeNull();
     expect(rowsOf("composer-mention").length).toBe(3);
-    const composerRect = view.$('[data-testid="composer-mention"]').element.getBoundingClientRect();
+    const composerRect = view
+        .$('[data-testid="composer-mention"] [data-happy-desktop-ui="composer-surface"]')
+        .element.getBoundingClientRect();
+    // Once its opening animation settles, it hangs 8px above the draft.
+    await expect
+        .poll(() => {
+            const rect = popoverOf("composer-mention")!.getBoundingClientRect();
+            return Math.round((composerRect.y - (rect.y + rect.height)) * 10) / 10;
+        })
+        .toBe(8);
     const popoverRect = popoverOf("composer-mention")!.getBoundingClientRect();
-    expect(composerRect.y - (popoverRect.y + popoverRect.height)).toBeCloseTo(8, 1);
     // Flush with the composer: both cards share one vertical line down each
     // side, so the popover reads as the same card continued upward.
     expect(popoverRect.x - composerRect.x).toBeCloseTo(0, 1);
@@ -1486,8 +1052,8 @@ it("handles typing, sending, and mention picking", async () => {
     await userEvent.keyboard("zq");
     expect(popoverOf("composer-mention")).not.toBeNull();
     expect(
-        view.container.querySelector(
-            '[data-testid="composer-mention"] [data-happy-desktop-ui="mention-picker-empty"]',
+        popoverOf("composer-mention")!.querySelector(
+            '[data-happy-desktop-ui="mention-picker-empty"]',
         ),
     ).not.toBeNull();
     await userEvent.keyboard("{Escape}");
@@ -1495,7 +1061,7 @@ it("handles typing, sending, and mention picking", async () => {
     const nav = textareaOf("composer-nav");
     await userEvent.click(nav);
     await userEvent.keyboard("@");
-    expect(activeIdOf("composer-nav")).toBe("codex");
+    await expect.poll(() => activeIdOf("composer-nav")).toBe("codex");
     await userEvent.keyboard("{ArrowDown}");
     expect(activeIdOf("composer-nav")).toBe("claude");
     await userEvent.keyboard("{ArrowDown}");

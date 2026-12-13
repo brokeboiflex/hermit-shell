@@ -1,23 +1,30 @@
 import { useState, type ReactNode } from "react";
-import { Avatar } from "../../src/Avatar";
+import { GitBranchIcon } from "lucide-react";
+import {
+    Sidebar as StockSidebar,
+    SidebarGroup,
+    SidebarGroupLabel,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    SidebarProvider,
+} from "../../src/components/ui/sidebar";
+import { Spinner as StockSpinner } from "../../src/components/ui/spinner";
 import { Button } from "../../src/Button";
 import { DevBuildMenu } from "../../src/DevBuildMenu";
-import { Icon } from "../../src/Icon";
 import { commandShortcut } from "../../src/keyboardShortcut";
 import {
     Sidebar,
-    SIDEBAR_TRAILING_GAP,
     type SidebarItem,
     type SidebarReorder,
     type SidebarSection,
 } from "../../src/Sidebar";
-import { SidebarFooter } from "../../src/SidebarFooter";
+import { SidebarFooter, type SidebarThemeMode } from "../../src/SidebarFooter";
 import {
     SidebarUpdateAction,
     type SidebarUpdateActionProps,
     type SidebarUpdateNotes,
 } from "../../src/SidebarUpdateAction";
-import { Spinner } from "../../src/Spinner";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
@@ -422,66 +429,21 @@ const treatmentSections: SidebarSection[] = [
         label: "Row kinds",
     },
 ];
-/* Footer composition used by the app: profile control, then the permission-gated
-   Administration cog, then the appearance toggle. Administration is icon-only and
-   sits directly before the theme control. */
+/* The footer the app draws: the product SidebarFooter with fixture props —
+   the person, the permission-gated Administration entry, settings, and the
+   appearance choice. */
 function FooterUser() {
+    const [mode, setMode] = useState<SidebarThemeMode>("system");
     return (
-        <div
-            style={{
-                alignItems: "center",
-                display: "flex",
-                gap: "4px",
-                width: "100%",
-            }}
-        >
-            <div
-                style={{
-                    alignItems: "center",
-                    display: "flex",
-                    flex: "1 1 auto",
-                    gap: "10px",
-                    minWidth: "0",
-                }}
-            >
-                <Avatar initials="SK" online size="sm" tone="ocean" />
-                <div style={{ display: "flex", flexDirection: "column", minWidth: "0" }}>
-                    <span
-                        style={{
-                            color: "var(--text)",
-                            fontSize: "13px",
-                            fontWeight: "600",
-                            lineHeight: "16px",
-                        }}
-                    >
-                        Sasha K.
-                    </span>
-                    <span
-                        style={{
-                            color: "var(--text-secondary)",
-                            fontSize: "11px",
-                            lineHeight: "14px",
-                        }}
-                    >
-                        Online
-                    </span>
-                </div>
-            </div>
-            <Button
-                aria-label="Administration"
-                icon="settings"
-                iconOnly
-                size="small"
-                variant="ghost"
-            />
-            <Button
-                aria-label="Use light appearance"
-                icon="moon"
-                iconOnly
-                size="small"
-                variant="ghost"
-            />
-        </div>
+        <SidebarFooter
+            initials="SK"
+            name="Sasha K."
+            onAdminOpen={() => {}}
+            onProfileOpen={() => {}}
+            onSettingsOpen={() => {}}
+            online
+            theme={{ appearance: "light", mode, onModeSelect: setMode }}
+        />
     );
 }
 /* Reorder specimen. The tree is held here rather than flattened into items so a
@@ -604,7 +566,7 @@ function ReorderDemo() {
                 </Button>
                 <span
                     data-blueprint="sidebar-reorder-move"
-                    style={{ color: "var(--text-secondary)", font: "var(--font-caption)" }}
+                    style={{ color: "var(--muted-foreground)", fontSize: "12px" }}
                 >
                     {move}
                 </span>
@@ -846,7 +808,7 @@ function PinnedReorderDemo() {
             </Frame>
             <span
                 data-blueprint="sidebar-action-reorder-move"
-                style={{ color: "var(--text-secondary)", font: "var(--font-caption)" }}
+                style={{ color: "var(--muted-foreground)", fontSize: "12px" }}
             >
                 {move}
             </span>
@@ -984,7 +946,7 @@ function Frame(props: { children: ReactNode; height: number }) {
     return (
         <div
             style={{
-                border: "1px solid var(--divider)",
+                border: "1px solid var(--border)",
                 display: "flex",
                 height: `${props.height}px`,
                 overflow: "hidden",
@@ -1144,59 +1106,54 @@ const ALIGNMENT_CASES: readonly {
  * takes that glyph's place while work runs rather than adding a second mark at
  * the far end of the row.
  *
- * It borrows the shipping row's own classes rather than restating their
- * geometry, so what is being judged is the real row height, inset, gap, and
- * hover — only the arrangement inside it is new.
+ * It is drawn with the same stock parts the shipping rows are (a SidebarGroup
+ * under its SidebarGroupLabel, SidebarMenuButtons with their delta trailing), so
+ * what is being judged is the real row height, inset, gap, and hover — only
+ * the arrangement inside it is new.
  */
 function BranchListSketch(props: { working: boolean }) {
     return (
-        <div className="happy-sidebar">
-            <div className="happy-sidebar__body">
-                <div className="happy-sidebar__body-content">
-                    <div className="happy-sidebar__section">
-                        <div className="happy-sidebar__section-head">
-                            <span className="happy-sidebar__section-label">happy-desktop</span>
-                        </div>
-                        {ALIGNMENT_WORKTREES.map((worktree) => (
-                            <button
-                                className="happy-sidebar__item"
-                                data-active={
-                                    worktree.id === "react-electron-plugin" ? "" : undefined
-                                }
-                                data-kind="workspace"
-                                key={worktree.id}
-                                type="button"
-                            >
-                                <span className="happy-sidebar__item-leading">
-                                    {props.working && worktree.working ? (
-                                        <Spinner
-                                            label={`${worktree.label} is working`}
-                                            size={16}
-                                            tone="muted"
-                                        />
-                                    ) : (
-                                        <Icon name="branch" size={16} />
-                                    )}
-                                </span>
-                                <span className="happy-sidebar__item-label">{worktree.label}</span>
-                                <span
-                                    className="happy-sidebar__item-trailing"
-                                    style={{ columnGap: SIDEBAR_TRAILING_GAP }}
-                                >
-                                    <span className="happy-sidebar__item-change-stats">
-                                        <span data-tone="added">
-                                            +{sketchCount(worktree.added)}
+        <div className="relative h-full w-72 overflow-hidden">
+            <SidebarProvider>
+                <StockSidebar className="absolute inset-0 w-full" collapsible="none">
+                    <SidebarGroup>
+                        <SidebarGroupLabel>happy-desktop</SidebarGroupLabel>
+                        <SidebarMenu>
+                            {ALIGNMENT_WORKTREES.map((worktree) => (
+                                <SidebarMenuItem key={worktree.id}>
+                                    <SidebarMenuButton
+                                        isActive={worktree.id === "react-electron-plugin"}
+                                    >
+                                        {props.working && worktree.working ? (
+                                            <StockSpinner
+                                                aria-label={`${worktree.label} is working`}
+                                            />
+                                        ) : (
+                                            <GitBranchIcon />
+                                        )}
+                                        {/* The delta is wider than the stock
+                                            badge's room, so it trails inside the
+                                            button, pushed right as the docs'
+                                            collapsible menu pushes its chevron,
+                                            and the name truncates before it. */}
+                                        <span className="min-w-0 flex-1 truncate">
+                                            {worktree.label}
                                         </span>
-                                        <span data-tone="deleted">
-                                            −{sketchCount(worktree.deleted)}
+                                        <span className="ml-auto shrink-0 text-xs tabular-nums">
+                                            <span className="text-chart-2">
+                                                +{sketchCount(worktree.added)}
+                                            </span>
+                                            <span className="ml-1 text-destructive">
+                                                −{sketchCount(worktree.deleted)}
+                                            </span>
                                         </span>
-                                    </span>
-                                </span>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-            </div>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
+                            ))}
+                        </SidebarMenu>
+                    </SidebarGroup>
+                </StockSidebar>
+            </SidebarProvider>
         </div>
     );
 }
@@ -1624,7 +1581,7 @@ export function SidebarPage() {
             </Specimen>
 
             <Specimen
-                detail="The 28px orange arrow-up-circle appears only once an update is downloaded. Available and downloading updates leave the footer quiet; their status stays in Settings."
+                detail="The 28px arrow-up-circle appears only once an update is downloaded. Available and downloading updates leave the footer quiet; their status stays in Settings."
                 label="Desktop update footer"
                 number="01c"
                 stage="app"

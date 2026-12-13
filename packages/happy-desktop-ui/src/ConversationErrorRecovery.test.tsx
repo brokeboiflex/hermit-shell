@@ -76,30 +76,34 @@ it.each([360, 720])(
                 getComputedStyle(card).getPropertyValue("-webkit-user-select"),
         ).toBe("text");
         expect(card.scrollWidth).toBe(card.clientWidth);
-        const icon = view.$('[data-happy-desktop-ui="conversation-error-icon"]');
-        const glyph = view.$(
-            '[data-happy-desktop-ui="conversation-error-icon"] [data-happy-desktop-ui="vector-icon"]',
-        );
+        // The Alert's icon leads its title, on the title's first line, and paints.
+        const glyph = view.$('[data-happy-desktop-ui="conversation-error-bubble"] > svg');
         expect((await glyph.visibleMetrics()).pixelCount).toBeGreaterThan(0);
-        const iconBox = icon.bounds();
-        const glyphBox = glyph.bounds();
-        expect([iconBox.width, iconBox.height, glyphBox.width, glyphBox.height]).toEqual([
-            14, 20, 14, 14,
-        ]);
-        expect(
-            Math.abs(glyphBox.y + glyphBox.height / 2 - iconBox.y - iconBox.height / 2),
-        ).toBeLessThanOrEqual(0.5);
+        const glyphBox = glyph.element.getBoundingClientRect();
+        const title = view
+            .$('[data-happy-desktop-ui="conversation-error-title"]')
+            .element.getBoundingClientRect();
+        const titleLine = Number.parseFloat(
+            getComputedStyle(view.$('[data-happy-desktop-ui="conversation-error-title"]').element)
+                .lineHeight,
+        );
+        expect(glyphBox.right).toBeLessThanOrEqual(title.left);
+        expect(glyphBox.top).toBeGreaterThanOrEqual(title.top - 1);
+        expect(glyphBox.bottom).toBeLessThanOrEqual(title.top + titleLine + 1);
         expect(card.textContent).toContain("Provider: claude_extra (claude)");
         expect(card.textContent).toContain("Account: Work (work-account)");
         expect(card.textContent).toContain("Model: Opus 5.5");
         expect(card.textContent).not.toContain("Model: anthropic/opus-5-5");
         expect(card.textContent).toContain("Host: Agent host");
         const chief = card.querySelector<HTMLButtonElement>(
-            ".happy-conversation-error-card__assistance-action",
+            '[data-happy-desktop-ui="conversation-error-assistance"]',
         )!;
         expect(chief.disabled).toBe(true);
         const command = view.$('[data-happy-desktop-ui="setup-command"]').element;
-        expect(command.getBoundingClientRect().height).toBe(36);
+        expect(
+            command.querySelector<HTMLInputElement>('[data-happy-desktop-ui="setup-command-text"]')!
+                .value,
+        ).toBe("claude auth login");
         const copy = command.querySelector<HTMLButtonElement>("button")!;
         expect(copy.disabled).toBe(false);
         const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();

@@ -1,6 +1,8 @@
 import type { HappyAgentSurfaceType } from "happy-desktop-state";
 import { Avatar, type AvatarTint } from "../../Avatar";
+import { AvatarGroup, AvatarGroupCount } from "../../components/ui/avatar";
 import { Icon, type IconName } from "../../Icon";
+import { cn } from "../../lib/utils";
 import { thumbhashDataUrl } from "../../thumbhashDataUrl";
 
 /** A picture the daemon serves, and the ThumbHash that stands in until it loads. */
@@ -157,7 +159,10 @@ export function SurfaceAvatar(props: SurfaceAvatarProps) {
     return (
         <span
             aria-hidden="true"
-            className="happy-surface-avatar"
+            className={cn(
+                "flex flex-none items-center justify-center overflow-hidden bg-muted bg-cover bg-center text-muted-foreground",
+                props.size === "xs" ? "size-5 rounded-md" : "size-7 rounded-lg",
+            )}
             data-happy-desktop-ui="surface-avatar"
             data-image={props.image ? "" : undefined}
             data-size={props.size}
@@ -166,7 +171,7 @@ export function SurfaceAvatar(props: SurfaceAvatarProps) {
             {props.image ? (
                 <img
                     alt=""
-                    className="happy-surface-avatar__image"
+                    className="block size-full object-cover"
                     draggable={false}
                     key={props.image.url}
                     onError={(event) => {
@@ -195,20 +200,21 @@ export function SurfaceMemberStack(props: {
     return (
         <span
             aria-label={surfaceMembersText(props.members)}
-            className="happy-surface-members"
+            className="flex flex-none items-center"
             data-happy-desktop-ui="surface-members"
             role="img"
         >
-            {shown.map((member) => (
-                <Avatar
-                    className="happy-surface-members__face"
-                    imageUrl={member.photo?.url}
-                    initials={initialsOf(member.name)}
-                    key={member.key}
-                    size="xs"
-                />
-            ))}
-            {rest > 0 ? <span className="happy-surface-members__more">+{String(rest)}</span> : null}
+            <AvatarGroup>
+                {shown.map((member) => (
+                    <Avatar
+                        imageUrl={member.photo?.url}
+                        initials={initialsOf(member.name)}
+                        key={member.key}
+                        size="xs"
+                    />
+                ))}
+                {rest > 0 ? <AvatarGroupCount>+{String(rest)}</AvatarGroupCount> : null}
+            </AvatarGroup>
         </span>
     );
 }

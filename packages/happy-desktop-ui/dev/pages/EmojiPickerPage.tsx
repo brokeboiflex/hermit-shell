@@ -61,7 +61,7 @@ export function EmojiPickerPage() {
                 </Specimen>
 
                 <Specimen
-                    detail="recent row + full grid, mono section labels"
+                    detail="recent row + full grid, muted section labels"
                     label="With recent"
                     number="EP-02"
                     stage="surface"

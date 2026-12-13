@@ -1,26 +1,15 @@
 import { useState } from "react";
+import { Button } from "../../src/components/ui/button";
 import { Fade } from "../../src/Fade";
 import { ComponentPage, Specimen } from "../kit";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-057";
 const screens = ["loading", "sign-in", "workspace"] as const;
+/** A whole screen stand-in: the page surface with its name in the middle. */
 function ScreenCard(props: { label: string }) {
     return (
-        <div
-            style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: "100%",
-                height: "100%",
-                color: "var(--text)",
-                background: "var(--groupped-background)",
-                fontFamily: "var(--happy-font-ui)",
-                fontSize: "18px",
-                fontWeight: "600",
-            }}
-        >
+        <div className="flex size-full items-center justify-center bg-muted text-lg font-semibold text-foreground">
             {props.label}
         </div>
     );
@@ -35,45 +24,24 @@ export function FadePage() {
             title="Fade"
             summary="Crossfades between whole-screen content keyed by an id; the incoming layer fades in over the outgoing one, then the old layer is dropped."
         >
-            <section aria-label="Fade crossfade specimen">
+            {/* The specimen grid keeps the page's 32px rhythm under the title card. */}
+            <section aria-label="Fade crossfade specimen" className="specimen-grid">
                 <Specimen
                     number="57.1"
                     label="screen crossfade"
                     detail="advance to blend between screens"
                     stage="chrome"
                 >
-                    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                        <div
-                            style={{
-                                position: "relative",
-                                width: "480px",
-                                height: "240px",
-                                overflow: "hidden",
-                                borderRadius: "var(--happy-radius-md)",
-                                border: "1px solid var(--divider)",
-                            }}
-                        >
+                    <div className="flex flex-col gap-3">
+                        <div className="relative h-60 w-120 overflow-hidden rounded-lg border">
                             <Fade
                                 active={active()}
                                 render={(key) => <ScreenCard label={String(key)} />}
                             />
                         </div>
-                        <button
-                            type="button"
-                            onClick={advance}
-                            style={{
-                                alignSelf: "flex-start",
-                                padding: "8px 16px",
-                                color: "var(--text)",
-                                background: "var(--surface-high)",
-                                border: "1px solid var(--surface-pressed-overlay)",
-                                borderRadius: "var(--happy-radius-sm)",
-                                fontFamily: "var(--happy-font-ui)",
-                                cursor: "pointer",
-                            }}
-                        >
+                        <Button className="self-start" onClick={advance} variant="outline">
                             Crossfade to next screen
-                        </button>
+                        </Button>
                     </div>
                 </Specimen>
             </section>

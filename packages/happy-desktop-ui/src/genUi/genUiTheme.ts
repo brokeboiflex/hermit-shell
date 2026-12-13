@@ -1,75 +1,90 @@
-import theme from "./shared/theme.json";
-import {
-    genUiColorNames,
-    genUiSemanticTones,
-    type GenUiMarker,
-    type GenUiPlotColor,
-    type GenUiTone,
-} from "./genUiRender";
+import type { GenUiMarker, GenUiPlotColor, GenUiTone } from "./genUiRender";
 
 type GenUiMarkerStatus = GenUiMarker["status"];
 
 /*
- * Gen UI colours are shared by every client. `shared/theme.json` is a copy of
- * the spec's theme and the only place a Gen UI colour is written: tones, raw
- * colours and the chart are read from it here and painted inline, so a hue
- * change is a change to that file alone. Surfaces, body text and hairlines
- * stay the app's own theme.
- *
- * Each colour is `light-dark()` of its two values, so it follows the colour
- * scheme of wherever the document is drawn.
+ * Gen UI tones, colour names and chart series come from the active shadcn
+ * theme tokens (`shadcn.css` and `src/themes/*.css`), so every Gen UI surface
+ * automatically adapts to light, dark, midnight, t3-chat, and any other
+ * palette without raw hex values.
  */
 
-type Pair = { readonly light: string; readonly dark: string };
-type Swatch = { readonly ink: Pair; readonly text: Pair; readonly fill: Pair };
+type Swatch = { readonly ink: string; readonly text: string; readonly fill: string };
 
-const pair = (value: Pair) => `light-dark(${value.light}, ${value.dark})`;
-
-const swatches: Readonly<Record<GenUiTone, Swatch>> = { ...theme.colors, ...theme.tones };
+const SWATCHES: Readonly<Record<GenUiTone, Swatch>> = {
+    neutral: { ink: "var(--foreground)", text: "var(--muted-foreground)", fill: "var(--muted)" },
+    accent: { ink: "var(--primary)", text: "var(--primary)", fill: "var(--accent)" },
+    success: { ink: "var(--chart-2)", text: "var(--chart-2)", fill: "var(--muted)" },
+    warning: { ink: "var(--chart-4)", text: "var(--chart-4)", fill: "var(--muted)" },
+    danger: { ink: "var(--destructive)", text: "var(--destructive)", fill: "var(--muted)" },
+    muted: {
+        ink: "var(--muted-foreground)",
+        text: "var(--muted-foreground)",
+        fill: "var(--muted)",
+    },
+    red: { ink: "var(--destructive)", text: "var(--destructive)", fill: "var(--muted)" },
+    orange: { ink: "var(--chart-4)", text: "var(--chart-4)", fill: "var(--muted)" },
+    yellow: { ink: "var(--chart-5)", text: "var(--chart-5)", fill: "var(--muted)" },
+    green: { ink: "var(--chart-2)", text: "var(--chart-2)", fill: "var(--muted)" },
+    teal: { ink: "var(--chart-2)", text: "var(--chart-2)", fill: "var(--muted)" },
+    cyan: { ink: "var(--chart-1)", text: "var(--chart-1)", fill: "var(--muted)" },
+    blue: { ink: "var(--chart-1)", text: "var(--chart-1)", fill: "var(--muted)" },
+    indigo: { ink: "var(--primary)", text: "var(--primary)", fill: "var(--accent)" },
+    purple: { ink: "var(--chart-3)", text: "var(--chart-3)", fill: "var(--muted)" },
+    pink: { ink: "var(--chart-5)", text: "var(--chart-5)", fill: "var(--muted)" },
+    brown: { ink: "var(--chart-4)", text: "var(--chart-4)", fill: "var(--muted)" },
+    gray: {
+        ink: "var(--muted-foreground)",
+        text: "var(--muted-foreground)",
+        fill: "var(--muted)",
+    },
+};
 
 /** The colour that paints a tone's icons, bars, sparklines and markers. */
 export function genUiInk(tone: GenUiTone): string {
-    return pair(swatches[tone].ink);
+    return SWATCHES[tone].ink;
 }
 
-/** Text in a tone, pill labels included: its ink adjusted to 4.5:1 on the card. */
+/** Text in a tone, pill labels included. */
 export function genUiText(tone: GenUiTone): string {
-    return pair(swatches[tone].text);
+    return SWATCHES[tone].text;
 }
 
-const toneNames: readonly string[] = [...genUiSemanticTones, ...genUiColorNames];
-const isTone = (value: string): value is GenUiTone => toneNames.includes(value);
-/* A marker tone the theme names but this client does not know draws neutral. */
-const markerTone = (value: string): GenUiTone => (isTone(value) ? value : "neutral");
-
-/** The tone a step marker is painted in, by its status, as the theme maps it. */
+/** The tone a step marker is painted in, by its status. */
 export const genUiMarkerTones: Readonly<Record<GenUiMarkerStatus, GenUiTone>> = {
-    done: markerTone(theme.markers.done),
-    failed: markerTone(theme.markers.failed),
-    active: markerTone(theme.markers.active),
-    pending: markerTone(theme.markers.pending),
+    done: "success",
+    failed: "danger",
+    active: "accent",
+    pending: "muted",
 };
 
 /** The background of a pill or notice in a tone. */
 export function genUiFill(tone: GenUiTone): string {
-    return pair(swatches[tone].fill);
+    return SWATCHES[tone].fill;
 }
 
-/** How many colours the shared chart palette has; colour N wraps past the end. */
-export const GEN_UI_PALETTE_SIZE = theme.chart.palette.length;
+const CHART_PALETTE = [
+    "var(--chart-1)",
+    "var(--chart-2)",
+    "var(--chart-3)",
+    "var(--chart-4)",
+    "var(--chart-5)",
+] as const;
+
+/** How many colours the shadcn chart palette has; colour N wraps past the end. */
+export const GEN_UI_PALETTE_SIZE = CHART_PALETTE.length;
 
 /**
- * A plot colour: palette colour N is `palette[(N - 1) % length]`, `muted` is
- * the chart's own, and a colour name is that colour's ink.
+ * A plot colour: palette colour N is `var(--chart-1..5)`, `muted` is the
+ * muted foreground token, and a colour name resolves through `SWATCHES`.
  */
 export function genUiPlotPaint(color: GenUiPlotColor): string {
-    if (color === "muted") return pair(theme.chart.muted);
+    if (color === "muted") return "var(--muted-foreground)";
     if (typeof color === "string") return genUiInk(color);
     const size = GEN_UI_PALETTE_SIZE;
-    const swatch = theme.chart.palette[(((color - 1) % size) + size) % size];
-    return swatch ? pair(swatch) : pair(theme.chart.muted);
+    return CHART_PALETTE[(((color - 1) % size) + size) % size] ?? "var(--muted-foreground)";
 }
 
 /** Grid lines and tick labels of a plot. */
-export const genUiChartGrid = pair(theme.chart.grid);
-export const genUiChartAxis = pair(theme.chart.axisLabel);
+export const genUiChartGrid = "var(--border)";
+export const genUiChartAxis = "var(--muted-foreground)";

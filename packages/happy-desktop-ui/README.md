@@ -25,6 +25,25 @@ import { Box, Button } from "happy-desktop-ui";
 </Box>;
 ```
 
+## shadcn/ui components
+
+Stock shadcn/ui, exactly as the shadcn CLI writes it with every `shadcn init` default
+(`components.json`: `base-nova`, built on Base UI (`@base-ui/react`), neutral, Lucide icons,
+Geist). `src/components/ui/`, `src/lib/utils.ts` and `src/shadcn.css` (the tokens,
+`@theme inline`, `dark` variant and base layer `shadcn init` generates) are CLI output, byte for
+byte: never edit, format or lint them, and use the components only with their own variants and
+sizes, passing a `className` only for layout placement. Compose with Base UI's `render` prop (there
+is no `asChild`), following shadcn's Base UI examples. They import through `@/` (`src/`), which
+every host that compiles this package's source resolves (tsconfig `paths` and a Vite `@` alias in
+this package, `happy-desktop-app`, the Electron renderer and `happy-desktop-web`). Add or refresh
+components only with the CLI, from this directory:
+
+```sh
+pnpm dlx shadcn@latest add <component> --overwrite --yes
+```
+
+Re-running `add` for the installed components must change no byte.
+
 ## Product state surfaces
 
 `StoreSurface` is the React adapter for product-sized UI composition. It reads the vanilla Zustand

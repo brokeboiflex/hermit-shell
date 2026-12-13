@@ -1,7 +1,18 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Item } from "../components/ui/item";
+import { cn } from "../lib/utils";
 import { reducedMotionGet, reducedMotionSubscribe } from "../lottie/dotLottieRuntime";
 
-/** A silent, rounded illustration with the same play-once/replay behavior as Lottie scenes. */
+/* Both images fill the frame and stay hidden until they can be shown. */
+const imageClassName =
+    "size-full min-w-0 rounded-[calc(var(--radius)*1.4-1px)] object-cover opacity-0";
+
+/**
+ * A silent, rounded illustration with the same play-once/replay behavior as
+ * Lottie scenes. The frame is shadcn's: a hairline, the muted fill under the
+ * thumbhash preview, and the XL corner, with the images inside rounded one
+ * pixel tighter so the curves stay parallel.
+ */
 export function EmptyStateVideo(props: {
     src: string;
     poster: string;
@@ -74,36 +85,44 @@ export function EmptyStateVideo(props: {
         };
     }, [props.play, props.src, reducedMotion, failed]);
 
+    // The illustration is its own replay control: an empty stock Item pressed
+    // as a button (the Item docs' render pattern) laid over the whole frame,
+    // which gives it the stock focus ring. The frame is the illustration, not
+    // a button's look.
     return (
-        <button
-            aria-label="Play the illustration again"
-            className="happy-empty-state-video"
+        <div
+            className="happy-empty-state-video group/video relative flex flex-none overflow-hidden rounded-xl border bg-muted bg-cover bg-center"
             data-happy-desktop-ui="empty-state-video"
             data-motion={reducedMotion ? "reduced" : "full"}
             data-playing-image={
                 ready && !failed && !reducedMotion ? "video" : posterReady ? "poster" : "thumbhash"
             }
             data-poster-ready={posterReady ? "true" : "false"}
-            disabled={reducedMotion || failed}
-            onClick={() => replay.current()}
             onPointerEnter={() => replay.current()}
             style={{
                 width: props.size,
                 height: props.size,
                 backgroundImage: `url(${props.preview})`,
             }}
-            type="button"
         >
             <img
                 alt=""
-                className="happy-empty-state-video__poster"
+                className={cn(
+                    imageClassName,
+                    "happy-empty-state-video__poster group-data-[poster-ready=true]/video:opacity-100",
+                )}
                 onError={() => setPosterReady(false)}
                 onLoad={() => setPosterReady(true)}
                 src={props.poster}
             />
             <video
                 aria-hidden="true"
-                className="happy-empty-state-video__clip"
+                className={cn(
+                    imageClassName,
+                    /* The video overlays its always-available poster in the same
+                       border box; flexbox cannot place both images in one slot. */
+                    "happy-empty-state-video__clip pointer-events-none absolute inset-0 group-data-[playing-image=video]/video:opacity-100",
+                )}
                 disablePictureInPicture
                 loop={false}
                 muted
@@ -116,6 +135,13 @@ export function EmptyStateVideo(props: {
                 src={reducedMotion || failed ? undefined : props.src}
                 tabIndex={-1}
             />
-        </button>
+            <Item
+                aria-label="Play the illustration again"
+                className="absolute inset-0"
+                data-happy-desktop-ui="empty-state-video-replay"
+                onClick={() => replay.current()}
+                render={<button disabled={reducedMotion || failed} type="button" />}
+            />
+        </div>
     );
 }

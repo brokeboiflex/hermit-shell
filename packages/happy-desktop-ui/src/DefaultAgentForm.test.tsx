@@ -1,10 +1,7 @@
 import { expect, it } from "vitest";
 import { type ReactNode } from "react";
 import "./theme.css";
-import "./styles/button.css";
-import "./styles/icon.css";
-import "./styles/text-field.css";
-import "./styles/default-agent-form.css";
+import "./styles.css";
 import { Button } from "./Button";
 import {
     DefaultAgentForm,
@@ -25,9 +22,6 @@ function Frame(props: { children: ReactNode }) {
                 width: "480px",
                 boxSizing: "border-box",
                 padding: "20px",
-                border: "1px solid var(--divider)",
-                borderRadius: "var(--happy-radius-shell)",
-                background: "var(--surface)",
             }}
         >
             {props.children}
@@ -68,7 +62,7 @@ function Fixture(
 const input = (view: Renderer, testid: string) =>
     view.$(`[data-testid="${testid}"] input`).element as HTMLInputElement;
 
-it("renders the controlled form with a stable external-submit link and calibrated lucky action", async () => {
+it("renders the controlled form with a stable external-submit link and the lucky action", async () => {
     const view = createRenderer();
     view.render(() => <Fixture data-testid="da" name="Happy" username="happy" />, {
         width: 520,
@@ -82,15 +76,8 @@ it("renders the controlled form with a stable external-submit link and calibrate
     expect(form.element.getAttribute("id")).toBe("stable-default-agent-form");
     expect((form.element as HTMLFormElement).noValidate).toBe(true);
     expect(form.element.getAttribute("aria-busy")).toBeNull();
-    expect(
-        form.computedStyles(["box-sizing", "display", "flex-direction", "gap", "width"]),
-    ).toEqual({
-        "box-sizing": "border-box",
-        display: "flex",
-        "flex-direction": "column",
-        gap: "16px",
-        width: "438px",
-    });
+    // The form fills its frame's column, as the button below it does.
+    expect(form.bounds().width).toBe(440);
 
     const name = input(view, "default-agent-name");
     const username = input(view, "default-agent-username");
@@ -108,45 +95,25 @@ it("renders the controlled form with a stable external-submit link and calibrate
     expect((submit.element as HTMLButtonElement).type).toBe("submit");
     expect((submit.element as HTMLButtonElement).disabled).toBe(false);
     expect(submit.element.textContent).toBe("Create agent");
-    expect(submit.bounds()).toMatchObject({ width: 438, height: 36 });
+    expect(submit.bounds().width).toBe(form.bounds().width);
 
     const description = view.$(
         '[data-testid="da"] [data-happy-desktop-ui="default-agent-description"]',
     );
-    expect(
-        description.computedStyles([
-            "color",
-            "font-family",
-            "font-size",
-            "font-weight",
-            "line-height",
-        ]),
-    ).toMatchObject({
-        color: "rgb(73, 69, 79)",
-        "font-size": "13px",
-        "font-weight": "400",
-        "line-height": "20px",
-    });
-    expect(description.textMetrics().font).toMatchObject({
-        size: 13,
-        weight: "400",
-        lineHeight: 20,
-    });
+    // The description reads as muted help text.
+    const muted = document.createElement("span");
+    muted.style.color = "var(--muted-foreground)";
+    document.body.append(muted);
+    expect(description.computedStyle("color")).toBe(getComputedStyle(muted).color);
+    muted.remove();
     expect((await description.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     const lucky = view.$('[data-testid="default-agent-lucky"]');
-    /* Read the label part: the button's own textContent also carries the icon
-       font's Private Use Area glyph character. */
-    expect(lucky.element.querySelector('[data-happy-desktop-ui="button-label"]')?.textContent).toBe(
-        DEFAULT_AGENT_LUCKY_LABEL,
-    );
+    expect(lucky.element.textContent).toBe(DEFAULT_AGENT_LUCKY_LABEL);
     expect(DEFAULT_AGENT_LUCKY_LABEL).toBe("Hermit, I’m feeling lucky");
-    expect(lucky.bounds().height).toBe(36);
-    /* The icon font centers the glyph inside its own square box, so the leading
-       glyph only has to paint real ink. */
-    const luckyGlyph = view.$(
-        '[data-testid="default-agent-lucky"] [data-happy-desktop-ui="button-icon"] [data-happy-desktop-ui="icon"]',
-    );
+    // It leads with its glyph, which paints.
+    const luckyGlyph = view.$('[data-testid="default-agent-lucky"] svg');
+    expect(luckyGlyph.element.getAttribute("data-icon")).toBe("inline-start");
     expect((await luckyGlyph.visibleMetrics()).pixelCount, "lucky glyph paints").toBeGreaterThan(0);
 
     await view.screenshot("DefaultAgentForm");
@@ -172,7 +139,7 @@ it("locks every control and exposes a busy form while creation is in flight", as
     const submit = view.$('[data-testid="default-agent-submit"]');
     expect((submit.element as HTMLButtonElement).disabled).toBe(true);
     expect(submit.element.textContent).toBe("Creating agent…");
-    expect(submit.computedStyle("opacity")).toBe("0.48");
+    expect(Number(submit.computedStyle("opacity"))).toBeLessThan(1);
 
     await view.screenshot("DefaultAgentForm.submitting");
 }, 120_000);
@@ -209,8 +176,12 @@ it("shows field errors and a server conflict while the linked submit is disabled
     const formError = view.$('[data-testid="da"] [data-happy-desktop-ui="default-agent-error"]');
     expect(formError.element.getAttribute("role")).toBe("alert");
     expect(formError.element.textContent).toBe("The default agent username is already taken.");
-    expect(formError.computedStyle("color")).toBe("rgb(244, 67, 54)");
-    expect(formError.textMetrics().font).toMatchObject({ size: 13, weight: "400", lineHeight: 20 });
+    // In the destructive colour.
+    const destructive = document.createElement("span");
+    destructive.style.color = "var(--destructive)";
+    document.body.append(destructive);
+    expect(formError.computedStyle("color")).toBe(getComputedStyle(destructive).color);
+    destructive.remove();
     expect((await formError.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     const submit = view.$('[data-testid="default-agent-submit"]');

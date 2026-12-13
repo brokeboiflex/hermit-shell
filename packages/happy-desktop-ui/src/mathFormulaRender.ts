@@ -54,9 +54,17 @@ export function mathFormulaRender(source: string, display: boolean): MathFormula
     return value;
 }
 
-/** The element classes a rendered formula carries; the measurer builds the same element. */
+/**
+ * The element classes a rendered formula carries; the measurer builds the same
+ * element. An inline formula is one unbreakable unit. A display formula carries
+ * the body's 16/24 type, is as wide as its content but never narrower than its
+ * host (so a short one centres and a long one scrolls), and keeps 4px of air
+ * above and below for tall ink.
+ */
 export function mathFormulaClassName(display: boolean): string {
-    return display ? "happy-math happy-math--display" : "happy-math happy-math--inline";
+    return display
+        ? "happy-math happy-math--display box-border w-max min-w-full py-1 text-base leading-6 [&>.katex-display]:m-0"
+        : "happy-math happy-math--inline whitespace-nowrap";
 }
 
 /**

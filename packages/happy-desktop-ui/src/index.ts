@@ -315,16 +315,6 @@ export { MathFormula, type MathFormulaProps } from "./MathFormula";
 export { MermaidDiagram, type MermaidDiagramProps } from "./MermaidDiagram";
 export { Icon, type IconName, iconNames, type IconProps } from "./Icon";
 export {
-    Ionicon,
-    type IoniconName,
-    type IoniconProps,
-    ioniconNames,
-    Octicon,
-    type OcticonName,
-    type OcticonProps,
-    octiconNames,
-} from "./vectorIcons/VectorIcon";
-export {
     DayDivider,
     Message,
     MessageList,
@@ -357,10 +347,12 @@ export { Rail, type RailItem, type RailProps } from "./Rail";
 export { ChatWallpaperPicker, type ChatWallpaperPickerProps } from "./ChatWallpaperPicker";
 export {
     ThemeScope,
+    useThemeScheme,
     type ScrollbarVisibility,
     type ThemeMode,
     type ThemeScopeProps,
 } from "./ThemeScope";
+export { THEME_PALETTE_OPTIONS, themeOptions, themePaletteOf, type ThemePalette } from "./themes";
 export { haptic, type HapticSignal } from "./haptics";
 export {
     Sidebar,
@@ -621,7 +613,7 @@ export {
     type ConfirmPopoverProps,
     type ConfirmPopoverTone,
 } from "./ConfirmPopover";
-export { Menu, type MenuItem, type MenuProps } from "./Menu";
+export { MenuItems, type MenuItem, type MenuItemsProps } from "./Menu";
 export { MenuButton, type MenuButtonProps } from "./MenuButton";
 export {
     ProjectCommandShortcuts,
@@ -776,7 +768,6 @@ export {
 } from "./SetupAssistants";
 export { SetupCommand, type SetupCommandProps } from "./SetupCommand";
 export { SetupPrompt, type SetupPromptProps } from "./SetupPrompt";
-export { AssistantMark, type AssistantMarkName, type AssistantMarkProps } from "./AssistantMark";
 export {
     SetupHandoff,
     SetupPage,

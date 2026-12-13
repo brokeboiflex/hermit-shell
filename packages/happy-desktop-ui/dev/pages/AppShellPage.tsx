@@ -20,22 +20,22 @@ function Slot(props: { height?: string; label: string; note?: string; width?: st
                 alignItems: "center",
                 borderRadius: "6px",
                 boxSizing: "border-box",
-                color: "var(--input-placeholder)",
+                color: "var(--muted-foreground)",
                 display: "flex",
                 flexDirection: "column",
                 gap: "8px",
                 height: props.height ?? "100%",
                 justifyContent: "center",
                 margin: "6px",
-                outline: "1px dashed var(--surface-selected)",
+                outline: "1px dashed var(--muted)",
                 outlineOffset: "-6px",
                 width: props.width ?? "auto",
             }}
         >
             <span
                 style={{
-                    color: "var(--text-secondary)",
-                    font: "700 11px var(--happy-font-mono)",
+                    color: "var(--muted-foreground)",
+                    font: "700 11px var(--font-mono)",
                     letterSpacing: "0.08em",
                     textTransform: "uppercase",
                 }}
@@ -43,7 +43,7 @@ function Slot(props: { height?: string; label: string; note?: string; width?: st
                 {props.label}
             </span>
             {props.note ? (
-                <span style={{ font: "500 10px var(--happy-font-mono)", letterSpacing: "0.04em" }}>
+                <span style={{ font: "500 10px var(--font-mono)", letterSpacing: "0.04em" }}>
                     {props.note}
                 </span>
             ) : null}
@@ -144,10 +144,7 @@ export function AppShellPage() {
                         sidebar={sidebarSlot()}
                         titleBar={titleBarSlot()}
                     >
-                        <Slot
-                            label="children"
-                            note="main workspace · --colors-groupped-background"
-                        />
+                        <Slot label="children" note="main workspace · --background" />
                     </AppShell>,
                 )}
             </Specimen>

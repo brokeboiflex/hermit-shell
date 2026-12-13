@@ -370,7 +370,7 @@ export function AgentUpdateCardPage() {
             </Specimen>
 
             <Specimen
-                detail="Before: the orange update mark · during: the sync button, pressed while the card is open, the card standing 8px above the footer on its 12px insets · folded: the sync button alone, still turning · after: the slot is empty"
+                detail="Before: the update button · during: the sync button, pressed while the card is open, the card standing 8px above the footer on its 12px insets · folded: the sync button alone, still turning · after: the slot is empty"
                 label="Footer lifecycle"
                 number="04"
                 stage="app"
@@ -395,7 +395,7 @@ export function AgentUpdateCardPage() {
                             data-screen={`3-footer-${state.key}`}
                             key={state.key}
                             style={{
-                                border: "1px solid var(--divider)",
+                                border: "1px solid var(--border)",
                                 display: "flex",
                                 height: "260px",
                                 width: "288px",
@@ -477,8 +477,8 @@ export function AgentUpdateCardPage() {
                             <ThemeScope mode={mode}>
                                 <div
                                     style={{
-                                        background: "var(--surface)",
-                                        border: "1px solid var(--divider)",
+                                        background: "var(--background)",
+                                        border: "1px solid var(--border)",
                                         display: "flex",
                                         height: "200px",
                                         width: "288px",

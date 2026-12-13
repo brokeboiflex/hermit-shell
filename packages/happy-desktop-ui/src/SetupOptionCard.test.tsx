@@ -1,40 +1,39 @@
 import { expect, it, vi } from "vitest";
-import { server } from "vitest/browser";
 import "./theme.css";
-import "./styles/setup-option-card.css";
-import "./styles/badge.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { SetupOptionCard } from "./SetupOptionCard";
 import { createRenderer, type RenderedElement } from "./testing";
 
 type Renderer = ReturnType<typeof createRenderer>;
 
-const fontFamily = () =>
-    server.browser === "webkit" && server.platform !== "darwin"
-        ? "happy Figtree, system-ui, sans-serif"
-        : '"happy Figtree", system-ui, sans-serif';
+/*
+ * SetupOptionCard is a stock outline Item rendered as a button: ItemMedia for
+ * the icon, ItemContent with the title (and its Badges), description, meta and
+ * hint, and ItemActions for the check or spinner. These tests prove its
+ * anatomy, selection and disabled/pending states, the theme tokens its text
+ * resolves to, and the stock Item's alignment of the icon with the title.
+ */
 
-/* Signed offset of an icon box's center from the center of its host box
- * (positive = right / low). Icon glyphs come from the icon font, which centers
- * them inside that box, so the component contract is where the box lands. */
-function iconBoxOffset(view: Renderer, hostSelector: string, iconSelector: string) {
-    const hb = view.$(hostSelector).bounds();
-    const ib = view.$(iconSelector).bounds();
-    return {
-        dx: ib.x + ib.width / 2 - (hb.x + hb.width / 2),
-        dy: ib.y + ib.height / 2 - (hb.y + hb.height / 2),
-    };
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
 }
 
-/* Asserts a text part paints and its ink stays inside its own line box (never a
- * blank or vertically clipped capture). */
+/* Asserts a text part paints and its ink stays inside its own box (never a
+ * blank or vertically clipped capture). The stock snug line lets ascenders
+ * reach the box's top edge, so half a pixel of capture bleed is allowed. */
 async function paints(part: RenderedElement<Element>, name: string) {
     const vis = await part.visibleMetrics();
     expect(vis.pixelCount, `${name} paints no pixels`).toBeGreaterThan(0);
     const box = part.bounds();
-    expect(vis.bounds.y, `${name} ink clipped at top`).toBeGreaterThan(0);
-    expect(vis.bounds.y + vis.bounds.height, `${name} ink clipped at bottom`).toBeLessThanOrEqual(
-        box.height,
+    expect(vis.bounds.y, `${name} ink clipped at top`).toBeGreaterThan(-0.5);
+    expect(vis.bounds.y + vis.bounds.height, `${name} ink clipped at bottom`).toBeLessThan(
+        box.height + 0.5,
     );
     return vis;
 }
@@ -88,191 +87,86 @@ it("holds SetupOptionCard layout, typography, selection, and status geometry", a
     );
     await view.ready();
 
-    /* ---- Root: full-width button on the 4px grid ----------------------- */
+    /* ---- Root: a full-width stock Item rendered as a button ------------ */
 
     const selected = view.$('[data-testid="selected"]');
     expect(selected.element.tagName).toBe("BUTTON");
     expect((selected.element as HTMLButtonElement).type).toBe("button");
+    expect(selected.element.getAttribute("data-slot")).toBe("item");
     /* Full width: fills the 440px surface minus its 16px padding on both sides. */
     expect(selected.bounds().width).toBe(408);
 
-    const chip = view.$('[data-testid="chip"]');
-    expect(
-        chip.computedStyles([
-            "align-items",
-            "background-color",
-            "border-radius",
-            "box-sizing",
-            "color",
-            "cursor",
-            "display",
-            "font-family",
-            "gap",
-            "padding",
-        ]),
-    ).toEqual({
-        "align-items": "flex-start",
-        "background-color": "rgb(240, 240, 242)",
-        "border-radius": "10px",
-        "box-sizing": "border-box",
-        color: "rgb(0, 0, 0)",
-        cursor: "pointer",
-        display: "flex",
-        "font-family": fontFamily(),
-        gap: "12px",
-        padding: "16px",
-    });
+    /* ---- Selected: pressed, with the trailing check ------------------- */
 
-    /* ---- Selected: accent border + accent-soft fill + trailing check ---- */
-
-    expect(
-        selected.computedStyles(["background-color", "border-top-color", "border-top-width"]),
-    ).toEqual({
-        "background-color": "rgb(234, 234, 234)",
-        "border-top-color": "rgb(43, 172, 204)",
-        "border-top-width": "1px",
-    });
-
-    /* ---- Leading icon chip: 36×36, centered glyph box ------------------- */
-
-    const iconChip = part(view, "chip", "setup-option-icon");
-    expect(iconChip.bounds()).toMatchObject({ width: 36, height: 36 });
-    expect(
-        iconChip.computedStyles([
-            "align-items",
-            "background-color",
-            "border-radius",
-            "color",
-            "display",
-            "justify-content",
-        ]),
-    ).toEqual({
-        "align-items": "center",
-        "background-color": "rgb(245, 245, 245)",
-        "border-radius": "8px",
-        color: "rgb(73, 69, 79)",
-        display: "flex",
-        "justify-content": "center",
-    });
-    /* The 18px icon box is centered in the 36px chip by the flex centering
-     * asserted above, and its font glyph really paints. */
-    const chipGlyphSelector =
-        '[data-testid="chip"] [data-happy-desktop-ui="setup-option-icon"] [data-happy-desktop-ui="icon"]';
-    const chipGlyph = view.$(chipGlyphSelector);
-    expect(chipGlyph.bounds()).toMatchObject({ width: 18, height: 18 });
-    const chipOffset = iconBoxOffset(
-        view,
-        '[data-testid="chip"] [data-happy-desktop-ui="setup-option-icon"]',
-        chipGlyphSelector,
-    );
-    expect(Math.abs(chipOffset.dx), "chip glyph box horizontal centering").toBeLessThanOrEqual(0.5);
-    expect(Math.abs(chipOffset.dy), "chip glyph box vertical centering").toBeLessThanOrEqual(0.5);
-    expect((await chipGlyph.visibleMetrics()).pixelCount, "chip glyph ink").toBeGreaterThan(0);
-
-    /* ---- Body typography + colors + unclipped paint -------------------- */
-
-    const title = part(view, "chip", "setup-option-title");
-    expect(title.computedStyles(["color", "font-size", "font-weight", "line-height"])).toEqual({
-        color: "rgb(0, 0, 0)",
-        "font-size": "15px",
-        "font-weight": "600",
-        "line-height": "20px",
-    });
-    expect(title.textMetrics().text).toBe("Standard base image");
-    await paints(title, "title");
-
-    const description = part(view, "chip", "setup-option-description");
-    expect(
-        description.computedStyles(["color", "font-size", "font-weight", "line-height"]),
-    ).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-size": "13px",
-        "font-weight": "400",
-        "line-height": "18px",
-    });
-    await paints(description, "description");
-
-    const meta = part(view, "chip", "setup-option-meta");
-    expect(meta.computedStyles(["color", "font-size", "font-weight", "line-height"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-size": "12px",
-        "font-weight": "500",
-        "line-height": "16px",
-    });
-    expect(meta.textMetrics().text).toBe("Download and build");
-    await paints(meta, "meta");
-
-    const hint = part(view, "disabled", "setup-option-hint");
-    expect(hint.computedStyles(["color", "font-size", "font-weight", "line-height"])).toEqual({
-        color: "rgb(244, 67, 54)",
-        "font-size": "12px",
-        "font-weight": "400",
-        "line-height": "16px",
-    });
-    await paints(hint, "hint");
-
-    const recommended = part(view, "selected", "setup-option-recommended");
-    expect(recommended.computedStyles(["color", "text-transform"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        "text-transform": "uppercase",
-    });
-
-    /* ---- Status Badge pinned to the trailing end of the title row ------- */
-
-    const row = part(view, "selected", "setup-option-title-row");
-    const status = part(view, "selected", "setup-option-status");
-    const rowBounds = row.bounds();
-    const statusBounds = status.bounds();
-    /* Right edges align: the pill is pushed to the row end. */
-    expect(
-        Math.abs(rowBounds.x + rowBounds.width - (statusBounds.x + statusBounds.width)),
-        "status pinned to row right edge",
-    ).toBeLessThanOrEqual(0.5);
-    /* And it sits in the right half of the row, not next to the title. */
-    expect(statusBounds.x - rowBounds.x, "status pushed past row midpoint").toBeGreaterThan(
-        rowBounds.width / 2,
-    );
-    expect(
-        status.element.querySelector('[data-happy-desktop-ui="badge"]'),
-        "status renders a Badge",
-    ).not.toBeNull();
-
-    /* ---- Selected shows the check-circle, not the ring ------------------ */
-
+    expect(selected.element.getAttribute("aria-pressed")).toBe("true");
+    expect(view.$('[data-testid="chip"]').element.getAttribute("aria-pressed")).toBe("false");
     expect(
         view.container.querySelector(
             '[data-testid="selected"] [data-happy-desktop-ui="setup-option-spinner"]',
         ),
-        "selected has no ring",
+        "selected has no spinner",
     ).toBeNull();
     const check = part(view, "selected", "setup-option-check");
-    expect(check.computedStyle("color")).toBe("rgb(43, 172, 204)");
-    const checkGlyphSelector =
-        '[data-testid="selected"] [data-happy-desktop-ui="setup-option-check"] [data-happy-desktop-ui="icon"]';
-    const checkOffset = iconBoxOffset(
-        view,
-        '[data-testid="selected"] [data-happy-desktop-ui="setup-option-trailing"]',
-        checkGlyphSelector,
+    expect((await check.visibleMetrics()).pixelCount, "check glyph ink").toBeGreaterThan(0);
+    expect(check.bounds().x, "check trails the body").toBeGreaterThan(
+        part(view, "selected", "setup-option-body").bounds().x,
     );
-    expect(Math.abs(checkOffset.dx), "check glyph box horizontal centering").toBeLessThanOrEqual(
-        0.5,
-    );
-    expect(Math.abs(checkOffset.dy), "check glyph box vertical centering").toBeLessThanOrEqual(0.5);
-    expect(
-        (await view.$(checkGlyphSelector).visibleMetrics()).pixelCount,
-        "check glyph ink",
-    ).toBeGreaterThan(0);
 
-    /* ---- Disabled: dimmed, not-allowed, native control disabled -------- */
+    /* ---- Leading icon: before the body, and painted -------------------- */
+
+    const icon = part(view, "chip", "setup-option-icon");
+    expect(icon.bounds().x + icon.bounds().width, "icon leads").toBeLessThanOrEqual(
+        part(view, "chip", "setup-option-body").bounds().x,
+    );
+    expect((await icon.visibleMetrics()).pixelCount, "chip glyph ink").toBeGreaterThan(0);
+
+    /* ---- Body text: tokens and unclipped paint ------------------------- */
+
+    const title = part(view, "chip", "setup-option-title");
+    expect(title.computedStyle("color")).toBe(tokenColor("--foreground"));
+    expect(title.element.childNodes[0]?.textContent).toBe("Standard base image");
+    await paints(title, "title");
+
+    const description = part(view, "chip", "setup-option-description");
+    expect(description.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
+    await paints(description, "description");
+
+    const meta = part(view, "chip", "setup-option-meta");
+    expect(meta.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
+    expect(meta.element.textContent).toBe("Download and build");
+    await paints(meta, "meta");
+
+    const hint = part(view, "disabled", "setup-option-hint");
+    expect(hint.element.getAttribute("data-tone")).toBe("danger");
+    expect(hint.computedStyle("color")).toBe(tokenColor("--destructive"));
+    await paints(hint, "hint");
+
+    /* ---- Badges ride on the title row, after the title ----------------- */
+
+    const recommended = part(view, "selected", "setup-option-recommended");
+    expect(recommended.element.getAttribute("data-slot")).toBe("badge");
+    expect(recommended.element.textContent).toBe("Recommended");
+    const status = part(view, "selected", "setup-option-status");
+    const selectedTitle = part(view, "selected", "setup-option-title");
+    expect(status.element.getAttribute("data-slot"), "status renders a Badge").toBe("badge");
+    expect(selectedTitle.element.contains(status.element), "status on the title row").toBe(true);
+    expect(status.element.textContent).toBe("HEALTHY");
+    expect(
+        Math.abs(
+            status.bounds().y +
+                status.bounds().height / 2 -
+                (selectedTitle.bounds().y + selectedTitle.bounds().height / 2),
+        ),
+        "status on the title's line",
+    ).toBeLessThanOrEqual(0.5);
+    expect((await status.visibleMetrics()).pixelCount, "status paints").toBeGreaterThan(0);
+
+    /* ---- Disabled: the native control is disabled ---------------------- */
 
     const disabled = view.$('[data-testid="disabled"]');
     expect((disabled.element as HTMLButtonElement).disabled).toBe(true);
-    expect(disabled.computedStyles(["cursor", "opacity"])).toEqual({
-        cursor: "not-allowed",
-        opacity: "0.55",
-    });
 
-    /* ---- Pending: static ring, native control disabled, no check ------- */
+    /* ---- Pending: a spinner, the native control disabled, no check ----- */
 
     const pending = view.$('[data-testid="pending"]');
     expect((pending.element as HTMLButtonElement).disabled).toBe(true);
@@ -283,38 +177,8 @@ it("holds SetupOptionCard layout, typography, selection, and status geometry", a
         "pending has no check",
     ).toBeNull();
     const spinner = part(view, "pending", "setup-option-spinner");
-    expect(spinner.bounds()).toMatchObject({ width: 20, height: 20 });
-    expect(
-        spinner.computedStyles([
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-        ]),
-    ).toEqual({
-        "border-radius": "999px",
-        "border-top-color": "rgb(0, 0, 0)",
-        "border-top-width": "2px",
-        "box-sizing": "border-box",
-    });
-    /* Static ring paints an unclipped, geometrically centered contour. */
-    const ring = await spinner.visibleMetrics();
-    expect(ring.pixelCount, "ring paints no pixels").toBeGreaterThan(0);
-    const sb = spinner.bounds();
-    expect(ring.bounds.x, "ring clipped left").toBeGreaterThanOrEqual(0);
-    expect(ring.bounds.y, "ring clipped top").toBeGreaterThanOrEqual(0);
-    expect(ring.bounds.x + ring.bounds.width, "ring clipped right").toBeLessThanOrEqual(sb.width);
-    expect(ring.bounds.y + ring.bounds.height, "ring clipped bottom").toBeLessThanOrEqual(
-        sb.height,
-    );
-    expect(
-        Math.abs(ring.bounds.x + ring.bounds.width / 2 - sb.width / 2),
-        "ring x center",
-    ).toBeLessThanOrEqual(0.75);
-    expect(
-        Math.abs(ring.bounds.y + ring.bounds.height / 2 - sb.height / 2),
-        "ring y center",
-    ).toBeLessThanOrEqual(0.75);
+    expect(spinner.element.getAttribute("role")).toBe("status");
+    expect((await spinner.visibleMetrics()).pixelCount, "spinner paints").toBeGreaterThan(0);
 
     await view.screenshot("SetupOptionCard.test");
 }, 120_000);
@@ -396,45 +260,32 @@ it("centers the icon on the title for title-only cards and top-aligns detailed c
         return b.y + b.height / 2;
     };
 
-    /* ---- Title-only card: icon chip and title row center on one line ----- */
+    /* ---- Title-only card: the icon and the title share one line -------- */
 
     for (const id of ["only-title", "only-title-status"] as const) {
-        const card = view.$(`[data-testid="${id}"]`);
-        expect(card.element.getAttribute("data-compact"), `${id} is compact`).toBe("");
-        expect(card.computedStyle("align-items"), `${id} align-items`).toBe("center");
-
         const icon = part(view, id, "setup-option-icon");
-        const titleRow = part(view, id, "setup-option-title-row");
-        expect(icon.bounds().height, `${id} icon chip height`).toBe(36);
-        /* The icon chip center and the title-row center land on one line. */
+        const title = part(view, id, "setup-option-title");
         expect(
-            Math.abs(centerY(icon) - centerY(titleRow)),
+            Math.abs(centerY(icon) - centerY(title)),
             `${id} icon vs title centering`,
         ).toBeLessThanOrEqual(0.5);
-        await paints(part(view, id, "setup-option-title"), `${id} title`);
+        await paints(title, `${id} title`);
     }
 
-    /* ---- Detailed cards keep the icon pinned to the title at the top ----- */
+    /* ---- Detailed cards keep the icon on the title's line at the top ----- */
 
     for (const id of ["with-description", "with-meta"] as const) {
-        const card = view.$(`[data-testid="${id}"]`);
-        expect(card.element.getAttribute("data-compact"), `${id} not compact`).toBeNull();
-        expect(card.computedStyle("align-items"), `${id} align-items`).toBe("flex-start");
-
         const icon = part(view, id, "setup-option-icon");
-        const titleRow = part(view, id, "setup-option-title-row");
-        /* Top-aligned: the icon chip top and the title-row top share the 16px
-           card inset (well within a pixel of each other). */
+        const title = part(view, id, "setup-option-title");
+        const body = part(view, id, "setup-option-body");
+        /* On the title's line, within a pixel... */
         expect(
-            Math.abs(icon.bounds().y - titleRow.bounds().y),
-            `${id} icon/title top alignment`,
-        ).toBeLessThanOrEqual(0.5);
-        /* Because the 36px icon is taller than the 20px title row, its center
-           sits clearly below the title-row center — proving it is not centered. */
-        expect(
-            centerY(icon) - centerY(titleRow),
-            `${id} icon center below title center`,
-        ).toBeGreaterThan(4);
+            Math.abs(centerY(icon) - centerY(title)),
+            `${id} icon on the title line`,
+        ).toBeLessThanOrEqual(1);
+        /* ...which is clearly above the middle of the two-line body: the icon is
+           pinned to the top, not centred on the card. */
+        expect(centerY(body) - centerY(icon), `${id} icon above body centre`).toBeGreaterThan(4);
     }
 
     await view.screenshot("SetupOptionCard.compact.test");

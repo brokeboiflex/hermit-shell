@@ -1,18 +1,45 @@
+import {
+    CircleAlertIcon,
+    MaximizeIcon,
+    MinimizeIcon,
+    PauseIcon,
+    PictureInPicture2Icon,
+    PlayIcon,
+    Volume1Icon,
+    Volume2Icon,
+    VolumeIcon,
+    VolumeXIcon,
+} from "lucide-react";
 import { partitionComponentProps } from "./componentProps";
 import {
+    useId,
     useLayoutEffect,
     useRef,
     useState,
     type CSSProperties,
     type KeyboardEvent as ReactKeyboardEvent,
-    type PointerEvent as ReactPointerEvent,
     type ReactNode,
 } from "react";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
-import { Menu } from "./Menu";
-import { Spinner } from "./Spinner";
-import { Ionicon } from "./vectorIcons/VectorIcon";
+import { Button } from "./components/ui/button";
+import { Card, CardContent } from "./components/ui/card";
+import { Item } from "./components/ui/item";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
+import { Slider } from "./components/ui/slider";
+import { Spinner } from "./components/ui/spinner";
+import { cn } from "./lib/utils";
 
 /** What the viewer is looking at, once the caller has resolved the recording. */
 export type VideoViewerContent =
@@ -164,22 +191,6 @@ function timeFormat(seconds: number): string {
         : `${String(minutes)}:${pad(rest)}`;
 }
 
-/**
- * The same position, said out loud rather than drawn. It floors for the reason
- * the clock does: a reader told "2 minutes 46 seconds" while the clock beside it
- * reads 2:45 has been given two different answers to one question.
- */
-function timeSpoken(seconds: number): string {
-    if (!Number.isFinite(seconds) || seconds < 0) return "0 seconds";
-    const whole = Math.floor(seconds);
-    const minutes = Math.floor(whole / 60);
-    const rest = whole % 60;
-    const parts: string[] = [];
-    if (minutes > 0) parts.push(`${String(minutes)} minute${minutes === 1 ? "" : "s"}`);
-    if (rest > 0 || minutes === 0) parts.push(`${String(rest)} second${rest === 1 ? "" : "s"}`);
-    return parts.join(" ");
-}
-
 /** A speed, written as the multiplier it is: `1×`, `1.25×`, `2×`. */
 function rateFormat(rate: number): string {
     return `${String(Number(rate.toFixed(2)))}×`;
@@ -299,7 +310,6 @@ export function VideoViewer(props: VideoViewerProps) {
     // source is replaced mid-drag, a position measured against the old length
     // must not be drawn over the new one.
     const [scrub, setScrub] = useState<{
-        readonly pointerId: number;
         readonly time: number;
         readonly url: string;
     }>();
@@ -619,10 +629,17 @@ export function VideoViewer(props: VideoViewerProps) {
     const idle =
         live.playing && !stirred && !rateMenuOpen && !overControls && dragging === undefined;
 
+    const immersive = local.tone === "immersive" && !fullscreen;
     return (
         <div
             {...rest}
-            className={["happy-video-viewer", local.className].filter(Boolean).join(" ")}
+            // Full screen keeps a surface: there the viewer is the whole room,
+            // and the engine's black backdrop is not one of ours.
+            className={cn(
+                "group/video relative flex h-full min-h-0 min-w-0 flex-1 flex-col",
+                fullscreen ? "bg-background" : undefined,
+                local.className,
+            )}
             data-fullscreen={fullscreen ? "" : undefined}
             data-happy-desktop-ui="video-viewer"
             data-idle={idle ? "" : undefined}
@@ -645,9 +662,16 @@ export function VideoViewer(props: VideoViewerProps) {
             ref={rootAttach}
             style={local.style}
         >
+            {/* The room the recording plays in: one centred child, clipped at
+                the frame edge. Its colour is what letterboxing looks like; set
+                on a surface that is already the room, it paints nothing. While
+                the controls are away the pointer goes with them. */}
             <div
                 aria-label={`${local.name}, video`}
-                className="happy-video-viewer__frame"
+                className={cn(
+                    "relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset group-data-idle/video:cursor-none",
+                    immersive ? undefined : "bg-muted",
+                )}
                 data-happy-desktop-ui="video-viewer-frame"
                 onKeyDown={keyDown}
                 ref={frameElement}
@@ -673,109 +697,119 @@ export function VideoViewer(props: VideoViewerProps) {
                 />
             </div>
             {controls ? (
+                // Floated over the bottom of the recording: taking room from the
+                // frame would make the picture change size every time the
+                // controls came and went. Away while the recording plays and
+                // nothing is being done to it; opacity rather than visibility,
+                // so the controls stay in the tab order and come back the
+                // instant one of them takes focus.
                 <div
-                    className="happy-video-viewer__bar"
+                    className="@container absolute inset-x-3 bottom-3 transition-opacity group-data-idle/video:pointer-events-none group-data-idle/video:opacity-0 group-data-idle/video:focus-within:pointer-events-auto group-data-idle/video:focus-within:opacity-100 motion-reduce:transition-none"
                     data-happy-desktop-ui="video-viewer-bar"
                     onPointerEnter={() => setOverControls(true)}
                     onPointerLeave={() => setOverControls(false)}
                 >
-                    <VideoViewerTimeline
-                        buffered={live.buffered}
-                        disabled={!showing}
-                        duration={duration}
-                        name={local.name}
-                        onScrub={setScrub}
-                        onSeek={seekTo}
-                        scrub={dragging}
-                        time={position}
-                        url={url}
-                    />
-                    <div
-                        className="happy-video-viewer__transport"
-                        data-happy-desktop-ui="video-viewer-transport"
-                    >
-                        <div className="happy-video-viewer__group">
-                            <Button
-                                aria-label={
-                                    live.playing ? "Pause" : live.ended ? "Play again" : "Play"
-                                }
-                                disabled={!showing}
-                                iconOnly
-                                onClick={playToggle}
-                                size="small"
-                                variant="ghost"
-                            >
-                                <Ionicon name={live.playing ? "pause" : "play"} size={14} />
-                            </Button>
-                            <VideoViewerClock
-                                duration={duration}
-                                onToggle={() =>
-                                    setSettings((previous) => ({
-                                        ...previous,
-                                        remaining: !previous.remaining,
-                                    }))
-                                }
-                                remaining={settings.remaining}
-                                time={position}
-                            />
-                        </div>
-                        <div className="happy-video-viewer__group">
-                            <VideoViewerVolume
-                                disabled={!showing}
-                                muted={settings.muted}
-                                onMuteToggle={muteToggle}
-                                onVolume={volumeSet}
-                                volume={settings.volume}
-                            />
-                            <VideoViewerRate
-                                disabled={!showing}
-                                onOpen={setRateMenuOpen}
-                                onRate={rateSet}
-                                open={rateMenuOpen}
-                                rate={settings.rate}
-                            />
-                            {document.pictureInPictureEnabled ? (
-                                <Button
-                                    aria-label={
-                                        live.pictureInPicture
-                                            ? "Bring the video back"
-                                            : "Play in a floating window"
-                                    }
-                                    aria-pressed={live.pictureInPicture}
+                    <Card size="sm">
+                        <CardContent>
+                            <div className="flex flex-col gap-2">
+                                <VideoViewerTimeline
                                     disabled={!showing}
-                                    iconOnly
-                                    onClick={pictureInPictureToggle}
-                                    size="small"
-                                    variant="ghost"
+                                    duration={duration}
+                                    name={local.name}
+                                    onScrub={setScrub}
+                                    onSeek={seekTo}
+                                    time={position}
+                                    url={url}
+                                />
+                                <div
+                                    className="flex min-h-7 items-center justify-between gap-2"
+                                    data-happy-desktop-ui="video-viewer-transport"
                                 >
-                                    <Ionicon name="tv-outline" size={14} />
-                                </Button>
-                            ) : null}
-                            {document.fullscreenEnabled ? (
-                                <Button
-                                    aria-label={fullscreen ? "Leave full screen" : "Full screen"}
-                                    aria-pressed={fullscreen}
-                                    iconOnly
-                                    onClick={fullscreenToggle}
-                                    size="small"
-                                    variant="ghost"
-                                >
-                                    <Ionicon
-                                        name={fullscreen ? "contract-outline" : "expand-outline"}
-                                        size={14}
-                                    />
-                                </Button>
-                            ) : null}
-                            {/* Only once the element has actually opened the
-                                file. The host's action is typically "open this
-                                somewhere else", and offering it before the
-                                decoder has spoken means offering it for a file
-                                that may be about to prove undecodable — sending
-                                the reader to a second window running the very
-                                same decoders to watch it fail again. */}
-                            {showing ? local.actions : null}
-                        </div>
-                    </div>
+                                    <div className="flex min-w-0 items-center gap-1">
+                                        <Button
+                                            aria-label={
+                                                live.playing
+                                                    ? "Pause"
+                                                    : live.ended
+                                                      ? "Play again"
+                                                      : "Play"
+                                            }
+                                            disabled={!showing}
+                                            onClick={playToggle}
+                                            size="icon-sm"
+                                            variant="ghost"
+                                        >
+                                            {live.playing ? <PauseIcon /> : <PlayIcon />}
+                                        </Button>
+                                        <VideoViewerClock
+                                            duration={duration}
+                                            onToggle={() =>
+                                                setSettings((previous) => ({
+                                                    ...previous,
+                                                    remaining: !previous.remaining,
+                                                }))
+                                            }
+                                            remaining={settings.remaining}
+                                            time={position}
+                                        />
+                                    </div>
+                                    <div className="flex min-w-0 items-center gap-1">
+                                        <VideoViewerVolume
+                                            disabled={!showing}
+                                            muted={settings.muted}
+                                            onMuteToggle={muteToggle}
+                                            onVolume={volumeSet}
+                                            volume={settings.volume}
+                                        />
+                                        <VideoViewerRate
+                                            disabled={!showing}
+                                            onOpen={setRateMenuOpen}
+                                            onRate={rateSet}
+                                            open={rateMenuOpen}
+                                            rate={settings.rate}
+                                        />
+                                        {document.pictureInPictureEnabled ? (
+                                            <Button
+                                                aria-label={
+                                                    live.pictureInPicture
+                                                        ? "Bring the video back"
+                                                        : "Play in a floating window"
+                                                }
+                                                aria-pressed={live.pictureInPicture}
+                                                disabled={!showing}
+                                                onClick={pictureInPictureToggle}
+                                                size="icon-sm"
+                                                variant="ghost"
+                                            >
+                                                <PictureInPicture2Icon />
+                                            </Button>
+                                        ) : null}
+                                        {document.fullscreenEnabled ? (
+                                            <Button
+                                                aria-label={
+                                                    fullscreen ? "Leave full screen" : "Full screen"
+                                                }
+                                                aria-pressed={fullscreen}
+                                                onClick={fullscreenToggle}
+                                                size="icon-sm"
+                                                variant="ghost"
+                                            >
+                                                {fullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
+                                            </Button>
+                                        ) : null}
+                                        {/* Only once the element has actually
+                                            opened the file. The host's action is
+                                            typically "open this somewhere else",
+                                            and offering it before the decoder has
+                                            spoken means offering it for a file
+                                            that may be about to prove
+                                            undecodable. */}
+                                        {showing ? local.actions : null}
+                                    </div>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
                 </div>
             ) : null}
             {/* Said out loud, never drawn: a key pressed on the picture changes
@@ -783,7 +817,7 @@ export function VideoViewer(props: VideoViewerProps) {
                 nowhere at all for anyone who cannot. */}
             <span
                 aria-live="polite"
-                className="happy-video-viewer__announcement"
+                className="sr-only"
                 data-happy-desktop-ui="video-viewer-announcement"
                 role="status"
             >
@@ -830,21 +864,25 @@ function VideoViewerStage(props: {
     if (content.type === "unavailable")
         return (
             <VideoViewerNotice
+                data-happy-desktop-ui="video-viewer-unavailable"
                 detail="This file is not a video Hermit can play."
-                name={name}
+                media={<PlayIcon />}
                 title={`${name} has no preview`}
             />
         );
     if (content.type === "loading") return <VideoViewerOpening name={name} />;
     // A failure the caller already knows about has no file behind it to mount.
     if (content.type === "error")
-        return <VideoViewerNotice detail={content.message} name={name} tone="danger" />;
+        return <VideoViewerFailure detail={content.message} name={name} />;
     return (
         <>
             {/* eslint-disable-next-line jsx-a11y/media-has-caption -- a workspace file has no caption track to offer */}
             <video
                 aria-label={name}
-                className="happy-video-viewer__video"
+                // Fitted to the frame rather than held at its own size: a video is
+                // watched, not inspected pixel by pixel. `contain` keeps its
+                // proportions exactly, scaled by the compositor.
+                className="block size-full object-contain"
                 data-happy-desktop-ui="video-viewer-video"
                 // A different recording is a different element. Putting a new
                 // address on the same one leaves the previous transfer running
@@ -938,15 +976,17 @@ function VideoViewerStage(props: {
             {/* The picture is also the play button: a click anywhere on the
                 recording is the oldest control in the medium. It is deliberately
                 out of the tab order — the frame around it is the focusable
-                surface, and it answers the same Space with far more besides. */}
-            <button
+                surface, and it answers the same Space with far more besides. It is
+                an empty stock Item pressed as a button (the Item docs' render
+                pattern) laid over the recording, which is the whole of its look. */}
+            <Item
                 aria-label={state.playing ? `Pause ${name}` : `Play ${name}`}
-                className="happy-video-viewer__surface"
+                className="absolute inset-0"
                 data-happy-desktop-ui="video-viewer-surface"
                 onClick={onActivate}
                 onDoubleClick={onFullscreen}
+                render={<button type="button" />}
                 tabIndex={-1}
-                type="button"
             />
             {/* Over the element rather than instead of it. The element is what
                 reported the failure and what would report a recovery, so tearing
@@ -954,180 +994,96 @@ function VideoViewerStage(props: {
                 failed with nothing left that could ever say otherwise — and the
                 same file, opened a second time, would show a stale error without
                 being tried at all. */}
-            {failure !== undefined ? (
-                <VideoViewerNotice detail={failure} name={name} tone="danger" />
-            ) : null}
+            {failure !== undefined ? <VideoViewerFailure detail={failure} name={name} /> : null}
             {state.status === "opening" ? <VideoViewerOpening name={name} /> : null}
             {state.status === "blocked" ? (
-                <div
-                    className="happy-video-viewer__notice"
+                <VideoViewerNotice
                     data-happy-desktop-ui="video-viewer-blocked"
-                >
-                    <Icon name="play" size={20} />
-                    <span className="happy-video-viewer__notice-title">
-                        {name} is ready to play
-                    </span>
-                    <span className="happy-video-viewer__notice-detail">
-                        The browser would not start it on its own. Press play to watch it.
-                    </span>
-                </div>
+                    detail="The browser would not start it on its own. Press play to watch it."
+                    media={<PlayIcon />}
+                    title={`${name} is ready to play`}
+                />
             ) : null}
             {state.pictureInPicture ? (
-                <div
-                    className="happy-video-viewer__notice"
+                <VideoViewerNotice
                     data-happy-desktop-ui="video-viewer-detached"
-                >
-                    <Ionicon name="tv-outline" size={20} />
-                    <span className="happy-video-viewer__notice-title">
-                        Playing in a floating window
-                    </span>
-                    <span className="happy-video-viewer__notice-detail">
-                        The controls here still run it.
-                    </span>
-                </div>
+                    detail="The controls here still run it."
+                    media={<PictureInPicture2Icon />}
+                    title="Playing in a floating window"
+                />
             ) : null}
+            {/* Waiting for data is not a failure and gets no words: only the
+                one mark that says the recording is still coming. */}
             {state.waiting && state.status === "ready" ? (
-                <div
-                    aria-label="Buffering"
-                    className="happy-video-viewer__buffering"
+                <VideoViewerNotice
                     data-happy-desktop-ui="video-viewer-buffering"
-                    role="status"
-                >
-                    <Spinner size={20} />
-                </div>
+                    media={<Spinner aria-label="Buffering" />}
+                />
             ) : null}
         </>
     );
 }
 
 /**
- * The timeline: where the recording is, how much of it has arrived, and the one
- * control that moves it. It is a real slider rather than a decorated bar, so it
- * is reachable by Tab and moved by the arrow keys without a pointer at all.
+ * The timeline: where the recording is, and the one control that moves it. It
+ * is the stock Slider, so it is reachable by Tab and moved by the arrow keys
+ * without a pointer at all; the arrows move five seconds, Page Up and Page Down
+ * (and Shift with an arrow) ten.
  */
 function VideoViewerTimeline(props: {
-    buffered: readonly [number, number];
     disabled: boolean;
     duration: number;
     name: string;
-    onScrub: (
-        scrub:
-            | { readonly pointerId: number; readonly time: number; readonly url: string }
-            | undefined,
-    ) => void;
+    onScrub: (scrub: { readonly time: number; readonly url: string } | undefined) => void;
     onSeek: (seconds: number) => void;
-    scrub?: { readonly pointerId: number; readonly time: number };
     time: number;
     url: string;
 }) {
+    const labelId = useId();
     const known = lengthKnown(props.duration);
-    const track = useRef<HTMLDivElement>(null);
-    const along = (seconds: number): number =>
-        known ? Math.min(1, Math.max(0, seconds / props.duration)) : 0;
     // An open-ended recording has no position to mark along a length that does
     // not exist, so the track is drawn empty rather than inventing one.
-    const played = along(props.time);
-    // Drawn where it actually is rather than from the start: after a seek into
-    // an unfetched part of a long file, what has arrived is a run in the middle,
-    // and painting it from zero would claim the skipped part had arrived too.
-    const bufferedFrom = along(props.buffered[0]);
-    const bufferedTo = along(props.buffered[1]);
     const inert = props.disabled || !known;
-
-    /**
-     * Where along the recording a point on the track is. Held inside the
-     * recording, because a drag with the pointer captured carries on past both
-     * ends of the track and a position outside the file is not one.
-     */
-    const timeAt = (clientX: number): number => {
-        const element = track.current;
-        if (!element) return 0;
-        const box = element.getBoundingClientRect();
-        if (box.width <= 0) return 0;
-        const ratio = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
-        return ratio * props.duration;
-    };
-
-    const pointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-        if (inert || event.button !== 0) return;
-        const time = timeAt(event.clientX);
-        event.currentTarget.setPointerCapture(event.pointerId);
-        props.onScrub({ pointerId: event.pointerId, time, url: props.url });
-        props.onSeek(time);
-    };
-
-    const pointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
-        if (props.scrub?.pointerId !== event.pointerId) return;
-        const time = timeAt(event.clientX);
-        props.onScrub({ pointerId: event.pointerId, time, url: props.url });
-        props.onSeek(time);
-    };
-
-    const pointerRelease = (event: ReactPointerEvent<HTMLDivElement>): void => {
-        if (props.scrub?.pointerId !== event.pointerId) return;
-        props.onScrub(undefined);
-    };
-
     const keyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-        if (inert) return;
-        const key = event.key;
-        if (key === "ArrowLeft") props.onSeek(props.time - SEEK_STEP);
-        else if (key === "ArrowRight") props.onSeek(props.time + SEEK_STEP);
-        else if (key === "PageDown") props.onSeek(props.time - SEEK_STEP_LONG);
-        else if (key === "PageUp") props.onSeek(props.time + SEEK_STEP_LONG);
-        else if (key === "Home") props.onSeek(0);
-        else if (key === "End") props.onSeek(props.duration);
-        else return;
+        if (inert || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+        const back = event.key === "ArrowLeft" || event.key === "ArrowDown";
+        const ahead = event.key === "ArrowRight" || event.key === "ArrowUp";
+        if (!back && !ahead) return;
         // The frame answers the same arrows, and this is the control the reader
-        // put their focus on.
-        event.stopPropagation();
+        // put their focus on; the slider's own step is far finer than a seek.
         event.preventDefault();
+        event.stopPropagation();
+        props.onSeek(props.time + (back ? -SEEK_STEP : SEEK_STEP));
     };
-
     return (
-        <div
-            aria-disabled={inert || undefined}
-            aria-label={`Seek through ${props.name}`}
-            aria-valuemax={known ? Math.round(props.duration) : undefined}
-            aria-valuemin={known ? 0 : undefined}
-            aria-valuenow={known ? Math.floor(props.time) : undefined}
-            aria-valuetext={
-                known
-                    ? `${timeSpoken(props.time)} of ${timeSpoken(props.duration)}`
-                    : "Length unknown"
-            }
-            className="happy-video-viewer__timeline"
-            data-happy-desktop-ui="video-viewer-timeline"
-            data-scrubbing={props.scrub ? "" : undefined}
-            onKeyDown={keyDown}
-            onLostPointerCapture={pointerRelease}
-            onPointerCancel={pointerRelease}
-            onPointerDown={pointerDown}
-            onPointerMove={pointerMove}
-            onPointerUp={pointerRelease}
-            ref={track}
-            role="slider"
-            tabIndex={inert ? -1 : 0}
-        >
-            <span className="happy-video-viewer__track" data-happy-desktop-ui="video-viewer-track">
-                <span
-                    className="happy-video-viewer__buffered"
-                    data-happy-desktop-ui="video-viewer-buffered"
-                    style={{
-                        left: `${String(bufferedFrom * 100)}%`,
-                        width: `${String(Math.max(0, bufferedTo - bufferedFrom) * 100)}%`,
-                    }}
-                />
-                <span
-                    className="happy-video-viewer__played"
-                    data-happy-desktop-ui="video-viewer-played"
-                    style={{ width: `${String(played * 100)}%` }}
-                />
+        <div className="flex h-4 items-center" data-happy-desktop-ui="video-viewer-timeline">
+            <span className="sr-only" id={labelId}>
+                Seek through {props.name}
             </span>
-            <span
-                className="happy-video-viewer__handle"
-                data-happy-desktop-ui="video-viewer-handle"
-                style={{ left: `${String(played * 100)}%` }}
+            <Slider
+                aria-labelledby={labelId}
+                disabled={inert}
+                // Said in seconds; the clock beside it says it in minutes.
+                format={{
+                    style: "unit",
+                    unit: "second",
+                    unitDisplay: "long",
+                    maximumFractionDigits: 0,
+                }}
+                largeStep={SEEK_STEP_LONG}
+                max={known ? props.duration : 1}
+                min={0}
+                onKeyDownCapture={keyDown}
+                onValueChange={(value) => {
+                    const time = Array.isArray(value) ? (value[0] ?? 0) : value;
+                    // While a scrub is in the reader's hand the timeline follows
+                    // the hand rather than the decoder.
+                    props.onScrub({ time, url: props.url });
+                    props.onSeek(time);
+                }}
+                onValueCommitted={() => props.onScrub(undefined)}
+                step={0.01}
+                value={[known ? Math.min(Math.max(0, props.time), props.duration) : 0]}
             />
         </div>
     );
@@ -1137,6 +1093,7 @@ function VideoViewerTimeline(props: {
  * Where the recording is, and either how much is left or how long it runs. The
  * trailing half is a button because which of those two a person wants is a
  * preference, and the only honest way to offer both is to let them say.
+ * Tabular digits, so the clock does not shuffle its own width once a second.
  */
 function VideoViewerClock(props: {
     duration: number;
@@ -1149,41 +1106,46 @@ function VideoViewerClock(props: {
         ? `-${timeFormat(Math.max(0, props.duration - props.time))}`
         : timeFormat(props.duration);
     return (
-        <span className="happy-video-viewer__clock" data-happy-desktop-ui="video-viewer-clock">
+        <span
+            className="flex flex-none items-center gap-1 px-1 font-mono text-xs text-muted-foreground tabular-nums"
+            data-happy-desktop-ui="video-viewer-clock"
+        >
+            {/* In a bar under 320 px (a side panel at its narrowest) the transport
+                has room for one figure: the toggle that says the length or what
+                is left stays, the elapsed figure goes, and the timeline still
+                shows where the recording is. */}
             <span
-                className="happy-video-viewer__elapsed"
+                className={cn("text-foreground", known && "@max-[320px]:hidden")}
                 data-happy-desktop-ui="video-viewer-elapsed"
             >
                 {timeFormat(props.time)}
             </span>
+            <span aria-hidden="true" className={cn(known && "@max-[320px]:hidden")}>
+                /
+            </span>
             {known ? (
-                <button
+                <Button
                     aria-label={
                         props.remaining
                             ? "Show the whole length instead of what is left"
                             : "Show what is left instead of the whole length"
                     }
-                    className="happy-video-viewer__total"
                     data-happy-desktop-ui="video-viewer-total"
                     onClick={props.onToggle}
-                    type="button"
+                    size="xs"
+                    variant="ghost"
                 >
                     {trailing}
-                </button>
+                </Button>
             ) : (
-                <span
-                    className="happy-video-viewer__total"
-                    data-happy-desktop-ui="video-viewer-total"
-                >
-                    live
-                </span>
+                <span data-happy-desktop-ui="video-viewer-total">live</span>
             )}
         </span>
     );
 }
 
 /**
- * Mute, and a level beside it. The slider is the part that needs room, so it is
+ * Mute, and a level beside it. The level is the part that needs room, so it is
  * the part that goes when there is none: the button and the up and down keys
  * carry the whole capability in a panel too narrow for both.
  */
@@ -1194,45 +1156,60 @@ function VideoViewerVolume(props: {
     onVolume: (value: number) => void;
     volume: number;
 }) {
+    const labelId = useId();
     const level = props.muted ? 0 : props.volume;
-    const glyph =
+    const Glyph =
         level === 0
-            ? "volume-mute"
+            ? VolumeXIcon
             : level < 0.34
-              ? "volume-low"
+              ? VolumeIcon
               : level < 0.67
-                ? "volume-medium"
-                : "volume-high";
+                ? Volume1Icon
+                : Volume2Icon;
     return (
-        <span className="happy-video-viewer__volume" data-happy-desktop-ui="video-viewer-volume">
+        <span
+            className="flex flex-none items-center gap-1"
+            data-happy-desktop-ui="video-viewer-volume"
+        >
             <Button
                 aria-label={props.muted ? "Unmute" : "Mute"}
                 aria-pressed={props.muted}
                 disabled={props.disabled}
-                iconOnly
                 onClick={props.onMuteToggle}
-                size="small"
+                size="icon-sm"
                 variant="ghost"
             >
-                <Ionicon name={glyph} size={14} />
+                <Glyph />
             </Button>
-            <input
-                aria-label="Volume"
-                className="happy-video-viewer__level"
+            <span className="sr-only" id={labelId}>
+                Volume
+            </span>
+            <div
+                className="flex w-14 @max-[400px]:hidden"
                 data-happy-desktop-ui="video-viewer-level"
-                disabled={props.disabled}
-                max={1}
-                min={0}
-                onChange={(event) => props.onVolume(Number(event.currentTarget.value))}
-                step={0.01}
-                type="range"
-                value={level}
-            />
+            >
+                <Slider
+                    aria-labelledby={labelId}
+                    disabled={props.disabled}
+                    format={{ style: "percent" }}
+                    max={1}
+                    min={0}
+                    onValueChange={(value) =>
+                        props.onVolume(Array.isArray(value) ? (value[0] ?? 0) : value)
+                    }
+                    step={0.01}
+                    value={[level]}
+                />
+            </div>
         </span>
     );
 }
 
-/** The speed, and the short list of speeds worth having. */
+/**
+ * The speed, and the short list of speeds worth having. Base UI stops Escape
+ * at the open list, so a window that closes on Escape stays open for a press
+ * that was only meant to put the list away.
+ */
 function VideoViewerRate(props: {
     disabled: boolean;
     onOpen: (open: boolean) => void;
@@ -1241,91 +1218,100 @@ function VideoViewerRate(props: {
     rate: number;
 }) {
     return (
-        <span
-            className="happy-video-viewer__rate"
-            data-happy-desktop-ui="video-viewer-rate"
-            onBlur={(event) => {
-                // Focus left the button and its list together, which is what
-                // dismissing this means whether it was a key or a click.
-                if (!event.currentTarget.contains(event.relatedTarget)) props.onOpen(false);
-            }}
-            onKeyDown={(event) => {
-                if (event.key !== "Escape" || !props.open) return;
-                props.onOpen(false);
-                // Claimed, so a window that closes on Escape stays open for a
-                // press that was only meant to put this list away.
-                event.preventDefault();
-                event.stopPropagation();
-            }}
-        >
-            <Button
-                aria-expanded={props.open}
-                aria-haspopup="menu"
-                aria-label={`Playback speed, ${rateFormat(props.rate)}`}
+        <DropdownMenu onOpenChange={props.onOpen} open={props.open && !props.disabled}>
+            <DropdownMenuTrigger
+                data-happy-desktop-ui="video-viewer-rate"
                 disabled={props.disabled}
-                onClick={() => props.onOpen(!props.open)}
-                size="small"
-                variant="ghost"
-            >
-                {rateFormat(props.rate)}
-            </Button>
-            {props.open ? (
-                <span
-                    className="happy-video-viewer__rates"
-                    data-happy-desktop-ui="video-viewer-rates"
-                >
-                    <Menu
-                        items={RATES.map((rate) => ({
-                            kind: "item" as const,
-                            id: String(rate),
-                            label: rateFormat(rate),
-                            ...(rate === props.rate ? { icon: "check" as const } : {}),
-                        }))}
-                        onSelect={(id) => {
-                            props.onRate(Number(id));
-                            props.onOpen(false);
-                        }}
-                        width={132}
+                render={
+                    <Button
+                        aria-label={`Playback speed, ${rateFormat(props.rate)}`}
+                        disabled={props.disabled}
+                        size="sm"
+                        variant="ghost"
                     />
-                </span>
-            ) : null}
-        </span>
+                }
+            >
+                <span className="tabular-nums">{rateFormat(props.rate)}</span>
+            </DropdownMenuTrigger>
+            {/* Opened upwards, because the panel it belongs to is already at the
+                bottom of the frame and a list below it would leave the viewer
+                entirely. */}
+            <DropdownMenuContent
+                align="end"
+                className="w-32"
+                data-happy-desktop-ui="video-viewer-rates"
+                side="top"
+            >
+                <DropdownMenuRadioGroup
+                    onValueChange={(value) => props.onRate(Number(value))}
+                    value={String(props.rate)}
+                >
+                    {RATES.map((rate) => (
+                        <DropdownMenuRadioItem
+                            // A choice puts the list away.
+                            closeOnClick
+                            data-item-id={String(rate)}
+                            key={rate}
+                            value={String(rate)}
+                        >
+                            {rateFormat(rate)}
+                        </DropdownMenuRadioItem>
+                    ))}
+                </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+/**
+ * Every state that cannot play, and every state over a recording that is not
+ * playing here, says so the same way: a stock Empty laid over the frame, in the
+ * same place whether or not there is a recording behind it.
+ */
+function VideoViewerNotice(props: {
+    "data-happy-desktop-ui": string;
+    detail?: string;
+    media: ReactNode;
+    role?: "alert";
+    title?: string;
+}) {
+    return (
+        <div className="pointer-events-none absolute inset-0 flex">
+            <Empty data-happy-desktop-ui={props["data-happy-desktop-ui"]} role={props.role}>
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">{props.media}</EmptyMedia>
+                    {props.title ? <EmptyTitle>{props.title}</EmptyTitle> : null}
+                    {props.detail ? <EmptyDescription>{props.detail}</EmptyDescription> : null}
+                </EmptyHeader>
+            </Empty>
+        </div>
     );
 }
 
 function VideoViewerOpening(props: { name: string }) {
     return (
-        <div className="happy-video-viewer__notice" data-happy-desktop-ui="video-viewer-loading">
-            <Spinner size={16} />
-            <span className="happy-video-viewer__notice-title">Opening {props.name}…</span>
-        </div>
+        <VideoViewerNotice
+            data-happy-desktop-ui="video-viewer-loading"
+            media={<Spinner />}
+            title={`Opening ${props.name}…`}
+        />
     );
 }
 
-function VideoViewerNotice(props: {
-    detail: string;
-    name: string;
-    title?: string;
-    tone?: "danger";
-}) {
+/**
+ * A failure is the one notice that arrives late. The others are the first thing
+ * drawn and are read as part of the region; this one replaces a picture the
+ * reader was already watching, and without being announced it would be a silent
+ * stop for anyone not looking.
+ */
+function VideoViewerFailure(props: { detail: string; name: string }) {
     return (
-        <div
-            className="happy-video-viewer__notice"
-            data-happy-desktop-ui={
-                props.tone === "danger" ? "video-viewer-error" : "video-viewer-unavailable"
-            }
-            data-tone={props.tone}
-            // A failure is the one notice that arrives late. The others are the
-            // first thing drawn and are read as part of the region; this one
-            // replaces a picture the reader was already watching, and without
-            // being announced it would be a silent stop for anyone not looking.
-            role={props.tone === "danger" ? "alert" : undefined}
-        >
-            <Icon name={props.tone === "danger" ? "close" : "play"} size={20} />
-            <span className="happy-video-viewer__notice-title">
-                {props.title ?? `${props.name} could not be played`}
-            </span>
-            <span className="happy-video-viewer__notice-detail">{props.detail}</span>
-        </div>
+        <VideoViewerNotice
+            data-happy-desktop-ui="video-viewer-error"
+            detail={props.detail}
+            media={<CircleAlertIcon />}
+            role="alert"
+            title={`${props.name} could not be played`}
+        />
     );
 }

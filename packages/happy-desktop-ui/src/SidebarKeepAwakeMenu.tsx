@@ -1,4 +1,14 @@
-import { MenuButton } from "./MenuButton";
+import { CoffeeIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
 import type { MenuItem } from "./Menu";
 
 /** When the computer is held out of system sleep. */
@@ -10,6 +20,8 @@ export interface SidebarKeepAwakeMenuProps {
     /** Whether the computer is being held awake right now, after resolving `agent`. */
     active: boolean;
     onModeSelect: (mode: SidebarKeepAwakeMode) => void;
+    /** Opens the menu on the first render, for Blueprint fixtures. */
+    defaultOpen?: boolean;
 }
 
 interface KeepAwakeOption {
@@ -24,7 +36,7 @@ export const SIDEBAR_KEEP_AWAKE_OPTIONS: readonly KeepAwakeOption[] = [
     { mode: "off", label: "Never" },
 ];
 
-function isMode(value: string): value is SidebarKeepAwakeMode {
+function isMode(value: unknown): value is SidebarKeepAwakeMode {
     return SIDEBAR_KEEP_AWAKE_OPTIONS.some((option) => option.mode === value);
 }
 
@@ -44,9 +56,8 @@ export function sidebarKeepAwakeLabel(mode: SidebarKeepAwakeMode, active: boolea
 }
 
 /**
- * The three ways the computer can be kept from sleeping, as menu rows. The
- * chosen one carries the check; the gutter the check sits in is reserved on
- * every row, so the labels stay aligned whichever is chosen.
+ * The three ways the computer can be kept from sleeping, as `MenuItem` rows,
+ * the chosen one checked, for a host that lists them in a menu of its own.
  */
 export function sidebarKeepAwakeItems(mode: SidebarKeepAwakeMode): MenuItem[] {
     return SIDEBAR_KEEP_AWAKE_OPTIONS.map((option) => ({
@@ -58,44 +69,61 @@ export function sidebarKeepAwakeItems(mode: SidebarKeepAwakeMode): MenuItem[] {
 }
 
 /**
- * C-285 SidebarKeepAwakeMenu — the footer's keep-awake control. A coffee cup
- * beside the appearance toggle opens the house menu above the footer with the
- * three ways the computer can be kept from sleeping: always, only while an
- * agent is working, or never. The heading says which is chosen and whether
- * the machine is being held right now, so the answer to "why is my laptop
- * still on" is one click away and never needs the rows to be read.
+ * C-285 SidebarKeepAwakeMenu — the footer's keep-awake control: a stock ghost
+ * icon Button opening a stock DropdownMenu above the footer, whose labelled
+ * DropdownMenuRadioGroup holds the three ways the computer can be kept from
+ * sleeping (the dropdown-menu docs' "Radio Group" example). The label says
+ * which is chosen and whether the machine is being held right now.
  *
- * The glyph itself carries the live state — full ink while the machine is
- * held, the footer's quiet tint otherwise — so a reader who never opens the
- * menu still sees whether it is doing anything.
- *
- * The card hangs off the window's overlay lane rather than off the footer:
- * the sidebar can be narrower than the card, and a popover drawn inside it
- * was clipped at the sidebar's edge or pushed off the window.
+ * The trigger carries the live state as the stock Button variants do: the
+ * filled `secondary` look while the machine is held, the quiet `ghost` look
+ * otherwise, so a reader who never opens the menu still sees whether it is
+ * doing anything. The menu portals into the document, so a sidebar narrower
+ * than the menu cannot clip it.
  */
 export function SidebarKeepAwakeMenu(props: SidebarKeepAwakeMenuProps) {
     const state = sidebarKeepAwakeState(props.mode, props.active);
     return (
-        <span
-            className="happy-sidebar-keep-awake"
-            data-active={props.active ? "" : undefined}
-            data-happy-desktop-ui="sidebar-keep-awake-menu"
-            data-mode={props.mode}
-        >
-            <MenuButton
-                align="end"
-                data-testid="sidebar-keep-awake-menu"
-                icon="coffee"
-                items={sidebarKeepAwakeItems(props.mode)}
-                label={`Keep computer awake: ${state}`}
-                menuLabel={sidebarKeepAwakeLabel(props.mode, props.active)}
-                menuWidth={240}
-                onSelect={(id) => {
-                    if (isMode(id)) props.onModeSelect(id);
-                }}
-                overlay
-                placement="above"
-            />
-        </span>
+        <DropdownMenu defaultOpen={props.defaultOpen}>
+            <DropdownMenuTrigger
+                render={
+                    <Button
+                        aria-label={`Keep computer awake: ${state}`}
+                        data-active={props.active ? "" : undefined}
+                        data-happy-desktop-ui="sidebar-keep-awake-menu"
+                        data-mode={props.mode}
+                        data-testid="sidebar-keep-awake-menu"
+                        size="icon-sm"
+                        variant={props.active ? "secondary" : "ghost"}
+                    />
+                }
+            >
+                <CoffeeIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60" side="top">
+                <DropdownMenuGroup>
+                    <DropdownMenuLabel>
+                        {sidebarKeepAwakeLabel(props.mode, props.active)}
+                    </DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                        onValueChange={(value: unknown) => {
+                            if (isMode(value)) props.onModeSelect(value);
+                        }}
+                        value={props.mode}
+                    >
+                        {SIDEBAR_KEEP_AWAKE_OPTIONS.map((option) => (
+                            <DropdownMenuRadioItem
+                                closeOnClick
+                                data-item-id={option.mode}
+                                key={option.mode}
+                                value={option.mode}
+                            >
+                                {option.label}
+                            </DropdownMenuRadioItem>
+                        ))}
+                    </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }

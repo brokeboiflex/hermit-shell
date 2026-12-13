@@ -30,7 +30,7 @@ export function GptLiveSettings(props: GptLiveSettingsProps) {
         [enabled, accountsVisible, onAccountsRead],
     );
     return (
-        <div ref={accountsMount} className="happy-gpt-live-settings">
+        <div ref={accountsMount} className="flex w-full flex-col">
             <HappyAgentSettingsSection title="Calls">
                 <FormRow
                     control={

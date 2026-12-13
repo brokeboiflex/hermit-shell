@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { expect, it, vi } from "vitest";
 import "./theme.css";
-import "./styles/splash-cover.css";
+import "./styles.css";
 import { SplashCover } from "./SplashCover";
 import { createRenderer } from "./testing";
 

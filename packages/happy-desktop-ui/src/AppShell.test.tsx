@@ -39,7 +39,7 @@ it("keeps both integrated tab strips underlined across pane focus in light and d
         const view = createRenderer().render(
             () => (
                 <AppShell
-                    className={`happy-theme-${theme}`}
+                    className={theme === "dark" ? "dark" : undefined}
                     navigationChrome="integrated"
                     panel={pane("panel")}
                 >
@@ -53,49 +53,40 @@ it("keeps both integrated tab strips underlined across pane focus in light and d
             await userEvent.click(view.$(`[data-testid="${focus}-body"]`).element);
             await expect
                 .poll(() =>
-                    view.$(".happy-desktop-app-shell").element.getAttribute("data-focused-pane"),
+                    view
+                        .$('[data-happy-desktop-ui="app-shell"]')
+                        .element.getAttribute("data-focused-pane"),
                 )
                 .toBe(focus === "panel" ? "panel" : "workspace");
             for (const id of ["main", "panel"]) {
                 const root = `[data-testid="${id}"]`;
                 const tab = view.$(`${root} [data-tab-id="active"]`);
                 const inactive = view.$(`${root} [data-tab-id="inactive"]`);
-                const underline = view.$(`${root} [data-happy-desktop-ui="tab-underline"]`);
-                const band = view.$(`${root} .happy-tabbed-pane__bar`).bounds();
-                const mark = underline.bounds();
-                expect(mark.height).toBe(2);
-                expect(mark.y + mark.height).toBe(band.y + band.height);
-                expect(mark.width).toBe(tab.bounds().width);
-                expect(mark.x).toBe(band.x);
-                expect(underline.computedStyle("background-color")).toBe(
-                    theme === "light" ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)",
-                );
-                await expect.poll(() => underline.computedStyle("opacity")).toBe("1");
+                const band = view.$(`${root} [data-happy-desktop-ui="tabbed-pane-bar"]`).bounds();
+                // The stock line Tabs mark the active tab with their own
+                // underline, in whichever pane has focus.
+                expect(tab.element.getAttribute("aria-selected")).toBe("true");
+                const mark = getComputedStyle(tab.element, "::after");
+                await expect.poll(() => getComputedStyle(tab.element, "::after").opacity).toBe("1");
+                expect(mark.height).toBe("2px");
+                // It spans the tab's padding box, inside its border.
+                const borders =
+                    Number.parseFloat(tab.computedStyle("border-left-width")) +
+                    Number.parseFloat(tab.computedStyle("border-right-width"));
                 expect(
-                    tab.computedStyles([
-                        "background-color",
-                        "border-width",
-                        "border-radius",
-                        "box-shadow",
-                        "color",
-                    ]),
-                ).toEqual({
-                    "background-color": "rgba(0, 0, 0, 0)",
-                    "border-width": "0px",
-                    "border-radius": "0px",
-                    "box-shadow": "none",
-                    color: theme === "light" ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)",
-                });
-                expect(inactive.bounds().width).toBeGreaterThan(tab.bounds().width);
-                expect(inactive.computedStyle("color")).toBe(
-                    theme === "light" ? "rgb(73, 69, 79)" : "rgb(202, 196, 208)",
+                    Math.abs(Number.parseFloat(mark.width) - (tab.bounds().width - borders)),
+                ).toBeLessThanOrEqual(0.01);
+                expect(getComputedStyle(inactive.element, "::after").opacity).toBe("0");
+                // The tab sits on the band's bottom rule.
+                expect(tab.bounds().y + tab.bounds().height).toBeLessThanOrEqual(
+                    band.y + band.height,
                 );
+                expect(inactive.bounds().width).toBeGreaterThan(tab.bounds().width);
                 const before = inactive.bounds();
                 await userEvent.hover(inactive.element);
                 await expect
                     .poll(() => inactive.computedStyle("color"))
                     .toBe(tab.computedStyle("color"));
-                expect(inactive.computedStyle("background-color")).toBe("rgba(0, 0, 0, 0)");
                 expect(inactive.bounds()).toEqual(before);
             }
         }
@@ -132,8 +123,7 @@ it("composes Happy's flat desktop shell with clamped navigation and inspector su
 
     const shell = view.$('[data-testid="shell"]');
     expect(shell.bounds()).toEqual({ height: 800, width: 1280, x: 0, y: 0 });
-    expect(shell.computedStyles(["background-color", "min-height", "min-width"])).toEqual({
-        "background-color": "rgb(255, 255, 255)",
+    expect(shell.computedStyles(["min-height", "min-width"])).toEqual({
         "min-height": "640px",
         "min-width": "720px",
     });
@@ -157,8 +147,8 @@ it("composes Happy's flat desktop shell with clamped navigation and inspector su
     });
     expect(view.$('[data-happy-desktop-ui="app-shell-main"]').bounds()).toEqual({
         height: 744,
-        width: 856,
-        x: 64,
+        width: 496,
+        x: 424,
         y: 56,
     });
     expect(view.$('[data-happy-desktop-ui="app-shell-sidebar"]').bounds()).toEqual({

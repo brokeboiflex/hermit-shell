@@ -109,13 +109,19 @@ export function HappyAgentTaskSettingsPage() {
                         onClose={noop}
                         title="Tasks"
                     >
-                        <InteractiveTaskSettings />
-                        <HappyAgentTaskSettings
-                            autoJoinEnabled={false}
-                            connectionLabel="Engineering team"
-                            onAutoJoinChange={noop}
-                            status="ready"
-                        />
+                        {/* Each connection's row under its name, as the settings
+                            window composes them. */}
+                        <HappyAgentConnectionSettingsSection connectionLabel="Design team">
+                            <InteractiveTaskSettings />
+                        </HappyAgentConnectionSettingsSection>
+                        <HappyAgentConnectionSettingsSection connectionLabel="Engineering team">
+                            <HappyAgentTaskSettings
+                                autoJoinEnabled={false}
+                                connectionLabel="Engineering team"
+                                onAutoJoinChange={noop}
+                                status="ready"
+                            />
+                        </HappyAgentConnectionSettingsSection>
                     </HappyAgentSettingsShell>
                 </FullScreenSpecimen>
             ))}

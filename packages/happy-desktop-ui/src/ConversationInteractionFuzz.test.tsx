@@ -58,6 +58,15 @@ async function deviceScale(scale: number) {
 async function settle() {
     await frame();
     await frame();
+    // Stock collapsibles (trace output, reasoning) animate their height; the
+    // row settles when those finite animations end.
+    const running = document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+    if (running.length === 0) return;
+    await Promise.all(running.map((animation) => animation.finished.catch(() => undefined)));
+    await frame();
+    await frame();
 }
 const catalog = {
     defaultModelId: "model",
@@ -518,7 +527,7 @@ function harnessCreate(count = 65, namespace = "") {
         },
         viewport() {
             return view.container.querySelector<HTMLElement>(
-                `[data-view-id="${chats[active]!.id}"] .happy-message-list__viewport, [data-view-id="${chats[active]!.id}"] .happy-conversation__empty-viewport`,
+                `[data-view-id="${chats[active]!.id}"] .happy-message-list__viewport, [data-view-id="${chats[active]!.id}"] [data-happy-desktop-ui="conversation-empty"] > [data-scrollbar-viewport]`,
             )!;
         },
         async close() {
@@ -1064,7 +1073,7 @@ function stable(before: ReturnType<typeof snapshot>, harness: Harness) {
 }
 function geometryCheck(harness: Harness) {
     const viewport = harness.viewport();
-    if (viewport.classList.contains("happy-conversation__empty-viewport")) {
+    if (viewport.closest('[data-happy-desktop-ui="conversation-empty"]') !== null) {
         // An empty conversation greets the reader with one line picked at
         // random, so the greeting is what is checked, not its words.
         expect(
@@ -1091,7 +1100,7 @@ function geometryCheck(harness: Harness) {
 }
 function followingCheck(harness: Harness) {
     const viewport = harness.viewport();
-    if (viewport.classList.contains("happy-conversation__empty-viewport")) return;
+    if (viewport.closest('[data-happy-desktop-ui="conversation-empty"]') !== null) return;
     const bounds = viewport.getBoundingClientRect();
     const heldSend = harness.heldSend;
     if (heldSend) {
@@ -1219,7 +1228,7 @@ async function act(h: Harness, action: Action, pick: ReturnType<typeof random>, 
         case "stop": {
             const button = h
                 .viewport()
-                .closest(".happy-conversation")!
+                .closest('[data-happy-desktop-ui="conversation-view"]')!
                 .querySelector<HTMLButtonElement>('button[aria-label="Stop the agent"]');
             if (chat.state.status === "running" && chat.docked && chat.draft.trim() === "") {
                 expect(button, "running turn has no Stop control").not.toBeNull();
@@ -1366,7 +1375,11 @@ async function act(h: Harness, action: Action, pick: ReturnType<typeof random>, 
                 const nextControl = button.getBoundingClientRect();
                 const center = (nextControl.top + nextControl.bottom) / 2;
                 if (button.isConnected && center >= nextBounds.top && center <= nextBounds.bottom) {
-                    if (button.matches(".happy-agent-activity__header, .happy-agent-trace-row")) {
+                    if (
+                        button.matches(
+                            '[data-happy-desktop-ui="agent-activity-header"], [data-happy-desktop-ui="agent-trace-row"]',
+                        )
+                    ) {
                         const controlRow = button.closest<HTMLElement>(
                             ".happy-message-list__virtual-row",
                         );
@@ -1550,7 +1563,9 @@ async function act(h: Harness, action: Action, pick: ReturnType<typeof random>, 
             if (failure?.kind === "notice") {
                 const button = h
                     .viewport()
-                    .querySelector<HTMLButtonElement>(".happy-conversation-switch__main");
+                    .querySelector<HTMLButtonElement>(
+                        '[data-happy-desktop-ui="conversation-switch"] button',
+                    );
                 if (
                     button &&
                     button.getBoundingClientRect().top >=

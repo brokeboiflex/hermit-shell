@@ -1,11 +1,6 @@
 import { expect, it } from "vitest";
 import "../theme.css";
-import "../styles/icon.css";
-import "../styles/vector-icon.css";
-import "../styles/button.css";
-import "../styles/copy-button.css";
-import "../styles/code-block.css";
-import "../styles/gen-ui.css";
+import "../styles.css";
 import { createRenderer } from "../testing";
 import {
     genUiActionsServed,
@@ -55,7 +50,7 @@ it("shows the fallback text for a document it cannot draw", async () => {
         { width: 400, height: 120, padding: 16 },
     );
     await view.ready();
-    expect(view.container.querySelector(".gen-ui-fallback")?.textContent).toBe(
+    expect(view.$('[data-happy-desktop-ui="gen-ui"]').element.textContent).toBe(
         "Release 2.41 is ready",
     );
 });
@@ -110,7 +105,11 @@ it("reports actions, keeps a single choice, and marks unsupported ones", async (
         { width: 600, height: 120, padding: 16 },
     );
     await view.ready();
-    const buttons = [...view.container.querySelectorAll<HTMLButtonElement>(".gen-ui-button")];
+    const buttons = [
+        ...view.container.querySelectorAll<HTMLButtonElement>(
+            '[data-happy-desktop-ui="gen-ui-button"]',
+        ),
+    ];
     expect(buttons.map((button) => button.textContent)).toEqual(["Ship it", "Hold", "Rerun"]);
     const [ship, hold, rerun] = buttons;
     expect(rerun?.disabled).toBe(true);
@@ -161,7 +160,11 @@ it("reports an image viewer tap to the host apart from actions", async () => {
         { width: 400, height: 360, padding: 16 },
     );
     await view.ready();
-    view.container.querySelector<HTMLButtonElement>(".gen-ui-image-open")?.click();
+    // The picture is a button that opens the viewer.
+    view.container
+        .querySelector<HTMLElement>('[data-happy-desktop-ui="gen-ui-image"]')
+        ?.closest("button")
+        ?.click();
     expect(opened).toEqual([["pic", "trip", 2]]);
 });
 

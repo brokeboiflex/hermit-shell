@@ -1,17 +1,10 @@
 import { useReducer, useState } from "react";
+import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
-import { server, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import "./theme.css";
 import "./styles/scrollbar.css";
-import "./styles/command-palette.css";
-import "./styles/command-palette-results.css";
-import "./styles/form-row.css";
-import "./styles/switch.css";
-import "./styles/avatar.css";
-import "./styles/search-results.css";
-import "./styles/badge.css";
-import "./styles/button.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { CommandPalette } from "./CommandPalette";
 import { CommandPaletteResults, type CommandPaletteResultsSection } from "./CommandPaletteResults";
 import { FormRow } from "./FormRow";
@@ -19,11 +12,6 @@ import { commandShortcut } from "./keyboardShortcut";
 import { Switch } from "./Switch";
 import { SearchResults, type SearchResultGroup } from "./SearchResults";
 import { createRenderer, RenderedElement } from "./testing";
-
-const fontFamily = () =>
-    server.browser === "webkit" && server.platform !== "darwin"
-        ? "happy Figtree, system-ui, sans-serif"
-        : '"happy Figtree", system-ui, sans-serif';
 
 const shortGroups: SearchResultGroup[] = [
     {
@@ -57,11 +45,35 @@ function all(view: ReturnType<typeof createRenderer>, selector: string) {
     );
 }
 
+/** The words of a footer hint: its text, after its keys. */
+function hintLabel(hint: Element) {
+    return [...hint.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent)
+        .join("")
+        .trim();
+}
+
+/** The parts of one palette card, by the stock slot each one is. */
+function paletteParts(view: ReturnType<typeof createRenderer>, id: string) {
+    const card = view.$(`[data-testid="${id}"]`);
+    const slot = (name: string) =>
+        card.element.querySelector<HTMLElement>(`[data-slot="${name}"]`)!;
+    return {
+        card,
+        field: slot("command-input-wrapper"),
+        list: slot("command-list"),
+        footer: card.element.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="command-palette-footer"]',
+        )!,
+    };
+}
+
 function frame() {
     return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
-it("grows to its 640x461 cap for a long list: field, scrolling results, and a footer of keys", async () => {
+it("lays out the field, the scrolling results, and a footer of keys for a long list", async () => {
     const view = createRenderer();
     view.render(
         () => (
@@ -82,204 +94,48 @@ it("grows to its 640x461 cap for a long list: field, scrolling results, and a fo
     );
     await view.ready();
 
-    const card = view.$('[data-testid="cp"]');
-    expect(card.element.getAttribute("role")).toBe("dialog");
-    expect(card.element.getAttribute("aria-modal")).toBe("true");
-    expect(card.element.getAttribute("aria-label")).toBe("Search Happy Place…");
-    expect(card.bounds()).toEqual({ x: 0, y: 0, width: 640, height: 461 });
-    expect(
-        card.computedStyles([
-            "background-color",
-            "border-top-color",
-            "border-top-left-radius",
-            "border-top-width",
-            "box-shadow",
-            "box-sizing",
-            "display",
-            "flex-direction",
-            "font-family",
-            "height",
-            "max-height",
-            "max-width",
-            "overflow-y",
-            "width",
-        ]),
-    ).toEqual({
-        // Opaque on the content surface: the soft dim behind it does the
-        // separating, so nothing under the card muddies its text.
-        "background-color": "rgb(255, 255, 255)",
-        "border-top-color": "rgba(0, 0, 0, 0.1)",
-        "border-top-left-radius": "14px",
-        "border-top-width": "1px",
-        // A contact line and two wide, faint layers; no heavy drop.
-        "box-shadow":
-            "rgba(0, 0, 0, 0.06) 0px 1px 2px 0px, rgba(0, 0, 0, 0.08) 0px 8px 24px 0px, rgba(0, 0, 0, 0.12) 0px 24px 64px 0px",
-        "box-sizing": "border-box",
-        display: "flex",
-        "flex-direction": "column",
-        "font-family": fontFamily(),
-        // The card follows its rows; the scrollport's cap is what stops it.
-        height: "461px",
-        "max-height": "100%",
-        "max-width": "100%",
-        "overflow-y": "hidden",
-        width: "640px",
-    });
-
-    const header = view.$('[data-testid="cp"] [data-happy-desktop-ui="command-palette-header"]');
-    // The 56px field, then its hairline.
-    expect(header.bounds()).toEqual({ x: 1, y: 1, width: 638, height: 57 });
-    expect(
-        header.computedStyles([
-            "align-items",
-            "border-bottom-color",
-            "border-bottom-width",
-            "column-gap",
-            "display",
-            "height",
-            "padding-left",
-            "padding-right",
-        ]),
-    ).toEqual({
-        "align-items": "center",
-        "border-bottom-color": "rgb(234, 234, 234)",
-        "border-bottom-width": "1px",
-        "column-gap": "12px",
-        display: "flex",
-        height: "57px",
-        "padding-left": "20px",
-        "padding-right": "20px",
-    });
+    const { card, field, list, footer } = paletteParts(view, "cp");
+    expect(card.element.getAttribute("data-slot")).toBe("command");
+    // The card takes its host's width and never grows past its height.
+    expect(card.bounds().width).toBe(640);
+    expect(card.bounds().height).toBeLessThanOrEqual(461);
 
     const input = view.$('[data-testid="cp"] [data-happy-desktop-ui="command-palette-input"]');
     expect(input.element.tagName).toBe("INPUT");
     expect((input.element as HTMLInputElement).value).toBe("calm");
     expect(input.element.getAttribute("placeholder")).toBe("Search Happy Place…");
     expect(input.element.getAttribute("aria-label")).toBe("Search Happy Place…");
-    expect(
-        input.computedStyles([
-            "background-color",
-            "border-top-width",
-            "color",
-            "font-size",
-            "font-weight",
-            "outline-style",
-        ]),
-    ).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-top-width": "0px",
-        color: "rgb(0, 0, 0)",
-        "font-size": "16px",
-        "font-weight": "400",
-        "outline-style": "none",
-    });
     expect((await input.visibleMetrics()).pixelCount).toBeGreaterThan(0);
-    // The search glyph sits in a 20px lane, the field's words 12px after it.
-    const lane = view.$('[data-testid="cp"] [data-happy-desktop-ui="command-palette-icon"]');
-    expect(lane.bounds()).toEqual({ x: 21, y: 19, width: 20, height: 20 });
-    expect(
-        view
-            .$(
-                '[data-testid="cp"] [data-happy-desktop-ui="command-palette-icon"] [data-happy-desktop-ui="icon"]',
-            )
-            .bounds().width,
-    ).toBe(18);
-    expect(input.bounds().x).toBe(53);
     // Nothing in the field but the field: Escape and the footer close it.
-    expect(header.element.querySelector("button")).toBeNull();
+    expect(field.querySelector("button")).toBeNull();
+    expect(field.contains(input.element)).toBe(true);
 
-    const body = view.$('[data-testid="cp"] [data-happy-desktop-ui="command-palette-body"]');
-    expect(body.bounds()).toEqual({ x: 1, y: 58, width: 638, height: 365 });
-    expect(
-        view
-            .$(
-                '[data-testid="cp"] [data-happy-desktop-ui="command-palette-body"] [data-scrollbar-viewport]',
-            )
-            .computedStyles(["max-height"]),
-    ).toEqual({ "max-height": "365px" });
-    /* The host frames the body; the viewport inside it is the scrollport. */
-    const bodyViewport = view.$(
-        '[data-testid="cp"] [data-happy-desktop-ui="command-palette-body"] [data-scrollbar-viewport]',
+    // Field, then the results, then the footer, top to bottom.
+    expect(list.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        field.getBoundingClientRect().bottom,
     );
-    expect(
-        bodyViewport.computedStyles([
-            "margin-top",
-            "overflow-x",
-            "overflow-y",
-            "padding-left",
-            "padding-top",
-            "scrollbar-gutter",
-        ]),
-    ).toEqual({
-        "margin-top": "0px",
-        "overflow-x": "hidden",
-        "overflow-y": "auto",
-        "padding-left": "0px",
-        "padding-top": "0px",
-        /* The native bar's lane is reserved before the list is long enough to
-           scroll, so the rows keep one width either way. */
-        "scrollbar-gutter": "stable",
-    });
-    const bodyContent = view.$(
-        '[data-testid="cp"] [data-happy-desktop-ui="command-palette-body-content"]',
+    expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        list.getBoundingClientRect().bottom,
     );
-    expect(bodyContent.computedStyles(["padding-top", "padding-left"])).toEqual({
-        "padding-top": "8px",
-        "padding-left": "8px",
-    });
-    // The footer keeps the rows out of the card's corners, so the last row is
-    // rounded like every other.
-    const lastRow = view.$('[data-testid="cp"] [data-item-id="file-5"]');
-    expect(
-        lastRow.computedStyles([
-            "border-bottom-left-radius",
-            "border-bottom-right-radius",
-            "border-top-left-radius",
-        ]),
-    ).toEqual({
-        "border-bottom-left-radius": "6px",
-        "border-bottom-right-radius": "6px",
-        "border-top-left-radius": "6px",
-    });
+    // The long list scrolls inside its own scrollport.
+    expect(getComputedStyle(list).overflowY).toBe("auto");
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
 
-    const footer = view.$('[data-testid="cp"] [data-happy-desktop-ui="command-palette-footer"]');
-    // Its hairline, then the 36px band of keys.
-    expect(footer.bounds()).toEqual({ x: 1, y: 423, width: 638, height: 37 });
-    expect(footer.element.getAttribute("aria-hidden")).toBe("true");
-    expect(
-        footer.computedStyles([
-            "align-items",
-            "border-top-color",
-            "border-top-width",
-            "color",
-            "column-gap",
-            "font-size",
-            "padding-left",
-        ]),
-    ).toEqual({
-        "align-items": "center",
-        "border-top-color": "rgb(234, 234, 234)",
-        "border-top-width": "1px",
-        color: "rgb(73, 69, 79)",
-        "column-gap": "16px",
-        "font-size": "12px",
-        "padding-left": "20px",
-    });
-    const hints = all(view, '[data-testid="cp"] [data-happy-desktop-ui="command-palette-hint"]');
-    const label = (hint: RenderedElement) =>
-        hint.element.querySelector(".happy-command-palette__hint-label")?.textContent;
-    expect(hints.map(label)).toEqual(["Navigate", "Open", "Close"]);
-    // Every key is an 18px cap, on the footer's centre line, with real ink.
-    for (const key of all(view, '[data-testid="cp"] .happy-command-palette__key')) {
-        expect([key.bounds().width, key.bounds().height]).toEqual([18, 18]);
-        expect(key.bounds().y).toBe(433);
-        expect((await key.visibleMetrics()).pixelCount).toBeGreaterThan(0);
+    // The footer is a picture of the keys, so it is not read out.
+    expect(footer.getAttribute("aria-hidden")).toBe("true");
+    const hints = [...footer.querySelectorAll('[data-happy-desktop-ui="command-palette-hint"]')];
+    expect(hints.map(hintLabel)).toEqual(["Navigate", "Open", "Close"]);
+    // Every key sits on the footer's centre line and paints.
+    const footerBox = footer.getBoundingClientRect();
+    for (const element of footer.querySelectorAll('[data-slot="kbd"]')) {
+        const key = element.getBoundingClientRect();
+        expect(
+            Math.abs(key.top + key.height / 2 - (footerBox.top + footerBox.height / 2)),
+        ).toBeLessThanOrEqual(1);
+        expect(
+            (await new RenderedElement(element, view.container).visibleMetrics()).pixelCount,
+        ).toBeGreaterThan(0);
     }
-    const escape = view.$('[data-testid="cp"] [data-happy-desktop-ui="key-cap"]');
-    expect(escape.bounds().height).toBe(18);
-    expect(escape.bounds().y).toBe(433);
-    // The first hint starts on the 20px column the glyphs above it do.
-    expect(hints[0]!.bounds().x).toBe(21);
 
     await view.screenshot("CommandPalette.test");
 }, 120_000);
@@ -288,75 +144,90 @@ it("fits a short list and nothing found, with the field and the footer where the
     const view = createRenderer();
     view.render(
         () => (
-            <CommandPalette
-                autoFocus={false}
-                data-testid="short"
-                onClose={() => {}}
-                onQueryChange={() => {}}
-                query="calm"
-            >
-                <SearchResults groups={shortGroups} query="calm" variant="flush" />
-            </CommandPalette>
+            <div>
+                <CommandPalette
+                    autoFocus={false}
+                    data-testid="short"
+                    onClose={() => {}}
+                    onQueryChange={() => {}}
+                    query="calm"
+                >
+                    <SearchResults groups={shortGroups} query="calm" variant="flush" />
+                </CommandPalette>
+            </div>
         ),
         { width: 640, height: 461 },
     );
     view.render(
         () => (
-            <CommandPalette
-                autoFocus={false}
-                data-testid="none"
-                onClose={() => {}}
-                onQueryChange={() => {}}
-                query="cobalt"
-            >
-                <CommandPaletteResults
-                    activeIndex={0}
-                    emptyDescription="Try a different search."
-                    emptyLabel="No results"
-                    sections={[]}
-                />
-            </CommandPalette>
+            <div>
+                <CommandPalette
+                    autoFocus={false}
+                    data-testid="none"
+                    onClose={() => {}}
+                    onQueryChange={() => {}}
+                    query="cobalt"
+                >
+                    <CommandPaletteResults
+                        activeIndex={0}
+                        emptyDescription="Try a different search."
+                        emptyLabel="No results"
+                        sections={[]}
+                    />
+                </CommandPalette>
+            </div>
+        ),
+        { width: 640, height: 461 },
+    );
+    view.render(
+        () => (
+            <div>
+                <CommandPalette
+                    autoFocus={false}
+                    data-testid="long"
+                    onClose={() => {}}
+                    onQueryChange={() => {}}
+                    query="calm"
+                >
+                    <SearchResults groups={overflowGroups} query="calm" variant="flush" />
+                </CommandPalette>
+            </div>
         ),
         { width: 640, height: 461 },
     );
     await view.ready();
 
+    /* Hosted the way the stock CommandDialog hosts it, the card follows its
+       rows: the list caps a long one. */
+    const long = paletteParts(view, "long");
     for (const id of ["short", "none"]) {
-        const card = view.$(`[data-testid="${id}"]`).bounds();
-        const header = view.$(
-            `[data-testid="${id}"] [data-happy-desktop-ui="command-palette-header"]`,
+        const { card, field, list, footer } = paletteParts(view, id);
+        // No blank band under the rows: the results are exactly their content,
+        // and the card follows them, shorter than a long list's.
+        expect(list.scrollHeight).toBe(list.clientHeight);
+        expect(card.bounds().height).toBeLessThan(long.card.bounds().height);
+        // The field and the footer are where, and as tall as, they always are.
+        expect(field.getBoundingClientRect().top - card.element.getBoundingClientRect().top).toBe(
+            long.field.getBoundingClientRect().top - long.card.element.getBoundingClientRect().top,
         );
-        const body = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="command-palette-body"]`);
-        const content = view.$(
-            `[data-testid="${id}"] [data-happy-desktop-ui="command-palette-body-content"]`,
+        expect(field.getBoundingClientRect().height).toBe(
+            long.field.getBoundingClientRect().height,
         );
-        const footer = view.$(
-            `[data-testid="${id}"] [data-happy-desktop-ui="command-palette-footer"]`,
+        expect(footer.getBoundingClientRect().height).toBe(
+            long.footer.getBoundingClientRect().height,
         );
-        // No blank band under the rows: the body is exactly its content, and
-        // the card ends at the footer.
-        expect(header.bounds()).toEqual({ x: 1, y: 1, width: 638, height: 57 });
-        expect(body.bounds().height).toBe(content.bounds().height);
-        expect(footer.bounds().y).toBe(body.bounds().y + body.bounds().height);
-        expect(footer.bounds().height).toBe(37);
-        expect(card.height).toBe(1 + 57 + body.bounds().height + 37 + 1);
-        expect(card.height).toBeLessThan(461);
+        expect(
+            card.element.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom,
+        ).toBe(
+            long.card.element.getBoundingClientRect().bottom -
+                long.footer.getBoundingClientRect().bottom,
+        );
     }
-    // Nothing found is one row's height between the body's 8px insets.
+    // Nothing found says so, and what to try instead.
     const empty = view.$(
         '[data-testid="none"] [data-happy-desktop-ui="command-palette-results-empty"]',
     );
-    expect(empty.element.getAttribute("role")).toBe("status");
-    expect(
-        [...empty.element.querySelectorAll(".happy-command-palette-results__body > span")].map(
-            (span) => span.textContent,
-        ),
-    ).toEqual(["No results", "Try a different search."]);
-    expect(empty.bounds().height).toBe(40);
-    expect(view.$('[data-testid="none"]').bounds().height).toBe(1 + 57 + 56 + 37 + 1);
-    expect(empty.computedStyles(["background-color"])).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-    });
+    expect(empty.element.textContent).toBe("No resultsTry a different search.");
 
     await view.screenshot("CommandPalette.fit.test");
 }, 120_000);
@@ -373,19 +244,19 @@ it("names only the keys its owner reads: Escape alone for a palette without a li
     );
     await view.ready();
     expect(
-        all(view, '[data-happy-desktop-ui="command-palette-hint"]').map(
-            (hint) => hint.element.querySelector(".happy-command-palette__hint-label")?.textContent,
+        [...view.container.querySelectorAll('[data-happy-desktop-ui="command-palette-hint"]')].map(
+            hintLabel,
         ),
     ).toEqual(["Close"]);
 });
 
-it("shrinks in a short host and keeps overflowing focused rows visible at both extremes", async () => {
+it("shrinks in a short host and keeps the highlighted row visible at both extremes", async () => {
     const view = createRenderer();
     view.render(
         () => (
             <div
                 data-testid="short-host"
-                style={{ display: "flex", height: "408px", width: "640px" }}
+                style={{ display: "flex", height: "240px", width: "640px" }}
             >
                 <CommandPalette
                     autoFocus={false}
@@ -398,99 +269,94 @@ it("shrinks in a short host and keeps overflowing focused rows visible at both e
                 </CommandPalette>
             </div>
         ),
-        { width: 640, height: 408 },
+        { width: 640, height: 240 },
     );
-    view.render(
-        () => (
-            <CommandPalette
-                autoFocus={false}
-                data-testid="overflow"
-                onClose={() => {}}
-                onQueryChange={() => {}}
-                query="calm"
-            >
-                <SearchResults groups={overflowGroups} query="calm" variant="flush" />
-            </CommandPalette>
-        ),
-        { width: 640, height: 461 },
-    );
-    (
-        view.$(
-            '[data-testid="constrained"] [data-happy-desktop-ui="command-palette-body"] [data-scrollbar-viewport]',
-        ).element as HTMLElement
-    ).scrollTop = 4;
+    /* The palette's owner names the highlighted row (it reads the arrow keys
+       from the field), and the results bring that row into view. */
+    const longSections: CommandPaletteResultsSection[] = overflowGroups.map((group) => ({
+        id: group.type,
+        caption: group.type,
+        rows: group.results.map((result) => ({
+            kind: "command" as const,
+            id: result.id,
+            icon: "chat" as const,
+            meta: result.meta,
+            // The fixture's titles are plain strings.
+            title: typeof result.title === "string" ? result.title : result.id,
+        })),
+    }));
+    const longRows = longSections.flatMap((section) => section.rows);
+    let highlight: (id: string) => void = () => {};
+    function HighlightFixture() {
+        const [activeId, setActiveId] = useState("channel-1");
+        highlight = setActiveId;
+        return (
+            <div>
+                <CommandPalette
+                    activeId={activeId}
+                    autoFocus={false}
+                    data-testid="overflow"
+                    onClose={() => {}}
+                    onQueryChange={() => {}}
+                    onSelectionMove={() => {}}
+                    query="calm"
+                >
+                    <CommandPaletteResults
+                        activeIndex={longRows.findIndex((row) => row.id === activeId)}
+                        sections={longSections}
+                    />
+                </CommandPalette>
+            </div>
+        );
+    }
+    view.render(HighlightFixture, { width: 640, height: 461 });
     await view.ready();
 
-    const constrained = view.$('[data-testid="constrained"]');
-    expect(constrained.bounds()).toEqual({ x: 0, y: 0, width: 640, height: 408 });
-    // The field and the footer keep their heights; the body gives way.
-    expect(
-        view
-            .$('[data-testid="constrained"] [data-happy-desktop-ui="command-palette-header"]')
-            .bounds().height,
-    ).toBe(57);
-    expect(
-        view
-            .$('[data-testid="constrained"] [data-happy-desktop-ui="command-palette-footer"]')
-            .bounds().height,
-    ).toBe(37);
-    expect(
-        view
-            .$('[data-testid="constrained"] [data-happy-desktop-ui="command-palette-body"]')
-            .bounds().height,
-    ).toBe(312);
-
-    const body = view.$('[data-testid="overflow"] [data-happy-desktop-ui="command-palette-body"]');
-    const bodyElement = view.$(
-        '[data-testid="overflow"] [data-happy-desktop-ui="command-palette-body"] [data-scrollbar-viewport]',
-    ).element as HTMLElement;
-    expect(bodyElement.scrollHeight).toBeGreaterThan(bodyElement.clientHeight);
-    expect(bodyElement.clientHeight).toBe(365);
-
-    bodyElement.scrollTop = 0;
-    await frame();
-    const first = view.$('[data-testid="overflow"] [data-item-id="channel-1"]');
-    (first.element as HTMLButtonElement).focus();
-    expect(document.activeElement).toBe(first.element);
-    expect(first.element.matches(":focus-visible")).toBe(true);
-    expect(first.computedStyles(["outline-offset", "outline-style", "outline-width"])).toEqual({
-        "outline-offset": "-2px",
-        "outline-style": "solid",
-        "outline-width": "2px",
-    });
-    expect(first.bounds().y).toBeGreaterThanOrEqual(body.bounds().y);
-    expect(first.bounds().y + first.bounds().height).toBeLessThanOrEqual(
-        body.bounds().y + body.bounds().height,
+    // In a short host the card keeps to the host; the field and the footer
+    // keep their heights and the results give way.
+    const constrained = paletteParts(view, "constrained");
+    const overflow = paletteParts(view, "overflow");
+    expect(constrained.card.bounds().height).toBeLessThanOrEqual(240);
+    expect(constrained.field.getBoundingClientRect().height).toBe(
+        overflow.field.getBoundingClientRect().height,
+    );
+    expect(constrained.footer.getBoundingClientRect().height).toBe(
+        overflow.footer.getBoundingClientRect().height,
+    );
+    expect(constrained.list.clientHeight).toBeLessThan(overflow.list.clientHeight);
+    expect(constrained.footer.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        constrained.card.element.getBoundingClientRect().bottom,
     );
 
-    const last = view.$('[data-testid="overflow"] [data-item-id="file-5"]');
-    const lastTopBeforeScroll = last.bounds().y;
-    bodyElement.scrollTop = bodyElement.scrollHeight;
-    await userEvent.wheel(bodyElement, { delta: { y: bodyElement.scrollHeight } });
-    for (let attempt = 0; attempt < 12 && last.bounds().y === lastTopBeforeScroll; attempt += 1)
-        await frame();
-    (last.element as HTMLButtonElement).focus({ preventScroll: true });
-    expect(document.activeElement).toBe(last.element);
-    expect(last.element.matches(":focus-visible")).toBe(true);
-    expect(last.bounds().y).toBeLessThan(lastTopBeforeScroll);
-    expect(last.bounds().y).toBeGreaterThanOrEqual(body.bounds().y);
-    expect(last.bounds().y + last.bounds().height).toBeLessThanOrEqual(
-        body.bounds().y + body.bounds().height,
-    );
-    expect(body.bounds().y + body.bounds().height - (last.bounds().y + last.bounds().height)).toBe(
-        8,
-    );
-    expect(
-        last.computedStyles(["border-bottom-left-radius", "border-bottom-right-radius"]),
-    ).toEqual({
-        "border-bottom-left-radius": "6px",
-        "border-bottom-right-radius": "6px",
-    });
+    // The highlight is drawn on the row the owner names, and that row is
+    // brought into the scrollport wherever it is.
+    const list = overflow.list;
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+    const visible = (id: string) => {
+        const row = view
+            .$(`[data-testid="overflow"] [data-row-id="${id}"]`)
+            .element.getBoundingClientRect();
+        const port = list.getBoundingClientRect();
+        return row.top >= port.top - 0.5 && row.bottom <= port.bottom + 0.5;
+    };
+    const selected = (id: string) =>
+        view
+            .$(`[data-testid="overflow"] [data-row-id="${id}"]`)
+            .element.getAttribute("aria-selected");
+    expect(selected("channel-1")).toBe("true");
+    expect(visible("channel-1")).toBe(true);
+    flushSync(() => highlight("file-5"));
+    await expect.poll(() => selected("file-5")).toBe("true");
+    await expect.poll(() => visible("file-5")).toBe(true);
+    expect(list.scrollTop).toBeGreaterThan(0);
+    flushSync(() => highlight("channel-1"));
+    await expect.poll(() => visible("channel-1")).toBe(true);
+    expect(visible("file-5")).toBe(false);
 
     await view.screenshot("CommandPalette.overflow.test");
 }, 120_000);
 
-it("preserves the exact card, header, and input nodes across result-content swaps", async () => {
+it("preserves the exact card, field, and input nodes across result-content swaps", async () => {
     const view = createRenderer();
     function SwappingFixture() {
         const [overflowing, toggle] = useReducer((value) => !value, false);
@@ -499,52 +365,48 @@ it("preserves the exact card, header, and input nodes across result-content swap
                 <button data-testid="swap" onClick={toggle} type="button">
                     Swap results
                 </button>
-                <CommandPalette
-                    autoFocus={false}
-                    data-testid="identity"
-                    onClose={() => {}}
-                    onQueryChange={() => {}}
-                    query="calm"
-                >
-                    <SearchResults
-                        groups={overflowing ? overflowGroups : shortGroups}
+                <div>
+                    <CommandPalette
+                        autoFocus={false}
+                        data-testid="identity"
+                        onClose={() => {}}
+                        onQueryChange={() => {}}
                         query="calm"
-                        variant="flush"
-                    />
-                </CommandPalette>
+                    >
+                        <SearchResults
+                            groups={overflowing ? overflowGroups : shortGroups}
+                            query="calm"
+                            variant="flush"
+                        />
+                    </CommandPalette>
+                </div>
             </>
         );
     }
     view.render(SwappingFixture, { width: 680, height: 540, padding: 20 });
     await view.ready();
 
-    const card = view.$('[data-testid="identity"]').element;
-    const header = view.$(
-        '[data-testid="identity"] [data-happy-desktop-ui="command-palette-header"]',
-    ).element;
+    const before = paletteParts(view, "identity");
+    const card = before.card.element;
+    const field = before.field;
     const input = view.$('[data-testid="identity"] [data-happy-desktop-ui="command-palette-input"]')
         .element as HTMLInputElement;
     input.focus();
     input.setSelectionRange(1, 4);
-    const headerBefore = view
-        .$('[data-testid="identity"] [data-happy-desktop-ui="command-palette-header"]')
-        .bounds();
-    const shortHeight = view.$('[data-testid="identity"]').bounds().height;
+    const fieldBefore = field.getBoundingClientRect().toJSON();
+    const shortHeight = before.card.bounds().height;
+    // The swap is pressed without taking focus from the field, as a result
+    // arriving does.
     (view.$('[data-testid="swap"]').element as HTMLButtonElement).click();
+    input.focus();
     await frame();
-    // The longer list grows the card downward to its cap; the field stays put.
-    expect(
-        view
-            .$('[data-testid="identity"] [data-happy-desktop-ui="command-palette-header"]')
-            .bounds(),
-    ).toEqual(headerBefore);
-    expect(shortHeight).toBeLessThan(461);
-    expect(view.$('[data-testid="identity"]').bounds().height).toBe(461);
+    // The longer list grows the card downward; the field stays put.
+    const after = paletteParts(view, "identity");
+    expect(after.field.getBoundingClientRect().toJSON()).toEqual(fieldBefore);
+    expect(after.card.bounds().height).toBeGreaterThan(shortHeight);
 
-    expect(view.$('[data-testid="identity"]').element).toBe(card);
-    expect(
-        view.$('[data-testid="identity"] [data-happy-desktop-ui="command-palette-header"]').element,
-    ).toBe(header);
+    expect(after.card.element).toBe(card);
+    expect(after.field).toBe(field);
     expect(
         view.$('[data-testid="identity"] [data-happy-desktop-ui="command-palette-input"]').element,
     ).toBe(input);
@@ -716,7 +578,7 @@ const mixedSections: CommandPaletteResultsSection[] = [
     },
 ];
 
-it("draws command rows as one compact 40px line — title, then its muted secondary text — beside taller settings rows", async () => {
+it("draws command rows as one compact line — title, then its muted secondary text — beside taller settings rows", async () => {
     const view = createRenderer();
     view.render(
         () => (
@@ -751,60 +613,39 @@ it("draws command rows as one compact 40px line — title, then its muted second
         view.$(`[data-happy-desktop-ui="command-palette-results-row"][data-row-id="${id}"]`);
     const part = (id: string, name: string) =>
         view.$(`[data-row-id="${id}"] [data-happy-desktop-ui="command-palette-results-${name}"]`);
-    // Command rows are one line; the settings row keeps its label over its
-    // description, at least the compact 56px, and wraps rather than clips.
-    expect([row("task"), row("sidebar"), row("long")].map((r) => r.bounds().height)).toEqual([
-        40, 40, 40,
-    ]);
-    expect(row("task").computedStyles(["column-gap", "padding-left", "padding-right"])).toEqual({
-        "column-gap": "12px",
-        "padding-left": "12px",
-        "padding-right": "12px",
-    });
-    expect(row("shimmer").bounds().height).toBeGreaterThanOrEqual(56);
+    // Command rows are one line each, all one height; the settings row keeps
+    // its label over its description and is taller.
+    const heights = [row("task"), row("sidebar"), row("long")].map((r) => r.bounds().height);
+    expect(new Set(heights).size).toBe(1);
+    expect(row("shimmer").bounds().height).toBeGreaterThan(heights[0]!);
 
-    // The secondary text follows the title on its line, muted, 8px after it.
+    // The secondary text follows the title on its line.
     const title = part("task", "title");
     const meta = part("task", "meta");
     expect(Math.abs(meta.bounds().y - title.bounds().y)).toBeLessThan(1);
-    // DOM positions are fractional doubles; subtracting them can leave a
-    // floating-point remainder even when the layout gap is exactly 8px.
-    expect(meta.bounds().x - (title.bounds().x + title.bounds().width)).toBeCloseTo(8, 10);
+    expect(meta.bounds().x).toBeGreaterThan(title.bounds().x + title.bounds().width);
     expect(meta.element.textContent).toBe("Task");
-    expect(title.computedStyles(["font-size", "font-weight"])).toEqual({
-        "font-size": "14px",
-        "font-weight": "500",
-    });
-    expect(meta.computedStyles(["font-size", "font-weight"])).toEqual({
-        "font-size": "13px",
-        "font-weight": "400",
-    });
-    // A caption is a sentence-case label in the UI face, not a mono shout.
-    const caption = view.$('[data-happy-desktop-ui="command-palette-results-caption"]');
-    expect(caption.bounds().height).toBe(28);
-    expect(
-        caption.computedStyles(["font-family", "font-size", "font-weight", "text-transform"]),
-    ).toEqual({
-        "font-family": fontFamily(),
-        "font-size": "12px",
-        "font-weight": "500",
-        "text-transform": "none",
-    });
-    // The highlighted row is filled and lifts its glyph to the text colour.
-    expect(row("task").element.hasAttribute("data-active")).toBe(true);
-    expect(row("task").computedStyle("background-color")).toBe("rgb(234, 234, 234)");
-    expect(part("task", "leading").computedStyle("color")).toBe("rgb(0, 0, 0)");
-    expect(part("sidebar", "leading").computedStyle("color")).toBe("rgb(73, 69, 79)");
-    expect(meta.computedStyles(["color"])).toEqual(
+    // Muted, as the settings row's description is.
+    expect(meta.computedStyle("color")).toBe(
         view
             .$('[data-row-id="shimmer"] [data-happy-desktop-ui="form-row-description"]')
-            .computedStyles(["color"]),
+            .computedStyle("color"),
     );
+    expect(meta.computedStyle("color")).not.toBe(title.computedStyle("color"));
+    // Captions head their sections.
+    expect(
+        [...view.container.querySelectorAll("[cmdk-group-heading]")].map((h) => h.textContent),
+    ).toEqual(["Recent", "Actions", "Settings", "Long"]);
+    // The highlighted row is the one the owner named.
+    expect(row("task").element.hasAttribute("data-active")).toBe(true);
+    expect(row("sidebar").element.hasAttribute("data-active")).toBe(false);
 
-    // A long row truncates on its one line and keeps its cap inside the row.
-    const longRow = row("long").bounds();
+    // A long row truncates on its one line and keeps its shortcut inside the row.
+    const longRow = row("long").element.getBoundingClientRect();
     const longTitle = part("long", "title");
-    const cap = view.$('[data-row-id="long"] [data-happy-desktop-ui="key-cap"]').bounds();
+    const cap = view
+        .$('[data-row-id="long"] [data-slot="command-shortcut"]')
+        .element.getBoundingClientRect();
     expect((longTitle.element as HTMLElement).scrollWidth).toBeGreaterThan(
         (longTitle.element as HTMLElement).clientWidth,
     );
@@ -812,24 +653,16 @@ it("draws command rows as one compact 40px line — title, then its muted second
         "text-overflow": "ellipsis",
         "white-space": "nowrap",
     });
-    expect(longTitle.bounds().x + longTitle.bounds().width).toBeLessThanOrEqual(cap.x);
-    expect(cap.x + cap.width).toBeLessThanOrEqual(longRow.x + longRow.width);
+    expect(longTitle.element.getBoundingClientRect().right).toBeLessThanOrEqual(cap.left);
+    expect(cap.right).toBeLessThanOrEqual(longRow.right);
 
-    // The command row's words and the settings row's label start on one column.
-    const label = view.$('[data-row-id="shimmer"] [data-happy-desktop-ui="form-row-label"]');
-    expect(title.bounds().x).toBe(label.bounds().x);
-    expect(
-        view
-            .$('[data-row-id="shimmer"] [data-happy-desktop-ui="form-row"]')
-            .computedStyles(["border-bottom-width"]),
-    ).toEqual({ "border-bottom-width": "0px" });
     // The action wears the chord that does the same outside the palette.
     expect(row("sidebar").element.getAttribute("aria-keyshortcuts")).toBe(
         commandShortcut("b").aria,
     );
 });
 
-it("wears the sidebar's marks: a 20px rounded tile, the tasks glyph in a task's", async () => {
+it("wears the sidebar's marks: an agent's tile, the tasks glyph in a task's", async () => {
     const view = createRenderer();
     view.render(
         () => (
@@ -876,15 +709,17 @@ it("wears the sidebar's marks: a 20px rounded tile, the tasks glyph in a task's"
         view
             .$(`[data-row-id="${id}"] [data-happy-desktop-ui="command-palette-results-title"]`)
             .bounds().x;
+    const chatRow = view.$(
+        '[data-happy-desktop-ui="command-palette-results-row"][data-row-id="chat"]',
+    );
     for (const id of ["bot", "release"]) {
         const row = view.$(
             `[data-happy-desktop-ui="command-palette-results-row"][data-row-id="${id}"]`,
         );
         const avatar = view.$(`[data-row-id="${id}"] [data-happy-desktop-ui="avatar"]`);
-        expect(row.bounds().height).toBe(40);
-        // The sidebar's agent tile, at the sidebar's size.
+        // A face keeps the row the height a glyph's row is.
+        expect(row.bounds().height).toBe(chatRow.bounds().height);
         expect(avatar.element.getAttribute("data-type")).toBe("agent");
-        expect([avatar.bounds().width, avatar.bounds().height]).toEqual([20, 20]);
         // A mark keeps the words on the same column as a plain glyph does.
         expect(titleX(id)).toBe(titleX("chat"));
     }

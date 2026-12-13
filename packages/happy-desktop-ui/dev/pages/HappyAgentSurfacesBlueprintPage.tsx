@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type CSSProperties } from "react";
 import {
     UserError,
     happyAgentTodoHeading,
@@ -44,6 +44,7 @@ import {
 } from "../../src/pages/surfaces/surfacePresentation";
 import type { HappyAgentSurfaceCreateKind } from "../../src/pages/surfaces/HappyAgentSurfaceCreateDialog";
 import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogTrigger } from "../specimenDialog";
 import { documentDocFromMarkdown, useDocumentAlone, useDocumentPair } from "./documentFixtures";
 import { happyAgentMenus } from "./happyAgentChatFixtures";
 import {
@@ -1029,26 +1030,6 @@ const HEADERS: readonly {
     },
 ];
 
-/** Gives each fixed overlay a desktop-sized, clipping-safe specimen window. */
-function frame(children: ReactNode) {
-    return (
-        <div
-            style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--surface-pressed-overlay)",
-                borderRadius: "8px",
-                height: "560px",
-                overflow: "hidden",
-                position: "relative",
-                transform: "translateZ(0)",
-                width: "760px",
-            }}
-        >
-            {children}
-        </div>
-    );
-}
-
 export function HappyAgentSurfacesBlueprintPage() {
     return (
         <ComponentPage
@@ -1175,7 +1156,7 @@ export function HappyAgentSurfacesBlueprintPage() {
                         <div
                             key={entry.key}
                             style={{
-                                border: "1px solid var(--surface-pressed-overlay)",
+                                border: "1px solid var(--border)",
                                 display: "flex",
                                 width: `${String(entry.width)}px`,
                             }}
@@ -1220,9 +1201,15 @@ export function HappyAgentSurfacesBlueprintPage() {
                 number="07"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentSurfaceCreateDialog kind="todo" onClose={noop} onSubmit={noop} />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentSurfaceCreateDialog
+                            kind="todo"
+                            onClose={close}
+                            onSubmit={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -1231,13 +1218,15 @@ export function HappyAgentSurfacesBlueprintPage() {
                 number="07c"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentSurfaceCreateDialog
-                        kind="document"
-                        onClose={noop}
-                        onSubmit={noop}
-                    />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentSurfaceCreateDialog
+                            kind="document"
+                            onClose={close}
+                            onSubmit={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <FullScreenSpecimen
@@ -1617,9 +1606,15 @@ export function HappyAgentSurfacesBlueprintPage() {
                 number="07d"
                 stage="app"
             >
-                {frame(
-                    <HappyAgentSurfaceCreateDialog kind="chat" onClose={noop} onSubmit={noop} />,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <HappyAgentSurfaceCreateDialog
+                            kind="chat"
+                            onClose={close}
+                            onSubmit={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen

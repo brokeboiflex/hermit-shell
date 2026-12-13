@@ -57,8 +57,18 @@ function text(element: Element): string {
 
 function buttons(root: Element): HTMLButtonElement[] {
     return [
-        ...root.querySelectorAll<HTMLButtonElement>(".happy-agent-profile__photo-actions button"),
+        ...root.querySelectorAll<HTMLButtonElement>(
+            '[data-testid="happy-agent-profile-photo-remove"], [data-testid="happy-agent-profile-photo-choose"]',
+        ),
     ];
+}
+
+/* The stock Avatar shows its picture once the bytes have loaded. */
+async function avatarImage(view: ReturnType<typeof createRenderer>) {
+    await expect
+        .poll(() => document.querySelector('[data-testid="happy-agent-profile-avatar"] img'))
+        .not.toBeNull();
+    return view.$('[data-testid="happy-agent-profile-avatar"] img');
 }
 
 it("offers an upload with no photo, and shows the initials", async () => {
@@ -92,11 +102,10 @@ it("shows the photo inside the avatar, with removal beside the picker", async ()
 
     const root = view.$('[data-testid="photo"]').element;
     const avatar = view.$('[data-testid="happy-agent-profile-avatar"]');
-    const image = view.$('[data-testid="happy-agent-profile-avatar"] img');
+    const image = await avatarImage(view);
     expect((image.element as HTMLImageElement).src).toBe(url);
-    expect(avatar.bounds()).toMatchObject({ width: 44, height: 44 });
-    expect(image.bounds()).toMatchObject({ width: 44, height: 44 });
-    expect(image.computedStyle("border-radius")).toBe(avatar.computedStyle("border-radius"));
+    // The picture fills the avatar's circle.
+    expect(image.bounds()).toEqual(avatar.bounds());
     const ink = await image.visibleMetrics();
     expect(ink.pixelCount).toBeGreaterThan(0);
 
@@ -108,8 +117,7 @@ it("shows the photo inside the avatar, with removal beside the picker", async ()
     const replaceBox = replace!.getBoundingClientRect();
     // Firefox lays out in sixtieths of a pixel, so the edges are compared within 0.05px.
     expect(Math.abs(replaceBox.left - removeBox.right - 8)).toBeLessThan(0.05);
-    const control = root
-        .querySelector(".happy-agent-profile__photo-actions")!
+    const control = replace!
         .closest('[data-happy-desktop-ui="form-row-control"]')!
         .getBoundingClientRect();
     expect(Math.abs(replaceBox.right - control.right)).toBeLessThan(0.05);
@@ -124,7 +132,7 @@ it("shows the ThumbHash while the photo's bytes are still being read", async () 
     });
     await view.ready();
 
-    const image = view.$('[data-testid="happy-agent-profile-avatar"] img');
+    const image = await avatarImage(view);
     expect((image.element as HTMLImageElement).src).toMatch(/^data:image\/png;base64,/u);
     expect((await image.visibleMetrics()).pixelCount).toBeGreaterThan(0);
     expect(text(view.$('[data-testid="loading"]').element)).toContain("Replace photo");

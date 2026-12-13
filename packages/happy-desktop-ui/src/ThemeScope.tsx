@@ -1,21 +1,65 @@
-import { createContext, type CSSProperties, type ReactNode } from "react";
-import type { ChatWallpaper, CustomTheme, ThemeColorRole, ThemeMode } from "happy-desktop-state";
+import {
+    createContext,
+    use,
+    useSyncExternalStore,
+    type CSSProperties,
+    type ReactNode,
+    type Ref,
+} from "react";
+import type { ChatWallpaper } from "happy-desktop-state";
+import type { ThemeMode } from "./themes";
 import { chatWallpaperUrls } from "./assets";
 import { AvatarsAnimatedContext } from "./AvatarPlaceholder";
+import { TooltipProvider } from "./components/ui/tooltip";
+import { cn } from "./lib/utils";
 
 export type { ThemeMode };
 export type ScrollbarVisibility = "always" | "automatic";
 
-/** Resolved scheme for paired artwork; system remains a native media query. */
-export const ThemeAppearanceContext = createContext<"dark" | "light" | "system" | undefined>(
-    undefined,
-);
+/**
+ * The mode a specimen's ThemeScope pins, for artwork that reads it; undefined
+ * where the subtree follows the window's ThemeProvider.
+ */
+export const ThemeAppearanceContext = createContext<ThemeMode | undefined>(undefined);
+
+/** The scheme the nearest ThemeScope is drawn in, for artwork drawn in a light and a dark file. */
+export const ThemeSchemeContext = createContext<"dark" | "light">("light");
+
+/** The scheme the nearest ThemeScope is drawn in: diff and code themes, paired artwork. */
+export function useThemeScheme(): "dark" | "light" {
+    return use(ThemeSchemeContext);
+}
+
+/** Whether a ThemeScope already encloses this one: only the outermost provides the tooltip root. */
+const ThemeScopeNestedContext = createContext(false);
+
+const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
+const systemDarkGet = () => window.matchMedia(SYSTEM_DARK_QUERY).matches;
+const systemDarkServerGet = () => false;
+const systemDarkSubscribe = (listener: () => void) => {
+    const query = window.matchMedia(SYSTEM_DARK_QUERY);
+    query.addEventListener("change", listener);
+    return () => query.removeEventListener("change", listener);
+};
+const systemDarkSubscribeNever = () => () => {};
 
 export type ThemeScopeProps = {
     children: ReactNode;
-    mode: ThemeMode;
-    /** The hand-made theme `custom` renders; an untouched midnight when absent. */
-    customTheme?: CustomTheme;
+    /**
+     * Pins this subtree to light or dark (or to the system's, read here) whatever
+     * the window's mode, with the class on this scope's own element: a
+     * Blueprint specimen sets it to stand beside its other scheme. Unset, the
+     * subtree follows the window, whose `ThemeProvider` (shadcn-theme-provider)
+     * puts the class on `<html>`.
+     */
+    mode?: ThemeMode;
+    /**
+     * The scheme the window's `ThemeProvider` resolved (`useTheme().resolvedMode`),
+     * which the app root passes on for what is drawn in a light and a dark
+     * variant in script (avatars' brand mark, diff and code themes). Ignored
+     * where `mode` pins the subtree.
+     */
+    scheme?: "dark" | "light";
     scrollbarVisibility?: ScrollbarVisibility;
     /** Animated avatars: placeholders move as their shaders instead of showing their stills. */
     avatarsAnimated?: boolean;
@@ -23,39 +67,67 @@ export type ThemeScopeProps = {
     chatWallpaper?: ChatWallpaper;
     /** The person's own picture, as an image URL, which `custom` shows. */
     chatWallpaperImage?: string;
+    ref?: Ref<HTMLDivElement>;
 };
 
 /**
- * Applies one user-selected appearance to a stable product subtree while
- * retaining the system palette when no explicit override is selected. The
- * custom theme is its base palette's class with the replaced roles declared on
- * the same element, so every descendant inherits them as it would the base.
- * A chat wallpaper is declared the same way, as the image every conversation
- * in the subtree paints (`styles/chat-wallpaper.css`); `custom` without a
- * picture paints none.
+ * The per-window and per-specimen settings that are not the theme: the chat
+ * wallpaper every conversation in the subtree paints, the scrollbar behaviour,
+ * and whether avatars move.
+ *
+ * Light, dark and system, and the colour palette, belong to the
+ * `ThemeProvider` around the app, which puts `.dark` on the document root
+ * where everything, Base UI's portals in `document.body` included, inherits
+ * it. A scope adds a class of its own only when `mode` pins it, so a Blueprint
+ * specimen can be dark inside a light page.
+ *
+ * The outermost scope is also the app root shadcn asks to wrap in
+ * `TooltipProvider`: its Tooltip expects one above it.
  */
-export function ThemeScope(props: ThemeScopeProps) {
-    const palette = props.mode === "custom" ? (props.customTheme?.base ?? "midnight") : props.mode;
-    const colors = props.mode === "custom" ? props.customTheme?.colors : undefined;
+export function ThemeScope({ ref, ...props }: ThemeScopeProps) {
     const wallpaper = chatWallpaperPainted(props.chatWallpaper, props.chatWallpaperImage);
+    const nested = use(ThemeScopeNestedContext);
+    const inherited = use(ThemeSchemeContext);
+    const systemDark = useSyncExternalStore(
+        props.mode === "system" ? systemDarkSubscribe : systemDarkSubscribeNever,
+        systemDarkGet,
+        systemDarkServerGet,
+    );
+    const pinnedScheme = props.mode === "system" ? (systemDark ? "dark" : "light") : props.mode;
+    const scheme = pinnedScheme ?? props.scheme ?? inherited;
+    const pinned = use(ThemeAppearanceContext);
     return (
-        <ThemeAppearanceContext value={palette === "midnight" ? "dark" : palette}>
-            <AvatarsAnimatedContext value={props.avatarsAnimated ?? false}>
-                <div
-                    className={
-                        palette === "system"
-                            ? "happy-theme-scope"
-                            : `happy-theme-scope happy-theme-${palette}`
-                    }
-                    data-happy-desktop-ui="theme-scope"
-                    data-chat-wallpaper={wallpaper?.wallpaper}
-                    data-scrollbar-visibility={props.scrollbarVisibility ?? "automatic"}
-                    style={scopeStyle(colors, wallpaper)}
-                >
-                    {props.children}
-                </div>
-            </AvatarsAnimatedContext>
-        </ThemeAppearanceContext>
+        <ThemeScopeNestedContext value>
+            <ThemeAppearanceContext value={props.mode ?? pinned}>
+                <ThemeSchemeContext value={scheme}>
+                    <AvatarsAnimatedContext value={props.avatarsAnimated ?? false}>
+                        <div
+                            className={cn(
+                                "happy-theme-scope",
+                                pinnedScheme,
+                                wallpaper &&
+                                    (wallpaper.wallpaper === "custom"
+                                        ? "[&_.happy-conversation]:[background:linear-gradient(var(--happy-chat-wallpaper-veil),var(--happy-chat-wallpaper-veil)),var(--happy-chat-wallpaper-image)_center/cover_no-repeat,var(--background)]"
+                                        : "[&_.happy-conversation]:[background:var(--happy-chat-wallpaper-image)_0_0/480px_480px_repeat,var(--background)]"),
+                                wallpaper &&
+                                    "[&_.happy-conversation_.happy-conversation__dock]:bg-transparent",
+                            )}
+                            data-happy-desktop-ui="theme-scope"
+                            data-chat-wallpaper={wallpaper?.wallpaper}
+                            data-scrollbar-visibility={props.scrollbarVisibility ?? "automatic"}
+                            ref={ref}
+                            style={scopeStyle(wallpaper)}
+                        >
+                            {nested ? (
+                                props.children
+                            ) : (
+                                <TooltipProvider>{props.children}</TooltipProvider>
+                            )}
+                        </div>
+                    </AvatarsAnimatedContext>
+                </ThemeSchemeContext>
+            </ThemeAppearanceContext>
+        </ThemeScopeNestedContext>
     );
 }
 
@@ -69,14 +141,7 @@ function chatWallpaperPainted(
     return { wallpaper, url: chatWallpaperUrls[wallpaper] };
 }
 
-function scopeStyle(
-    colors: CustomTheme["colors"] | undefined,
-    wallpaper: { url: string } | undefined,
-): CSSProperties | undefined {
-    if (!colors && !wallpaper) return undefined;
-    const style: Record<string, string> = {};
-    for (const [role, value] of Object.entries(colors ?? {}) as [ThemeColorRole, string][])
-        style[`--${role}`] = value;
-    if (wallpaper) style["--happy-chat-wallpaper-image"] = `url("${wallpaper.url}")`;
-    return style;
+function scopeStyle(wallpaper: { url: string } | undefined): CSSProperties | undefined {
+    if (!wallpaper) return undefined;
+    return { "--happy-chat-wallpaper-image": `url("${wallpaper.url}")` } as CSSProperties;
 }

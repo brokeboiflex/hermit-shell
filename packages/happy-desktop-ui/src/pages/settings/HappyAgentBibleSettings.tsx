@@ -1,15 +1,25 @@
-import { useState } from "react";
+import { FileIcon } from "lucide-react";
+import { Fragment, useState } from "react";
 import { Banner } from "../../Banner";
 import type { BadgeVariant } from "../../Badge";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
+import { Card, CardContent } from "../../components/ui/card";
+import {
+    Item,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemSeparator,
+    ItemTitle,
+} from "../../components/ui/item";
 import { EmptyState } from "../../EmptyState";
 import { FormRow } from "../../FormRow";
 import { relativeTime } from "../../relativeTime";
-import { Spinner } from "../../Spinner";
 import { TextField } from "../../TextField";
 import { systemMonitorBytes } from "../surfaces/systemMonitorFormat";
-import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
+import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 
 /** Where the Bible stands on this computer. */
@@ -143,10 +153,7 @@ export function HappyAgentBibleSettings(props: HappyAgentBibleSettingsProps) {
             ) : (
                 <HappyAgentSettingsSection rows="cards">
                     {bible.kind === "loading" ? (
-                        <Box className="happy-agent-settings__pending">
-                            <Spinner size={16} />
-                            <span>Reading the Bible…</span>
-                        </Box>
+                        <HappyAgentSettingsPending label="Reading the Bible…" />
                     ) : bible.kind === "unsupported" ? (
                         <EmptyState
                             description="The Hermit Agent on this computer can’t keep a Bible yet. Update it to sync your notes and files between your computers."
@@ -184,11 +191,11 @@ function BibleReady(
                 {bible.remote === undefined ? (
                     <FormRow
                         control={
-                            <Box className="happy-agent-bible-settings__connect">
+                            <div className="flex min-w-0 items-start gap-2">
                                 <TextField
                                     aria-label="Repository URL"
                                     autoComplete="off"
-                                    className="happy-agent-bible-settings__field"
+                                    className="min-w-0 flex-1"
                                     disabled={blocked}
                                     onSubmit={() => {
                                         if (connectable) props.onConnect();
@@ -212,7 +219,7 @@ function BibleReady(
                                 >
                                     Connect
                                 </Button>
-                            </Box>
+                            </div>
                         }
                         description="A git repository this computer can already reach with its own sign-in. An empty one gets a RULES.md that tells agents how to keep it."
                         label="Repository URL"
@@ -237,11 +244,9 @@ function BibleReady(
                     />
                 )}
                 {bible.remote !== undefined && props.remoteError !== undefined ? (
-                    <Box className="happy-agent-settings__notices">
-                        <Banner tone="danger" title="Not disconnected">
-                            {props.remoteError}
-                        </Banner>
-                    </Box>
+                    <Banner tone="danger" title="Not disconnected">
+                        {props.remoteError}
+                    </Banner>
                 ) : null}
                 <FormRow
                     control={null}
@@ -265,7 +270,7 @@ function BibleReady(
             <HappyAgentSettingsSection title="Sync">
                 <FormRow
                     control={
-                        <Box className="happy-agent-bible-settings__state">
+                        <div className="flex items-center gap-3">
                             {assist ? (
                                 <Button
                                     disabled={asking === "pending"}
@@ -295,7 +300,7 @@ function BibleReady(
                                 label={STATE_LABELS[bible.state]}
                                 variant={STATE_VARIANTS[bible.state]}
                             />
-                        </Box>
+                        </div>
                     }
                     description={stateText(bible, props.now)}
                     label="Status"
@@ -307,23 +312,36 @@ function BibleReady(
                     rows="cards"
                     title="Not synced"
                 >
-                    <HappyAgentSettingsGroup>
-                        <ul aria-label="Files not synced" className="happy-agent-bible-skipped">
-                            {bible.skipped.map((file) => (
-                                <li className="happy-agent-bible-skipped__row" key={file.path}>
-                                    <span
-                                        className="happy-agent-bible-skipped__path"
-                                        title={file.path}
-                                    >
-                                        {file.path}
-                                    </span>
-                                    <span className="happy-agent-bible-skipped__size">
-                                        {systemMonitorBytes(file.size)}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    </HappyAgentSettingsGroup>
+                    <Card>
+                        <CardContent>
+                            <ItemGroup aria-label="Files not synced">
+                                {bible.skipped.map((file, index) => (
+                                    <Fragment key={file.path}>
+                                        {index > 0 ? <ItemSeparator /> : null}
+                                        <Item role="listitem" size="sm">
+                                            <ItemMedia variant="icon">
+                                                <FileIcon />
+                                            </ItemMedia>
+                                            <ItemContent className="min-w-0">
+                                                <ItemTitle className="max-w-full" title={file.path}>
+                                                    <span className="truncate font-mono">
+                                                        {file.path}
+                                                    </span>
+                                                </ItemTitle>
+                                            </ItemContent>
+                                            <ItemContent className="flex-none">
+                                                <ItemDescription>
+                                                    <span className="tabular-nums">
+                                                        {systemMonitorBytes(file.size)}
+                                                    </span>
+                                                </ItemDescription>
+                                            </ItemContent>
+                                        </Item>
+                                    </Fragment>
+                                ))}
+                            </ItemGroup>
+                        </CardContent>
+                    </Card>
                 </HappyAgentSettingsSection>
             )}
         </>

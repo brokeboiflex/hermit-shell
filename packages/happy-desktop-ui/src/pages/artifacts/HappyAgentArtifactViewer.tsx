@@ -1,4 +1,18 @@
-import { useContext, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+    ArrowLeftIcon,
+    CheckIcon,
+    CircleAlertIcon,
+    DownloadIcon,
+    ExternalLinkIcon,
+    FileIcon,
+    HistoryIcon,
+    InfoIcon,
+    LinkIcon,
+    Maximize2Icon,
+    PlusIcon,
+    Trash2Icon,
+} from "lucide-react";
+import { useContext, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
     happyAgentArtifactBackground,
     happyAgentArtifactMarkdownDiffOffered,
@@ -14,11 +28,54 @@ import {
     type HappyAgentArtifactVersion,
     type HappyAgentArtifactViewerSnapshot,
 } from "happy-desktop-state";
-import { Badge } from "../../Badge";
-import { Banner } from "../../Banner";
-import { Box } from "../../Box";
-import { Button } from "../../Button";
-import { EmptyState } from "../../EmptyState";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogMedia,
+    AlertDialogTitle,
+} from "../../components/ui/alert-dialog";
+import { AspectRatio } from "../../components/ui/aspect-ratio";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldLabel,
+    FieldLegend,
+    FieldSet,
+    FieldTitle,
+} from "../../components/ui/field";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "../../components/ui/item";
+import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group";
+import { Separator } from "../../components/ui/separator";
+import { Spinner } from "../../components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
+import { Toggle } from "../../components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
+import { Icon, type IconName } from "../../Icon";
+import { cn } from "../../lib/utils";
 import { GenUiArtifact } from "../../genUi/GenUiArtifact";
 import { HtmlPreviewFrame } from "../../HtmlPreviewFrame";
 import type { HtmlPreviewRenderer } from "../../htmlPreview";
@@ -27,14 +84,9 @@ import { LinkCopyContext } from "../../LinkContextMenu";
 import { MarkdownDiff } from "../../MarkdownDiff";
 import { markdownDiffCompute } from "../../markdownDiffModel";
 import { MarkdownDocument, type MarkdownDocumentReferences } from "../../MarkdownDocument";
-import { Modal } from "../../Modal";
-import { ModalOverlay } from "../../ModalOverlay";
 import { ScrollArea } from "../../Scrollbar";
-import { SegmentedControl } from "../../SegmentedControl";
 import { VideoViewer } from "../../VideoViewer";
-import { Ionicon } from "../../vectorIcons/VectorIcon";
 import {
-    ArtifactTypeGlyph,
     artifactFileName,
     artifactMadeBy,
     artifactSizeText,
@@ -196,18 +248,20 @@ export function HappyAgentArtifactViewer(props: HappyAgentArtifactViewerProps) {
     const back = props.onBack ? (
         <Button
             aria-label="Back"
-            iconOnly
             onClick={props.onBack}
-            size="small"
+            size="icon-sm"
             title="Back"
             variant="ghost"
         >
-            <Ionicon name="arrow-back" size={14} />
+            <ArrowLeftIcon />
         </Button>
     ) : undefined;
     return (
         <div
-            className={["happy-agent-artifact-viewer", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="happy-agent-artifact-viewer"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -228,79 +282,80 @@ export function HappyAgentArtifactViewer(props: HappyAgentArtifactViewerProps) {
                                 {app ? (
                                     <Button
                                         data-testid="happy-agent-artifact-full-screen"
-                                        icon="full-screen"
                                         onClick={fullScreenEnter}
-                                        size="small"
+                                        size="sm"
                                         title="Show full screen · Esc exits"
                                         variant="ghost"
                                     >
+                                        <Maximize2Icon data-icon="inline-start" />
                                         Full screen
                                     </Button>
                                 ) : null}
                                 {live && onLiveOpen ? (
                                     <Button
                                         data-testid="happy-agent-artifact-live-open"
-                                        icon="open-external"
                                         onClick={() => onLiveOpen(live)}
-                                        size="small"
+                                        size="sm"
                                         title="Open this page in a browser tab"
                                         variant="ghost"
                                     >
+                                        <ExternalLinkIcon data-icon="inline-start" />
                                         Open in tab
                                     </Button>
                                 ) : null}
                                 {diffOffered ? (
-                                    <SegmentedControl
-                                        aria-label="How this version is shown"
+                                    <Tabs
                                         data-testid="happy-agent-artifact-markdown-view"
-                                        onChange={(value) =>
-                                            props.onMarkdownViewSelect(
-                                                value === "diff" ? "diff" : "document",
-                                            )
-                                        }
-                                        segments={[
-                                            {
-                                                value: "diff",
-                                                label: "Diff",
-                                                title: `Changes since version ${String(shown - 1)}`,
-                                            },
-                                            {
-                                                value: "document",
-                                                label:
-                                                    shown === artifact.latestVersion
-                                                        ? "Latest"
-                                                        : `Version ${String(shown)}`,
-                                            },
-                                        ]}
-                                        size="small"
+                                        onValueChange={(value) => {
+                                            if (value !== viewer.markdownView)
+                                                props.onMarkdownViewSelect(
+                                                    value === "diff" ? "diff" : "document",
+                                                );
+                                        }}
                                         value={viewer.markdownView}
-                                    />
+                                    >
+                                        <TabsList aria-label="How this version is shown">
+                                            <TabsTrigger
+                                                title={`Changes since version ${String(shown - 1)}`}
+                                                value="diff"
+                                            >
+                                                Diff
+                                            </TabsTrigger>
+                                            <TabsTrigger value="document">
+                                                {shown === artifact.latestVersion
+                                                    ? "Latest"
+                                                    : `Version ${String(shown)}`}
+                                            </TabsTrigger>
+                                        </TabsList>
+                                    </Tabs>
                                 ) : null}
                                 {artifact.status === "active" ? (
-                                    <Button
-                                        aria-pressed={historyShown}
-                                        icon="history"
-                                        onClick={() => setHistoryShown(!historyShown)}
-                                        size="small"
-                                        variant="ghost"
+                                    <Toggle
+                                        onPressedChange={(pressed) => setHistoryShown(pressed)}
+                                        pressed={historyShown}
+                                        size="sm"
                                     >
+                                        <HistoryIcon data-icon="inline-start" />
                                         History
-                                    </Button>
+                                    </Toggle>
                                 ) : null}
                                 {artifact.status === "active" && props.surface ? (
-                                    <Button
-                                        aria-pressed={props.surface.added}
+                                    <Toggle
                                         data-testid="happy-agent-artifact-surface"
-                                        icon={props.surface.added ? "check" : "plus"}
-                                        onClick={props.surface.onToggle}
-                                        size="small"
+                                        onPressedChange={props.surface.onToggle}
+                                        pressed={props.surface.added}
+                                        size="sm"
                                         title={
                                             props.surface.added ? "Remove from sidebar" : undefined
                                         }
-                                        variant="ghost"
                                     >
+                                        {props.surface.added ? (
+                                            <CheckIcon data-icon="inline-start" />
+                                        ) : (
+                                            <PlusIcon data-icon="inline-start" />
+                                        )}
                                         {props.surface.added ? "In sidebar" : "Add to sidebar"}
-                                    </Button>
+                                    </Toggle>
                                 ) : null}
                                 {artifact.status === "active" ? (
                                     <ArtifactLinkCopy artifactId={artifact.id} />
@@ -309,11 +364,11 @@ export function HappyAgentArtifactViewer(props: HappyAgentArtifactViewerProps) {
                                     <Button
                                         data-testid="happy-agent-artifact-delete"
                                         disabled={viewer.deletion.phase !== "idle"}
-                                        icon="trash"
                                         onClick={props.onDeletionRequest}
-                                        size="small"
+                                        size="sm"
                                         variant="ghost"
                                     >
+                                        <Trash2Icon data-icon="inline-start" />
                                         Delete
                                     </Button>
                                 ) : null}
@@ -329,14 +384,16 @@ export function HappyAgentArtifactViewer(props: HappyAgentArtifactViewerProps) {
                         />
                     ) : null}
                     <div
-                        className="happy-agent-artifact-viewer__main"
+                        className="flex min-h-0 min-w-0 flex-1 flex-row"
                         data-happy-desktop-ui="happy-agent-artifact-viewer-main"
                     >
                         {/* The slot the version is shown in. It paints nothing of
-                            its own, so the surface shows through, unless the
-                            version names a colour to be shown on. */}
+                            its own, so the page shows through, unless the
+                            version names a colour to be shown on. Full screen,
+                            the slot is the whole screen: it keeps the page's
+                            ground rather than the engine's black backdrop. */}
                         <div
-                            className="happy-agent-artifact-viewer__body"
+                            className="relative flex min-h-0 min-w-0 flex-1 flex-col [&:fullscreen]:bg-background"
                             data-happy-desktop-ui="happy-agent-artifact-viewer-body"
                             data-page-mode={app ? "app" : undefined}
                             ref={stageAttach}
@@ -347,10 +404,9 @@ export function HappyAgentArtifactViewer(props: HappyAgentArtifactViewerProps) {
                             }
                         >
                             {artifact.status === "deleted" ? (
-                                <EmptyState
+                                <ViewerEmpty
                                     description={deletedSentence(artifact, props.labels)}
                                     icon="trash"
-                                    size="panel"
                                     title="This artifact was deleted"
                                 />
                             ) : (
@@ -370,9 +426,11 @@ export function HappyAgentArtifactViewer(props: HappyAgentArtifactViewerProps) {
                                     title={artifact.title}
                                 />
                             )}
+                            {/* Says once how to leave, then fades so it never
+                                sits over the app. */}
                             {fullScreen ? (
                                 <div
-                                    className="happy-agent-artifact-viewer__full-screen-hint"
+                                    className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2 animate-out rounded-full bg-foreground/80 px-4 py-2 text-sm text-background delay-1900 duration-500 fade-out fill-mode-forwards"
                                     data-happy-desktop-ui="happy-agent-artifact-full-screen-hint"
                                     role="status"
                                 >
@@ -409,24 +467,21 @@ export function HappyAgentArtifactViewer(props: HappyAgentArtifactViewerProps) {
                         title="Artifact"
                     />
                     {state.type === "missing" ? (
-                        <EmptyState
+                        <ViewerEmpty
                             description="Nothing with this name is published on this Hermit Agent."
                             icon="package"
-                            size="panel"
                             title="Artifact not found"
                         />
                     ) : state.type === "error" ? (
-                        <EmptyState
+                        <ViewerEmpty
                             description={state.error.message}
                             icon="alert"
-                            size="panel"
                             title="The artifact could not be read"
                         />
                     ) : (
-                        <EmptyState
+                        <ViewerEmpty
                             description="Reading the artifact and its history."
                             icon="clock"
-                            size="panel"
                             title="Loading artifact…"
                         />
                     )}
@@ -466,14 +521,35 @@ function ArtifactLinkCopy(props: { artifactId: HappyAgentArtifactId }) {
     return (
         <Button
             data-testid="happy-agent-artifact-link-copy"
-            icon={copied ? "check" : "link"}
             onClick={() => void copy()}
-            size="small"
+            size="sm"
             title={copied ? "Copied" : "Copy link to artifact"}
             variant="ghost"
         >
+            {copied ? (
+                <CheckIcon data-icon="inline-start" />
+            ) : (
+                <LinkIcon data-icon="inline-start" />
+            )}
             Copy link
         </Button>
+    );
+}
+
+/** A state of the viewer's slot with nothing to show: deleted, missing, failed, or still reading. */
+function ViewerEmpty(props: { icon: IconName; title: string; description?: string }) {
+    return (
+        <Empty>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <Icon name={props.icon} />
+                </EmptyMedia>
+                <EmptyTitle>{props.title}</EmptyTitle>
+                {props.description ? (
+                    <EmptyDescription>{props.description}</EmptyDescription>
+                ) : null}
+            </EmptyHeader>
+        </Empty>
     );
 }
 
@@ -497,20 +573,26 @@ function ArtifactOlder(props: {
 }) {
     const labels = props.labels;
     const shown = props.versionSelected;
+    // The rule runs across the pane; the notice above it stands on the column.
     return (
         <div
-            className="happy-agent-artifact-viewer__older"
+            className="flex flex-none border-b px-(--happy-content-inline) py-3"
             data-happy-desktop-ui="happy-agent-artifact-viewer-older"
         >
-            <Banner
-                action={{ label: "Show latest", onClick: props.onLatestShow }}
-                tone="info"
-                title={`Showing version ${String(shown)}`}
-            >
-                {props.version && props.version.number === shown
-                    ? `Made by ${artifactMadeBy(labels.author(props.version.createdBy), labels.source(props.version.source))} · ${labels.time(props.version.createdAt)}.`
-                    : "An older version of this artifact."}
-            </Banner>
+            <Alert role="status">
+                <HistoryIcon />
+                <AlertTitle>{`Showing version ${String(shown)}`}</AlertTitle>
+                <AlertDescription>
+                    {props.version && props.version.number === shown
+                        ? `Made by ${artifactMadeBy(labels.author(props.version.createdBy), labels.source(props.version.source))} · ${labels.time(props.version.createdAt)}.`
+                        : "An older version of this artifact."}
+                </AlertDescription>
+                <AlertAction>
+                    <Button onClick={props.onLatestShow} size="xs" variant="outline">
+                        Show latest
+                    </Button>
+                </AlertAction>
+            </Alert>
         </div>
     );
 }
@@ -537,21 +619,22 @@ function ArtifactContent(props: {
     switch (content.type) {
         case "loading":
             return (
-                <EmptyState
+                <ViewerEmpty
                     description="Reading this version's files."
                     icon="clock"
-                    size="panel"
                     title="Loading…"
                 />
             );
         case "error":
             return (
-                <div className="happy-agent-artifact-viewer__fallback">
-                    <Banner tone="danger" title="This version could not be shown">
-                        {content.error.message}
-                    </Banner>
+                <ViewerFallback>
+                    <Alert variant="destructive">
+                        <CircleAlertIcon />
+                        <AlertTitle>This version could not be shown</AlertTitle>
+                        <AlertDescription>{content.error.message}</AlertDescription>
+                    </Alert>
                     <ArtifactFileList files={props.files} onFileDownload={props.onFileDownload} />
-                </div>
+                </ViewerFallback>
             );
         case "markdown": {
             const fileOf = (path: string) => props.files.find((link) => link.file.path === path);
@@ -581,7 +664,6 @@ function ArtifactContent(props: {
             if (props.diff && before !== undefined && before.text !== content.text)
                 return (
                     <MarkdownDiff
-                        className="happy-agent-artifact-viewer__markdown"
                         data-testid="happy-agent-artifact-markdown-diff"
                         diff={markdownDiffCompute(before.text, content.text)}
                         {...(props.entities ? { entities: props.entities } : {})}
@@ -594,7 +676,6 @@ function ArtifactContent(props: {
                 );
             const document = (
                 <MarkdownDocument
-                    className="happy-agent-artifact-viewer__markdown"
                     {...(props.entities ? { entities: props.entities } : {})}
                     onFileOpen={onFileOpen}
                     references={references}
@@ -606,14 +687,18 @@ function ArtifactContent(props: {
             return (
                 <>
                     <div
-                        className="happy-agent-artifact-viewer__note"
+                        className="flex flex-none border-b px-(--happy-content-inline) py-3"
                         data-happy-desktop-ui="happy-agent-artifact-viewer-note"
                     >
-                        <Banner tone="neutral" title="No diff to show">
-                            {before === undefined
-                                ? "The version before this one could not be read, so this version is shown on its own."
-                                : `The text is the same as in version ${String(before.number)}.`}
-                        </Banner>
+                        <Alert role="status">
+                            <InfoIcon />
+                            <AlertTitle>No diff to show</AlertTitle>
+                            <AlertDescription>
+                                {before === undefined
+                                    ? "The version before this one could not be read, so this version is shown on its own."
+                                    : `The text is the same as in version ${String(before.number)}.`}
+                            </AlertDescription>
+                        </Alert>
                     </div>
                     {document}
                 </>
@@ -669,27 +754,29 @@ function ArtifactContent(props: {
         case "document":
             return content.inlineUrl !== undefined ? (
                 <iframe
-                    className="happy-agent-artifact-viewer__document"
+                    className="min-h-0 w-full flex-1 border-0"
                     data-happy-desktop-ui="happy-agent-artifact-document"
                     src={content.inlineUrl}
                     title={artifactFileName(content.document.file.path)}
                 />
             ) : (
-                <div className="happy-agent-artifact-viewer__fallback">
+                <ViewerFallback>
                     <ArtifactFileCard
                         link={content.document}
                         onFileDownload={props.onFileDownload}
                     />
-                </div>
+                </ViewerFallback>
             );
         case "gen_ui":
             return (
+                // A Gen UI version reads like a reply: one chat-width column on
+                // the page, with room on each side for a card's frame.
                 <ScrollArea
-                    className="happy-agent-artifact-viewer__gen-ui"
+                    className="min-h-0 min-w-0 flex-1"
                     data-testid="happy-agent-artifact-gen-ui"
-                    viewportClassName="happy-agent-artifact-viewer__gen-ui-viewport"
+                    viewportClassName="flex flex-col overflow-auto"
                 >
-                    <div className="happy-agent-artifact-viewer__gen-ui-column">
+                    <div className="box-border flex w-full max-w-(--happy-content-measure) flex-col self-center px-[calc(var(--happy-content-gutter)+var(--happy-chat-frame-outset))] py-6">
                         <GenUiArtifact
                             files={content.files}
                             render={content.render}
@@ -701,33 +788,48 @@ function ArtifactContent(props: {
             );
         case "files":
             return (
-                <div className="happy-agent-artifact-viewer__fallback">
-                    <Banner tone="neutral" title="Shown as its files">
-                        This kind of artifact has no viewer here yet. Its files can still be
-                        downloaded.
-                    </Banner>
+                <ViewerFallback>
+                    <Alert role="status">
+                        <InfoIcon />
+                        <AlertTitle>Shown as its files</AlertTitle>
+                        <AlertDescription>
+                            This kind of artifact has no viewer here yet. Its files can still be
+                            downloaded.
+                        </AlertDescription>
+                    </Alert>
                     <ArtifactFileList files={props.files} onFileDownload={props.onFileDownload} />
-                </div>
+                </ViewerFallback>
             );
     }
+}
+
+/** A version shown as notices and files, on the content column. */
+function ViewerFallback(props: { children: ReactNode }) {
+    return (
+        <div className="box-border flex w-full max-w-(--happy-content-measure) flex-col gap-4 self-center px-(--happy-content-gutter) py-6">
+            {props.children}
+        </div>
+    );
 }
 
 /**
  * The pictures of an image series in the order they were listed, one large
  * with the whole run below it. Which one is large is this surface's own
- * business, and a new version starts again from the first.
+ * business, and a new version starts again from the first. The run is the
+ * stock ToggleGroup of 64px tiles, as toggle-group-example's "Font Weight"
+ * draws its choices.
  */
 function ArtifactGallery(props: { images: readonly HappyAgentArtifactFileLink[] }) {
     const [selected, setSelected] = useState(0);
     const index = Math.min(selected, props.images.length - 1);
     const shown = props.images[index];
-    if (!shown) return <EmptyState icon="image" size="panel" title="This series has no pictures" />;
+    if (!shown) return <ViewerEmpty icon="image" title="This series has no pictures" />;
     return (
         <div
-            className="happy-agent-artifact-gallery"
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
             data-happy-desktop-ui="happy-agent-artifact-gallery"
         >
-            <div className="happy-agent-artifact-gallery__stage">
+            <div className="flex min-h-0 min-w-0 flex-1">
                 <ImageViewer
                     adjacentImages={{
                         previous:
@@ -740,37 +842,46 @@ function ArtifactGallery(props: { images: readonly HappyAgentArtifactFileLink[] 
                     tone="immersive"
                 />
             </div>
+            <Separator />
             <ScrollArea
                 axes="horizontal"
-                className="happy-agent-artifact-gallery__strip"
+                className="w-full flex-none"
                 data-happy-desktop-ui="happy-agent-artifact-gallery-strip"
-                viewportClassName="happy-agent-artifact-gallery__strip-viewport"
+                viewportClassName="flex overflow-x-auto"
             >
-                <div
-                    aria-label="Pictures in this series"
-                    className="happy-agent-artifact-gallery__thumbs"
-                    role="group"
-                >
-                    {props.images.map((image, index) => (
-                        <button
-                            aria-label={artifactFileName(image.file.path)}
-                            aria-pressed={image === shown}
-                            className="happy-agent-artifact-gallery__thumb"
-                            data-happy-desktop-ui="happy-agent-artifact-gallery-thumb"
-                            key={image.file.path}
-                            onClick={() => setSelected(index)}
-                            title={`${String(index + 1)} of ${String(props.images.length)} · ${artifactFileName(image.file.path)}`}
-                            type="button"
-                        >
-                            <img
-                                alt=""
-                                className="happy-agent-artifact-gallery__thumb-image"
-                                draggable={false}
-                                loading="lazy"
-                                src={image.url}
-                            />
-                        </button>
-                    ))}
+                <div className="flex flex-none px-3 py-2">
+                    <ToggleGroup
+                        aria-label="Pictures in this series"
+                        onValueChange={(value) => {
+                            const next = value[0];
+                            if (next !== undefined) setSelected(Number(next));
+                        }}
+                        size="lg"
+                        spacing={2}
+                        value={[String(index)]}
+                        variant="outline"
+                    >
+                        {props.images.map((image, imageIndex) => (
+                            <ToggleGroupItem
+                                aria-label={artifactFileName(image.file.path)}
+                                className="flex size-16 items-center justify-center px-1 py-0.5"
+                                data-happy-desktop-ui="happy-agent-artifact-gallery-thumb"
+                                key={image.file.path}
+                                title={`${String(imageIndex + 1)} of ${String(props.images.length)} · ${artifactFileName(image.file.path)}`}
+                                value={String(imageIndex)}
+                            >
+                                <AspectRatio className="w-full" ratio={1}>
+                                    <img
+                                        alt=""
+                                        className="size-full rounded-sm object-cover"
+                                        draggable={false}
+                                        loading="lazy"
+                                        src={image.url}
+                                    />
+                                </AspectRatio>
+                            </ToggleGroupItem>
+                        ))}
+                    </ToggleGroup>
                 </div>
             </ScrollArea>
         </div>
@@ -784,25 +895,25 @@ function ArtifactFileCard(props: {
 }) {
     const file = props.link.file;
     return (
-        <div
-            className="happy-agent-artifact-viewer__file-card"
-            data-happy-desktop-ui="happy-agent-artifact-file-card"
-        >
-            <span aria-hidden="true" className="happy-agent-artifact-viewer__file-card-glyph">
-                <ArtifactTypeGlyph size={20} type="document" />
-            </span>
-            <span className="happy-agent-artifact-viewer__file-card-text">
-                <span className="happy-agent-artifact-viewer__file-card-name">
-                    {artifactFileName(file.path)}
-                </span>
-                <span className="happy-agent-artifact-viewer__file-card-meta">
+        <Item data-happy-desktop-ui="happy-agent-artifact-file-card" variant="outline">
+            <ItemMedia variant="icon">
+                <FileIcon />
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+                <ItemTitle className="max-w-full">
+                    <span className="min-w-0 truncate">{artifactFileName(file.path)}</span>
+                </ItemTitle>
+                <ItemDescription>
                     {file.mimeType} · {artifactSizeText(file.size)}
-                </span>
-            </span>
-            <Button onClick={() => props.onFileDownload(props.link)} size="small">
-                Download
-            </Button>
-        </div>
+                </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+                <Button onClick={() => props.onFileDownload(props.link)} size="sm">
+                    <DownloadIcon data-icon="inline-start" />
+                    Download
+                </Button>
+            </ItemActions>
+        </Item>
     );
 }
 
@@ -812,39 +923,38 @@ function ArtifactFileList(props: {
     onFileDownload: (link: HappyAgentArtifactFileLink) => void;
 }) {
     return (
-        <ul
-            className="happy-agent-artifact-files"
-            data-happy-desktop-ui="happy-agent-artifact-files"
-        >
+        <ItemGroup data-happy-desktop-ui="happy-agent-artifact-files">
             {props.files.map((link) => (
-                <li className="happy-agent-artifact-files__item" key={link.file.path}>
-                    <span className="happy-agent-artifact-files__text">
-                        <span className="happy-agent-artifact-files__name" title={link.file.path}>
-                            {link.file.path}
-                        </span>
-                        <span className="happy-agent-artifact-files__meta">
-                            {artifactSizeText(link.file.size)}
-                        </span>
-                    </span>
-                    <Button
-                        aria-label={`Download ${artifactFileName(link.file.path)}`}
-                        iconOnly
-                        onClick={() => props.onFileDownload(link)}
-                        size="small"
-                        title="Download"
-                        variant="ghost"
-                    >
-                        <Ionicon name="download-outline" size={14} />
-                    </Button>
-                </li>
+                <Item key={link.file.path} role="listitem" size="xs">
+                    <ItemContent className="min-w-0">
+                        <ItemTitle className="max-w-full">
+                            <span className="min-w-0 truncate" title={link.file.path}>
+                                {link.file.path}
+                            </span>
+                        </ItemTitle>
+                        <ItemDescription>{artifactSizeText(link.file.size)}</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                        <Button
+                            aria-label={`Download ${artifactFileName(link.file.path)}`}
+                            onClick={() => props.onFileDownload(link)}
+                            size="icon-sm"
+                            title="Download"
+                            variant="ghost"
+                        >
+                            <DownloadIcon />
+                        </Button>
+                    </ItemActions>
+                </Item>
             ))}
-        </ul>
+        </ItemGroup>
     );
 }
 
 /**
  * The column beside the artifact: every version, newest first, each with who
- * made it, where, and when; then the files of the version on screen.
+ * made it, where, and when, picked as radio-group-example's "With
+ * Descriptions" picks; then the files of the version on screen.
  */
 function ArtifactHistory(props: {
     artifact: HappyAgentArtifact;
@@ -854,83 +964,116 @@ function ArtifactHistory(props: {
     onVersionsLoadMore: () => void;
     onFileDownload: (link: HappyAgentArtifactFileLink) => void;
 }) {
+    const baseId = useId();
     const viewer = props.viewer;
     const shown = viewer.versionSelected ?? props.artifact.latestVersion;
     return (
         <aside
             aria-label="Versions and files"
-            className="happy-agent-artifact-history"
+            className="flex min-h-0 w-[260px] flex-none"
             data-happy-desktop-ui="happy-agent-artifact-history"
         >
+            <Separator orientation="vertical" />
             <ScrollArea
-                className="happy-agent-artifact-history__scroll"
-                viewportClassName="happy-agent-artifact-history__scroll-viewport"
+                className="min-h-0 w-full flex-auto"
+                viewportClassName="flex flex-col overflow-y-auto"
             >
-                <div className="happy-agent-artifact-history__content">
-                    <h2 className="happy-agent-artifact-history__heading">Versions</h2>
-                    {viewer.versions.length === 0 ? (
-                        <p className="happy-agent-artifact-history__note">
-                            {viewer.versionsLoading
-                                ? "Reading the history…"
-                                : "No history to show."}
-                        </p>
-                    ) : (
-                        <ol
-                            className="happy-agent-artifact-history__versions"
-                            data-happy-desktop-ui="happy-agent-artifact-versions"
-                        >
-                            {viewer.versions.map((version) => (
-                                <li key={version.number}>
-                                    <button
-                                        aria-current={version.number === shown ? "true" : undefined}
-                                        className="happy-agent-artifact-history__version"
-                                        data-happy-desktop-ui="happy-agent-artifact-version"
-                                        data-version={version.number}
-                                        onClick={() => props.onVersionSelect(version.number)}
-                                        type="button"
-                                    >
-                                        <span className="happy-agent-artifact-history__version-line">
-                                            <span className="happy-agent-artifact-history__version-number">
-                                                Version {version.number}
-                                            </span>
-                                            {version.number === props.artifact.latestVersion ? (
-                                                <Badge label="Latest" variant="outline" />
-                                            ) : null}
-                                        </span>
-                                        <span className="happy-agent-artifact-history__version-meta">
-                                            {artifactMadeBy(
-                                                props.labels.author(version.createdBy),
-                                                props.labels.source(version.source),
-                                            )}
-                                        </span>
-                                        <span className="happy-agent-artifact-history__version-meta">
-                                            {props.labels.time(version.createdAt)}
-                                        </span>
-                                    </button>
-                                </li>
-                            ))}
-                        </ol>
-                    )}
-                    {viewer.versionsHasMore ? (
-                        <Button
-                            loading={viewer.versionsLoading}
-                            onClick={props.onVersionsLoadMore}
-                            size="small"
-                            variant="ghost"
-                        >
-                            Show older versions
-                        </Button>
-                    ) : null}
+                <div className="box-border flex w-full flex-col gap-4 px-3 pt-3 pb-6">
+                    <FieldSet className="w-full">
+                        <FieldLegend variant="label">Versions</FieldLegend>
+                        {viewer.versions.length === 0 ? (
+                            <Empty>
+                                <EmptyHeader>
+                                    {viewer.versionsLoading ? (
+                                        <EmptyMedia variant="icon">
+                                            <Spinner />
+                                        </EmptyMedia>
+                                    ) : null}
+                                    <EmptyTitle>
+                                        {viewer.versionsLoading
+                                            ? "Reading the history…"
+                                            : "No history to show."}
+                                    </EmptyTitle>
+                                </EmptyHeader>
+                            </Empty>
+                        ) : (
+                            <RadioGroup
+                                aria-label="Versions"
+                                data-happy-desktop-ui="happy-agent-artifact-versions"
+                                onValueChange={(value) => {
+                                    const number = Number(value);
+                                    if (number !== shown) props.onVersionSelect(number);
+                                }}
+                                value={String(shown)}
+                            >
+                                {viewer.versions.map((version) => {
+                                    const id = `${baseId}-${String(version.number)}`;
+                                    return (
+                                        <FieldLabel
+                                            className="min-w-0"
+                                            data-happy-desktop-ui="happy-agent-artifact-version"
+                                            data-version={version.number}
+                                            htmlFor={id}
+                                            key={version.number}
+                                        >
+                                            <Field className="min-w-0" orientation="horizontal">
+                                                <FieldContent className="min-w-0">
+                                                    <FieldTitle>
+                                                        Version {version.number}
+                                                        {version.number ===
+                                                        props.artifact.latestVersion ? (
+                                                            <Badge variant="secondary">
+                                                                Latest
+                                                            </Badge>
+                                                        ) : null}
+                                                    </FieldTitle>
+                                                    <FieldDescription>
+                                                        <span className="block truncate">
+                                                            {artifactMadeBy(
+                                                                props.labels.author(
+                                                                    version.createdBy,
+                                                                ),
+                                                                props.labels.source(version.source),
+                                                            )}
+                                                        </span>
+                                                        <span className="block truncate">
+                                                            {props.labels.time(version.createdAt)}
+                                                        </span>
+                                                    </FieldDescription>
+                                                </FieldContent>
+                                                <RadioGroupItem
+                                                    id={id}
+                                                    value={String(version.number)}
+                                                />
+                                            </Field>
+                                        </FieldLabel>
+                                    );
+                                })}
+                            </RadioGroup>
+                        )}
+                        {viewer.versionsHasMore ? (
+                            <Button
+                                className="self-center"
+                                disabled={viewer.versionsLoading}
+                                onClick={props.onVersionsLoadMore}
+                                size="sm"
+                                variant="ghost"
+                            >
+                                {viewer.versionsLoading ? (
+                                    <Spinner data-icon="inline-start" />
+                                ) : null}
+                                Show older versions
+                            </Button>
+                        ) : null}
+                    </FieldSet>
                     {viewer.files.length > 0 ? (
-                        <>
-                            <h2 className="happy-agent-artifact-history__heading">
-                                Files in version {shown}
-                            </h2>
+                        <FieldSet className="w-full">
+                            <FieldLegend variant="label">Files in version {shown}</FieldLegend>
                             <ArtifactFileList
                                 files={viewer.files}
                                 onFileDownload={props.onFileDownload}
                             />
-                        </>
+                        </FieldSet>
                     ) : null}
                 </div>
             </ScrollArea>
@@ -939,7 +1082,8 @@ function ArtifactHistory(props: {
 }
 
 /**
- * The confirmation before an artifact is deleted for everyone. It stays up
+ * The confirmation before an artifact is deleted for everyone: the stock
+ * AlertDialog as alert-dialog-example's "Destructive" draws it. It stays up
  * while the deletion is under way, and says so inside itself when the daemon
  * refuses — most often because the artifact changed while it was open.
  */
@@ -952,42 +1096,45 @@ function ArtifactDeleteDialog(props: {
     const pending = props.deletion.phase === "pending";
     const title = props.title || "Untitled";
     return (
-        <ModalOverlay onDismiss={pending ? undefined : props.onCancel}>
-            <Modal
-                className="happy-agent-artifact-delete-dialog"
-                footer={
-                    <Box className="happy-agent-artifact-delete-dialog__actions">
-                        <Button disabled={pending} onClick={props.onCancel} variant="ghost">
-                            Cancel
-                        </Button>
-                        <Button
-                            data-testid="happy-agent-artifact-delete-confirm"
-                            loading={pending}
-                            onClick={props.onConfirm}
-                            variant="danger"
-                        >
-                            {pending ? "Deleting…" : "Delete artifact"}
-                        </Button>
-                    </Box>
-                }
-                icon="trash"
-                onClose={pending ? undefined : props.onCancel}
-                size="small"
-                title={`Delete “${title}”?`}
-                tone="danger"
-            >
-                <Box className="happy-agent-artifact-delete-dialog__body">
-                    {props.deletion.phase === "failed" ? (
-                        <Banner tone="danger" title="Not deleted">
-                            {props.deletion.error.message}
-                        </Banner>
-                    ) : null}
-                    <span className="happy-agent-artifact-delete-dialog__message">
+        <AlertDialog
+            onOpenChange={(open) => {
+                if (!open && !pending) props.onCancel();
+            }}
+            open
+        >
+            <AlertDialogContent size="sm">
+                <AlertDialogHeader>
+                    <AlertDialogMedia>
+                        <Trash2Icon className="text-destructive" />
+                    </AlertDialogMedia>
+                    <AlertDialogTitle>{`Delete “${title}”?`}</AlertDialogTitle>
+                    <AlertDialogDescription>
                         This deletes {title} for everyone. Its versions stop being served, and it
                         stays listed only as deleted.
-                    </span>
-                </Box>
-            </Modal>
-        </ModalOverlay>
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                {props.deletion.phase === "failed" ? (
+                    <Alert variant="destructive">
+                        <CircleAlertIcon />
+                        <AlertTitle>Not deleted</AlertTitle>
+                        <AlertDescription>{props.deletion.error.message}</AlertDescription>
+                    </Alert>
+                ) : null}
+                <AlertDialogFooter>
+                    <AlertDialogCancel disabled={pending} variant="ghost">
+                        Cancel
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                        data-testid="happy-agent-artifact-delete-confirm"
+                        disabled={pending}
+                        onClick={props.onConfirm}
+                        variant="destructive"
+                    >
+                        {pending ? <Spinner data-icon="inline-start" /> : null}
+                        {pending ? "Deleting…" : "Delete artifact"}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     );
 }

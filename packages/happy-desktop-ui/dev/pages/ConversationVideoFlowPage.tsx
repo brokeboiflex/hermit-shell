@@ -38,14 +38,9 @@ function VideoWindow(props: { readonly id: string; readonly mode: "light" | "dar
     const [open, setOpen] = useState<ConversationMediaItem>();
     return (
         <ThemeScope mode={props.mode}>
-            <div
-                style={{
-                    background: "var(--surface)",
-                    display: "flex",
-                    height: "100%",
-                    width: "100%",
-                }}
-            >
+            {/* The page's own surface and ink for the pinned scheme: text
+                inherited from the document would keep the other scheme's. */}
+            <div className="flex size-full bg-background text-foreground">
                 <ConversationView
                     agentAuthor={agentAuthor}
                     dock={
@@ -79,7 +74,7 @@ function VideoWindow(props: { readonly id: string; readonly mode: "light" | "dar
                         path={open.source?.absolutePath ?? open.name}
                         style={{
                             flex: "0 0 420px",
-                            borderLeft: "1px solid var(--divider)",
+                            borderLeft: "1px solid var(--border)",
                         }}
                     />
                 ) : null}

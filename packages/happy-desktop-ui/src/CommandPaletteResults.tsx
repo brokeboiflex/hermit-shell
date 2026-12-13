@@ -1,24 +1,28 @@
-import { useCallback, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, type CSSProperties, type ReactNode } from "react";
+import { CircleArrowUpIcon } from "lucide-react";
 import { Avatar, type ToneName } from "./Avatar";
-import { KeyCap } from "./Badge";
+import {
+    CommandEmpty,
+    CommandGroup,
+    CommandItem,
+    CommandList,
+    CommandSeparator,
+    CommandShortcut,
+} from "./components/ui/command";
 import { Icon, type IconName } from "./Icon";
 import type { KeyboardShortcut } from "./keyboardShortcut";
 import { type ImageMark } from "./imageMark";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 /**
- * A row whose leading lane is the product's own mark for one kind of news
- * rather than a chosen glyph. `update` is the filled orange arrow-up-circle
- * `SidebarUpdateAction` puts in the sidebar footer — the same glyph in the same
- * warning role — so a waiting update reads the same wherever it is offered. It
- * takes the lane from `icon` and `avatar`.
+ * A row whose leading glyph is the product's own mark for one kind of news
+ * rather than a chosen glyph. `update` is lucide's circle-arrow-up, the mark of
+ * a waiting update. It takes the place of `icon` and `avatar`.
  */
 export type CommandPaletteRowEmphasis = "update";
 /**
- * A face in the leading lane, drawn by the same Avatar at the same 20px the
- * sidebar draws its rows' faces at. `agent` is the rounded tile a bot, a task,
- * or a project wears there; `human` the round one a person wears. A tile with
- * no picture may hold a glyph instead of initials, as a task or the home
- * project's does.
+ * A face in the leading place, drawn by Avatar at its smallest size. `agent` is
+ * the rounded tile a bot, a task, or a project wears; `human` the round one a
+ * person wears. A tile with no picture may hold a glyph instead of initials, as
+ * a task or the home project's does.
  */
 export type CommandPaletteResultsAvatar = {
     initials: string;
@@ -42,7 +46,7 @@ export type CommandPaletteCommandRow = {
     /** Leading glyph. An `avatar` takes the lane instead when both are given. */
     icon?: IconName;
     avatar?: CommandPaletteResultsAvatar;
-    /** The artwork a sidebar row wears, at the sidebar's own 20px. It outranks `avatar`. */
+    /** The artwork a sidebar row wears, at the item's icon size. It outranks `avatar`. */
     imageMark?: ImageMark;
     /** The product's own mark for this row's kind of news; it wins the lane. */
     emphasis?: CommandPaletteRowEmphasis;
@@ -127,93 +131,88 @@ function rowAnnouncement(row: CommandPaletteResultsRow, index: number, total: nu
     const words = row.kind === "control" ? [row.label, row.description] : [row.title, row.meta];
     return `${words.filter(Boolean).join(" — ")}, ${index + 1} of ${total}`;
 }
-/** The inside of a command row: leading lane, its one line, then its cap. */
+/*
+ * The leading lane every row shares. A face is the stock Avatar at its
+ * smallest (24px) and a glyph is the item's 16px icon, so each sits centred in
+ * one 24px lane: every title starts on the same column whichever mark leads it.
+ */
+const leadingLane = "flex size-6 shrink-0 items-center justify-center";
+/** The inside of a command row: its glyph, mark, or face, its words, then its cap. */
 function commandRowContent(row: CommandPaletteCommandRow) {
     return (
         <>
+            <span className={leadingLane}>{commandRowLeading(row)}</span>
+            {/* The secondary text gives way first, so a long path never hides
+                whose it is; the title truncates only once it is gone. */}
             <span
-                aria-hidden="true"
-                className="happy-command-palette-results__leading"
-                data-emphasis={row.emphasis}
-                data-happy-desktop-ui="command-palette-results-leading"
+                className="min-w-0 truncate"
+                data-happy-desktop-ui="command-palette-results-title"
             >
-                {row.emphasis === "update" ? (
-                    <Ionicon name="arrow-up-circle" size={18} />
-                ) : row.imageMark ? (
-                    <img
-                        alt={row.imageMark.alt ?? ""}
-                        className="happy-command-palette-results__image-mark"
-                        src={row.imageMark.src}
-                        srcSet={row.imageMark.srcSet}
-                    />
-                ) : row.avatar ? (
-                    <Avatar
-                        icon={row.avatar.icon}
-                        imageUrl={row.avatar.imageUrl}
-                        initials={row.avatar.initials}
-                        placeholderSeed={row.avatar.placeholderSeed}
-                        size="xs"
-                        tone={row.avatar.tone}
-                        type={row.avatar.type}
-                    />
-                ) : row.icon ? (
-                    <Icon name={row.icon} size={16} />
-                ) : null}
+                {row.title}
             </span>
-            <span
-                className="happy-command-palette-results__body"
-                data-happy-desktop-ui="command-palette-results-body"
-            >
+            {row.meta ? (
                 <span
-                    className="happy-command-palette-results__title"
-                    data-happy-desktop-ui="command-palette-results-title"
+                    className="min-w-0 shrink-[100000] truncate text-muted-foreground"
+                    data-happy-desktop-ui="command-palette-results-meta"
                 >
-                    {row.title}
+                    {row.meta}
                 </span>
-                {row.meta ? (
-                    <span
-                        className="happy-command-palette-results__meta"
-                        data-happy-desktop-ui="command-palette-results-meta"
-                    >
-                        {row.meta}
-                    </span>
-                ) : null}
-            </span>
-            {row.shortcut ? (
-                <KeyCap
-                    className="happy-command-palette-results__caps"
-                    decorative
-                    keys={row.shortcut.caps}
+            ) : null}
+            {row.shortcut ? <CommandShortcut>{row.shortcut.caps}</CommandShortcut> : null}
+        </>
+    );
+}
+/** A command row's glyph, mark, or face, if it has one. */
+function commandRowLeading(row: CommandPaletteCommandRow) {
+    return (
+        <>
+            {row.emphasis === "update" ? (
+                <CircleArrowUpIcon data-happy-desktop-ui="command-palette-results-leading" />
+            ) : row.imageMark ? (
+                <img
+                    alt={row.imageMark.alt ?? ""}
+                    className="size-4"
+                    data-happy-desktop-ui="command-palette-results-leading"
+                    src={row.imageMark.src}
+                    srcSet={row.imageMark.srcSet}
                 />
+            ) : row.avatar ? (
+                <Avatar
+                    icon={row.avatar.icon}
+                    imageUrl={row.avatar.imageUrl}
+                    initials={row.avatar.initials}
+                    placeholderSeed={row.avatar.placeholderSeed}
+                    size="xs"
+                    tone={row.avatar.tone}
+                    type={row.avatar.type}
+                />
+            ) : row.icon ? (
+                <Icon name={row.icon} />
             ) : null}
         </>
     );
 }
+/* The keys cmdk's root acts on. A hosted control keeps them for itself, so
+   Enter on a focused switch flips it instead of committing the highlight. */
+const COMMAND_KEYS = new Set(["ArrowDown", "ArrowUp", "End", "Enter", "Home"]);
 /**
- * C-273 CommandPaletteResults — the ⌘K palette's body: captioned sections of
- * rows with one highlighted row that Enter commits.
+ * C-273 CommandPaletteResults — the ⌘K palette's body, on shadcn's Command
+ * (cmdk) as its docs draw one: a CommandGroup per captioned section, a
+ * CommandItem per row (glyph, title, muted secondary text, CommandShortcut),
+ * and CommandEmpty when nothing matched. Render it inside `CommandPalette`
+ * (or another `Command` root), whose `activeId` names the highlighted row.
+ * Sections are parted by CommandSeparator, as the docs' Groups example does.
  *
  * It is presentational. The rows, their order, and which one is highlighted
  * come in as props, and the arrow keys are never listened for here: the palette
- * input keeps focus and its owner moves the index, the way the composer drives
- * its command picker. No row ever takes DOM focus from the input.
+ * input keeps focus and its owner moves the index. Pointer travel over a row
+ * reports its index, and a click on a command row selects it.
  *
- * Because focus stays put, selection is carried two ways rather than one: the
- * `data-active` highlight for anyone who can see it, and a polite live region
- * that speaks the row the highlight just landed on for anyone who cannot. This
- * is deliberately not a listbox. A listbox option may not contain interactive
- * descendants, and a control row's whole purpose is to contain a real, working
- * switch — so the rows are ordinary buttons and divs, the hosted controls keep
- * their native roles, states, and tab stops, and the announcement carries what
- * `aria-selected` would have carried.
- *
- * Two kinds of row share one list. A command row is a button on one compact
- * 40px line, Linear-style — a leading glyph or avatar, the title, its muted
- * secondary text on the title's baseline, and an optional trailing cap. A control
+ * Two kinds of row share one list. A command row runs something. A control
  * row hosts the very FormRow + Switch/SegmentedControl the settings page
- * renders, after the same leading lane, so a preference can be changed where
- * it was found instead of being navigated to; it keeps the settings row's two
- * lines at 56px. Hand the hosted FormRow `density="compact"` to keep it there.
+ * renders, so a preference can be changed where it was found; the hosted
+ * control owns the pointer and its own keys. Because focus stays in the input,
+ * a polite live region speaks the row the highlight lands on.
  */
 export function CommandPaletteResults(props: CommandPaletteResultsProps) {
     const rows = commandPaletteResultsRows(props.sections);
@@ -227,6 +226,7 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
     const activeRowRef = useCallback((element: HTMLElement | null) => {
         element?.scrollIntoView({ block: "nearest" });
     }, []);
+    const firstSection = props.sections.findIndex((section) => section.rows.length > 0);
     const offsets: number[] = [];
     let offset = 0;
     for (const section of props.sections) {
@@ -234,128 +234,98 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
         offset += section.rows.length;
     }
     return (
-        <div
-            className={["happy-command-palette-results", props.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="command-palette-results"
-            data-testid={props["data-testid"]}
-            style={props.style}
-        >
-            {rows.length === 0 ? (
-                // One row's height, in a row's columns: nothing found keeps the
-                // card as short as one result would.
-                <div
-                    className="happy-command-palette-results__row happy-command-palette-results__empty"
-                    data-happy-desktop-ui="command-palette-results-empty"
-                    role="status"
-                >
-                    <span aria-hidden="true" className="happy-command-palette-results__leading">
-                        <Icon name="search" size={16} />
-                    </span>
-                    <span className="happy-command-palette-results__body">
-                        <span className="happy-command-palette-results__title">
-                            {props.emptyLabel ?? "No results"}
-                        </span>
-                        {props.emptyDescription ? (
-                            <span className="happy-command-palette-results__meta">
-                                {props.emptyDescription}
-                            </span>
-                        ) : null}
-                    </span>
-                </div>
-            ) : (
-                <div
-                    aria-label={props.label ?? "Results"}
-                    className="happy-command-palette-results__list"
-                    data-happy-desktop-ui="command-palette-results-list"
-                    role="group"
-                >
-                    {props.sections.map((section, sectionIndex) =>
-                        section.rows.length === 0 ? null : (
-                            <div
-                                aria-label={section.caption}
-                                className="happy-command-palette-results__section"
+        <>
+            <CommandList
+                className={props.className}
+                data-happy-desktop-ui="command-palette-results"
+                data-testid={props["data-testid"]}
+                label={props.label ?? "Results"}
+                style={props.style}
+            >
+                <CommandEmpty data-happy-desktop-ui="command-palette-results-empty">
+                    {props.emptyLabel ?? "No results"}
+                    {props.emptyDescription ? (
+                        <p className="text-muted-foreground">{props.emptyDescription}</p>
+                    ) : null}
+                </CommandEmpty>
+                {props.sections.map((section, sectionIndex) =>
+                    section.rows.length === 0 ? null : (
+                        <Fragment key={section.id}>
+                            {/* Groups are parted by CommandSeparator, as in the
+                            command docs' Groups example. */}
+                            {sectionIndex > firstSection ? <CommandSeparator /> : null}
+                            <CommandGroup
                                 data-happy-desktop-ui="command-palette-results-section"
                                 data-section-id={section.id}
-                                key={section.id}
-                                role="group"
+                                heading={section.caption}
                             >
-                                {section.caption ? (
-                                    <span
-                                        aria-hidden="true"
-                                        className="happy-command-palette-results__caption"
-                                        data-happy-desktop-ui="command-palette-results-caption"
-                                    >
-                                        {section.caption}
-                                    </span>
-                                ) : null}
                                 {section.rows.map((row, rowIndex) => {
                                     const index = offsets[sectionIndex]! + rowIndex;
                                     const isActive = index === active;
-                                    // Pointer travel, not pointer presence: a
-                                    // list that scrolled under a resting cursor
-                                    // has not been pointed at, and must not take
-                                    // the highlight from the arrow keys.
-                                    const onPointerMove = () => {
-                                        if (!isActive) props.onActiveIndexChange?.(index);
-                                    };
-                                    return row.kind === "control" ? (
-                                        <div
-                                            className="happy-command-palette-results__row"
+                                    return (
+                                        <CommandItem
+                                            aria-keyshortcuts={
+                                                row.kind === "command"
+                                                    ? row.shortcut?.aria
+                                                    : undefined
+                                            }
                                             data-active={isActive ? "" : undefined}
                                             data-happy-desktop-ui="command-palette-results-row"
-                                            data-kind="control"
+                                            data-kind={row.kind}
                                             data-row-id={row.id}
                                             key={row.id}
-                                            onPointerMove={onPointerMove}
+                                            onKeyDown={
+                                                row.kind === "control"
+                                                    ? (event) => {
+                                                          if (COMMAND_KEYS.has(event.key))
+                                                              event.stopPropagation();
+                                                      }
+                                                    : undefined
+                                            }
+                                            // cmdk owns onPointerMove. Pointer travel, not
+                                            // pointer presence: a list that scrolled under a
+                                            // resting cursor has not been pointed at.
+                                            onPointerMoveCapture={() => {
+                                                if (!isActive) props.onActiveIndexChange?.(index);
+                                            }}
+                                            onSelect={
+                                                row.kind === "command"
+                                                    ? () => props.onSelect?.(row.id, index)
+                                                    : undefined
+                                            }
                                             ref={isActive ? activeRowRef : undefined}
+                                            value={row.id}
                                         >
-                                            <span
-                                                aria-hidden="true"
-                                                className="happy-command-palette-results__leading"
-                                                data-happy-desktop-ui="command-palette-results-leading"
-                                            >
-                                                {row.icon ? (
-                                                    <Icon name={row.icon} size={16} />
-                                                ) : null}
-                                            </span>
-                                            <div className="happy-command-palette-results__control">
-                                                {row.control}
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <button
-                                            aria-keyshortcuts={row.shortcut?.aria}
-                                            className="happy-command-palette-results__row"
-                                            data-active={isActive ? "" : undefined}
-                                            data-happy-desktop-ui="command-palette-results-row"
-                                            data-kind="command"
-                                            data-row-id={row.id}
-                                            key={row.id}
-                                            onClick={() => props.onSelect?.(row.id, index)}
-                                            onPointerMove={onPointerMove}
-                                            ref={isActive ? activeRowRef : undefined}
-                                            type="button"
-                                        >
-                                            {commandRowContent(row)}
-                                        </button>
+                                            {row.kind === "control" ? (
+                                                <>
+                                                    <span className={leadingLane}>
+                                                        {row.icon ? <Icon name={row.icon} /> : null}
+                                                    </span>
+                                                    <div className="min-w-0 flex-1">
+                                                        {row.control}
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                commandRowContent(row)
+                                            )}
+                                        </CommandItem>
                                     );
                                 })}
-                            </div>
-                        ),
-                    )}
-                </div>
-            )}
-            {/* The highlight is the only thing that moves when the arrow keys
-                travel the list, and focus stays in the input, so nothing about
-                it reaches a screen reader unless it is spoken here. */}
+                            </CommandGroup>
+                        </Fragment>
+                    ),
+                )}
+            </CommandList>
+            {/* Focus stays in the input, so nothing about the highlight reaches
+                a screen reader unless it is spoken here. */}
             <span
                 aria-live="polite"
-                className="happy-visually-hidden happy-command-palette-results__announcement"
+                className="sr-only"
                 data-happy-desktop-ui="command-palette-results-announcement"
                 role="status"
             >
                 {activeRow ? rowAnnouncement(activeRow, active, rows.length) : ""}
             </span>
-        </div>
+        </>
     );
 }

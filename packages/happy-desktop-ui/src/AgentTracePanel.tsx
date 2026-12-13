@@ -1,10 +1,15 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties } from "react";
+import { ActivityIcon, CircleAlertIcon, XIcon } from "lucide-react";
 import { agentTraceKindIcon, type AgentTraceRowKind } from "./AgentTraceRow";
 import { Badge, type BadgeVariant } from "./Badge";
-import { Button } from "./Button";
+import { Button } from "./components/ui/button";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "./components/ui/empty";
+import { Spinner } from "./components/ui/spinner";
+import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "./components/ui/trace";
 import { Icon } from "./Icon";
 import { SURFACE_HEADER_HEIGHT } from "./InfoPanel";
+import { cn } from "./lib/utils";
 import { ScrollArea } from "./Scrollbar";
 import { Toolbar } from "./Toolbar";
 export type AgentTracePanelStatus = "pending" | "running" | "complete" | "failed";
@@ -38,10 +43,10 @@ export interface AgentTracePanelProps {
 }
 type StatusBadge = { variant: BadgeVariant; label: string };
 const STATUS_BADGES: Record<AgentTracePanelStatus, StatusBadge> = {
-    pending: { variant: "neutral", label: "PENDING" },
-    running: { variant: "accent", label: "RUNNING" },
-    complete: { variant: "success", label: "COMPLETE" },
-    failed: { variant: "danger", label: "FAILED" },
+    pending: { variant: "neutral", label: "Pending" },
+    running: { variant: "accent", label: "Running" },
+    complete: { variant: "success", label: "Complete" },
+    failed: { variant: "danger", label: "Failed" },
 };
 /**
  * HH:MM:SS in UTC via plain epoch math (no Intl, no local time zone), so the
@@ -55,12 +60,13 @@ function formatUtcClock(epochMs: number): string {
 }
 /**
  * C-068 AgentTracePanel — the right-sidebar activity trace for one agent turn:
- * an activity log, not a chat. A 56px surface header (shared height with
- * ChannelHeader and InfoPanel) carries the agent title, the step
- * count, a turn-status badge, and a close button; below it a full-bleed
- * scrollport body lists entries (kind glyph, title, mono detail, UTC
- * timestamp, status dot) or a centered loading/error/empty state. Props only —
- * the app supplies entries and the close handler; no timers or animation.
+ * an activity log, not a chat. The 56px surface header (shared height with
+ * ChannelHeader and InfoPanel) carries the agent title, the step count, a
+ * stock Badge for the turn's status and a ghost close Button; below it a
+ * full-bleed scrollport holds one stock Trace whose lines are the entries
+ * (kind glyph, or a Spinner while running; title; mono detail; UTC time), or
+ * a stock Empty for the loading, error and empty states. Props only — the app
+ * supplies entries and the close handler; no timers or animation.
  */
 export function AgentTracePanel(props: AgentTracePanelProps) {
     const [local] = partitionComponentProps(props, [
@@ -76,122 +82,110 @@ export function AgentTracePanel(props: AgentTracePanelProps) {
         "onClose",
         "closeLabel",
     ]);
-    const badge = () => STATUS_BADGES[local.status];
+    const badge = STATUS_BADGES[local.status];
+    const state = local.loading
+        ? ({ kind: "loading", title: "Loading activity…" } as const)
+        : local.error !== undefined
+          ? ({ kind: "error", title: local.error } as const)
+          : local.entries.length === 0
+            ? ({ kind: "empty", title: "No activity yet" } as const)
+            : undefined;
     return (
         <section
-            className={["happy-agent-trace-panel", local.className].filter(Boolean).join(" ")}
+            className={cn("flex h-full min-h-0 flex-col", local.className)}
             data-happy-desktop-ui="agent-trace-panel"
             data-status={local.status}
             data-testid={local["data-testid"]}
             style={local.style}
         >
             <Toolbar
-                className="happy-agent-trace-panel__header"
+                className="flex-none"
                 height={SURFACE_HEADER_HEIGHT}
                 subtitle={`${local.entryCount} ${local.entryCount === 1 ? "step" : "steps"}`}
                 title={local.title}
                 trailing={
                     <>
-                        <Badge
-                            className="happy-agent-trace-panel__badge"
-                            label={badge().label}
-                            variant={badge().variant}
-                        />
+                        <Badge label={badge.label} variant={badge.variant} />
                         {local.onClose ? (
                             <Button
                                 aria-label={local.closeLabel ?? "Close trace"}
-                                icon="close"
-                                iconOnly
                                 onClick={() => local.onClose?.()}
-                                size="small"
+                                size="icon-sm"
                                 variant="ghost"
-                            />
+                            >
+                                <XIcon />
+                            </Button>
                         ) : null}
                     </>
                 }
             />
             <ScrollArea
-                className="happy-agent-trace-panel__body"
+                className="min-h-0 flex-1"
                 data-happy-desktop-ui="agent-trace-panel-body"
-                viewportClassName="happy-agent-trace-panel__body-viewport"
+                viewportClassName="flex flex-col overflow-y-auto"
             >
-                {local.loading ? (
-                    <div
-                        className="happy-agent-trace-panel__state"
-                        data-happy-desktop-ui="agent-trace-panel-state"
-                        data-state="loading"
-                    >
-                        Loading activity…
-                    </div>
-                ) : local.error !== undefined ? (
-                    <div
-                        className="happy-agent-trace-panel__state"
-                        data-happy-desktop-ui="agent-trace-panel-state"
-                        data-state="error"
-                    >
-                        {local.error}
-                    </div>
-                ) : local.entries.length === 0 ? (
-                    <div
-                        className="happy-agent-trace-panel__state"
-                        data-happy-desktop-ui="agent-trace-panel-state"
-                        data-state="empty"
-                    >
-                        No activity yet
-                    </div>
+                {state ? (
+                    <Empty data-happy-desktop-ui="agent-trace-panel-state" data-state={state.kind}>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                {state.kind === "loading" ? (
+                                    <Spinner />
+                                ) : state.kind === "error" ? (
+                                    <CircleAlertIcon />
+                                ) : (
+                                    <ActivityIcon />
+                                )}
+                            </EmptyMedia>
+                            <EmptyTitle>{state.title}</EmptyTitle>
+                        </EmptyHeader>
+                    </Empty>
                 ) : (
-                    <div
-                        className="happy-agent-trace-panel__entries"
-                        data-happy-desktop-ui="agent-trace-panel-entries"
-                    >
-                        {local.entries.map((entry) => (
-                            <div
-                                className="happy-agent-trace-panel__entry"
-                                data-happy-desktop-ui="agent-trace-panel-entry"
-                                data-kind={entry.kind}
-                                data-status={entry.status}
-                                key={entry.id}
-                            >
-                                <span
-                                    aria-hidden="true"
-                                    className="happy-agent-trace-panel__entry-dot-lane"
+                    <div className="p-3">
+                        <Trace data-happy-desktop-ui="agent-trace-panel-entries">
+                            {local.entries.map((entry) => (
+                                <TraceLine
+                                    className="w-full"
+                                    data-happy-desktop-ui="agent-trace-panel-entry"
+                                    data-kind={entry.kind}
+                                    data-entry-status={entry.status}
+                                    key={entry.id}
+                                    status={
+                                        entry.status === "running"
+                                            ? "running"
+                                            : entry.status === "failed"
+                                              ? "error"
+                                              : undefined
+                                    }
                                 >
-                                    <span
-                                        className="happy-agent-trace-panel__entry-dot"
-                                        data-happy-desktop-ui="agent-trace-panel-entry-dot"
-                                    />
-                                </span>
-                                <span
-                                    aria-hidden="true"
-                                    className="happy-agent-trace-panel__entry-icon"
-                                    data-happy-desktop-ui="agent-trace-panel-entry-icon"
-                                >
-                                    <Icon name={agentTraceKindIcon(entry.kind)} size={14} />
-                                </span>
-                                <span className="happy-agent-trace-panel__entry-main">
-                                    <span
-                                        className="happy-agent-trace-panel__entry-title"
-                                        data-happy-desktop-ui="agent-trace-panel-entry-title"
-                                    >
+                                    <TraceIcon data-happy-desktop-ui="agent-trace-panel-entry-icon">
+                                        {entry.status === "running" ? (
+                                            <Spinner />
+                                        ) : (
+                                            <Icon name={agentTraceKindIcon(entry.kind)} />
+                                        )}
+                                    </TraceIcon>
+                                    <TraceTitle data-happy-desktop-ui="agent-trace-panel-entry-title">
                                         {entry.title}
-                                    </span>
+                                    </TraceTitle>
                                     {entry.detail !== undefined ? (
-                                        <span
-                                            className="happy-agent-trace-panel__entry-detail"
+                                        <TraceDescription
+                                            className="min-w-0 flex-1"
                                             data-happy-desktop-ui="agent-trace-panel-entry-detail"
                                         >
-                                            {entry.detail}
-                                        </span>
+                                            <span className="block truncate font-mono text-xs">
+                                                {entry.detail}
+                                            </span>
+                                        </TraceDescription>
                                     ) : null}
-                                </span>
-                                <span
-                                    className="happy-agent-trace-panel__entry-time"
-                                    data-happy-desktop-ui="agent-trace-panel-entry-time"
-                                >
-                                    {formatUtcClock(entry.occurredAt)}
-                                </span>
-                            </div>
-                        ))}
+                                    <TraceDescription
+                                        className="ml-auto"
+                                        data-happy-desktop-ui="agent-trace-panel-entry-time"
+                                    >
+                                        {formatUtcClock(entry.occurredAt)}
+                                    </TraceDescription>
+                                </TraceLine>
+                            ))}
+                        </Trace>
                     </div>
                 )}
             </ScrollArea>

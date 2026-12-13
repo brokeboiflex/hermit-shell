@@ -1,0 +1,37 @@
+/* Alignment modes for the mention-layer bench (gym perf/mentionLayer), set by
+   the harness on the bench root: the same text drawn once by the textarea and
+   once by the layer, each alone and in one ink. Bench-only. This sheet is
+   unlayered, so it wins over the Tailwind utility layers on its own. */
+
+/* eslint-disable happy-theme/no-direct-color -- the bench classifies pixels as
+   black textarea ink, magenta layer ink and white ground (perf/mentionLayer
+   sync.ts, align.ts, scrollLag.ts) in light and dark alike; theme tokens change
+   with the palette and mode, so these inks are fixed on purpose. */
+[data-mention-bench][data-align] [data-happy-desktop-ui="composer-input"] {
+    background: #fff;
+}
+[data-mention-bench][data-align] [data-happy-desktop-ui="composer-mention"] {
+    background: none;
+    box-shadow: none;
+}
+[data-mention-bench][data-align] [data-happy-desktop-ui="composer-textarea"] {
+    caret-color: transparent;
+}
+[data-mention-bench][data-align="textarea"] [data-happy-desktop-ui="composer-mention-layer"] {
+    visibility: hidden;
+}
+[data-mention-bench][data-align="textarea"] [data-happy-desktop-ui="composer-textarea"],
+[data-mention-bench][data-align="both"] [data-happy-desktop-ui="composer-textarea"] {
+    color: #000;
+}
+[data-mention-bench][data-align="layer"] [data-happy-desktop-ui="composer-textarea"] {
+    color: transparent;
+}
+[data-mention-bench][data-align="layer"] [data-happy-desktop-ui="composer-mention-layer"],
+[data-mention-bench][data-align="layer"] [data-happy-desktop-ui="composer-mention"] {
+    color: #000;
+}
+[data-mention-bench][data-align="both"] [data-happy-desktop-ui="composer-mention-layer"],
+[data-mention-bench][data-align="both"] [data-happy-desktop-ui="composer-mention"] {
+    color: #f0f;
+}

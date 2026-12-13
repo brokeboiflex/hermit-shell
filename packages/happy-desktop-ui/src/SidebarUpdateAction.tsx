@@ -1,7 +1,27 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
-import { Ionicon } from "./vectorIcons/VectorIcon";
+import { useState } from "react";
+import { ChevronsUpDownIcon, CircleArrowUpIcon } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "./components/ui/avatar";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
+import {
+    Popover,
+    PopoverContent,
+    PopoverDescription,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverTrigger,
+} from "./components/ui/popover";
+import { Separator } from "./components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 
 /** One kind of bullet across every release in range, newest release first. */
 export interface SidebarUpdateNotesList {
@@ -79,9 +99,6 @@ export interface SidebarUpdateActionProps {
     version?: string;
 }
 
-/** How long the notes take to fold away once Install is pressed; matches sidebar.css. */
-const NOTES_COLLAPSE_MS = 240;
-
 function versionLabel(version: string | undefined): string {
     if (!version) return "New version";
     return /^\d/u.test(version) ? `v${version}` : version;
@@ -102,10 +119,11 @@ function assurance(subject: SidebarUpdateActionProps["subject"]): string {
 
 /**
  * SidebarUpdateAction — the standing sign that an update is ready to apply. The
- * footer keeps one 28px slot for it: a filled orange arrow-up-circle, the only
- * colour in a row of neutral ghost controls, so news is legible at a glance
+ * footer keeps one slot for it: a stock icon Button in the `default` variant,
+ * the only filled control in a row of ghost ones, so news is legible at a glance
  * without being read. The version, its state, and the action that applies it
- * live in the panel it opens above itself. Downloads stay in Settings until ready.
+ * live in the stock Popover it opens above itself (the popover docs' header
+ * example). Downloads stay in Settings until ready.
  *
  * A sentence in the footer was the wrong size for this: "Install · Happy Agent
  * v0.3.10" is either truncated or wider than the navigation it sits under, and
@@ -113,13 +131,11 @@ function assurance(subject: SidebarUpdateActionProps["subject"]): string {
  * is not; the words appear when the reader asks for them.
  *
  * A Happy Agent update may carry notes: the bullets of every release since the
- * installed one, stacked above the panel inside the same card. They fold away
- * when Install is pressed, leaving the panel at its plain size.
+ * installed one, above the update in the same popover, Features and Fixes as
+ * stock Tabs and the people thanked as a stock Collapsible.
  */
 export function SidebarUpdateAction(props: SidebarUpdateActionProps) {
     const [open, setOpen] = useState(props.defaultOpen ?? false);
-    const [applying, setApplying] = useState(false);
-    const root = useRef<HTMLDivElement>(null);
     const notes = props.subject === "happyAgent" ? props.notes : undefined;
     const version = versionLabel(props.version);
     // The name comes first wherever there is one, because "Install · v0.4.2" in
@@ -140,155 +156,97 @@ export function SidebarUpdateAction(props: SidebarUpdateActionProps) {
     // used to say out loud.
     const triggerLabel = ready ? `${actionLabel} ${subject}` : `${subject} — ${state}`;
 
-    // eslint-disable-next-line happy-react/no-layout-effect -- an open popover owns document-level outside-pointer and Escape listeners that are attached after commit and completely removed when it closes
-    useLayoutEffect(() => {
-        if (!open || props.status !== "downloaded") return;
-        const closeOnOutsidePointer = (event: PointerEvent) => {
-            if (event.target instanceof Node && !root.current?.contains(event.target)) {
-                setOpen(false);
-            }
-        };
-        const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key === "Escape") setOpen(false);
-        };
-        document.addEventListener("pointerdown", closeOnOutsidePointer, true);
-        document.addEventListener("keydown", closeOnEscape, true);
-        return () => {
-            document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
-            document.removeEventListener("keydown", closeOnEscape, true);
-        };
-    }, [open, props.status]);
-
     if (props.status !== "downloaded") return null;
 
     return (
-        <div
-            className="happy-sidebar-update"
+        <span
+            className="flex shrink-0"
             data-happy-desktop-ui="sidebar-update-action"
             data-open={open ? "" : undefined}
             data-status={props.status}
-            ref={root}
         >
-            <button
-                aria-expanded={open}
-                aria-haspopup="dialog"
-                aria-label={triggerLabel}
-                className="happy-sidebar-update__trigger"
-                data-happy-desktop-ui="sidebar-update-action-trigger"
-                onClick={() => setOpen((current) => !current)}
-                title={triggerLabel}
-                type="button"
-            >
-                <Ionicon name="arrow-up-circle" size={20} />
-            </button>
+            <Popover onOpenChange={setOpen} open={open}>
+                <PopoverTrigger
+                    render={
+                        <Button
+                            aria-label={triggerLabel}
+                            data-happy-desktop-ui="sidebar-update-action-trigger"
+                            size="icon-sm"
+                            title={triggerLabel}
+                        />
+                    }
+                >
+                    <CircleArrowUpIcon />
+                </PopoverTrigger>
+                <PopoverContent
+                    align="end"
+                    aria-label="Update"
+                    data-happy-desktop-ui="sidebar-update-action-panel"
+                    side="top"
+                >
+                    {notes ? (
+                        <>
+                            <UpdateNotes
+                                contributorsOpen={props.defaultContributorsOpen ?? false}
+                                notes={notes}
+                            />
+                            <Separator />
+                        </>
+                    ) : null}
+                    <PopoverHeader>
+                        <PopoverTitle
+                            data-happy-desktop-ui="sidebar-update-action-subject"
+                            title={subject}
+                        >
+                            {subject}
+                        </PopoverTitle>
+                        <PopoverDescription data-happy-desktop-ui="sidebar-update-action-state">
+                            {state}
+                        </PopoverDescription>
+                    </PopoverHeader>
+                    <p
+                        className="text-xs text-muted-foreground"
+                        data-happy-desktop-ui="sidebar-update-action-assurance"
+                    >
+                        {assurance(props.subject)}
+                    </p>
+                    {ready ? (
+                        <Button
+                            className="w-full"
+                            onClick={() => {
+                                setOpen(false);
+                                props.onAction?.();
+                            }}
+                            size="sm"
+                        >
+                            {actionLabel}
+                        </Button>
+                    ) : null}
+                </PopoverContent>
+            </Popover>
             {/* The mark says only that there is news; the words that changed are
                 spoken here, where a state change is announced whether or not the
                 panel is open. */}
-            <span aria-live="polite" className="happy-visually-hidden" role="status">
+            <span aria-live="polite" className="sr-only" role="status">
                 {`${subject} — ${state}`}
             </span>
-            {open ? (
-                <div
-                    aria-label="Update"
-                    className="happy-sidebar-update__panel"
-                    data-happy-desktop-ui="sidebar-update-action-panel"
-                    role="dialog"
-                >
-                    {notes ? (
-                        <UpdateNotes
-                            applying={applying}
-                            contributorsOpen={props.defaultContributorsOpen ?? false}
-                            notes={notes}
-                        />
-                    ) : null}
-                    <div className="happy-sidebar-update__main">
-                        <span className="happy-sidebar-update__copy">
-                            <span
-                                className="happy-sidebar-update__eyebrow"
-                                data-happy-desktop-ui="sidebar-update-action-eyebrow"
-                            >
-                                Update
-                            </span>
-                            <span
-                                className="happy-sidebar-update__subject"
-                                data-happy-desktop-ui="sidebar-update-action-subject"
-                                title={subject}
-                            >
-                                {subject}
-                            </span>
-                            <span
-                                className="happy-sidebar-update__state"
-                                data-happy-desktop-ui="sidebar-update-action-state"
-                            >
-                                {state}
-                            </span>
-                        </span>
-                        <span
-                            className="happy-sidebar-update__assurance"
-                            data-happy-desktop-ui="sidebar-update-action-assurance"
-                        >
-                            {assurance(props.subject)}
-                        </span>
-                        {ready ? (
-                            <Button
-                                className="happy-sidebar-update__apply"
-                                disabled={applying}
-                                fullWidth
-                                onClick={() => {
-                                    // The notes fold away first, so the card is back
-                                    // to its plain size by the time the update takes
-                                    // the slot over.
-                                    if (notes && !motionReduced()) {
-                                        const section = root.current?.querySelector<HTMLElement>(
-                                            ".happy-sidebar-update__notes",
-                                        );
-                                        if (section) {
-                                            section.style.setProperty(
-                                                "--notes-height",
-                                                `${section.getBoundingClientRect().height}px`,
-                                            );
-                                            // Commit the measured start before collapsing to zero.
-                                            section.getBoundingClientRect();
-                                        }
-                                        setApplying(true);
-                                        setTimeout(() => {
-                                            setApplying(false);
-                                            setOpen(false);
-                                            props.onAction?.();
-                                        }, NOTES_COLLAPSE_MS);
-                                        return;
-                                    }
-                                    setOpen(false);
-                                    props.onAction?.();
-                                }}
-                                size="small"
-                                variant="primary"
-                            >
-                                {applying ? `${actionLabel}ing…` : actionLabel}
-                            </Button>
-                        ) : null}
-                    </div>
-                </div>
-            ) : null}
-        </div>
+        </span>
     );
-}
-
-function motionReduced(): boolean {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function releasesLabel(count: number): string {
     return count === 1 ? "1 release" : `${count} releases`;
 }
 
+/** An inline link in running text, as the typography docs draw one. */
+const INLINE_LINK = "font-medium text-primary underline underline-offset-4";
+
 /**
- * The notes above the panel. Features and Fixes share one list slot behind two
- * tabs, Features first. When one kind is empty there is nothing to switch to, so
- * the other is named as a plain label instead of a lone tab.
+ * The notes above the update. Features and Fixes share one list slot behind two
+ * stock Tabs, Features first. When one kind is empty there is nothing to switch
+ * to, so the other is named as a plain label instead of a lone tab.
  */
 function UpdateNotes(props: {
-    readonly applying: boolean;
     readonly contributorsOpen: boolean;
     readonly notes: SidebarUpdateNotes;
 }) {
@@ -304,83 +262,79 @@ function UpdateNotes(props: {
             : tab;
     const range = `${notes.from} → ${notes.to}`;
     return (
-        <div
-            className="happy-sidebar-update__notes"
-            data-applying={props.applying ? "" : undefined}
-            data-happy-desktop-ui="sidebar-update-action-notes"
-        >
-            <div className="happy-sidebar-update__notes-clip">
-                <div className="happy-sidebar-update__notes-body">
-                    <div className="happy-sidebar-update__notes-head">
-                        <span className="happy-sidebar-update__eyebrow">{"What's new"}</span>
-                        {notes.kind === "list" ? (
-                            notes.features.total > 0 && notes.fixes.total > 0 ? (
-                                <span
-                                    aria-label="Kind of change"
-                                    className="happy-sidebar-update__tabs"
-                                    role="tablist"
-                                >
-                                    <NotesTab
-                                        count={notes.features.total}
-                                        label="Features"
-                                        onSelect={() => setTab("features")}
-                                        selected={selectedTab === "features"}
-                                    />
-                                    <NotesTab
-                                        count={notes.fixes.total}
-                                        label="Fixes"
-                                        onSelect={() => setTab("fixes")}
-                                        selected={selectedTab === "fixes"}
-                                    />
-                                </span>
-                            ) : (
-                                <span className="happy-sidebar-update__kind">
-                                    {selectedTab === "features" ? "Features" : "Fixes"}
-                                    <span className="happy-sidebar-update__tab-count">
-                                        {notes[selectedTab].total}
-                                    </span>
-                                </span>
-                            )
-                        ) : null}
-                    </div>
-                    <span className="happy-sidebar-update__notes-meta" title={range}>
-                        {range}
-                    </span>
-                    {notes.kind === "list" ? (
+        <div className="flex flex-col gap-2" data-happy-desktop-ui="sidebar-update-action-notes">
+            <div className="flex items-baseline justify-between gap-2">
+                <span className="shrink-0 font-medium">{"What's new"}</span>
+                <span className="truncate text-xs text-muted-foreground" title={range}>
+                    {range}
+                </span>
+            </div>
+            {notes.kind === "list" ? (
+                <>
+                    {notes.features.total > 0 && notes.fixes.total > 0 ? (
+                        <Tabs
+                            onValueChange={(value: unknown) => {
+                                if (value === "features" || value === "fixes") setTab(value);
+                            }}
+                            value={selectedTab}
+                        >
+                            <TabsList aria-label="Kind of change" className="w-full">
+                                <TabsTrigger value="features">
+                                    Features
+                                    <Badge variant="secondary">{notes.features.total}</Badge>
+                                </TabsTrigger>
+                                <TabsTrigger value="fixes">
+                                    Fixes
+                                    <Badge variant="secondary">{notes.fixes.total}</Badge>
+                                </TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="features">
+                                <NotesList
+                                    changelogUrl={notes.changelogUrl}
+                                    list={notes.features}
+                                />
+                            </TabsContent>
+                            <TabsContent value="fixes">
+                                <NotesList changelogUrl={notes.changelogUrl} list={notes.fixes} />
+                            </TabsContent>
+                        </Tabs>
+                    ) : (
                         <>
+                            <span className="flex items-center gap-1.5 text-xs font-medium">
+                                {selectedTab === "features" ? "Features" : "Fixes"}
+                                <Badge variant="secondary">{notes[selectedTab].total}</Badge>
+                            </span>
                             <NotesList
                                 changelogUrl={notes.changelogUrl}
                                 list={notes[selectedTab]}
                             />
-                            {notes.contributors ? (
-                                <NotesContributors
-                                    contributors={notes.contributors}
-                                    defaultOpen={props.contributorsOpen}
-                                />
-                            ) : null}
                         </>
-                    ) : (
-                        <div className="happy-sidebar-update__notes-overflow">
-                            <span className="happy-sidebar-update__notes-headline">
-                                {"We've shipped a ton since you last updated."}
-                            </span>
-                            <span className="happy-sidebar-update__notes-line">
-                                {`That's ${releasesLabel(notes.releaseCount)}. Too much to list here :D`}
-                            </span>
-                            <span className="happy-sidebar-update__notes-line">
-                                <a
-                                    className="happy-sidebar-update__notes-link"
-                                    href={notes.changelogUrl}
-                                    rel="noreferrer"
-                                    target="_blank"
-                                >
-                                    Read the changelog ↗
-                                </a>
-                            </span>
-                        </div>
                     )}
+                    {notes.contributors ? (
+                        <NotesContributors
+                            contributors={notes.contributors}
+                            defaultOpen={props.contributorsOpen}
+                        />
+                    ) : null}
+                </>
+            ) : (
+                <div className="flex flex-col gap-1 text-xs">
+                    <span className="font-medium">
+                        {"We've shipped a ton since you last updated."}
+                    </span>
+                    <span className="text-muted-foreground">
+                        {`That's ${releasesLabel(notes.releaseCount)}. Too much to list here :D`}
+                    </span>
+                    <a
+                        className={INLINE_LINK}
+                        href={notes.changelogUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                    >
+                        Read the changelog ↗
+                    </a>
                 </div>
-            </div>
+            )}
         </div>
     );
 }
@@ -389,117 +343,97 @@ function UpdateNotes(props: {
 const CONTRIBUTOR_FACES = 4;
 
 /**
- * The people whose reports or changes went into the update. Closed, it is one
- * quiet row of stacked faces and a count, so it never competes with the notes;
- * opened, it lists each person with what they are credited for, every name and
- * reference a link to GitHub. Like the notes, it exists only while the update
- * panel is open, so avatars are asked of GitHub only when someone looks.
+ * The people whose reports or changes went into the update, as the collapsible
+ * docs' example lays out a summary row and its details: closed, one quiet row
+ * of stacked faces (a stock AvatarGroup) and a count; opened, each person with
+ * what they are credited for, every name and reference a link to GitHub. Like
+ * the notes, it exists only while the popover is open, so avatars are asked of
+ * GitHub only when someone looks.
  */
 function NotesContributors(props: {
     readonly contributors: SidebarUpdateContributors;
     readonly defaultOpen: boolean;
 }) {
     const { contributors } = props;
-    const [open, setOpen] = useState(props.defaultOpen);
     const rest = contributors.total - contributors.items.length;
     return (
-        <div
-            className="happy-sidebar-update__contributors"
+        <Collapsible
+            className="flex flex-col gap-2"
             data-happy-desktop-ui="sidebar-update-action-contributors"
-            data-open={open ? "" : undefined}
+            defaultOpen={props.defaultOpen}
         >
-            <button
-                aria-expanded={open}
-                className="happy-sidebar-update__contributors-toggle"
-                onClick={() => setOpen((current) => !current)}
-                type="button"
-            >
-                <span aria-hidden className="happy-sidebar-update__contributors-faces">
+            <div className="flex items-center gap-2">
+                <AvatarGroup aria-hidden="true">
                     {contributors.items.slice(0, CONTRIBUTOR_FACES).map((person) => (
-                        <img
-                            alt=""
-                            className="happy-sidebar-update__contributors-face"
-                            height={16}
-                            key={person.login}
-                            src={person.avatarUrl}
-                            width={16}
-                        />
+                        <Avatar key={person.login} size="sm">
+                            <AvatarImage alt="" src={person.avatarUrl} />
+                            <AvatarFallback>
+                                {person.login.slice(0, 1).toUpperCase()}
+                            </AvatarFallback>
+                        </Avatar>
                     ))}
-                </span>
-                <span className="happy-sidebar-update__contributors-label">
+                </AvatarGroup>
+                <span className="min-w-0 flex-1 truncate text-xs font-medium">
                     Hermit contributors
                 </span>
-                <span className="happy-sidebar-update__tab-count">{contributors.total}</span>
-                <span aria-hidden className="happy-sidebar-update__contributors-chevron">
-                    <Icon name={open ? "chevron-down" : "chevron-right"} size={12} />
+                <Badge variant="secondary">{contributors.total}</Badge>
+                <CollapsibleTrigger
+                    render={
+                        <Button aria-label="Show contributors" size="icon-xs" variant="ghost" />
+                    }
+                >
+                    <ChevronsUpDownIcon />
+                </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent className="flex flex-col gap-2">
+                <span className="text-xs text-muted-foreground">
+                    Thanks to the people whose reports shaped this update.
                 </span>
-            </button>
-            {open ? (
-                <div className="happy-sidebar-update__contributors-body">
-                    <span className="happy-sidebar-update__notes-line">
-                        Thanks to the people whose reports shaped this update.
-                    </span>
-                    <ul className="happy-sidebar-update__contributors-list">
-                        {contributors.items.map((person) => (
-                            <li className="happy-sidebar-update__contributor" key={person.login}>
-                                <img
-                                    alt=""
-                                    className="happy-sidebar-update__contributor-avatar"
-                                    height={16}
-                                    src={person.avatarUrl}
-                                    width={16}
-                                />
-                                <a
-                                    className="happy-sidebar-update__notes-link happy-sidebar-update__contributor-name"
-                                    href={person.profileUrl}
-                                    rel="noreferrer"
-                                    target="_blank"
-                                    title={`@${person.login}`}
-                                >
-                                    {`@${person.login}`}
-                                </a>
-                                <span className="happy-sidebar-update__contributor-references">
-                                    {person.references.map((reference) => (
-                                        <a
-                                            className="happy-sidebar-update__contributor-reference"
-                                            href={reference.url}
-                                            key={reference.url}
-                                            rel="noreferrer"
-                                            target="_blank"
-                                        >
-                                            {reference.label}
-                                        </a>
-                                    ))}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                    {rest > 0 ? (
-                        <span className="happy-sidebar-update__notes-line">{`+${rest} more`}</span>
-                    ) : null}
-                </div>
-            ) : null}
-        </div>
-    );
-}
-
-function NotesTab(props: {
-    readonly count: number;
-    readonly label: string;
-    readonly onSelect: () => void;
-    readonly selected: boolean;
-}) {
-    return (
-        <button
-            aria-selected={props.selected}
-            className="happy-sidebar-update__tab"
-            onClick={props.onSelect}
-            role="tab"
-            type="button"
-        >
-            {props.label}
-            <span className="happy-sidebar-update__tab-count">{props.count}</span>
-        </button>
+                <ItemGroup>
+                    {contributors.items.map((person) => (
+                        <Item key={person.login} size="xs">
+                            <ItemMedia>
+                                <Avatar size="sm">
+                                    <AvatarImage alt="" src={person.avatarUrl} />
+                                    <AvatarFallback>
+                                        {person.login.slice(0, 1).toUpperCase()}
+                                    </AvatarFallback>
+                                </Avatar>
+                            </ItemMedia>
+                            <ItemContent className="min-w-0">
+                                <ItemTitle className="w-full">
+                                    <a
+                                        className={`${INLINE_LINK} truncate`}
+                                        href={person.profileUrl}
+                                        rel="noreferrer"
+                                        target="_blank"
+                                        title={`@${person.login}`}
+                                    >
+                                        {`@${person.login}`}
+                                    </a>
+                                </ItemTitle>
+                            </ItemContent>
+                            <ItemActions className="shrink-0">
+                                {person.references.map((reference) => (
+                                    <a
+                                        className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+                                        href={reference.url}
+                                        key={reference.url}
+                                        rel="noreferrer"
+                                        target="_blank"
+                                    >
+                                        {reference.label}
+                                    </a>
+                                ))}
+                            </ItemActions>
+                        </Item>
+                    ))}
+                </ItemGroup>
+                {rest > 0 ? (
+                    <span className="text-xs text-muted-foreground">{`+${rest} more`}</span>
+                ) : null}
+            </CollapsibleContent>
+        </Collapsible>
     );
 }
 
@@ -509,19 +443,23 @@ function NotesList(props: {
 }) {
     const rest = props.list.total - props.list.items.length;
     return (
-        <>
-            <ul className="happy-sidebar-update__notes-list" role="tabpanel">
+        <div className="flex flex-col gap-1.5">
+            <ul className="flex flex-col gap-0.5">
                 {props.list.items.map((item) => (
-                    <li className="happy-sidebar-update__notes-item" key={item} title={item}>
+                    <li
+                        className="truncate py-0.5 text-xs leading-normal text-muted-foreground"
+                        key={item}
+                        title={item}
+                    >
                         {item}
                     </li>
                 ))}
             </ul>
             {rest > 0 ? (
-                <span className="happy-sidebar-update__notes-line">
+                <span className="text-xs text-muted-foreground">
                     {`+${rest} more · `}
                     <a
-                        className="happy-sidebar-update__notes-link"
+                        className={INLINE_LINK}
                         href={props.changelogUrl}
                         rel="noreferrer"
                         target="_blank"
@@ -530,6 +468,6 @@ function NotesList(props: {
                     </a>
                 </span>
             ) : null}
-        </>
+        </div>
     );
 }

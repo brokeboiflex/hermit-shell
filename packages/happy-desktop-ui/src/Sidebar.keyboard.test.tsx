@@ -63,7 +63,9 @@ it("walks every item but the separators with the arrows, Home and End, and activ
         [...root.querySelectorAll<HTMLElement>('[data-happy-desktop-ui="sidebar-item"]')]
             .filter((item) => item.tabIndex === 0)
             .map((item) => item.getAttribute("data-item-id"));
-    const viewport = root.querySelector<HTMLElement>(".happy-sidebar__body-viewport")!;
+    const viewport = root.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="sidebar-body"] [data-scrollbar-viewport]',
+    )!;
     const inView = (id: string) => {
         const box = viewport.getBoundingClientRect();
         const row = node(id).getBoundingClientRect();

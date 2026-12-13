@@ -11,15 +11,18 @@ import { ComponentPage, DimensionRule, Specimen } from "../kit";
 export const componentNumber = "C-177";
 
 const PATH = "/Users/kirilldubovitskiy/Happy/Workspaces/happy-desktop";
+/* One snapshot object, as the renderer's own store keeps: useSyncExternalStore
+   requires `get` to return the same value until the store changes. */
+const performanceSnapshot: LivePerformanceSnapshot = {
+    droppedFrames: 0,
+    fps: 60,
+    jsHeapLimitBytes: 512 * 1024 * 1024,
+    jsHeapUsedBytes: 123 * 1024 * 1024,
+    longestFrameMs: 17,
+    paused: false,
+};
 const performanceStore: LivePerformanceStore = {
-    get: (): LivePerformanceSnapshot => ({
-        droppedFrames: 0,
-        fps: 60,
-        jsHeapLimitBytes: 512 * 1024 * 1024,
-        jsHeapUsedBytes: 123 * 1024 * 1024,
-        longestFrameMs: 17,
-        paused: false,
-    }),
+    get: () => performanceSnapshot,
     subscribe: () => () => {},
 };
 
@@ -37,7 +40,7 @@ export function DevBuildMenuPage() {
                 stage="app"
             >
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div style={{ border: "1px solid var(--divider)", width: "280px" }}>
+                    <div className="w-70 border">
                         <Sidebar
                             activeItemId=""
                             footer={

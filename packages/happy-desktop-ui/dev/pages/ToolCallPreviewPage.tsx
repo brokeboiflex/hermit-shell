@@ -80,11 +80,39 @@ const patch: ConversationToolCall = {
     },
 };
 
+/* A read-only exploration: its operations read as a stock Trace. */
+const exploration: ConversationToolCall = {
+    toolCallId: "tool-preview-exploration",
+    toolName: "explore",
+    arguments: {},
+    status: "success",
+    failed: false,
+    presentation: {
+        type: "exploration",
+        operations: [
+            { kind: "list", target: "packages/happy-desktop-ui/src" },
+            { kind: "read", name: "ToolCallPreview.tsx" },
+            { kind: "search", command: "rg -n ToolCallPreview packages" },
+        ],
+    },
+};
+
+/* A call that failed: its failure is a destructive CodeBlock. */
+const failedCall: ConversationToolCall = {
+    toolCallId: "tool-preview-failed",
+    toolName: "web_fetch",
+    arguments: { url: "https://example.com/missing" },
+    status: "failed",
+    failed: true,
+    failure: { kind: "execution_failed", message: "404 Not Found: https://example.com/missing" },
+};
+
 function Preview(props: { tool: ConversationToolCall; width: number }) {
     return (
         <div
             style={{
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 display: "flex",
                 height: "420px",
                 width: `${String(props.width)}px`,
@@ -153,6 +181,28 @@ export function ToolCallPreviewPage() {
                     <div style={{ padding: "24px" }}>
                         <Preview tool={patch} width={250} />
                         <DimensionRule label="250px · wrapped diff lines" />
+                    </div>
+                </Specimen>
+                <Specimen
+                    detail="300px inspector · list, read and search operations as one Trace"
+                    label="Exploration"
+                    number="T-05"
+                    stage="app"
+                >
+                    <div style={{ padding: "24px" }}>
+                        <Preview tool={exploration} width={300} />
+                        <DimensionRule label="300px · operations" />
+                    </div>
+                </Specimen>
+                <Specimen
+                    detail="300px inspector · raw arguments, then the failure in a destructive block"
+                    label="Failed call"
+                    number="T-06"
+                    stage="app"
+                >
+                    <div style={{ padding: "24px" }}>
+                        <Preview tool={failedCall} width={300} />
+                        <DimensionRule label="300px · failure" />
                     </div>
                 </Specimen>
                 <Specimen

@@ -1,7 +1,9 @@
 import { partitionComponentProps } from "./componentProps";
+import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode } from "react";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { Button } from "./components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader } from "./components/ui/card";
+import { cn } from "./lib/utils";
 import { NightSkyShader, type NightSkyShaderMotion } from "./NightSkyShader";
 import { OnboardingSky } from "./OnboardingSky";
 import { WelcomeDeck, type WelcomeSlide } from "./WelcomeDeck";
@@ -12,9 +14,7 @@ import { WelcomeDeck, type WelcomeSlide } from "./WelcomeDeck";
  * disagree about what the third option is called.
  */
 import type { HappyAgentAppearanceChoice } from "./pages/settings/HappyAgentGeneralSettings";
-import { ScrollArea } from "./Scrollbar";
 import { WindowDragRegion } from "./TitleBar";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 
 export type WelcomeScreenBackdrop =
     | {
@@ -72,13 +72,13 @@ const APPEARANCE_CYCLE: Record<
     system: { next: "light", label: "Appearance follows the system. Switch to light." },
     light: { next: "dark", label: "Appearance is light. Switch to dark." },
     dark: { next: "system", label: "Appearance is dark. Switch to following the system." },
-    midnight: { next: "system", label: "Appearance is midnight. Switch to following the system." },
-    custom: { next: "system", label: "Appearance is custom. Switch to following the system." },
 };
 
 /**
- * C-250 WelcomeScreen — the first thing a new reader sees: one centred column of
- * big art, a title, a slogan, a row of dots, and the single button that leaves.
+ * C-250 WelcomeScreen — the first thing a new reader sees, as the login block
+ * draws a sign-in: one stock Card centred on the scenery, its header the deck
+ * (big art, a title, a slogan, a row of dots) and its footer the single button
+ * that leaves, with a quieter second way under it.
  *
  * The deck itself is C-276 WelcomeDeck, which owns the slides, their timing, and
  * the promise that nothing under the reader's pointer moves while it advances.
@@ -126,7 +126,10 @@ export function WelcomeScreen(props: WelcomeScreenProps) {
     ]);
     return (
         <div
-            className={["happy-welcome-screen", local.className].filter(Boolean).join(" ")}
+            className={cn(
+                "relative flex size-full flex-col overflow-hidden bg-background text-foreground",
+                local.className,
+            )}
             data-happy-desktop-ui="welcome-screen"
             data-appearance={local.appearance}
             data-backdrop={local.backdrop?.kind}
@@ -134,77 +137,75 @@ export function WelcomeScreen(props: WelcomeScreenProps) {
             style={local.style}
         >
             {/* The window has no native title bar behind this screen, so the
-                screen itself has to provide somewhere to pick the window up.
-                It is rendered here rather than beside the screen because this
-                root is what establishes its positioning context. */}
+                screen itself has to provide somewhere to pick the window up. */}
             <WindowDragRegion />
             {local.backdrop?.kind === "night-sky" ? (
-                <NightSkyShader
-                    className="happy-welcome-screen__backdrop"
-                    motion={local.backdrop.motion}
-                />
+                <NightSkyShader className="absolute inset-0" motion={local.backdrop.motion} />
             ) : null}
-            {/* Decorative native scenery stays beneath the unchanged deck. */}
+            {/* Decorative native scenery stays beneath the card. */}
             {local.backdrop?.kind === "sky" ? (
-                <OnboardingSky
-                    appearance={local.appearance}
-                    className="happy-welcome-screen__backdrop"
-                />
+                <OnboardingSky appearance={local.appearance} />
             ) : null}
             {local.decoration}
-            <ScrollArea
-                className="happy-welcome-screen__view"
+            <div
+                className="relative flex min-h-0 flex-1 flex-col overflow-y-auto"
                 data-happy-desktop-ui="welcome-view"
-                viewportClassName="happy-welcome-screen__view-viewport"
             >
-                <div className="happy-welcome-screen__body" data-happy-desktop-ui="welcome-body">
-                    <WelcomeDeck
-                        label="Welcome slides"
-                        onArtPress={local.onArtPress}
-                        slides={local.slides}
-                        tint={local.backdrop?.kind === "sky" ? "sky" : "surface"}
-                    />
-
-                    {local.children}
-
-                    <div className="happy-welcome-screen__actions">
-                        <Button
-                            // eslint-disable-next-line jsx-a11y/no-autofocus -- a screen that asks one thing starts the keyboard there
-                            autoFocus={local.actionAutoFocus}
-                            className="happy-welcome-screen__action"
-                            disabled={local.actionDisabled}
-                            onClick={local.onAction}
-                            size="large"
-                        >
-                            {local.actionLabel ?? "Go Hermit"}
-                        </Button>
-                        {local.secondaryAction ? (
-                            <Button
-                                className="happy-welcome-screen__secondary"
-                                disabled={local.secondaryAction.disabled}
-                                onClick={local.secondaryAction.onAction}
-                                variant="ghost"
-                            >
-                                {local.secondaryAction.label}
-                            </Button>
-                        ) : null}
+                <div
+                    className="flex flex-[1_0_auto] flex-col items-center px-6 py-16"
+                    data-happy-desktop-ui="welcome-body"
+                >
+                    <div className="my-auto flex w-full max-w-sm flex-col">
+                        <Card>
+                            <CardHeader>
+                                <WelcomeDeck
+                                    label="Welcome slides"
+                                    onArtPress={local.onArtPress}
+                                    slides={local.slides}
+                                    tint={local.backdrop?.kind === "sky" ? "sky" : "surface"}
+                                />
+                            </CardHeader>
+                            {local.children === undefined ? null : (
+                                <CardContent>{local.children}</CardContent>
+                            )}
+                            <CardFooter className="flex-col gap-2">
+                                <Button
+                                    // A screen that asks one thing starts the keyboard there.
+                                    autoFocus={local.actionAutoFocus}
+                                    className="w-full"
+                                    disabled={local.actionDisabled}
+                                    onClick={local.onAction}
+                                    size="lg"
+                                >
+                                    {local.actionLabel ?? "Go Hermit"}
+                                </Button>
+                                {local.secondaryAction ? (
+                                    <Button
+                                        className="w-full"
+                                        disabled={local.secondaryAction.disabled}
+                                        onClick={local.secondaryAction.onAction}
+                                        variant="ghost"
+                                    >
+                                        {local.secondaryAction.label}
+                                    </Button>
+                                ) : null}
+                            </CardFooter>
+                        </Card>
                     </div>
                 </div>
-            </ScrollArea>
+            </div>
 
-            {/* Outside the scrollport as well as outside the flex flow: it is a
-                corner of the window rather than the last item of a column, and
-                it has to stay in that corner while a short window scrolls. */}
+            {/* A corner of the window rather than the last item of the column:
+                it stays in that corner while a short window scrolls. */}
             {local.onAppearanceChange ? (
                 <Button
                     aria-label={APPEARANCE_CYCLE[local.appearance].label}
-                    className="happy-welcome-screen__appearance"
+                    className="absolute right-6 bottom-6 z-10"
                     data-appearance={local.appearance}
-                    iconOnly
                     onClick={() =>
                         local.onAppearanceChange?.(APPEARANCE_CYCLE[local.appearance].next)
                     }
-                    size="small"
+                    size="icon-sm"
                     variant="ghost"
                 >
                     {appearanceGlyph(local.appearance)}
@@ -219,14 +220,12 @@ export function WelcomeScreen(props: WelcomeScreenProps) {
  * destination: the button's own name already says where pressing it goes, and a
  * glyph showing the next state would contradict the name beside it.
  *
- * `sun` and `moon` are the curated house names. Following the system has no
- * curated equivalent, so it addresses the upstream Ionicon directly, which is
- * what `Ionicon` is for: a half-filled disc is the conventional "whichever one
- * this machine is on" mark, and it cannot be mistaken for either of the two
- * states it sits between.
+ * The three are the lucide Sun, Moon and Monitor glyphs Settings' Mode toggle
+ * shows for Light, Dark and System, so the corner and Settings name each mode
+ * with the same mark.
  */
 function appearanceGlyph(appearance: HappyAgentAppearanceChoice) {
-    if (appearance === "light") return <Icon name="sun" size={16} />;
-    if (appearance === "dark") return <Icon name="moon" size={16} />;
-    return <Ionicon name="contrast-outline" size={16} />;
+    if (appearance === "light") return <SunIcon />;
+    if (appearance === "dark") return <MoonIcon />;
+    return <MonitorIcon />;
 }

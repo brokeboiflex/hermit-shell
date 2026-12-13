@@ -12,7 +12,8 @@ import { Sidebar } from "../../src/Sidebar";
 import { TabbedPane } from "../../src/TabbedPane";
 import { ThemeScope } from "../../src/ThemeScope";
 import { WindowCover } from "../../src/WindowOverlay";
-import { ComponentPage, FullScreenSpecimen } from "../kit";
+import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogScreen } from "../specimenDialog";
 import { botCreationSpecimen } from "./HappyAgentCreateBotBlueprintPage";
 import { taskCreationSpecimen } from "./HappyAgentCreateTaskBlueprintPage";
 
@@ -60,17 +61,12 @@ export function HeaderShortcutsFlowPage() {
             summary="Both creation screens head their content with the workspace's tab strip, one tab naming what is being made; header controls name their chords in a tooltip, and the palette's dim covers the whole window, connection rail included."
         >
             {windows.flatMap((window) =>
-                screens.map((screen, index) => (
-                    <FullScreenSpecimen
-                        key={`${screen}-${window.width}`}
-                        number={String(index + 1)}
-                        label={labels[screen]}
-                        detail="The window's own rail, sidebar, and integrated chrome"
-                        window={window}
-                        screen={`${String(index + 1).padStart(2, "0")}-${screen}-${window.width}x${window.height}`}
-                    >
-                        {/* The viewport stands in for the window: fixed layers
-                        resolve against it rather than against the page. */}
+                screens.map((screen, index) => {
+                    const number = String(index + 1);
+                    /* The window as the app assembles it, the palette over it while
+                       open. The transform keeps the window's fixed layers inside the
+                       viewport that stands in for the window. */
+                    const windowOf = (open: boolean, close: () => void) => (
                         <div style={{ display: "flex", transform: "translateZ(0)" }}>
                             <ThemeScope mode="dark">
                                 <ConnectionShell
@@ -202,17 +198,17 @@ export function HeaderShortcutsFlowPage() {
                                                       )}
                                             </TabbedPane>
                                         </AppShell>
-                                        {screen === "palette" ? (
+                                        {screen === "palette" && open ? (
                                             <WindowCover>
                                                 <ModalOverlay
                                                     backdrop="soft"
                                                     placement="top"
-                                                    onDismiss={noop}
+                                                    onDismiss={close}
                                                 >
                                                     <CommandPalette
                                                         query=""
                                                         onQueryChange={noop}
-                                                        onClose={noop}
+                                                        onClose={close}
                                                         placeholder="Search work, documents, todos, and artifacts…"
                                                     >
                                                         <CommandPaletteResults
@@ -242,8 +238,32 @@ export function HeaderShortcutsFlowPage() {
                                 </ConnectionShell>
                             </ThemeScope>
                         </div>
-                    </FullScreenSpecimen>
-                )),
+                    );
+                    /* The palette is a stock command dialog, which covers the whole
+                       window: that screen opens it from a trigger. */
+                    return screen === "palette" ? (
+                        <Specimen
+                            key={`${screen}-${window.width}`}
+                            number={number}
+                            label={labels[screen]}
+                            detail="The window's own rail, sidebar, and integrated chrome; the palette's dim covers the whole window"
+                            stage="app"
+                        >
+                            <DialogScreen window={window}>{windowOf}</DialogScreen>
+                        </Specimen>
+                    ) : (
+                        <FullScreenSpecimen
+                            key={`${screen}-${window.width}`}
+                            number={number}
+                            label={labels[screen]}
+                            detail="The window's own rail, sidebar, and integrated chrome"
+                            window={window}
+                            screen={`${String(index + 1).padStart(2, "0")}-${screen}-${window.width}x${window.height}`}
+                        >
+                            {windowOf(false, noop)}
+                        </FullScreenSpecimen>
+                    );
+                }),
             )}
         </ComponentPage>
     );

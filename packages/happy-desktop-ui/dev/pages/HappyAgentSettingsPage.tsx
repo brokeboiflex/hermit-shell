@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTheme } from "shadcn-theme-provider";
 import {
     HappyAgentDebugLogPanel,
     HappyAgentDebugSettings,
@@ -13,7 +14,6 @@ import {
     HappyAgentProfileSettings,
     HappyAgentSecretSettings,
     HappyAgentSettingsShell,
-    GptLiveSettings,
     HappyAgentUsageSettings,
     type HappyAgentFileTierRow,
     type HappyAgentProfileSettingsProps,
@@ -22,7 +22,9 @@ import {
     type HappyAgentSettingsCategory,
     type HappyAgentUsageProviderRow,
 } from "../../src";
-import { ComponentPage, FullScreenSpecimen } from "../kit";
+import { themePaletteOf } from "../../src/themes";
+import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogScreen } from "../specimenDialog";
 import { settingsDefaultModel, settingsMenus } from "./happyAgentSettingsFixtures";
 import { direct, relayWaiting } from "./mobilePairingFixtures";
 import {
@@ -547,6 +549,9 @@ const secrets: readonly HappyAgentSecretRow[] = [
 
 const noop = () => undefined;
 
+/** The window a full-screen specimen gives a page when it names none. */
+const DEFAULT_WINDOW = { width: 1024, height: 704 } as const;
+
 const fileTiersDescription =
     "Which changed files every project lists apart, below the rest of a change";
 
@@ -654,6 +659,9 @@ function ProfileSpecimen(props: {
 }
 
 export function HappyAgentSettingsBlueprintPage() {
+    // The General specimens drive the Blueprint's own ThemeProvider, so the
+    // Mode and Theme rows can be tried here.
+    const theme = useTheme();
     return (
         <ComponentPage
             contract="Props only"
@@ -734,9 +742,11 @@ export function HappyAgentSettingsBlueprintPage() {
                                     { downloaded: true, prerelease: false, version: "0.2.9" },
                                 ],
                             }}
-                            appearance="system"
+                            appearance={theme.mode}
                             {...settingsDefaultModel(false)}
-                            onAppearanceChange={noop}
+                            onAppearanceChange={theme.setMode}
+                            onPaletteChange={theme.setPalette}
+                            palette={themePaletteOf(theme.palette)}
                             statusBar={{
                                 themeShown: true,
                                 keepAwakeShown: false,
@@ -856,32 +866,43 @@ export function HappyAgentSettingsBlueprintPage() {
                     />
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
-            <FullScreenSpecimen
-                detail="Remote Agents pair in place with both codes; local Desktop opens the shared mobile setup instead."
+            <Specimen
+                detail="Remote Agents pair in place with both codes; local Desktop opens the shared mobile setup instead. The pairing dialog covers the whole window, so it opens from a trigger."
                 label="Hermit Agent settings — Remote Mobile Access pairing"
                 number="01f"
+                stage="app"
             >
-                <HappyAgentSettingsShell
-                    activeCategoryId="mobile-access"
-                    categories={categories}
-                    description={mobileDescription}
-                    onCategorySelect={noop}
-                    onClose={noop}
-                    title="Mobile access"
-                >
-                    <HappyAgentMobileSettings
-                        configured={false}
-                        direct={directSectionSpecimen(direct.waiting)}
-                        onDisconnect={noop}
-                        onPairingOptionsOpen={noop}
-                        pairingOptions={pairingOptionsSpecimen("dialog", {
-                            direct: direct.waiting,
-                            relay: relayWaiting,
-                        })}
-                        status="pairing"
-                    />
-                </HappyAgentSettingsShell>
-            </FullScreenSpecimen>
+                <DialogScreen window={DEFAULT_WINDOW}>
+                    {(open, close) => (
+                        <HappyAgentSettingsShell
+                            activeCategoryId="mobile-access"
+                            categories={categories}
+                            description={mobileDescription}
+                            onCategorySelect={noop}
+                            onClose={noop}
+                            title="Mobile access"
+                        >
+                            <HappyAgentMobileSettings
+                                configured={false}
+                                direct={directSectionSpecimen(direct.waiting)}
+                                onDisconnect={noop}
+                                onPairingOptionsClose={close}
+                                onPairingOptionsOpen={noop}
+                                {...(open
+                                    ? {
+                                          pairingOptions: pairingOptionsSpecimen(
+                                              "dialog",
+                                              { direct: direct.waiting, relay: relayWaiting },
+                                              false,
+                                          ),
+                                      }
+                                    : {})}
+                                status="pairing"
+                            />
+                        </HappyAgentSettingsShell>
+                    )}
+                </DialogScreen>
+            </Specimen>
             {([false, undefined] as const).map((configured) => (
                 <FullScreenSpecimen
                     key={String(configured)}
@@ -1187,26 +1208,31 @@ export function HappyAgentSettingsBlueprintPage() {
                     />
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
-            <FullScreenSpecimen
-                detail="Create flow: one write-only value row, explicit global availability, and the standard modal form placement"
+            <Specimen
+                detail="Create flow: one write-only value row, explicit global availability, and the standard modal form placement. The stock dialog covers the whole window, so it opens from a trigger."
                 label="Hermit Agent settings — create secret"
                 number="02t"
+                stage="app"
             >
-                <HappyAgentSettingsShell
-                    activeCategoryId="secrets"
-                    categories={categories}
-                    description="Write-only environment bundles this Hermit Agent can provide to agents"
-                    onCategorySelect={noop}
-                    onClose={noop}
-                    title="Secrets"
-                >
-                    <HappyAgentSecretSettings
-                        initialCreateOpen
-                        onSecretCreate={() => Promise.resolve()}
-                        secrets={secrets}
-                    />
-                </HappyAgentSettingsShell>
-            </FullScreenSpecimen>
+                <DialogScreen window={DEFAULT_WINDOW}>
+                    {(open) => (
+                        <HappyAgentSettingsShell
+                            activeCategoryId="secrets"
+                            categories={categories}
+                            description="Write-only environment bundles this Hermit Agent can provide to agents"
+                            onCategorySelect={noop}
+                            onClose={noop}
+                            title="Secrets"
+                        >
+                            <HappyAgentSecretSettings
+                                initialCreateOpen={open}
+                                onSecretCreate={() => Promise.resolve()}
+                                secrets={secrets}
+                            />
+                        </HappyAgentSettingsShell>
+                    )}
+                </DialogScreen>
+            </Specimen>
             <FullScreenSpecimen
                 detail="Providers category: connected, unauthenticated, disabled, and model-less providers together"
                 label="Hermit Agent settings — providers"
@@ -1277,74 +1303,82 @@ export function HappyAgentSettingsBlueprintPage() {
                     />
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
-            <FullScreenSpecimen
-                detail="Adding a provider: name and ID, base URL, protocol, and one model"
+            <Specimen
+                detail="Adding a provider: name and ID, base URL, protocol, and one model. The stock dialog covers the whole window, so it opens from a trigger."
                 label="Hermit Agent settings — add a provider"
                 number="03f"
-                screen="providers-custom-add"
+                stage="app"
             >
-                <div style={{ display: "flex", transform: "translateZ(0)" }}>
-                    <HappyAgentSettingsShell
-                        activeCategoryId="providers"
-                        categories={categories}
-                        description="Every model provider this server knows about"
-                        onCategorySelect={noop}
-                        onClose={noop}
-                        title="Inference"
-                    >
-                        <HappyAgentProviderSettings
-                            onCustomProviderCreate={noop}
-                            onCustomProviderEdit={noop}
-                            onModelEnabledChange={noop}
-                            onProviderEnabledChange={noop}
-                            providers={customProviders}
-                        />
-                        <HappyAgentCustomProviderDialog
-                            loading={false}
+                <DialogScreen window={DEFAULT_WINDOW}>
+                    {(open, close) => (
+                        <HappyAgentSettingsShell
+                            activeCategoryId="providers"
+                            categories={categories}
+                            description="Every model provider this server knows about"
+                            onCategorySelect={noop}
                             onClose={noop}
-                            onSave={noop}
-                            removing={false}
-                            saving={false}
-                        />
-                    </HappyAgentSettingsShell>
-                </div>
-            </FullScreenSpecimen>
-            <FullScreenSpecimen
-                detail="Editing a provider: what it stores, two models, one reading images, and a refusal from the server"
+                            title="Inference"
+                        >
+                            <HappyAgentProviderSettings
+                                onCustomProviderCreate={noop}
+                                onCustomProviderEdit={noop}
+                                onModelEnabledChange={noop}
+                                onProviderEnabledChange={noop}
+                                providers={customProviders}
+                            />
+                            {open ? (
+                                <HappyAgentCustomProviderDialog
+                                    loading={false}
+                                    onClose={close}
+                                    onSave={close}
+                                    removing={false}
+                                    saving={false}
+                                />
+                            ) : null}
+                        </HappyAgentSettingsShell>
+                    )}
+                </DialogScreen>
+            </Specimen>
+            <Specimen
+                detail="Editing a provider: what it stores, two models, one reading images, and a refusal from the server. The stock dialog covers the whole window, so it opens from a trigger."
                 label="Hermit Agent settings — edit a provider"
                 number="03g"
-                screen="providers-custom-edit"
+                stage="app"
             >
-                <div style={{ display: "flex", transform: "translateZ(0)" }}>
-                    <HappyAgentSettingsShell
-                        activeCategoryId="providers"
-                        categories={categories}
-                        description="Every model provider this server knows about"
-                        onCategorySelect={noop}
-                        onClose={noop}
-                        title="Inference"
-                    >
-                        <HappyAgentProviderSettings
-                            onCustomProviderCreate={noop}
-                            onCustomProviderEdit={noop}
-                            onModelEnabledChange={noop}
-                            onProviderEnabledChange={noop}
-                            providers={customProviders}
-                        />
-                        <HappyAgentCustomProviderDialog
-                            error="`baseUrl` must be a public https URL such as https://llm.example.com/v1."
-                            loading={false}
+                <DialogScreen window={DEFAULT_WINDOW}>
+                    {(open, close) => (
+                        <HappyAgentSettingsShell
+                            activeCategoryId="providers"
+                            categories={categories}
+                            description="Every model provider this server knows about"
+                            onCategorySelect={noop}
                             onClose={noop}
-                            onRemove={noop}
-                            onSave={noop}
-                            providerId="acme"
-                            removing={false}
-                            saving={false}
-                            values={customProviderValues}
-                        />
-                    </HappyAgentSettingsShell>
-                </div>
-            </FullScreenSpecimen>
+                            title="Inference"
+                        >
+                            <HappyAgentProviderSettings
+                                onCustomProviderCreate={noop}
+                                onCustomProviderEdit={noop}
+                                onModelEnabledChange={noop}
+                                onProviderEnabledChange={noop}
+                                providers={customProviders}
+                            />
+                            {open ? (
+                                <HappyAgentCustomProviderDialog
+                                    error="`baseUrl` must be a public https URL such as https://llm.example.com/v1."
+                                    loading={false}
+                                    onClose={close}
+                                    onRemove={noop}
+                                    onSave={close}
+                                    providerId="acme"
+                                    removing={false}
+                                    saving={false}
+                                    values={customProviderValues}
+                                />
+                            ) : null}
+                        </HappyAgentSettingsShell>
+                    )}
+                </DialogScreen>
+            </Specimen>
             <FullScreenSpecimen
                 detail="A refused provider change: the list still shows what the daemon holds, with the refusal above it"
                 label="Hermit Agent settings — providers refused"
@@ -1422,9 +1456,11 @@ export function HappyAgentSettingsBlueprintPage() {
                     title="General"
                 >
                     <HappyAgentGeneralSettings
-                        appearance="system"
+                        appearance={theme.mode}
                         {...settingsDefaultModel(false)}
-                        onAppearanceChange={noop}
+                        onAppearanceChange={theme.setMode}
+                        onPaletteChange={theme.setPalette}
+                        palette={themePaletteOf(theme.palette)}
                         onPermissionModeChange={noop}
                         newSessionStart="default"
                         onNewSessionStartChange={noop}

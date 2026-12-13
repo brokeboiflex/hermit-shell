@@ -44,14 +44,8 @@ export function Preview(props: { path: string; bytes: ArrayBuffer }) {
 function frame(children: ReactNode, height = 420, width = 720) {
     return (
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                height: `${height}px`,
-                overflow: "hidden",
-                width: `${width}px`,
-            }}
+            className="flex flex-col overflow-hidden rounded-lg border bg-background"
+            style={{ height: `${height}px`, width: `${width}px` }}
         >
             {children}
         </div>
@@ -61,11 +55,11 @@ export function FilePreviewPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="One file, shown rather than downloaded: a compact 32px diff-style icon-and-path header and a body that fills its region. Images and video are contained on the inset stage; Markdown and source scroll in a full-bleed scrollport."
+            summary="One file, shown rather than downloaded: a 48px icon-and-path header row and a body that fills its region. Images and video are contained on the inset stage; Markdown and source scroll in a full-bleed scrollport."
             title="FilePreview"
         >
             <Specimen
-                detail="32px icon-and-path header · contained artwork on the inset stage"
+                detail="48px icon-and-path header · contained artwork on the inset stage"
                 label="Image"
                 number="01"
                 stage="surface"
@@ -82,7 +76,7 @@ export function FilePreviewPage() {
                             updating
                         />,
                     )}
-                    <DimensionRule label="720 × 420 px region · 32 px path header" />
+                    <DimensionRule label="720 × 420 px region · 48 px path header" />
                 </div>
             </Specimen>
 
@@ -99,7 +93,7 @@ export function FilePreviewPage() {
                             onDownload={() => new Promise<void>(() => {})}
                             path="media/downloading.mp4"
                         />,
-                        160,
+                        220,
                     )}
                     {frame(
                         <FilePreview
@@ -107,7 +101,7 @@ export function FilePreviewPage() {
                             onDownload={() => Promise.resolve()}
                             path="media/download-started.mp4"
                         />,
-                        160,
+                        220,
                     )}
                     {frame(
                         <FilePreview
@@ -117,7 +111,7 @@ export function FilePreviewPage() {
                             }
                             path="media/download-failed.mp4"
                         />,
-                        160,
+                        220,
                     )}
                 </div>
             </Specimen>
@@ -163,7 +157,7 @@ export function FilePreviewPage() {
                             path="media/intro.mp4"
                             size="42 MB"
                         />,
-                        200,
+                        220,
                     )}
                     {frame(
                         <FilePreview
@@ -171,7 +165,7 @@ export function FilePreviewPage() {
                             path="vendor/toolchain.tar.gz"
                             size="180 MB"
                         />,
-                        220,
+                        240,
                     )}
                     {frame(
                         <FilePreview
@@ -181,7 +175,7 @@ export function FilePreviewPage() {
                             }}
                             path="packages/happy-desktop-ui/src/removed.png"
                         />,
-                        220,
+                        300,
                     )}
                 </div>
             </Specimen>

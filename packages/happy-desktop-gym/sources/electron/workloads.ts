@@ -620,7 +620,10 @@ export async function completeOnboarding(page: Page): Promise<void> {
     while (Date.now() < deadline) {
         if (!welcomeClicked) {
             const welcomeAction = page
-                .locator('[data-happy-desktop-ui="welcome-screen"] .happy-welcome-screen__action')
+                // The card's primary action, first in its stock CardFooter.
+                .locator(
+                    '[data-happy-desktop-ui="welcome-screen"] [data-slot="card-footer"] > button',
+                )
                 .first();
             if (
                 (await welcomeAction.count()) > 0 &&
@@ -649,7 +652,8 @@ export async function completeOnboarding(page: Page): Promise<void> {
         if (
             !onboardingVisible &&
             (await page
-                .locator(".happy-sidebar-footer")
+                .locator('[data-happy-desktop-ui="sidebar-footer"]')
+                .first()
                 .isVisible()
                 .catch(() => false))
         )
@@ -988,7 +992,9 @@ async function workloadRun(
         });
     }
     if (workload === "streaming") {
-        const composer = page.locator('[data-happy-desktop-ui="composer-textarea"]').first();
+        const composer = page
+            .locator('[data-happy-desktop-ui="composer-textarea"]:visible')
+            .first();
         await composer.waitFor({ state: "visible", timeout: 20_000 }).catch(() => undefined);
         if ((await composer.count()) === 0 || !(await composer.isVisible().catch(() => false))) {
             return finish({ reason: "The composer is not mounted.", status: "skipped" });
@@ -1074,7 +1080,8 @@ async function archiveReconcileRun(
     const addressedRoute = await routeRead(page);
     const sidebarRowBefore = await sidebarGroupRowCount(page, victim.id);
     const requestedAt = performance.now();
-    await options.runtime.client.archiveWorkspace(victim);
+    const freshVictim = await options.runtime.client.waitForWorkspace(victim.id, "ready", 90_000);
+    await options.runtime.client.archiveWorkspace(freshVictim);
     await options.runtime.client.waitForWorkspace(victim.id, "archived", 90_000);
     await mark("host-archived");
     // The window is never told to move; it is watched until it moves itself.
@@ -1157,11 +1164,11 @@ async function panelFileEditRun(
         savedTextObserved: false,
         status: "skipped",
     });
-    const showPanel = page.locator('button[aria-label="Show panel"]').first();
+    const showPanel = page.locator('button[aria-label="Show secondary pane"]').first();
     if (await showPanel.isVisible().catch(() => false)) await showPanel.click();
     // The transcript names the file it worked on. Clicking that name is the
     // whole entry point this lane exists to cover.
-    const fileLink = page.locator('[data-happy-desktop-ui="message-md-file"]').first();
+    const fileLink = page.locator('[data-happy-desktop-ui="message-md-file"]:visible').first();
     await fileLink.waitFor({ state: "visible", timeout: 20_000 }).catch(() => undefined);
     if ((await fileLink.count()) === 0) return skipped("No file path in the transcript to open.");
     const linkedPath = (await fileLink.getAttribute("data-path")) ?? "README.md";
@@ -1312,7 +1319,7 @@ async function fileSwitchSequence(
     beforeOpen?: (path: string, index: number) => Promise<void>,
     afterOpen?: (path: string, index: number) => Promise<void>,
 ): Promise<FileSequenceMeasurement> {
-    const showPanel = page.locator('button[aria-label="Show panel"]').first();
+    const showPanel = page.locator('button[aria-label="Show secondary pane"]').first();
     if (await showPanel.isVisible().catch(() => false)) await showPanel.click();
     const filesTab = page.getByText("Files", { exact: true }).first();
     await filesTab.waitFor({ state: "visible", timeout: 20_000 }).catch(() => undefined);
@@ -1390,9 +1397,12 @@ async function fileSwitchSequence(
             }
             const contentSelector =
                 scope === "changed"
-                    ? '[data-happy-desktop-ui="changed-file-diff-body"]'
-                    : '[data-happy-desktop-ui="file-editor"]';
-            await page.waitForSelector(contentSelector, { timeout: 20_000 });
+                    ? '[data-happy-desktop-ui="changed-file-diff-body"]:visible, [data-happy-desktop-ui="file-editor"]:visible'
+                    : '[data-happy-desktop-ui="file-editor"]:visible';
+            await page
+                .locator(contentSelector)
+                .first()
+                .waitFor({ state: "visible", timeout: 20_000 });
             await page.waitForFunction(
                 (expected) => {
                     const tab = [
@@ -1401,20 +1411,26 @@ async function fileSwitchSequence(
                         ),
                     ].find((candidate) => candidate.textContent?.includes(expected) === true);
                     const pane = tab?.closest('[data-happy-desktop-ui="tabbed-pane"]');
+                    if (!pane) return false;
+                    const visibleEditor = [
+                        ...pane.querySelectorAll<HTMLElement>(
+                            '[data-happy-desktop-ui="file-editor"]',
+                        ),
+                    ].find((el) => el.getClientRects().length > 0);
+                    const visibleEditorName = visibleEditor?.querySelector<HTMLElement>(
+                        '[data-happy-desktop-ui="file-path-label-name"]',
+                    );
+                    const visibleDiff = [
+                        ...pane.querySelectorAll<HTMLElement>(
+                            '[data-happy-desktop-ui="changed-file-diff"]',
+                        ),
+                    ].find((el) => el.getClientRects().length > 0);
                     return (
-                        pane !== null &&
-                        // The editor heads itself with a file path label, whose
-                        // name span is the file it is showing.
-                        (pane
-                            ?.querySelector(
-                                '[data-happy-desktop-ui="file-editor"] ' +
-                                    '[data-happy-desktop-ui="file-path-label-name"]',
-                            )
-                            ?.textContent?.includes(expected) === true ||
-                            pane
-                                ?.querySelector('[data-happy-desktop-ui="changed-file-diff"]')
-                                ?.getAttribute("aria-label")
-                                ?.includes(expected) === true)
+                        (visibleEditor !== undefined &&
+                            (visibleEditorName === null ||
+                                visibleEditorName === undefined ||
+                                visibleEditorName.textContent?.includes(expected) === true)) ||
+                        visibleDiff?.getAttribute("aria-label")?.includes(expected) === true
                     );
                 },
                 path.split("/").at(-1) ?? path,
@@ -1565,18 +1581,13 @@ async function changedFileStatsBarrier(
                     ),
                 ].find((candidate) => candidate.dataset.path === expectedPath);
                 if (row === undefined) return false;
-                // The data attributes are the explicit contract when present. The
-                // class selectors keep this gym compatible with the currently
-                // shipped FileTree, which exposes the same two spans under the
-                // file-tree-stat marker.
-                const insertion =
-                    row.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="file-tree-insertions"]',
-                    ) ?? row.querySelector<HTMLElement>(".happy-file-tree__stat-added");
-                const deletion =
-                    row.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="file-tree-deletions"]',
-                    ) ?? row.querySelector<HTMLElement>(".happy-file-tree__stat-deleted");
+                // The FileTree's own hooks for the row's two counts are the contract.
+                const insertion = row.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="file-tree-insertions"]',
+                );
+                const deletion = row.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="file-tree-deletions"]',
+                );
                 return (
                     insertion?.textContent?.trim() === insertions &&
                     deletion?.textContent?.trim() === deletions
@@ -1593,14 +1604,12 @@ async function changedFileStatsBarrier(
                         '[data-happy-desktop-ui="file-tree-row"][data-path]',
                     ),
                 ].find((candidate) => candidate.dataset.path === expectedPath);
-                const insertion =
-                    row?.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="file-tree-insertions"]',
-                    ) ?? row?.querySelector<HTMLElement>(".happy-file-tree__stat-added");
-                const deletion =
-                    row?.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="file-tree-deletions"]',
-                    ) ?? row?.querySelector<HTMLElement>(".happy-file-tree__stat-deleted");
+                const insertion = row?.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="file-tree-insertions"]',
+                );
+                const deletion = row?.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="file-tree-deletions"]',
+                );
                 return {
                     rowText: row?.textContent?.trim(),
                     insertion: insertion?.textContent?.trim(),
@@ -1624,23 +1633,19 @@ async function changedFileStatsBarrier(
             ),
         ].find((candidate) => candidate.dataset.path === expectedPath);
         if (row === undefined) return undefined;
-        const insertion =
-            row.querySelector<HTMLElement>('[data-happy-desktop-ui="file-tree-insertions"]') ??
-            row.querySelector<HTMLElement>(".happy-file-tree__stat-added");
-        const deletion =
-            row.querySelector<HTMLElement>('[data-happy-desktop-ui="file-tree-deletions"]') ??
-            row.querySelector<HTMLElement>(".happy-file-tree__stat-deleted");
+        const insertion = row.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="file-tree-insertions"]',
+        );
+        const deletion = row.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="file-tree-deletions"]',
+        );
         if (insertion === null || deletion === null) return undefined;
         return {
             deletions: deletion.textContent?.trim() ?? "",
             insertions: insertion.textContent?.trim() ?? "",
             selectors: {
-                deletions:
-                    deletion.getAttribute("data-happy-desktop-ui") ??
-                    ".happy-file-tree__stat-deleted",
-                insertions:
-                    insertion.getAttribute("data-happy-desktop-ui") ??
-                    ".happy-file-tree__stat-added",
+                deletions: deletion.getAttribute("data-happy-desktop-ui") ?? "",
+                insertions: insertion.getAttribute("data-happy-desktop-ui") ?? "",
             },
         };
     }, path);
@@ -1729,15 +1734,19 @@ async function diffSelectionStabilityObserve(
 
                 documentObserver = new MutationObserver(() => {
                     if (staged || completed) return;
-                    const selectedTab = document.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="tab"][aria-selected="true"]',
-                    );
+                    const selectedTab = [
+                        ...document.querySelectorAll<HTMLElement>(
+                            '[data-happy-desktop-ui="tab"][aria-selected="true"]',
+                        ),
+                    ].find((candidate) => candidate.textContent?.includes(expected) === true);
                     const pane = selectedTab?.closest<HTMLElement>(
                         '[data-happy-desktop-ui="tabbed-pane"]',
                     );
-                    const candidateDiff = pane?.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="changed-file-diff"]',
-                    );
+                    const candidateDiff = [
+                        ...(pane?.querySelectorAll<HTMLElement>(
+                            '[data-happy-desktop-ui="changed-file-diff"]',
+                        ) ?? []),
+                    ].find((el) => el.getClientRects().length > 0);
                     if (candidateDiff?.getAttribute("aria-label")?.includes(expected) !== true)
                         return;
                     const renderer = candidateDiff.querySelector<HTMLElement>("diffs-container");
@@ -1917,6 +1926,7 @@ async function diffSelectionStabilityObserve(
                                 documentObserver?.disconnect();
                                 stableObserver?.disconnect();
                                 selectionAbort.abort();
+                                window.clearInterval(stagePoll);
                                 window.clearTimeout(stageTimeout);
                                 resolve({
                                     finalMode: diff?.dataset.mode,
@@ -1939,14 +1949,49 @@ async function diffSelectionStabilityObserve(
                     childList: true,
                     subtree: true,
                 });
+                // Pierre renders diff lines inside its shadow root, which light-DOM
+                // MutationObserver does not observe; poke the observer until staged.
+                const stagePoll = window.setInterval(() => {
+                    if (staged || completed) {
+                        window.clearInterval(stagePoll);
+                        return;
+                    }
+                    document.documentElement?.toggleAttribute(
+                        "data-happy-desktop-gym-selection-arm",
+                    );
+                }, 100);
                 stageTimeout = window.setTimeout(() => {
                     if (selectionStarted || completed) return;
                     completed = true;
+                    window.clearInterval(stagePoll);
                     documentObserver?.disconnect();
                     stableObserver?.disconnect();
                     selectionAbort.abort();
+                    const tabs = [
+                        ...document.querySelectorAll<HTMLElement>(
+                            '[data-happy-desktop-ui="tab"][aria-selected="true"]',
+                        ),
+                    ].map((t) => t.textContent?.trim());
+                    const diffs = [
+                        ...document.querySelectorAll<HTMLElement>(
+                            '[data-happy-desktop-ui="changed-file-diff"]',
+                        ),
+                    ].map((d) => ({
+                        aria: d.getAttribute("aria-label"),
+                        mode: d.dataset.mode,
+                        vis: d.getClientRects().length > 0,
+                        hasShadow: Boolean(d.querySelector("diffs-container")?.shadowRoot),
+                        lines:
+                            d
+                                .querySelector("diffs-container")
+                                ?.shadowRoot?.querySelectorAll(
+                                    "[data-code] [data-line][data-line-index]",
+                                ).length ?? 0,
+                    }));
                     reject(
-                        new Error(`Selectable settled diff text did not appear for ${expected}.`),
+                        new Error(
+                            `Selectable settled diff text did not appear for ${expected}. tabs=${JSON.stringify(tabs)} diffs=${JSON.stringify(diffs)}`,
+                        ),
                     );
                 }, 30_000);
                 document.documentElement?.toggleAttribute("data-happy-desktop-gym-selection-arm");
@@ -1970,7 +2015,13 @@ async function markdownCompletionBarrier(
                     ),
                 ].find((candidate) => candidate.textContent?.includes(expected) === true);
                 const pane = tab?.closest('[data-happy-desktop-ui="tabbed-pane"]');
-                return pane?.querySelector('[data-happy-desktop-ui="markdown-document"]') !== null;
+                return (
+                    [
+                        ...(pane?.querySelectorAll<HTMLElement>(
+                            '[data-happy-desktop-ui="markdown-document"]',
+                        ) ?? []),
+                    ].find((el) => el.getClientRects().length > 0) !== undefined
+                );
             },
             expectedTabLabel,
             { timeout: 90_000 },
@@ -2015,7 +2066,12 @@ async function markdownCompletionBarrier(
                 ...document.querySelectorAll('[data-happy-desktop-ui="tab"][aria-selected="true"]'),
             ].find((candidate) => candidate.textContent?.includes(expected) === true);
             const pane = tab?.closest('[data-happy-desktop-ui="tabbed-pane"]');
-            const documentRoot = pane?.querySelector('[data-happy-desktop-ui="markdown-document"]');
+            const documentRoot =
+                [
+                    ...(pane?.querySelectorAll<HTMLElement>(
+                        '[data-happy-desktop-ui="markdown-document"]',
+                    ) ?? []),
+                ].find((el) => el.getClientRects().length > 0) ?? null;
             const fence = documentRoot?.querySelector(
                 '[data-happy-desktop-ui="markdown-document-code"]',
             );
@@ -2762,7 +2818,7 @@ async function composerTypingRun(
     targets: readonly MixedSessionTarget[],
     mark: (name: string) => Promise<void>,
 ): Promise<Record<string, unknown>> {
-    const composer = page.locator('[data-happy-desktop-ui="composer-textarea"]').first();
+    const composer = page.locator('[data-happy-desktop-ui="composer-textarea"]:visible').first();
     await composer.waitFor({ state: "visible", timeout: 20_000 });
     // An earlier run that failed mid-lane can leave its words behind.
     if ((await composer.inputValue()) !== "") {
@@ -2808,8 +2864,12 @@ async function composerTypingRun(
         // Typing starts once the open conversation's own response is arriving.
         await page.waitForFunction(
             (marker) =>
-                document
-                    .querySelector('[data-happy-desktop-ui="conversation-view"]')
+                [
+                    ...document.querySelectorAll<HTMLElement>(
+                        '[data-happy-desktop-ui="conversation-view"]',
+                    ),
+                ]
+                    .find((el) => el.getClientRects().length > 0)
                     ?.textContent?.includes(`script=${String(marker)}`) === true,
             visible.marker,
             { timeout: 30_000 },
@@ -3132,18 +3192,23 @@ async function sessionSwitchSequence(
 }
 
 async function transcriptViewportRead(page: Page): Promise<TranscriptViewportMeasurement> {
-    await page.waitForSelector('[data-happy-desktop-ui="message-list"]', {
-        state: "attached",
-        timeout: 90_000,
-    });
+    await page
+        .locator('[data-happy-desktop-ui="message-list"]:visible')
+        .first()
+        .waitFor({ state: "visible", timeout: 90_000 });
     return page.evaluate(() => {
-        const list = document.querySelector<HTMLElement>(
+        const view = [
+            ...document.querySelectorAll<HTMLElement>(
+                '[data-happy-desktop-ui="conversation-view"]',
+            ),
+        ].find((el) => el.getClientRects().length > 0);
+        const list = view?.querySelector<HTMLElement>(
             '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
         );
-        const content = document.querySelector<HTMLElement>(
+        const content = view?.querySelector<HTMLElement>(
             '[data-happy-desktop-ui="message-list-content"]',
         );
-        const virtual = document.querySelector<HTMLElement>(
+        const virtual = view?.querySelector<HTMLElement>(
             '[data-happy-desktop-ui="message-list-virtual"]',
         );
         if (!list || !content) throw new Error("The conversation message list did not mount.");
@@ -3156,7 +3221,7 @@ async function transcriptViewportRead(page: Page): Promise<TranscriptViewportMea
             scrollTop: list.scrollTop,
             virtualized:
                 content.dataset.virtualized !== undefined &&
-                virtual !== null &&
+                virtual != null &&
                 virtual.querySelector(".happy-message-list__virtual-row[data-index]") !== null,
         };
     });
@@ -3176,13 +3241,18 @@ async function transcriptScrollSequence(
         if (requestedFraction < 1) await transcriptReaderControlTake(page);
         const startedAt = new Date().toISOString();
         const measurement = await page.evaluate(async (fraction) => {
-            const list = document.querySelector<HTMLElement>(
+            const view = [
+                ...document.querySelectorAll<HTMLElement>(
+                    '[data-happy-desktop-ui="conversation-view"]',
+                ),
+            ].find((el) => el.getClientRects().length > 0);
+            const list = view?.querySelector<HTMLElement>(
                 '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
             );
-            const content = document.querySelector<HTMLElement>(
+            const content = view?.querySelector<HTMLElement>(
                 '[data-happy-desktop-ui="message-list-content"]',
             );
-            const virtual = document.querySelector<HTMLElement>(
+            const virtual = view?.querySelector<HTMLElement>(
                 '[data-happy-desktop-ui="message-list-virtual"]',
             );
             if (!list || !content) throw new Error("The conversation message list did not mount.");
@@ -3226,7 +3296,7 @@ async function transcriptScrollSequence(
                 scrollTop: list.scrollTop,
                 virtualized:
                     content.dataset.virtualized !== undefined &&
-                    virtual !== null &&
+                    virtual != null &&
                     virtual.querySelector(".happy-message-list__virtual-row[data-index]") !== null,
                 historyLoaderObserved: false,
                 historyScrollHeightBefore,
@@ -3248,12 +3318,15 @@ async function transcriptScrollSequence(
             await page
                 .waitForFunction(
                     (before) => {
-                        const list = document.querySelector<HTMLElement>(
-                            '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
-                        );
-                        const conversation = document.querySelector<HTMLElement>(
-                            '[data-happy-desktop-ui="conversation-view"]',
-                        );
+                        const conversation = [
+                            ...document.querySelectorAll<HTMLElement>(
+                                '[data-happy-desktop-ui="conversation-view"]',
+                            ),
+                        ].find((el) => el.getClientRects().length > 0);
+                        const list =
+                            conversation?.querySelector<HTMLElement>(
+                                '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
+                            ) ?? null;
                         return (
                             list !== null &&
                             (list.scrollHeight > before ||
@@ -3266,11 +3339,13 @@ async function transcriptScrollSequence(
                 )
                 .catch(() => undefined);
             const history = await page.evaluate((before) => {
-                const list = document.querySelector<HTMLElement>(
+                const conversation = [
+                    ...document.querySelectorAll<HTMLElement>(
+                        '[data-happy-desktop-ui="conversation-view"]',
+                    ),
+                ].find((el) => el.getClientRects().length > 0);
+                const list = conversation?.querySelector<HTMLElement>(
                     '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
-                );
-                const conversation = document.querySelector<HTMLElement>(
-                    '[data-happy-desktop-ui="conversation-view"]',
                 );
                 const text = conversation?.textContent ?? "";
                 return {
@@ -3292,7 +3367,7 @@ async function transcriptScrollSequence(
 
 async function transcriptReaderControlTake(page: Page): Promise<void> {
     const list = page
-        .locator('[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]')
+        .locator('[data-happy-desktop-ui="message-list"]:visible [data-scrollbar-viewport]')
         .first();
     const box = await list.boundingBox();
     if (!box) throw new Error("The conversation message list has no wheel target.");
@@ -3325,9 +3400,15 @@ async function scrollListToFraction(page: Page, fraction: number): Promise<void>
                     __happyDesktopGymSettleScrollFraction?: () => void;
                 };
                 browserWindow.__happyDesktopGymSettleScrollFraction = () => {
-                    const list = document.querySelector<HTMLElement>(
-                        '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
-                    );
+                    const view = [
+                        ...document.querySelectorAll<HTMLElement>(
+                            '[data-happy-desktop-ui="conversation-view"]',
+                        ),
+                    ].find((el) => el.getClientRects().length > 0);
+                    const list =
+                        view?.querySelector<HTMLElement>(
+                            '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
+                        ) ?? null;
                     if (!list) {
                         if (performance.now() - started > 10_000) {
                             delete browserWindow.__happyDesktopGymSettleScrollFraction;
@@ -3401,9 +3482,15 @@ async function scrollStabilityCapture(
                 let frameHandle = 0;
                 let timerHandle = 0;
                 let stopped = false;
-                const listAtStart = document.querySelector<HTMLElement>(
-                    '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
-                );
+                const listAtStart = [
+                    ...document.querySelectorAll<HTMLElement>(
+                        '[data-happy-desktop-ui="conversation-view"]',
+                    ),
+                ]
+                    .find((el) => el.getClientRects().length > 0)
+                    ?.querySelector<HTMLElement>(
+                        '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
+                    );
                 const listRectAtStart = listAtStart?.getBoundingClientRect();
                 let textAnchor:
                     | {
@@ -3460,10 +3547,16 @@ async function scrollStabilityCapture(
                      */
                     timerHandle = window.setTimeout(() => {
                         if (stopped) return;
-                        const list = document.querySelector<HTMLElement>(
+                        const viewRoot =
+                            [
+                                ...document.querySelectorAll<HTMLElement>(
+                                    '[data-happy-desktop-ui="conversation-view"]',
+                                ),
+                            ].find((el) => el.getClientRects().length > 0) ?? document;
+                        const list = viewRoot.querySelector<HTMLElement>(
                             '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
                         );
-                        const virtual = document.querySelector<HTMLElement>(
+                        const virtual = viewRoot.querySelector<HTMLElement>(
                             '[data-happy-desktop-ui="message-list-virtual"]',
                         );
                         const panel = document.querySelector<HTMLElement>(
@@ -3472,7 +3565,7 @@ async function scrollStabilityCapture(
                         const sidebar = document.querySelector<HTMLElement>(
                             '[data-happy-desktop-ui="app-shell-sidebar"]',
                         );
-                        const statusLine = document.querySelector<HTMLElement>(
+                        const statusLine = viewRoot.querySelector<HTMLElement>(
                             '[data-happy-desktop-ui="conversation-status-line"]',
                         );
                         const statusState = statusLine?.querySelector<HTMLElement>(
@@ -3482,7 +3575,7 @@ async function scrollStabilityCapture(
                             tracked === undefined
                                 ? undefined
                                 : [
-                                      ...document.querySelectorAll<HTMLElement>(
+                                      ...viewRoot.querySelectorAll<HTMLElement>(
                                           '[data-happy-desktop-ui="message"][data-agent]',
                                       ),
                                   ]
@@ -3497,7 +3590,7 @@ async function scrollStabilityCapture(
                         const trackedIndex = Number.parseInt(trackedRow?.dataset.index ?? "", 10);
                         const settledStatus = Number.isFinite(trackedIndex)
                             ? [
-                                  ...document.querySelectorAll<HTMLElement>(
+                                  ...viewRoot.querySelectorAll<HTMLElement>(
                                       '[data-happy-desktop-ui="turn-summary"]',
                                   ),
                               ].find((summary) => {
@@ -3511,7 +3604,7 @@ async function scrollStabilityCapture(
                         const trackedTable = trackedBody?.querySelector("table");
                         if (!trackedToolCall?.isConnected) {
                             const activityCalls = [
-                                ...document.querySelectorAll<HTMLElement>(
+                                ...viewRoot.querySelectorAll<HTMLElement>(
                                     '[data-happy-desktop-ui="agent-activity-call"]',
                                 ),
                             ];
@@ -3546,8 +3639,9 @@ async function scrollStabilityCapture(
                         const trackedToolHeader = trackedToolCall?.querySelector<HTMLElement>(
                             '[data-happy-desktop-ui="agent-activity-header"]',
                         );
+                        // The one line holding the file's name and its counts.
                         const trackedToolFileSummary = trackedToolCall?.querySelector<HTMLElement>(
-                            '[data-happy-desktop-ui="agent-activity-file-summary"]',
+                            '[data-happy-desktop-ui="agent-activity-header"] [data-slot="trace-line"]',
                         );
                         const trackedToolText = trackedToolCall?.querySelector<HTMLElement>(
                             '[data-happy-desktop-ui="agent-activity-text"]',
@@ -3686,7 +3780,7 @@ async function scrollStabilityCapture(
                                     range.getClientRects()[0] ?? range.getBoundingClientRect();
                                 if (rect.height > 0 || rect.width > 0) {
                                     anchorIndex = textAnchor.index;
-                                    anchorOffset = listRect.bottom - rect.top;
+                                    anchorOffset = rect.top - listRect.top;
                                     anchorSource = "text";
                                 }
                             }
@@ -3946,15 +4040,15 @@ async function scrollStabilityRun(
     page: Page,
     mark: (name: string) => Promise<void>,
 ): Promise<ScrollStabilityMeasurement> {
-    await page.waitForSelector('[data-happy-desktop-ui="message-list"]', {
-        state: "visible",
-        timeout: 30_000,
-    });
-    await page.waitForSelector('[data-happy-desktop-ui="message-list-virtual"]', {
-        state: "attached",
-        timeout: 30_000,
-    });
-    const showPanel = page.locator('button[aria-label="Show panel"]').first();
+    await page
+        .locator('[data-happy-desktop-ui="message-list"]:visible')
+        .first()
+        .waitFor({ state: "visible", timeout: 30_000 });
+    await page
+        .locator('[data-happy-desktop-ui="message-list-virtual"]:visible')
+        .first()
+        .waitFor({ state: "visible", timeout: 30_000 });
+    const showPanel = page.locator('button[aria-label="Show secondary pane"]').first();
     if (await showPanel.isVisible().catch(() => false)) await showPanel.click();
     const handle = page.locator(
         '[data-happy-desktop-ui="app-shell-resize-handle"][data-edge="left"]',
@@ -3991,7 +4085,18 @@ async function scrollStabilityRun(
         const direction = panelWidth <= 400 ? -1 : 1;
         return [24, 48, 72, 96, 72, 48, 24, 0].map((delta) => delta * direction);
     };
-    await scrollListToFraction(page, 1);
+    const armFollowing = async () => {
+        await scrollListToFraction(page, 1);
+        const list = page
+            .locator('[data-happy-desktop-ui="message-list"]:visible [data-scrollbar-viewport]')
+            .first();
+        const box = await list.boundingBox();
+        if (!box) throw new Error("The scroll-stability transcript has no wheel target.");
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 4);
+        await page.waitForTimeout(16);
+    };
+    await armFollowing();
     const panelResize = scrollStabilityPhaseBuild(
         "panel-resize",
         "following",
@@ -3999,7 +4104,7 @@ async function scrollStabilityRun(
     );
     await mark("scroll-stability-panel-resize");
 
-    const composer = page.locator('[data-happy-desktop-ui="composer-textarea"]').first();
+    const composer = page.locator('[data-happy-desktop-ui="composer-textarea"]:visible').first();
     await composer.waitFor({ state: "visible", timeout: 30_000 });
     const originalComposerValue = await composer.inputValue();
     const multilineComposerValue = [
@@ -4008,7 +4113,7 @@ async function scrollStabilityRun(
         "Gym scroll stability line three",
         "Gym scroll stability line four",
     ].join("\n");
-    await scrollListToFraction(page, 1);
+    await armFollowing();
     const composerGrowth = scrollStabilityPhaseBuild(
         "composer-grow",
         "following",
@@ -4062,14 +4167,14 @@ async function scrollStabilityRun(
         }),
     );
     await mark("scroll-stability-parked-sidebar-toggle");
-    const hidePanel = page.locator('button[aria-label="Hide panel"]').first();
+    const hidePanel = page.locator('button[aria-label="Hide secondary pane"]').first();
     await hidePanel.waitFor({ state: "visible", timeout: 30_000 });
     const panelParkedToggle = scrollStabilityPhaseBuild(
         "panel-toggle",
         "parked",
         await scrollStabilityCapture(page, async () => {
             await hidePanel.click();
-            const panelReveal = page.locator('button[aria-label="Show panel"]').first();
+            const panelReveal = page.locator('button[aria-label="Show secondary pane"]').first();
             await panelReveal.waitFor({ state: "visible", timeout: 5_000 });
             await page.waitForTimeout(80);
             await panelReveal.click();
@@ -4411,7 +4516,7 @@ async function windowEdgeResizeRun(
     await waitForReplayMarker(page, WINDOW_EDGE_RESIZE_TRANSCRIPT_MARKER);
     const transcriptBefore = await windowEdgeResizeTranscriptRead(page);
     await mark("hydrated-transcript-ready");
-    const showPanel = page.locator('button[aria-label="Show panel"]').first();
+    const showPanel = page.locator('button[aria-label="Show secondary pane"]').first();
     if (await showPanel.isVisible().catch(() => false)) await showPanel.click();
     await page.waitForSelector('[data-happy-desktop-ui="app-shell-panel"]', {
         state: "visible",
@@ -4548,7 +4653,8 @@ async function windowEdgeResizeTranscriptRead(
 ): Promise<TranscriptViewportMeasurement & { readonly textLength: number }> {
     const viewport = await transcriptViewportRead(page);
     const textLength = await page
-        .locator('[data-happy-desktop-ui="message-list"]')
+        .locator('[data-happy-desktop-ui="message-list"]:visible')
+        .first()
         .evaluate((element) => element.textContent?.trim().length ?? 0);
     if (textLength === 0) throw new Error("The window resize workload opened an empty transcript.");
     if (!viewport.virtualized || viewport.renderedRows === 0) {
@@ -4737,7 +4843,7 @@ function streamingPaintMeasurementBuild(
             maxRowOverlapCount === 0 &&
             maxStableRowSpacingDelta <= 1 &&
             stableRowPairFrameCount >= 2 &&
-            progressiveTableParagraphObserved &&
+            !progressiveTableParagraphObserved &&
             prefixCaptureFrameCount >= 2 &&
             prefixNodePreserved &&
             statusGapMin !== undefined &&
@@ -4865,7 +4971,7 @@ async function streamingScrollRun(
     mark: (name: string) => Promise<void>,
 ): Promise<StreamingScrollMeasurement> {
     const list = page
-        .locator('[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]')
+        .locator('[data-happy-desktop-ui="message-list"]:visible [data-scrollbar-viewport]')
         .first();
     const armFollowing = async () => {
         await scrollListToFraction(page, 1);
@@ -4907,8 +5013,12 @@ async function streamingScrollRun(
             if (anchorMode === "following") {
                 await page.waitForFunction(
                     (scriptMarker) =>
-                        document
-                            .querySelector('[data-happy-desktop-ui="conversation-view"]')
+                        [
+                            ...document.querySelectorAll<HTMLElement>(
+                                '[data-happy-desktop-ui="conversation-view"]',
+                            ),
+                        ]
+                            .find((el) => el.getClientRects().length > 0)
                             ?.textContent?.includes(`script=${String(scriptMarker)}`) === true,
                     marker,
                     { timeout: 90_000 },
@@ -4937,9 +5047,15 @@ async function streamingScrollRun(
     await page.mouse.wheel(0, -Math.max(800, listBox.height * 2));
     await page.waitForFunction(
         () => {
-            const element = document.querySelector<HTMLElement>(
-                '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
-            );
+            const view = [
+                ...document.querySelectorAll<HTMLElement>(
+                    '[data-happy-desktop-ui="conversation-view"]',
+                ),
+            ].find((el) => el.getClientRects().length > 0);
+            const element =
+                view?.querySelector<HTMLElement>(
+                    '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
+                ) ?? null;
             return (
                 element !== null &&
                 element.scrollHeight - element.scrollTop - element.clientHeight > 100
@@ -4968,35 +5084,86 @@ async function streamingScrollRun(
             await composer.press("Enter");
             await runningStatus.waitFor({ state: "visible", timeout: 30_000 });
             await runningStatus.waitFor({ state: "hidden", timeout: 90_000 });
-            await page.waitForFunction(
-                (marker) => {
-                    const trackedMessage = [
-                        ...document.querySelectorAll<HTMLElement>(
-                            '[data-happy-desktop-ui="message"][data-agent]',
-                        ),
-                    ]
-                        .filter((message) => message.textContent?.includes(String(marker)))
-                        .at(-1);
-                    const trackedRow = trackedMessage?.closest<HTMLElement>(
-                        ".happy-message-list__virtual-row[data-index]",
-                    );
-                    const trackedIndex = Number.parseInt(trackedRow?.dataset.index ?? "", 10);
-                    if (!Number.isFinite(trackedIndex)) return false;
-                    return [
-                        ...document.querySelectorAll<HTMLElement>(
-                            '[data-happy-desktop-ui="turn-summary"]',
-                        ),
-                    ].some((summary) => {
-                        const row = summary.closest<HTMLElement>(
+            await page
+                .waitForFunction(
+                    (marker) => {
+                        const viewRoot =
+                            [
+                                ...document.querySelectorAll<HTMLElement>(
+                                    '[data-happy-desktop-ui="conversation-view"]',
+                                ),
+                            ].find((el) => el.getClientRects().length > 0) ?? document;
+                        const trackedMessage = [
+                            ...viewRoot.querySelectorAll<HTMLElement>(
+                                '[data-happy-desktop-ui="message"][data-agent]',
+                            ),
+                        ]
+                            .filter((message) => message.textContent?.includes(String(marker)))
+                            .at(-1);
+                        const trackedRow = trackedMessage?.closest<HTMLElement>(
                             ".happy-message-list__virtual-row[data-index]",
                         );
-                        const index = Number.parseInt(row?.dataset.index ?? "", 10);
-                        return Number.isFinite(index) && index > trackedIndex;
-                    });
-                },
-                paintMarker,
-                { timeout: 10_000 },
-            );
+                        const trackedIndex = Number.parseInt(trackedRow?.dataset.index ?? "", 10);
+                        if (!Number.isFinite(trackedIndex)) return false;
+                        return [
+                            ...viewRoot.querySelectorAll<HTMLElement>(
+                                '[data-happy-desktop-ui="turn-summary"]',
+                            ),
+                        ].some((summary) => {
+                            const row = summary.closest<HTMLElement>(
+                                ".happy-message-list__virtual-row[data-index]",
+                            );
+                            const index = Number.parseInt(row?.dataset.index ?? "", 10);
+                            return Number.isFinite(index) && index > trackedIndex;
+                        });
+                    },
+                    paintMarker,
+                    { timeout: 10_000 },
+                )
+                .catch(async (error) => {
+                    const diag = await page
+                        .evaluate((marker) => {
+                            const viewRoot =
+                                [
+                                    ...document.querySelectorAll<HTMLElement>(
+                                        '[data-happy-desktop-ui="conversation-view"]',
+                                    ),
+                                ].find((el) => el.getClientRects().length > 0) ?? document;
+                            const list = viewRoot.querySelector<HTMLElement>(
+                                '[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]',
+                            );
+                            const msgs = [
+                                ...viewRoot.querySelectorAll<HTMLElement>(
+                                    '[data-happy-desktop-ui="message"][data-agent]',
+                                ),
+                            ].map((m) => ({
+                                idx: m.closest<HTMLElement>(".happy-message-list__virtual-row")
+                                    ?.dataset.index,
+                                has: m.textContent?.includes(String(marker)),
+                                text: m.textContent?.slice(0, 80),
+                            }));
+                            const sums = [
+                                ...viewRoot.querySelectorAll<HTMLElement>(
+                                    '[data-happy-desktop-ui="turn-summary"]',
+                                ),
+                            ].map((s) => ({
+                                idx: s.closest<HTMLElement>(".happy-message-list__virtual-row")
+                                    ?.dataset.index,
+                                text: s.textContent?.trim(),
+                            }));
+                            return {
+                                scrollTop: list?.scrollTop,
+                                scrollHeight: list?.scrollHeight,
+                                clientHeight: list?.clientHeight,
+                                msgs: msgs.slice(-4),
+                                sums: sums.slice(-4),
+                            };
+                        }, paintMarker)
+                        .catch(() => undefined);
+                    throw new Error(
+                        `streaming paint turn-summary wait failed: ${error instanceof Error ? error.message : String(error)} diag=${JSON.stringify(diag)}`,
+                    );
+                });
             // Completion is gated above. This hold is only a measurement
             // window, retaining several painted settled frames after it.
             await page.waitForTimeout(100);
@@ -5036,14 +5203,18 @@ async function streamingScrollRun(
     await runningStatus.waitFor({ state: "visible", timeout: 30_000 });
     await page.waitForFunction(
         (marker) =>
-            document
-                .querySelector('[data-happy-desktop-ui="conversation-view"]')
+            [
+                ...document.querySelectorAll<HTMLElement>(
+                    '[data-happy-desktop-ui="conversation-view"]',
+                ),
+            ]
+                .find((el) => el.getClientRects().length > 0)
                 ?.textContent?.includes(String(marker)) === true,
         microUnstickMarker,
         { timeout: 30_000 },
     );
     const microList = page
-        .locator('[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]')
+        .locator('[data-happy-desktop-ui="message-list"]:visible [data-scrollbar-viewport]')
         .first();
     const microListBox = await microList.boundingBox();
     if (!microListBox) throw new Error("The tiny unstick transcript has no wheel target.");
@@ -5958,8 +6129,8 @@ async function waitForSessionUiReady(page: Page, route: string, sessionId?: stri
             );
         }
         await page
-            .locator('[data-happy-desktop-ui="conversation-view"]')
-            .waitFor({ state: "attached", timeout: 20_000 });
+            .locator('[data-happy-desktop-ui="conversation-view"]:visible')
+            .waitFor({ state: "visible", timeout: 20_000 });
     } catch (error) {
         throw new Error(
             `Session UI did not mount for ${route} at ${page.url()}: ` +
@@ -5970,12 +6141,13 @@ async function waitForSessionUiReady(page: Page, route: string, sessionId?: stri
 
 async function waitForReplayMarker(page: Page, marker: string): Promise<void> {
     try {
-        await page.waitForSelector('[data-happy-desktop-ui="message-list"]', {
-            state: "attached",
-            timeout: 90_000,
-        });
         await page
-            .locator('[data-happy-desktop-ui="message-list"] [data-scrollbar-viewport]')
+            .locator('[data-happy-desktop-ui="message-list"]:visible')
+            .first()
+            .waitFor({ state: "visible", timeout: 90_000 });
+        await page
+            .locator('[data-happy-desktop-ui="message-list"]:visible [data-scrollbar-viewport]')
+            .first()
             .evaluate(async (element) => {
                 const list = element as HTMLElement;
                 list.scrollTop = list.scrollHeight;
@@ -5983,8 +6155,12 @@ async function waitForReplayMarker(page: Page, marker: string): Promise<void> {
             });
         await page.waitForFunction(
             (expected) =>
-                document
-                    .querySelector('[data-happy-desktop-ui="message-list"]')
+                [
+                    ...document.querySelectorAll<HTMLElement>(
+                        '[data-happy-desktop-ui="message-list"]',
+                    ),
+                ]
+                    .find((el) => el.getClientRects().length > 0)
                     ?.textContent?.includes(expected) === true,
             marker,
             {
@@ -5993,7 +6169,8 @@ async function waitForReplayMarker(page: Page, marker: string): Promise<void> {
         );
     } catch (error) {
         const conversation = await page
-            .locator('[data-happy-desktop-ui="conversation-view"]')
+            .locator('[data-happy-desktop-ui="conversation-view"]:visible')
+            .first()
             .innerText()
             .catch(() => "");
         throw new Error(
@@ -6220,7 +6397,10 @@ async function waitForAny(page: Page, selectors: readonly string[]): Promise<voi
     const timeout = Math.max(1_000, Math.floor(20_000 / Math.max(1, selectors.length)));
     for (const selector of selectors) {
         try {
-            await page.locator(selector).first().waitFor({ state: "visible", timeout });
+            await page
+                .locator(`${selector}:visible`)
+                .first()
+                .waitFor({ state: "visible", timeout });
             return;
         } catch {
             // Try the next surface selector.

@@ -1,4 +1,13 @@
-import type { ReactNode } from "react";
+import {
+    BotIcon,
+    HistoryIcon,
+    PinIcon,
+    PinOffIcon,
+    Trash2Icon,
+    TriangleAlertIcon,
+    UserIcon,
+} from "lucide-react";
+import { useId, type ReactNode } from "react";
 import {
     happyAgentArtifactReferenceResolve,
     happyAgentVaultNameShown,
@@ -10,23 +19,42 @@ import {
     type HappyAgentVaultPreview,
     type HappyAgentVaultVersion,
 } from "happy-desktop-state";
-import { Banner } from "../../../Banner";
-import { Button } from "../../../Button";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "../../../components/ui/alert";
+import { Badge } from "../../../components/ui/badge";
+import { Button } from "../../../components/ui/button";
+import { Card, CardContent, CardHeader } from "../../../components/ui/card";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../../../components/ui/empty";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldLabel,
+    FieldLegend,
+    FieldSet,
+    FieldTitle,
+} from "../../../components/ui/field";
+import {
+    Item,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+} from "../../../components/ui/item";
+import { RadioGroup, RadioGroupItem } from "../../../components/ui/radio-group";
+import { Spinner } from "../../../components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "../../../components/ui/tabs";
 import { FilePreview, type FilePreviewContent } from "../../../FilePreview";
 import { GenUiArtifact } from "../../../genUi/GenUiArtifact";
 import { HtmlPreviewFrame } from "../../../HtmlPreviewFrame";
 import type { HtmlPreviewRenderer } from "../../../htmlPreview";
-import { Icon } from "../../../Icon";
 import type { LocalTimeZone } from "../../../localTime";
 import { MarkdownDocument, type MarkdownDocumentReferences } from "../../../MarkdownDocument";
 import { ScrollArea } from "../../../Scrollbar";
-import { SegmentedControl } from "../../../SegmentedControl";
-import { Ionicon } from "../../../vectorIcons/VectorIcon";
 import type { GenUiInlineHost } from "../../artifacts/ArtifactInlineContent";
 import { HappyAgentArtifactHtmlFrame } from "../../artifacts/HappyAgentArtifactHtmlFrame";
 import {
-    vaultActorName,
     VAULT_APP_GLYPH,
+    vaultActorName,
     vaultItemFamily,
     vaultSizeText,
     vaultTimeText,
@@ -84,53 +112,63 @@ export function VaultPreviewPane(props: VaultPreviewPaneProps) {
     const shown = preview.versionShown;
     const older = entry !== undefined && shown !== undefined && shown !== entry.latestVersion;
     return (
-        <aside
+        <Card
             aria-label={`Preview of ${happyAgentVaultPathShown(preview.path)}`}
-            className="happy-vault-preview"
+            className="flex-1"
             data-happy-desktop-ui="vault-preview"
+            role="complementary"
         >
-            <div className="happy-vault-preview__bar">
-                <SegmentedControl
-                    aria-label="What the pane shows"
+            <CardHeader>
+                <Tabs
                     data-testid="happy-vault-preview-panel"
-                    onChange={(value) => props.onPanelChange(value as "preview" | "history")}
-                    segments={[
-                        { value: "preview", label: "Preview" },
-                        { value: "history", label: "History" },
-                    ]}
-                    size="small"
+                    onValueChange={(value) => props.onPanelChange(value as "preview" | "history")}
                     value={preview.panel}
-                />
-            </div>
+                >
+                    <TabsList aria-label="What the pane shows">
+                        <TabsTrigger value="preview">Preview</TabsTrigger>
+                        <TabsTrigger value="history">History</TabsTrigger>
+                    </TabsList>
+                </Tabs>
+            </CardHeader>
             {preview.inTrash || entry === undefined || older ? (
-                <div className="happy-vault-preview__notices">
+                <div className="flex flex-none flex-col gap-2 px-4">
                     {entry === undefined ? (
-                        <Banner icon="alert" tone="neutral">
-                            This is no longer in the vault.
-                        </Banner>
+                        <Alert>
+                            <TriangleAlertIcon />
+                            <AlertDescription>This is no longer in the vault.</AlertDescription>
+                        </Alert>
                     ) : preview.inTrash ? (
-                        <Banner
-                            action={{
-                                label: "Restore",
-                                onClick: () => props.onTrashRestore(preview.itemId),
-                            }}
-                            icon="trash"
-                            tone="neutral"
-                        >
-                            This is in the Trash.
-                        </Banner>
+                        <Alert>
+                            <Trash2Icon />
+                            <AlertDescription>This is in the Trash.</AlertDescription>
+                            <AlertAction>
+                                <Button
+                                    onClick={() => props.onTrashRestore(preview.itemId)}
+                                    size="xs"
+                                    variant="outline"
+                                >
+                                    Restore
+                                </Button>
+                            </AlertAction>
+                        </Alert>
                     ) : null}
                     {older ? (
-                        <Banner
-                            action={{
-                                label: "Show newest",
-                                onClick: () => props.onVersionSelect(undefined),
-                            }}
-                            tone="info"
-                            title={`Showing version ${String(shown)}`}
-                        >
-                            {`The newest is version ${String(entry.latestVersion)}.`}
-                        </Banner>
+                        <Alert>
+                            <HistoryIcon />
+                            <AlertTitle>{`Showing version ${String(shown)}`}</AlertTitle>
+                            <AlertDescription>
+                                {`The newest is version ${String(entry.latestVersion)}.`}
+                            </AlertDescription>
+                            <AlertAction>
+                                <Button
+                                    onClick={() => props.onVersionSelect(undefined)}
+                                    size="xs"
+                                    variant="outline"
+                                >
+                                    Show newest
+                                </Button>
+                            </AlertAction>
+                        </Alert>
                     ) : null}
                 </div>
             ) : null}
@@ -139,7 +177,7 @@ export function VaultPreviewPane(props: VaultPreviewPaneProps) {
             ) : (
                 <VaultHistory {...props} />
             )}
-        </aside>
+        </Card>
     );
 }
 
@@ -155,7 +193,7 @@ function VaultPreviewContent(props: VaultPreviewPaneProps) {
             : undefined;
     const size = version?.size ?? entry?.size;
     const common = {
-        className: "happy-vault-preview__file",
+        className: "h-auto flex-1",
         "data-testid": "happy-vault-preview-file",
         path: happyAgentVaultPathShown(preview.path),
         // The breadcrumb above names the file and where it is.
@@ -187,13 +225,7 @@ function VaultPreviewContent(props: VaultPreviewPaneProps) {
                 {...common}
                 content={{ type: "text", text: content.text }}
                 kind="markdown"
-                rendered={
-                    <MarkdownDocument
-                        className="happy-vault-preview__markdown"
-                        references={references}
-                        text={content.text}
-                    />
-                }
+                rendered={<MarkdownDocument references={references} text={content.text} />}
             />
         );
     }
@@ -204,19 +236,20 @@ function VaultPreviewContent(props: VaultPreviewPaneProps) {
                 content={{ type: "text", text: content.render }}
                 kind="text"
                 rendered={
+                    // A Gen UI app scrolls inside the preview, its document on the reading column.
                     <ScrollArea
-                        className="happy-vault-preview__gen-ui"
+                        className="min-h-0 min-w-0 flex-1"
                         data-testid="happy-vault-preview-gen-ui"
-                        viewportClassName="happy-vault-preview__gen-ui-viewport"
+                        viewportClassName="flex flex-col overflow-auto"
                     >
-                        <div className="happy-vault-preview__gen-ui-column">
+                        <CardContent className="mx-auto flex w-full max-w-(--happy-content-measure) flex-col py-4">
                             <GenUiArtifact
                                 actionsSupported={props.genUi?.actionsSupported ?? new Set()}
                                 files={content.files}
                                 render={content.render}
                                 {...(props.genUi ? { onAction: props.genUi.onAction } : {})}
                             />
-                        </div>
+                        </CardContent>
                     </ScrollArea>
                 }
             />
@@ -299,69 +332,87 @@ function activityText(props: VaultPreviewPaneProps, activity: HappyAgentVaultAct
 
 /** A person's or an agent's mark beside their name. */
 function ActorMark(props: { agent: boolean }) {
-    return (
-        <span aria-hidden="true" className="happy-vault-history__actor-mark">
-            {props.agent ? (
-                <Icon name="agents" size={12} />
-            ) : (
-                <Ionicon name="person-outline" size={12} />
-            )}
-        </span>
+    return props.agent ? (
+        <BotIcon aria-hidden="true" className="size-3 flex-none" />
+    ) : (
+        <UserIcon aria-hidden="true" className="size-3 flex-none" />
     );
 }
 
+/**
+ * The open file's versions and what happened to it. The versions are a stock
+ * RadioGroup of choice rows, as radio-group-example "With Descriptions" draws
+ * them: picking one shows it, with Restore and Pin beside it. What happened is
+ * a list of stock Items.
+ */
 function VaultHistory(props: VaultPreviewPaneProps) {
+    const baseId = useId();
     const preview = props.preview;
     const history = preview.history;
     const latest = preview.file?.latestVersion;
     const shown = preview.versionShown ?? latest;
     if (history.status === "loading")
-        return <p className="happy-vault-history__note">Reading the history…</p>;
+        return (
+            <Empty>
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        <Spinner />
+                    </EmptyMedia>
+                    <EmptyTitle>Reading the history…</EmptyTitle>
+                </EmptyHeader>
+            </Empty>
+        );
     if (history.status === "failed")
         return (
-            <div className="happy-vault-preview__notices">
-                <Banner icon="alert" title="The history could not be read" tone="warning">
-                    {history.error.message}
-                </Banner>
-            </div>
+            <CardContent className="flex flex-none flex-col">
+                <Alert>
+                    <TriangleAlertIcon />
+                    <AlertTitle>The history could not be read</AlertTitle>
+                    <AlertDescription>{history.error.message}</AlertDescription>
+                </Alert>
+            </CardContent>
         );
     const version = (item: HappyAgentVaultVersion) => {
         const newest = item.number === latest;
+        const id = `${baseId}-${String(item.number)}`;
         return (
-            <li className="happy-vault-history__version-item" key={item.number}>
-                <button
-                    aria-current={item.number === shown ? "true" : undefined}
-                    className="happy-vault-history__version"
+            <div className="flex items-center gap-1" key={item.number}>
+                <FieldLabel
+                    className="min-w-0 flex-1"
                     data-happy-desktop-ui="vault-history-version"
-                    onClick={() => props.onVersionSelect(newest ? undefined : item.number)}
-                    type="button"
+                    htmlFor={id}
                 >
-                    <span className="happy-vault-history__line">
-                        <span className="happy-vault-history__title">
-                            Version {String(item.number)}
-                        </span>
-                        {newest ? <span className="happy-vault-tag">Newest</span> : null}
-                        {item.pinned ? <span className="happy-vault-tag">Pinned</span> : null}
-                    </span>
-                    <span className="happy-vault-history__meta">
-                        <ActorMark agent={item.actor.agentId !== null} />
-                        <span className="happy-vault-history__meta-text">
-                            {vaultActorName(item.actor, props.names)} ·{" "}
-                            {vaultTimeText(item.createdAt, props.now, props.zone)} ·{" "}
-                            {vaultSizeText(item.size)}
-                        </span>
-                    </span>
-                    {item.restoredFrom === null ? null : (
-                        <span className="happy-vault-history__meta">
-                            Restored from version {String(item.restoredFrom)}
-                        </span>
-                    )}
-                </button>
-                <span className="happy-vault-history__actions">
+                    <Field orientation="horizontal">
+                        <FieldContent className="min-w-0">
+                            <FieldTitle>
+                                Version {String(item.number)}
+                                {newest ? <Badge variant="secondary">Newest</Badge> : null}
+                                {item.pinned ? <Badge variant="outline">Pinned</Badge> : null}
+                            </FieldTitle>
+                            <FieldDescription>
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                    <ActorMark agent={item.actor.agentId !== null} />
+                                    <span className="min-w-0 truncate">
+                                        {vaultActorName(item.actor, props.names)} ·{" "}
+                                        {vaultTimeText(item.createdAt, props.now, props.zone)} ·{" "}
+                                        {vaultSizeText(item.size)}
+                                    </span>
+                                </span>
+                                {item.restoredFrom === null ? null : (
+                                    <span className="block">
+                                        Restored from version {String(item.restoredFrom)}
+                                    </span>
+                                )}
+                            </FieldDescription>
+                        </FieldContent>
+                        <RadioGroupItem id={id} value={String(item.number)} />
+                    </Field>
+                </FieldLabel>
+                <span className="flex flex-none items-center gap-1">
                     {newest ? null : (
                         <Button
                             onClick={() => props.onVersionRestore(item.number)}
-                            size="small"
+                            size="sm"
                             title={`Make version ${String(item.number)} the newest`}
                             variant="ghost"
                         >
@@ -375,9 +426,8 @@ function VaultHistory(props: VaultPreviewPaneProps) {
                                 : `Pin version ${String(item.number)}`
                         }
                         aria-pressed={item.pinned}
-                        iconOnly
                         onClick={() => props.onVersionPinnedChange(item.number, !item.pinned)}
-                        size="small"
+                        size="icon-sm"
                         title={
                             item.pinned
                                 ? "Unpin: it may be removed by the vault’s retention"
@@ -385,66 +435,83 @@ function VaultHistory(props: VaultPreviewPaneProps) {
                         }
                         variant="ghost"
                     >
-                        <Ionicon name={item.pinned ? "pin" : "pin-outline"} size={14} />
+                        {item.pinned ? <PinOffIcon /> : <PinIcon />}
                     </Button>
                 </span>
-            </li>
+            </div>
         );
     };
     return (
         <ScrollArea
-            className="happy-vault-history"
+            className="min-h-0 w-full flex-1"
             data-happy-desktop-ui="vault-history"
-            viewportClassName="happy-vault-history__viewport"
+            viewportClassName="overflow-x-hidden overflow-y-auto"
         >
-            <div className="happy-vault-history__content">
-                <section className="happy-vault-history__section">
-                    <h2 className="happy-vault-history__heading">Versions</h2>
-                    {history.versions.length === 0 ? (
-                        <p className="happy-vault-history__note">No versions to show.</p>
-                    ) : (
-                        <ol className="happy-vault-history__list">
-                            {history.versions.map(version)}
-                        </ol>
-                    )}
-                </section>
-                {history.activity.length > 0 ? (
-                    <section className="happy-vault-history__section">
-                        <h2 className="happy-vault-history__heading">Activity</h2>
-                        <ol className="happy-vault-history__list">
-                            {history.activity.map((activity) => (
-                                <li
-                                    className="happy-vault-history__activity"
-                                    data-happy-desktop-ui="vault-history-activity"
-                                    data-kind={activity.kind}
-                                    key={activity.id}
-                                >
-                                    <ActorMark agent={activity.actor.agentId !== null} />
-                                    <span className="happy-vault-history__activity-text">
-                                        <span>
-                                            {vaultActorName(activity.actor, props.names)}{" "}
-                                            {activityText(props, activity)}
-                                        </span>
-                                        <span className="happy-vault-history__time">
-                                            {vaultTimeText(activity.at, props.now, props.zone)}
-                                        </span>
-                                    </span>
-                                </li>
-                            ))}
-                        </ol>
-                    </section>
-                ) : null}
-                {history.hasMore ? (
-                    <Button
-                        loading={history.loadingMore}
-                        onClick={props.onHistoryMoreLoad}
-                        size="small"
-                        variant="ghost"
-                    >
-                        Show older
-                    </Button>
-                ) : null}
-            </div>
+            <CardContent>
+                <div className="flex flex-col items-start gap-4 pt-1 pb-2">
+                    <FieldSet className="w-full">
+                        <FieldLegend variant="label">Versions</FieldLegend>
+                        {history.versions.length === 0 ? (
+                            <Empty>
+                                <EmptyHeader>
+                                    <EmptyTitle>No versions to show.</EmptyTitle>
+                                </EmptyHeader>
+                            </Empty>
+                        ) : (
+                            <RadioGroup
+                                aria-label="Versions"
+                                onValueChange={(value) => {
+                                    const number = Number(value);
+                                    props.onVersionSelect(number === latest ? undefined : number);
+                                }}
+                                value={shown === undefined ? null : String(shown)}
+                            >
+                                {history.versions.map(version)}
+                            </RadioGroup>
+                        )}
+                    </FieldSet>
+                    {history.activity.length > 0 ? (
+                        <FieldSet className="w-full">
+                            <FieldLegend variant="label">Activity</FieldLegend>
+                            <ItemGroup>
+                                {history.activity.map((activity) => (
+                                    <Item
+                                        data-happy-desktop-ui="vault-history-activity"
+                                        data-kind={activity.kind}
+                                        key={activity.id}
+                                        role="listitem"
+                                        size="xs"
+                                    >
+                                        <ItemMedia variant="icon">
+                                            <ActorMark agent={activity.actor.agentId !== null} />
+                                        </ItemMedia>
+                                        <ItemContent className="min-w-0">
+                                            <p className="m-0 wrap-anywhere">
+                                                {vaultActorName(activity.actor, props.names)}{" "}
+                                                {activityText(props, activity)}
+                                            </p>
+                                            <ItemDescription>
+                                                {vaultTimeText(activity.at, props.now, props.zone)}
+                                            </ItemDescription>
+                                        </ItemContent>
+                                    </Item>
+                                ))}
+                            </ItemGroup>
+                        </FieldSet>
+                    ) : null}
+                    {history.hasMore ? (
+                        <Button
+                            disabled={history.loadingMore}
+                            onClick={props.onHistoryMoreLoad}
+                            size="sm"
+                            variant="ghost"
+                        >
+                            {history.loadingMore ? <Spinner data-icon="inline-start" /> : null}
+                            Show older
+                        </Button>
+                    ) : null}
+                </div>
+            </CardContent>
         </ScrollArea>
     );
 }

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { cn } from "./lib/utils";
 
 /**
  * How long is left, in the two largest units that still say something. A wait
@@ -65,7 +66,7 @@ export function WaitRing(props: WaitRingProps) {
     return (
         <svg
             aria-hidden="true"
-            className={["happy-wait-ring", props.className].filter(Boolean).join(" ")}
+            className={cn("block shrink-0", props.className)}
             data-happy-desktop-ui="wait-ring"
             data-progress={Math.round(progress * 100)}
             height={size}
@@ -74,7 +75,7 @@ export function WaitRing(props: WaitRingProps) {
             width={size}
         >
             <circle
-                className="happy-wait-ring__track"
+                className="stroke-border"
                 cx={center}
                 cy={center}
                 fill="none"
@@ -82,7 +83,7 @@ export function WaitRing(props: WaitRingProps) {
                 strokeWidth={RING_STROKE}
             />
             <circle
-                className="happy-wait-ring__fill"
+                className="stroke-current"
                 cx={center}
                 cy={center}
                 fill="none"

@@ -9,6 +9,7 @@ import {
     type CSSProperties,
     type KeyboardEvent,
 } from "react";
+import { cn } from "./lib/utils";
 import {
     LOTTIE_WORKER_ID,
     assetUrlAbsolute,
@@ -606,7 +607,11 @@ export function LottieScene(props: LottieSceneProps) {
             // control — and under reduced motion it never does.
             aria-hidden={control ? undefined : "true"}
             aria-label={control ? props.replayLabel : undefined}
-            className={["happy-lottie-scene", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "block flex-none focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[still=shown]:bg-(image:--happy-lottie-scene-still) data-[still=shown]:bg-contain data-[still=shown]:bg-center data-[still=shown]:bg-no-repeat",
+                control && "cursor-pointer",
+                props.className,
+            )}
             data-happy-desktop-ui="lottie-scene"
             data-motion={reducedMotion ? "reduced" : "full"}
             data-name={props.name}

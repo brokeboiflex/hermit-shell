@@ -28,6 +28,7 @@ import {
     type DocumentSlashMenuItem,
     documentSlashMenuItems,
 } from "./DocumentEditorMenus";
+import { useThemeScheme } from "./ThemeScope";
 import { useFocusOnType } from "./useFocusOnType";
 
 /**
@@ -109,14 +110,18 @@ const TONES: ReadonlySet<string> = new Set<ToneName>([
  * colour, so each window paints it from its own theme.
  */
 function cursorRender(user: CollaborationUser): HTMLElement {
+    const tone = TONES.has(user.color) ? user.color : "slate";
+    const toneBackground = tone === "slate" ? "var(--muted-foreground)" : `var(--avatar-${tone})`;
     const cursor = document.createElement("span");
     cursor.className = "bn-collaboration-cursor__base";
-    cursor.setAttribute("data-tone", TONES.has(user.color) ? user.color : "slate");
+    cursor.setAttribute("data-tone", tone);
     const caret = document.createElement("span");
     caret.className = "bn-collaboration-cursor__caret";
+    caret.style.background = toneBackground;
     caret.setAttribute("contenteditable", "false");
     const label = document.createElement("span");
-    label.className = "bn-collaboration-cursor__label";
+    label.className = "bn-collaboration-cursor__label font-sans text-primary-foreground";
+    label.style.background = toneBackground;
     label.textContent = user.name;
     caret.append(label);
     // Word joiners on both sides keep the caret from breaking a line by itself.
@@ -152,6 +157,7 @@ const PLACEHOLDERS = {
  * style, with the house icon fonts.
  */
 export function DocumentEditor(props: DocumentEditorProps) {
+    const scheme = useThemeScheme();
     // Identity contract: the Awareness instance and editor must be recreated
     // exactly when the underlying Y.Doc changes, never on ordinary re-renders,
     // or carets and undo history would reset while typing.
@@ -265,7 +271,7 @@ export function DocumentEditor(props: DocumentEditorProps) {
 
     return (
         <div
-            className="happy-document-editor"
+            className="happy-document-editor flex w-full min-w-0 flex-[1_0_auto] flex-col [&_.ProseMirror-dropcursor]:bg-ring [&_.ProseMirror-selectednode>.bn-block-content>*]:outline-2 [&_.ProseMirror-selectednode>.bn-block-content>*]:outline-ring [&_.bn-block-content.ProseMirror-selectednode>*]:outline-2 [&_.bn-block-content.ProseMirror-selectednode>*]:outline-ring [&_.bn-block-content[data-content-type=checkListItem]>div>input]:accent-primary [&_.bn-block-content[data-content-type=checkListItem][data-checked=true]_.bn-inline-content]:text-muted-foreground [&_.bn-block-content[data-content-type=codeBlock]]:my-1 [&_.bn-block-content[data-content-type=codeBlock]]:rounded-lg [&_.bn-block-content[data-content-type=codeBlock]]:bg-muted [&_.bn-block-content[data-content-type=codeBlock]]:text-foreground [&_.bn-block-content[data-content-type=codeBlock]>div>select]:hidden [&_.bn-block-content[data-content-type=codeBlock]>pre]:px-4 [&_.bn-block-content[data-content-type=codeBlock]>pre]:py-3 [&_.bn-block-content[data-content-type=codeBlock]>pre]:font-mono [&_.bn-block-content[data-content-type=codeBlock]>pre]:text-xs [&_.bn-collaboration-cursor__base[data-active]_.bn-collaboration-cursor__label]:text-primary-foreground [&_.bn-container]:flex [&_.bn-container]:min-w-0 [&_.bn-container]:flex-[1_0_auto] [&_.bn-container]:flex-col [&_.bn-container]:[--bn-border-radius:var(--radius)] [&_.bn-container]:[--bn-colors-border:var(--border)] [&_.bn-container]:[--bn-colors-disabled-background:var(--muted)] [&_.bn-container]:[--bn-colors-disabled-text:var(--muted-foreground)] [&_.bn-container]:[--bn-colors-editor-background:transparent] [&_.bn-container]:[--bn-colors-editor-text:var(--foreground)] [&_.bn-container]:[--bn-colors-hovered-background:var(--accent)] [&_.bn-container]:[--bn-colors-hovered-text:var(--accent-foreground)] [&_.bn-container]:[--bn-colors-menu-background:var(--popover)] [&_.bn-container]:[--bn-colors-menu-text:var(--popover-foreground)] [&_.bn-container]:[--bn-colors-selected-background:var(--muted)] [&_.bn-container]:[--bn-colors-selected-text:var(--foreground)] [&_.bn-container]:[--bn-colors-shadow:var(--border)] [&_.bn-container]:[--bn-colors-side-menu:var(--muted-foreground)] [&_.bn-container]:[--bn-colors-tooltip-background:var(--foreground)] [&_.bn-container]:[--bn-colors-tooltip-text:var(--background)] [&_.bn-container]:[--bn-font-family:var(--font-sans)] [&_.bn-default-styles]:font-sans [&_.bn-drag-preview]:bg-ring [&_.bn-editor]:mx-auto [&_.bn-editor]:w-full [&_.bn-editor]:max-w-[calc(var(--happy-document-measure)+2*(64px-var(--happy-document-inset-inline)))] [&_.bn-editor]:flex-[1_0_auto] [&_.bn-editor]:rounded-none [&_.bn-editor]:bg-transparent [&_.bn-editor]:px-16 [&_.bn-editor]:pt-6 [&_.bn-editor]:pb-16 [&_.bn-editor]:font-sans [&_.bn-editor]:text-foreground [&_.bn-editor]:caret-foreground [&_.bn-editor_[data-content-type=table]_td]:border-border [&_.bn-editor_[data-content-type=table]_th]:border-border [&_.bn-inline-content_a]:text-primary [&_.bn-inline-content_a]:underline [&_.bn-inline-content_a]:underline-offset-2 [&_.bn-inline-content_code]:rounded-sm [&_.bn-inline-content_code]:bg-muted [&_.bn-inline-content_code]:px-1 [&_.bn-inline-content_code]:py-0.5 [&_.bn-inline-content_code]:font-mono [&_.bn-inline-content_code]:text-foreground [&_.bn-table-drop-cursor]:bg-ring [&_[data-content-type=divider]_hr]:border-t-border [&_[data-content-type=quote]_blockquote]:border-l-border [&_[data-content-type=quote]_blockquote]:text-muted-foreground"
             data-happy-desktop-ui="document-editor"
             onPointerDownCapture={pointerPress}
         >
@@ -282,6 +288,7 @@ export function DocumentEditor(props: DocumentEditorProps) {
                 sideMenu={false}
                 slashMenu={false}
                 tableHandles={false}
+                theme={scheme}
             >
                 <FormattingToolbarController formattingToolbar={DocumentFormattingToolbar} />
                 <LinkToolbarController linkToolbar={DocumentLinkToolbar} />

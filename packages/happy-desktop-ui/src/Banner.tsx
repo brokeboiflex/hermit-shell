@@ -1,6 +1,8 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type ReactNode } from "react";
-import { Button } from "./Button";
+import { XIcon } from "lucide-react";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
 import { Icon, type IconName } from "./Icon";
 export type BannerTone = "info" | "success" | "warning" | "danger" | "neutral";
 export type BannerAction = {
@@ -19,12 +21,15 @@ export type BannerProps = {
     onDismiss?: () => void;
 };
 /**
- * C-023 Banner — inline alert. A soft tone-tinted fill, a matching hairline
- * border, and a tone-colored leading icon carry the semantic (info / success /
- * warning / danger / neutral). Icon, text block, optional action Button, and a
- * dismiss control share one vertically centered row (MUI-style: the icon rides
- * the center of the whole text block, so a two-line title+message stays
- * balanced). Props-only, desktop-only.
+ * C-023 Banner — an inline alert: shadcn's Alert, used as its docs use it. The
+ * leading glyph, title, and message are Alert's own icon, AlertTitle, and
+ * AlertDescription; the action and the dismiss control sit in AlertAction.
+ *
+ * Alert has two variants, so `danger` is `destructive` and every other tone is
+ * `default`. The tone still decides the role: danger interrupts assistive
+ * tech, the softer tones announce politely. That `role="status"` is a
+ * deliberate, behaviour-only exception to the stock Alert's `role="alert"`; it
+ * changes what a screen reader announces, not how anything looks.
  */
 export function Banner(props: BannerProps) {
     const [local] = partitionComponentProps(props, [
@@ -38,62 +43,55 @@ export function Banner(props: BannerProps) {
         "action",
         "onDismiss",
     ]);
-    const hasActions = () => Boolean(local.action || local.onDismiss);
-    // Danger interrupts assistive tech; the softer tones announce politely.
-    const role = () => (local.tone === "danger" ? "alert" : "status");
     return (
-        <div
-            className={["happy-banner", local.className].filter(Boolean).join(" ")}
+        <Alert
+            className={local.className}
             data-happy-desktop-ui="banner"
             data-testid={local["data-testid"]}
             data-tone={local.tone}
-            role={role()}
+            role={local.tone === "danger" ? "alert" : "status"}
             style={local.style}
+            variant={local.tone === "danger" ? "destructive" : "default"}
         >
-            {local.icon
-                ? ((name) => (
-                      <span className="happy-banner__icon" data-happy-desktop-ui="banner-icon">
-                          <Icon name={name} size={16} />
-                      </span>
-                  ))(local.icon)
-                : null}
-            <div className="happy-banner__content" data-happy-desktop-ui="banner-content">
-                {local.title ? (
-                    <span className="happy-banner__title" data-happy-desktop-ui="banner-title">
-                        {local.title}
-                    </span>
-                ) : null}
-                <span className="happy-banner__message" data-happy-desktop-ui="banner-message">
-                    {local.children}
-                </span>
-            </div>
-            {hasActions() ? (
-                <div className="happy-banner__actions" data-happy-desktop-ui="banner-actions">
-                    {local.action
-                        ? ((action) => (
-                              <Button
-                                  className="happy-banner__action"
-                                  onClick={() => action.onClick()}
-                                  size="small"
-                                  variant="secondary"
-                              >
-                                  {action.label}
-                              </Button>
-                          ))(local.action)
-                        : null}
-                    {local.onDismiss ? (
-                        <button
-                            aria-label="Dismiss"
-                            className="happy-banner__dismiss"
-                            data-happy-desktop-ui="banner-dismiss"
-                            onClick={() => local.onDismiss?.()}
-                            type="button"
-                        >
-                            <Icon name="close" size={14} />
-                        </button>
-                    ) : null}
-                </div>
+            {local.icon ? <Icon name={local.icon} /> : null}
+            {local.title ? (
+                <AlertTitle data-happy-desktop-ui="banner-title">{local.title}</AlertTitle>
             ) : null}
-        </div>
+            <AlertDescription data-happy-desktop-ui="banner-message">
+                {local.children}
+            </AlertDescription>
+            {local.action || local.onDismiss ? (
+                <AlertAction data-happy-desktop-ui="banner-actions">
+                    {/* AlertAction places one control; two sit side by side. */}
+                    <div className="flex items-center gap-1">
+                        {local.action
+                            ? ((action) => (
+                                  <Button
+                                      data-happy-desktop-ui="banner-action"
+                                      onClick={() => action.onClick()}
+                                      size="xs"
+                                      type="button"
+                                      variant="outline"
+                                  >
+                                      {action.label}
+                                  </Button>
+                              ))(local.action)
+                            : null}
+                        {local.onDismiss ? (
+                            <Button
+                                aria-label="Dismiss"
+                                data-happy-desktop-ui="banner-dismiss"
+                                onClick={() => local.onDismiss?.()}
+                                size="icon-xs"
+                                type="button"
+                                variant="ghost"
+                            >
+                                <XIcon />
+                            </Button>
+                        ) : null}
+                    </div>
+                </AlertAction>
+            ) : null}
+        </Alert>
     );
 }

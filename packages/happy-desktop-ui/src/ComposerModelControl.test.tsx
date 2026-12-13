@@ -2,10 +2,7 @@ import { useState } from "react";
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/button.css";
-import "./styles/composer.css";
-import "./styles/composer-model-control.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { Composer } from "./Composer";
 import {
     ComposerModelControl,
@@ -42,7 +39,7 @@ function Fixture() {
         effort: "extra-high",
     });
     return (
-        <div className="happy-theme-dark" style={{ marginTop: "280px" }}>
+        <div className="dark" style={{ marginTop: "280px" }}>
             <Composer
                 data-testid="composer"
                 modelControl={
@@ -64,6 +61,20 @@ function Fixture() {
     );
 }
 
+/* The menu and its submenus open in the stock DropdownMenu's portal, with the
+   stock opening animation; geometry is read once it has played. */
+const settle = () => {
+    for (const animation of document.getAnimations())
+        if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+};
+const menuPart = (name: string) =>
+    document.querySelector<HTMLElement>(`[data-happy-desktop-ui="composer-model-control-${name}"]`);
+const menuParts = (name: string) => [
+    ...document.querySelectorAll<HTMLElement>(
+        `[data-happy-desktop-ui="composer-model-control-${name}"]`,
+    ),
+];
+
 it("composes the controlled model picker into the composer and navigates its menu", async () => {
     const view = createRenderer().render(() => <Fixture />, {
         width: 800,
@@ -78,132 +89,96 @@ it("composes the controlled model picker into the composer and navigates its men
     );
     const send = view.$('[data-testid="composer"] [aria-label="Send message"]');
     expect(slot.element.contains(control.element)).toBe(true);
-    expect(trigger.bounds().height).toBe(32);
-    expect(trigger.bounds().width).toBeGreaterThanOrEqual(160);
-    expect(trigger.bounds().width).toBeLessThan(240);
-    expect(trigger.bounds().x + trigger.bounds().width).toBeCloseTo(send.bounds().x - 8, 1);
-    expect(trigger.computedStyles(["background-color", "border-radius", "color"])).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-radius": "999px",
-        color: "rgb(255, 255, 255)",
-    });
+    // The trigger sits before send, on the toolbar's line.
+    expect(trigger.bounds().x + trigger.bounds().width).toBeLessThanOrEqual(send.bounds().x);
+    expect(
+        Math.abs(
+            trigger.bounds().y +
+                trigger.bounds().height / 2 -
+                (send.bounds().y + send.bounds().height / 2),
+        ),
+    ).toBeLessThanOrEqual(1);
     expect(trigger.element.textContent).toContain("5.6 Sol");
     expect(trigger.element.textContent).toContain("Extra High");
+    // Hovering does not move it.
+    const resting = trigger.bounds();
     await userEvent.hover(trigger.element);
     for (const animation of trigger.element.getAnimations()) animation.finish();
-    expect(trigger.computedStyle("background-color")).toBe("rgba(255, 255, 255, 0.08)");
-    expect(trigger.computedStyle("transform")).toBe("none");
-    expect(trigger.computedStyle("box-shadow")).toBe("none");
+    expect(trigger.bounds()).toEqual(resting);
     await userEvent.unhover(trigger.element);
-    for (const animation of trigger.element.getAnimations()) animation.finish();
+    // A press outside closes the menu.
     await userEvent.click(trigger.element);
-    await userEvent.click(view.$('[data-testid="outside"]').element);
-    expect(
-        view.container.querySelector(
-            '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-menu"]',
-        ),
-    ).toBeNull();
+    await expect.poll(() => menuPart("menu")).not.toBeNull();
+    // The open menu's backdrop takes the press, as it would take the pointer.
+    await userEvent.click(view.$('[data-testid="outside"]').element, { force: true });
+    await expect.poll(() => menuPart("menu")).toBeNull();
     await userEvent.click(trigger.element);
-    const menu = view.$(
-        '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-menu"]',
+    await expect.poll(() => menuPart("menu")).not.toBeNull();
+    const menu = menuPart("menu")!;
+    settle();
+    // It opens above the trigger, ending at the control's right edge.
+    await expect
+        .poll(() =>
+            Math.abs(
+                Math.round(
+                    menu.getBoundingClientRect().right -
+                        control.element.getBoundingClientRect().right,
+                ),
+            ),
+        )
+        .toBe(0);
+    expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        trigger.element.getBoundingClientRect().top,
     );
-    expect(menu.bounds().width).toBe(192);
-    expect(menu.bounds().x + menu.bounds().width).toBeCloseTo(
-        control.bounds().x + control.bounds().width,
-        1,
-    );
-    expect(menu.computedStyle("box-shadow")).toBe("none");
-    expect(trigger.bounds().y - (menu.bounds().y + menu.bounds().height)).toBeCloseTo(8, 1);
     // The menu is two rows naming the current model and effort.
-    const modelSetting = view.$(
-        '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-model-setting"]',
-    );
-    const effortSetting = view.$(
-        '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-effort-setting"]',
-    );
-    expect(modelSetting.element.textContent).toContain("Model5.6 Sol");
-    expect(effortSetting.element.textContent).toContain("EffortExtra High");
+    expect(menuPart("model-setting")!.textContent).toContain("Model5.6 Sol");
+    expect(menuPart("effort-setting")!.textContent).toContain("EffortExtra High");
     // Effort opens its own list beside the menu; picking applies it and closes the menu.
-    await userEvent.click(effortSetting.element);
-    const standard = view.$(
-        '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-efforts"] [role="menuitemradio"]',
-    );
-    expect(standard.element.textContent).toBe("Standard");
-    await userEvent.click(standard.element);
+    await userEvent.click(menuPart("effort-setting")!);
+    await expect.poll(() => menuPart("efforts")).not.toBeNull();
+    const standard = menuPart("efforts")!.querySelector<HTMLElement>('[role="menuitemradio"]')!;
+    expect(standard.textContent).toBe("Standard");
+    await userEvent.click(standard);
     expect(trigger.element.textContent).toContain("Standard");
-    expect(
-        view.container.querySelector('[data-happy-desktop-ui="composer-model-control-menu"]'),
-    ).toBeNull();
+    await expect.poll(() => menuPart("menu")).toBeNull();
     await userEvent.click(trigger.element);
-    await userEvent.click(
-        view.$(
-            '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-model-setting"]',
-        ).element,
-    );
-    const models = view.$(
-        '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-models"]',
-    );
-    expect(models.element.textContent).toContain("5.6 Terra");
-    const account = view.$(
-        '[data-testid="control"] [data-service-header="codex"] [data-happy-desktop-ui="composer-model-control-account-label"]',
-    );
-    await userEvent.hover(account.element);
-    for (const animation of account.element.getAnimations()) animation.finish();
-    expect(account.computedStyle("transform")).toBe("none");
-    expect(account.computedStyle("cursor")).toBe("pointer");
-    await userEvent.click(account.element);
-    const choices = view.$(
-        '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-accounts"]',
-    );
-    expect(choices.element.textContent).toContain("work");
-    // The account panel opens as a column beside the model list, 8px away, on
-    // whichever side the pane it is painted in has room for it.
-    const side = choices.element.getAttribute("data-side");
-    const pane = view.container.getBoundingClientRect();
-    const panel = choices.element.getBoundingClientRect();
-    expect(panel.left).toBeGreaterThanOrEqual(pane.left);
-    expect(panel.right).toBeLessThanOrEqual(pane.right);
+    await expect.poll(() => menuPart("model-setting")).not.toBeNull();
+    await userEvent.click(menuPart("model-setting")!);
+    await expect.poll(() => menuPart("models")).not.toBeNull();
+    const models = menuPart("models")!;
+    expect(models.textContent).toContain("5.6 Terra");
+    const account = models.querySelector<HTMLElement>(
+        '[data-service-header="codex"][data-happy-desktop-ui="composer-model-control-account-label"]',
+    )!;
+    await userEvent.click(account);
+    await expect.poll(() => menuPart("accounts")).not.toBeNull();
+    settle();
+    const choices = menuPart("accounts")!;
+    expect(choices.textContent).toContain("work");
+    // The account panel opens as a column beside the model list, inside the window.
+    const panel = choices.getBoundingClientRect();
+    const list = models.getBoundingClientRect();
     expect(
-        side === "right"
-            ? choices.bounds().x - (models.bounds().x + models.bounds().width)
-            : models.bounds().x - (choices.bounds().x + choices.bounds().width),
-    ).toBeCloseTo(8, 0);
-    // Its name toggles the list shut again.
-    await userEvent.click(account.element);
-    expect(
-        view.container.querySelector('[data-happy-desktop-ui="composer-model-control-accounts"]'),
-    ).toBeNull();
-    // Picking an account is not the last step: the picker stays open, down on
+        // The stock submenu tucks a few pixels under its parent's edge.
+        panel.left >= list.right - 8 || panel.right <= list.left + 8,
+        `accounts ${JSON.stringify(panel.toJSON())} beside models ${JSON.stringify(list.toJSON())}`,
+    ).toBe(true);
+    expect(panel.left).toBeGreaterThanOrEqual(0);
+    expect(panel.right).toBeLessThanOrEqual(window.innerWidth);
+    // Picking an account is not the last step: the picker stays open, on
     // that account's models, and the header names it.
-    await userEvent.click(account.element);
-    const work = Array.from(
-        view.container.querySelectorAll<HTMLButtonElement>(
-            '[data-happy-desktop-ui="composer-model-control-account"]',
-        ),
-    ).find((choice) => choice.textContent?.includes("work"));
+    const work = menuParts("account").find((choice) => choice.textContent?.includes("work"));
     await userEvent.click(work!);
-    expect(
-        view.container.querySelector('[data-happy-desktop-ui="composer-model-control-accounts"]'),
-    ).toBeNull();
-    expect(
-        view.container.querySelector(
-            '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-models"]',
-        ),
-    ).not.toBeNull();
-    expect(account.element.textContent).toContain("work");
-    expect(document.activeElement).toBe(account.element);
-    const terra = Array.from(
-        view.container.querySelectorAll<HTMLButtonElement>(
-            '[data-testid="control"] [data-happy-desktop-ui="composer-model-control-row"]',
-        ),
-    ).find((choice) => choice.textContent === "5.6 Terra");
+    await expect.poll(() => menuPart("accounts")).toBeNull();
+    expect(menuPart("models")).not.toBeNull();
+    expect(account.textContent).toContain("work");
+    await expect.poll(() => document.activeElement).toBe(account);
+    const terra = menuParts("row").find((choice) => choice.textContent === "5.6 Terra");
     // A model is the last step: picking one closes the picker.
     await userEvent.click(terra!);
     expect(trigger.element.textContent).toContain("5.6 Terra");
-    expect(
-        view.container.querySelector('[data-happy-desktop-ui="composer-model-control-menu"]'),
-    ).toBeNull();
-    expect(view.container.querySelector('[aria-label="Advanced reasoning budget"]')).toBeNull();
+    await expect.poll(() => menuPart("menu")).toBeNull();
+    expect(document.querySelector('[aria-label="Advanced reasoning budget"]')).toBeNull();
     expect(view.container.textContent).not.toContain("Speed");
     await view.screenshot("ComposerModelControl.test");
 }, 120000);
@@ -216,7 +191,6 @@ it("truncates a long account name in its header without widening the model list"
         view.render(
             () => (
                 <div
-                    className="happy-theme-dark"
                     data-testid={`account-${account}`}
                     style={{
                         display: "flex",
@@ -245,34 +219,42 @@ it("truncates a long account name in its header without widening the model list"
             { width: 600, height: 320, padding: 20 },
         );
     await view.ready();
-    const part = (account: string, name: string) =>
-        view.$(`[data-testid="account-${account}"] [data-happy-desktop-ui="${name}"]`);
     // Opening one picker closes the other, so each list is measured while it is open.
     const open = async (account: string) => {
-        await userEvent.click(part(account, "composer-model-control-trigger").element);
-        await userEvent.click(part(account, "composer-model-control-model-setting").element);
+        await userEvent.click(
+            view.$(
+                `[data-testid="account-${account}"] [data-happy-desktop-ui="composer-model-control-trigger"]`,
+            ).element,
+        );
+        await expect.poll(() => menuPart("model-setting")).not.toBeNull();
+        await userEvent.click(menuPart("model-setting")!);
+        await expect.poll(() => menuPart("models")?.textContent?.includes(account)).toBe(true);
+        settle();
     };
+    const accountName = () =>
+        menuPart("models")!.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="composer-model-control-account-label"] .truncate',
+        )!;
     await open(SHORT);
-    const shortWidth = part(SHORT, "composer-model-control-models").bounds().width;
-    const shortName = part(SHORT, "composer-model-control-account-label").element.querySelector(
-        ".happy-composer-model-control__account-name",
-    )!;
+    const shortWidth = menuPart("models")!.getBoundingClientRect().width;
     // A short name still reads whole.
-    expect(shortName.scrollWidth).toBe(shortName.clientWidth);
+    expect(accountName().scrollWidth).toBe(accountName().clientWidth);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => menuPart("menu")).toBeNull();
     await open(LONG);
     // The list is as wide as its model names make it, whatever the account is called.
-    expect(part(LONG, "composer-model-control-models").bounds().width).toBe(shortWidth);
-    expect(shortWidth).toBe(216);
-    // The service and the chevron stay whole; only the name gives way.
-    const header = part(LONG, "composer-model-control-account-label");
-    const name = header.element.querySelector<HTMLElement>(
-        ".happy-composer-model-control__account-name",
+    expect(menuPart("models")!.getBoundingClientRect().width).toBe(shortWidth);
+    // The service stays whole; only the name gives way.
+    const header = menuPart("models")!.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="composer-model-control-account-label"]',
     )!;
+    const name = accountName();
     expect(name.textContent).toBe(LONG);
     expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
     expect(getComputedStyle(name).textOverflow).toBe("ellipsis");
-    const chevron = header.element.querySelector(".happy-composer-model-control__account-chevron")!;
-    const row = header.element.parentElement!.getBoundingClientRect();
-    expect(chevron.getBoundingClientRect().right).toBeLessThanOrEqual(row.right - 10);
-    expect(header.element.getAttribute("aria-label")).toBe(`Codex account: ${LONG}`);
+    expect(header.getBoundingClientRect().right).toBeLessThanOrEqual(
+        menuPart("models")!.getBoundingClientRect().right,
+    );
+    expect(header.getAttribute("aria-label")).toBe(`Codex account: ${LONG}`);
 }, 60000);

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { FolderIcon, PlusIcon, TriangleAlertIcon, VaultIcon, XIcon } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import {
     happyAgentVaultNameShown,
     happyAgentVaultNameProblem,
@@ -12,14 +13,40 @@ import {
     type HappyAgentVaultRetentionPreset,
     type HappyAgentVaultSettings,
 } from "happy-desktop-state";
-import { Banner } from "../../../Banner";
-import { Button } from "../../../Button";
-import { Ionicon } from "../../../vectorIcons/VectorIcon";
-import { Modal } from "../../../Modal";
-import { ModalOverlay } from "../../../ModalOverlay";
-import { Select } from "../../../Select";
-import { Switch } from "../../../Switch";
-import { TextField } from "../../../TextField";
+import { Alert, AlertDescription, AlertTitle } from "../../../components/ui/alert";
+import { Badge } from "../../../components/ui/badge";
+import { Button } from "../../../components/ui/button";
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "../../../components/ui/dialog";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+    FieldLegend,
+    FieldSet,
+    FieldTitle,
+} from "../../../components/ui/field";
+import { Input } from "../../../components/ui/input";
+import { Label } from "../../../components/ui/label";
+import { RadioGroup, RadioGroupItem } from "../../../components/ui/radio-group";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "../../../components/ui/select";
+import { Spinner } from "../../../components/ui/spinner";
+import { Switch } from "../../../components/ui/switch";
 
 /**
  * A name asked for once: a new folder's, or an entry's new one. The vault's
@@ -37,6 +64,7 @@ export function VaultNameDialog(props: {
     onClose: () => void;
 }) {
     const [name, setName] = useState(props.initialName);
+    const nameId = useId();
     const clean = name.trim();
     const problem = clean === "" ? undefined : happyAgentVaultNameProblem(clean, props.kind);
     const ready = clean.length > 0 && clean !== props.initialName && problem === undefined;
@@ -44,37 +72,55 @@ export function VaultNameDialog(props: {
         if (ready) props.onSubmit(name.trim());
     };
     return (
-        <ModalOverlay onDismiss={props.onClose}>
-            <Modal
-                data-testid="happy-vault-name-dialog"
-                footer={
-                    <>
-                        <Button onClick={props.onClose} variant="ghost">
-                            Cancel
-                        </Button>
-                        <Button disabled={!ready} onClick={submit} variant="primary">
-                            {props.action}
-                        </Button>
-                    </>
-                }
-                onClose={props.onClose}
-                size="small"
-                title={props.title}
-            >
-                <div className="happy-vault-dialog">
-                    <TextField
-                        autoFocus
-                        fullWidth
-                        label="Name"
-                        {...(problem === undefined ? {} : { error: problem })}
-                        onSubmit={submit}
-                        onValueChange={setName}
-                        value={name}
-                    />
-                    {props.note ? <p className="happy-vault-dialog__note">{props.note}</p> : null}
-                </div>
-            </Modal>
-        </ModalOverlay>
+        <VaultDialog onClose={props.onClose} testId="happy-vault-name-dialog" title={props.title}>
+            <Field data-invalid={problem === undefined ? undefined : "true"}>
+                <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+                <Input
+                    aria-invalid={problem === undefined ? undefined : true}
+                    autoFocus
+                    id={nameId}
+                    onChange={(event) => setName(event.currentTarget.value)}
+                    onKeyDown={(event) => {
+                        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        submit();
+                    }}
+                    value={name}
+                />
+                {problem === undefined ? null : <FieldError>{problem}</FieldError>}
+                {props.note ? <FieldDescription>{props.note}</FieldDescription> : null}
+            </Field>
+            <DialogFooter>
+                <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+                <Button disabled={!ready} onClick={submit}>
+                    {props.action}
+                </Button>
+            </DialogFooter>
+        </VaultDialog>
+    );
+}
+
+/** A stock Dialog, open while it is mounted, that closes through its owner. */
+function VaultDialog(props: {
+    title: string;
+    testId: string;
+    onClose: () => void;
+    children: ReactNode;
+}) {
+    return (
+        <Dialog
+            onOpenChange={(open) => {
+                if (!open) props.onClose();
+            }}
+            open
+        >
+            <DialogContent data-testid={props.testId}>
+                <DialogHeader>
+                    <DialogTitle>{props.title}</DialogTitle>
+                </DialogHeader>
+                {props.children}
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -122,64 +168,77 @@ export function VaultMoveDialog(props: {
 }) {
     const [picked, setPicked] = useState<{ readonly id: HappyAgentVaultItemId | null }>();
     const targets = moveTargets(props.rootName, props.item, props.folders);
+    const baseId = useId();
+    /* A radio's value is a string; the vault's own root has no folder id. */
+    const valueOf = (id: HappyAgentVaultItemId | null): string => (id === null ? "" : id);
     const ready = picked !== undefined && picked.id !== props.item.parentId;
     const submit = () => {
         if (ready) props.onSubmit(picked.id);
     };
     return (
-        <ModalOverlay onDismiss={props.onClose}>
-            <Modal
-                data-testid="happy-vault-move-dialog"
-                footer={
-                    <>
-                        <Button onClick={props.onClose} variant="ghost">
-                            Cancel
-                        </Button>
-                        <Button disabled={!ready} onClick={submit} variant="primary">
-                            Move
-                        </Button>
-                    </>
-                }
-                onClose={props.onClose}
-                size="small"
-                title={`Move “${happyAgentVaultNameShown(props.item.name)}”`}
-            >
-                <div aria-label="Folders" className="happy-vault-move" role="listbox">
-                    {targets.map((target) => {
+        <VaultDialog
+            onClose={props.onClose}
+            testId="happy-vault-move-dialog"
+            title={`Move “${happyAgentVaultNameShown(props.item.name)}”`}
+        >
+            {/* The vault's folders as one stock RadioGroup, a radio and its
+                label per folder as the radio-group docs lay them out; the folder
+                the item is in now is the docs' disabled row. Nesting is only the
+                indent of the plain column each row sits in. */}
+            <div className="flex max-h-80 flex-col overflow-y-auto">
+                <RadioGroup
+                    aria-label="Folders"
+                    onValueChange={(value) => {
+                        const target = targets.find((candidate) => valueOf(candidate.id) === value);
+                        if (target !== undefined) setPicked({ id: target.id });
+                    }}
+                    value={picked === undefined ? null : valueOf(picked.id)}
+                >
+                    {targets.map((target, index) => {
                         const here = target.id === props.item.parentId;
-                        const selected = picked !== undefined && picked.id === target.id;
+                        const id = `${baseId}-${String(index)}`;
                         return (
-                            <button
-                                aria-disabled={here}
-                                aria-selected={selected}
-                                className="happy-vault-move__row"
-                                data-selected={selected ? "" : undefined}
+                            <div
+                                className="flex min-w-0"
                                 key={target.id ?? ""}
-                                onClick={() => {
-                                    if (!here) setPicked({ id: target.id });
-                                }}
-                                onDoubleClick={() => {
-                                    if (!here) props.onSubmit(target.id);
-                                }}
-                                role="option"
-                                style={{ paddingLeft: `${String(10 + target.depth * 18)}px` }}
-                                type="button"
+                                style={{ paddingLeft: `${String(target.depth * 18)}px` }}
                             >
-                                <Ionicon
-                                    className="happy-vault-move__glyph"
-                                    name={target.id === null ? "file-tray-stacked" : "folder-sharp"}
-                                    size={16}
-                                />
-                                <span className="happy-vault-move__name">{target.name}</span>
-                                {here ? (
-                                    <span className="happy-vault-move__note">Current folder</span>
-                                ) : null}
-                            </button>
+                                <Field
+                                    data-disabled={here ? true : undefined}
+                                    onDoubleClick={() => {
+                                        if (!here) props.onSubmit(target.id);
+                                    }}
+                                    orientation="horizontal"
+                                >
+                                    <RadioGroupItem
+                                        disabled={here}
+                                        id={id}
+                                        value={valueOf(target.id)}
+                                    />
+                                    <FieldLabel className="min-w-0" htmlFor={id}>
+                                        {target.id === null ? (
+                                            <VaultIcon className="size-4 flex-none" />
+                                        ) : (
+                                            <FolderIcon className="size-4 flex-none" />
+                                        )}
+                                        <span className="min-w-0 truncate">{target.name}</span>
+                                        {here ? (
+                                            <Badge variant="outline">Current folder</Badge>
+                                        ) : null}
+                                    </FieldLabel>
+                                </Field>
+                            </div>
                         );
                     })}
-                </div>
-            </Modal>
-        </ModalOverlay>
+                </RadioGroup>
+            </div>
+            <DialogFooter>
+                <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+                <Button disabled={!ready} onClick={submit}>
+                    Move
+                </Button>
+            </DialogFooter>
+        </VaultDialog>
     );
 }
 
@@ -218,13 +277,20 @@ function numberText(value: number): string {
 /** A small number field set into a sentence. */
 function DaysField(props: { label: string; value: number; onChange: (value: number) => void }) {
     return (
-        <TextField
+        <Input
             aria-label={props.label}
-            className="happy-vault-settings__number"
-            onValueChange={(value) => props.onChange(numberRead(value))}
-            size="small"
+            className="w-18 flex-none"
+            inputMode="numeric"
+            onChange={(event) => props.onChange(numberRead(event.currentTarget.value))}
             value={numberText(props.value)}
         />
+    );
+}
+
+/** One line of the custom rules: words and fields in a sentence. */
+function Sentence(props: { children: ReactNode }) {
+    return (
+        <div className="flex min-h-8 flex-wrap items-center gap-2 text-sm">{props.children}</div>
     );
 }
 
@@ -240,42 +306,43 @@ export function VaultSettingsDialog(props: {
 }) {
     const settings = props.settings;
     return (
-        <ModalOverlay onDismiss={props.onClose}>
-            {settings.status === "ready" ? (
-                <VaultSettingsForm
-                    onClose={props.onClose}
-                    onSave={props.onSave}
-                    retention={settings.retention}
-                />
-            ) : (
-                <Modal
-                    data-testid="happy-vault-settings"
-                    footer={
-                        <Button onClick={props.onClose} variant="ghost">
-                            Close
-                        </Button>
-                    }
-                    icon="settings"
-                    onClose={props.onClose}
-                    size="medium"
-                    title="Vault settings"
-                >
-                    <div className="happy-vault-dialog">
+        <Dialog
+            onOpenChange={(open) => {
+                if (!open) props.onClose();
+            }}
+            open
+        >
+            <DialogContent className="sm:max-w-lg" data-testid="happy-vault-settings">
+                <DialogHeader>
+                    <DialogTitle>Vault settings</DialogTitle>
+                </DialogHeader>
+                {settings.status === "ready" ? (
+                    <VaultSettingsForm
+                        onClose={props.onClose}
+                        onSave={props.onSave}
+                        retention={settings.retention}
+                    />
+                ) : (
+                    <>
                         {settings.status === "loading" ? (
-                            <p className="happy-vault-settings__note">Reading the settings…</p>
+                            <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
+                                <Spinner />
+                                Reading the settings…
+                            </p>
                         ) : (
-                            <Banner
-                                icon="alert"
-                                title="The settings could not be read"
-                                tone="warning"
-                            >
-                                {settings.error.message}
-                            </Banner>
+                            <Alert>
+                                <TriangleAlertIcon />
+                                <AlertTitle>The settings could not be read</AlertTitle>
+                                <AlertDescription>{settings.error.message}</AlertDescription>
+                            </Alert>
                         )}
-                    </div>
-                </Modal>
-            )}
-        </ModalOverlay>
+                        <DialogFooter>
+                            <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+                        </DialogFooter>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -285,6 +352,7 @@ function VaultSettingsForm(props: {
     onClose: () => void;
 }) {
     const [draft, setDraft] = useState(props.retention);
+    const baseId = useId();
     const [custom, setCustom] = useState(
         () => happyAgentVaultRetentionPreset(props.retention) === "custom",
     );
@@ -300,78 +368,58 @@ function VaultSettingsForm(props: {
         { value: "forever", label: "Forever" },
     ];
     return (
-        <Modal
-            data-testid="happy-vault-settings"
-            footer={
-                <>
-                    <Button onClick={props.onClose} variant="ghost">
-                        Cancel
-                    </Button>
-                    <Button
-                        disabled={!changed || problem !== undefined}
-                        onClick={() => props.onSave(draft)}
-                        variant="primary"
-                    >
-                        Save
-                    </Button>
-                </>
-            }
-            icon="settings"
-            onClose={props.onClose}
-            size="medium"
-            title="Vault settings"
-        >
-            <div className="happy-vault-dialog happy-vault-settings">
-                <section className="happy-vault-settings__section">
-                    <h3 className="happy-vault-settings__heading">Earlier versions</h3>
-                    <div
+        <>
+            <FieldGroup>
+                <FieldSet>
+                    <FieldLegend variant="label">Earlier versions</FieldLegend>
+                    <RadioGroup
                         aria-label="Which earlier versions the vault keeps"
-                        className="happy-vault-settings__presets"
-                        role="radiogroup"
+                        onValueChange={(value) => {
+                            if (value === "custom") {
+                                setCustom(true);
+                                return;
+                            }
+                            setCustom(false);
+                            setDraft(
+                                happyAgentVaultRetentionPresetApply(
+                                    draft,
+                                    value as Exclude<HappyAgentVaultRetentionPreset, "custom">,
+                                ),
+                            );
+                        }}
+                        value={preset}
                     >
                         {PRESETS.map((option) => (
-                            <button
-                                aria-checked={preset === option.value}
-                                className="happy-vault-settings__preset"
+                            <FieldLabel
                                 data-happy-desktop-ui="vault-settings-preset"
+                                htmlFor={`${baseId}-${option.value}`}
                                 key={option.value}
-                                onClick={() => {
-                                    if (option.value === "custom") {
-                                        setCustom(true);
-                                        return;
-                                    }
-                                    setCustom(false);
-                                    setDraft(
-                                        happyAgentVaultRetentionPresetApply(draft, option.value),
-                                    );
-                                }}
-                                role="radio"
-                                type="button"
                             >
-                                <span aria-hidden="true" className="happy-vault-settings__radio" />
-                                <span className="happy-vault-settings__preset-text">
-                                    <span className="happy-vault-settings__preset-line">
-                                        <span className="happy-vault-settings__preset-label">
+                                <Field orientation="horizontal">
+                                    <RadioGroupItem
+                                        id={`${baseId}-${option.value}`}
+                                        value={option.value}
+                                    />
+                                    <FieldContent>
+                                        <FieldTitle>
                                             {option.label}
-                                        </span>
-                                        {option.default ? (
-                                            <span className="happy-vault-tag">Default</span>
-                                        ) : null}
-                                    </span>
-                                    <span className="happy-vault-settings__preset-description">
-                                        {option.description}
-                                    </span>
-                                </span>
-                            </button>
+                                            {option.default ? (
+                                                <Badge variant="outline">Default</Badge>
+                                            ) : null}
+                                        </FieldTitle>
+                                        <FieldDescription>{option.description}</FieldDescription>
+                                    </FieldContent>
+                                </Field>
+                            </FieldLabel>
                         ))}
-                    </div>
-                    <p className="happy-vault-settings__note">Pinned versions are always kept.</p>
+                    </RadioGroup>
+                    <FieldDescription>Pinned versions are always kept.</FieldDescription>
                     {custom ? (
                         <div
-                            className="happy-vault-settings__custom"
+                            className="flex flex-col gap-2 pl-6"
                             data-happy-desktop-ui="vault-settings-custom"
                         >
-                            <div className="happy-vault-settings__sentence">
+                            <Sentence>
                                 <span>Keep every version for</span>
                                 <DaysField
                                     label="Days every version is kept"
@@ -379,13 +427,10 @@ function VaultSettingsForm(props: {
                                     value={draft.keepAllDays}
                                 />
                                 <span>days</span>
-                            </div>
+                            </Sentence>
                             {draft.thinning.map((tier, index) => (
-                                <div
-                                    className="happy-vault-settings__sentence"
-                                    // A step has no identity but its place in the list.
-                                    key={index}
-                                >
+                                // A step has no identity but its place in the list.
+                                <Sentence key={index}>
                                     <span>After</span>
                                     <DaysField
                                         label={`Days before step ${String(index + 1)} starts`}
@@ -413,8 +458,6 @@ function VaultSettingsForm(props: {
                                     <span>days</span>
                                     <Button
                                         aria-label={`Remove step ${String(index + 1)}`}
-                                        icon="close"
-                                        iconOnly
                                         onClick={() =>
                                             update({
                                                 thinning: draft.thinning.filter(
@@ -422,15 +465,16 @@ function VaultSettingsForm(props: {
                                                 ),
                                             })
                                         }
-                                        size="small"
+                                        size="icon-sm"
                                         variant="ghost"
-                                    />
-                                </div>
+                                    >
+                                        <XIcon />
+                                    </Button>
+                                </Sentence>
                             ))}
                             {draft.thinning.length < 8 ? (
-                                <div className="happy-vault-settings__sentence">
+                                <Sentence>
                                     <Button
-                                        icon="plus"
                                         onClick={() => {
                                             const last = draft.thinning.at(-1);
                                             const after = Math.max(
@@ -447,20 +491,24 @@ function VaultSettingsForm(props: {
                                                 ],
                                             });
                                         }}
-                                        size="small"
+                                        size="sm"
                                         variant="ghost"
                                     >
+                                        <PlusIcon data-icon="inline-start" />
                                         Add a step
                                     </Button>
-                                </div>
+                                </Sentence>
                             ) : null}
-                            <div className="happy-vault-settings__sentence">
+                            <Sentence>
                                 <Switch
                                     checked={draft.maxVersions !== null}
-                                    label="Keep at most"
-                                    onChange={(on) => update({ maxVersions: on ? 100 : null })}
-                                    size="small"
+                                    id={`${baseId}-max-versions`}
+                                    onCheckedChange={(on) =>
+                                        update({ maxVersions: on ? 100 : null })
+                                    }
+                                    size="sm"
                                 />
+                                <Label htmlFor={`${baseId}-max-versions`}>Keep at most</Label>
                                 {draft.maxVersions === null ? null : (
                                     <>
                                         <DaysField
@@ -471,14 +519,19 @@ function VaultSettingsForm(props: {
                                         <span>versions of each file</span>
                                     </>
                                 )}
-                            </div>
-                            <div className="happy-vault-settings__sentence">
+                            </Sentence>
+                            <Sentence>
                                 <Switch
                                     checked={draft.maxAgeDays !== null}
-                                    label="Drop versions older than"
-                                    onChange={(on) => update({ maxAgeDays: on ? 365 : null })}
-                                    size="small"
+                                    id={`${baseId}-max-age`}
+                                    onCheckedChange={(on) =>
+                                        update({ maxAgeDays: on ? 365 : null })
+                                    }
+                                    size="sm"
                                 />
+                                <Label htmlFor={`${baseId}-max-age`}>
+                                    Drop versions older than
+                                </Label>
                                 {draft.maxAgeDays === null ? null : (
                                     <>
                                         <DaysField
@@ -489,32 +542,49 @@ function VaultSettingsForm(props: {
                                         <span>days</span>
                                     </>
                                 )}
-                            </div>
+                            </Sentence>
                         </div>
                     ) : null}
-                </section>
-                <section className="happy-vault-settings__section">
-                    <h3 className="happy-vault-settings__heading">Trash</h3>
-                    <div className="happy-vault-settings__sentence">
+                </FieldSet>
+                <FieldSet>
+                    <FieldLegend variant="label">Trash</FieldLegend>
+                    <Sentence>
                         <span>Keep deleted items for</span>
                         <Select
-                            aria-label="How long the Trash keeps deleted items"
-                            onValueChange={(value) =>
-                                update({ trashDays: value === "forever" ? null : Number(value) })
-                            }
-                            options={trashOptions}
-                            size="small"
+                            items={trashOptions}
+                            onValueChange={(value) => {
+                                if (typeof value !== "string") return;
+                                update({ trashDays: value === "forever" ? null : Number(value) });
+                            }}
                             value={draft.trashDays === null ? "forever" : String(draft.trashDays)}
-                            width={128}
-                        />
-                    </div>
-                </section>
-                {problem === undefined ? null : (
-                    <p className="happy-vault-settings__problem" role="alert">
-                        {problem}
-                    </p>
-                )}
-            </div>
-        </Modal>
+                        >
+                            <SelectTrigger
+                                aria-label="How long the Trash keeps deleted items"
+                                className="w-32"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {trashOptions.map((option) => (
+                                    <SelectItem key={option.value} value={option.value}>
+                                        {option.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </Sentence>
+                </FieldSet>
+                {problem === undefined ? null : <FieldError role="alert">{problem}</FieldError>}
+            </FieldGroup>
+            <DialogFooter>
+                <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+                <Button
+                    disabled={!changed || problem !== undefined}
+                    onClick={() => props.onSave(draft)}
+                >
+                    Save
+                </Button>
+            </DialogFooter>
+        </>
     );
 }

@@ -641,7 +641,7 @@ export async function leakRun(gym: LeakGym): Promise<number> {
             await page.waitForFunction(
                 (title) =>
                     (
-                        document.querySelector('[data-happy-desktop-ui="command-palette-body"]')
+                        document.querySelector('[data-happy-desktop-ui="command-palette-results"]')
                             ?.textContent ?? ""
                     ).includes(title),
                 agent.title,

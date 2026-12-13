@@ -278,7 +278,7 @@ export default {
             await demo.caption("Go ahead. Your work is safe.");
             const install = demo.page
                 .locator('[data-happy-desktop-ui="sidebar-update-action-panel"]')
-                .getByRole("menuitem", { name: "Install" });
+                .getByRole("button", { name: "Install" });
             await demo.settle(install, { after: 520, timeout: 30_000 });
             // Install replaces the small menu with a full-window scene. Pull
             // back BEFORE that transition so the slug is never cropped, even

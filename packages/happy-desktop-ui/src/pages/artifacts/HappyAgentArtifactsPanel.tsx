@@ -1,14 +1,18 @@
 import type { CSSProperties } from "react";
+import { CircleAlertIcon } from "lucide-react";
 import type {
     HappyAgentArtifactCatalogSnapshot,
     HappyAgentArtifactId,
     HappyAgentArtifactScope,
 } from "happy-desktop-state";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Button } from "../../components/ui/button";
+import { ItemGroup } from "../../components/ui/item";
+import { Spinner } from "../../components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { EmptyState } from "../../EmptyState";
+import { cn } from "../../lib/utils";
 import { ScrollArea } from "../../Scrollbar";
-import { SegmentedControl, type SegmentedControlSegment } from "../../SegmentedControl";
 import type { HappyAgentArtifactLabels } from "./artifactPresentation";
 import { HappyAgentArtifactRow } from "./HappyAgentArtifactRow";
 
@@ -34,17 +38,23 @@ export interface HappyAgentArtifactsPanelProps {
  * The list reaches as far as the reader chooses: the chat itself, the project
  * or workspace it works in, or the whole catalog. The narrower reaches are
  * offered only when the chat has them — a bot is its own place, so it offers
- * no second one — and nothing beside no chat is narrowed at all.
+ * no second one — and nothing beside no chat is narrowed at all. The reach is
+ * a stock Tabs list across the column; the rows are the catalog's, compact.
  */
 export function HappyAgentArtifactsPanel(props: HappyAgentArtifactsPanelProps) {
     const catalog = props.catalog;
     const context = catalog.context;
     const placeName = context?.place?.kind === "workspace" ? "workspace" : "project";
-    const segments: SegmentedControlSegment[] = context
+    const segments: { readonly value: HappyAgentArtifactScope; readonly label: string }[] = context
         ? [
               { value: "chat", label: "This chat" },
               ...(context.place
-                  ? [{ value: "place", label: placeName === "workspace" ? "Workspace" : "Project" }]
+                  ? [
+                        {
+                            value: "place" as const,
+                            label: placeName === "workspace" ? "Workspace" : "Project",
+                        },
+                    ]
                   : []),
               { value: "all", label: "All" },
           ]
@@ -57,36 +67,49 @@ export function HappyAgentArtifactsPanel(props: HappyAgentArtifactsPanelProps) {
     const count = catalog.artifacts.length;
     return (
         <div
-            className={["happy-agent-artifacts-panel", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="happy-agent-artifacts-panel"
             data-testid={props["data-testid"]}
             style={props.style}
         >
             {segments.length > 0 ? (
                 <div
-                    className="happy-agent-artifacts-panel__scope"
+                    className="flex flex-none px-3 py-2"
                     data-happy-desktop-ui="happy-agent-artifacts-panel-scope"
                 >
-                    <SegmentedControl
-                        aria-label="Show artifacts from"
-                        fullWidth
-                        onChange={(value) => props.onScopeChange(value as HappyAgentArtifactScope)}
-                        segments={segments}
-                        size="small"
+                    <Tabs
+                        className="w-full"
+                        onValueChange={(value) => {
+                            if (value !== scope)
+                                props.onScopeChange(value as HappyAgentArtifactScope);
+                        }}
                         value={scope}
-                    />
+                    >
+                        <TabsList aria-label="Show artifacts from" className="w-full">
+                            {segments.map((segment) => (
+                                <TabsTrigger key={segment.value} value={segment.value}>
+                                    {segment.label}
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
+                    </Tabs>
                 </div>
             ) : null}
             <ScrollArea
-                className="happy-agent-artifacts-panel__scroll"
+                className="min-h-0 w-full flex-auto"
                 data-happy-desktop-ui="happy-agent-artifacts-panel-scroll"
-                viewportClassName="happy-agent-artifacts-panel__scroll-viewport"
+                viewportClassName="flex flex-col overflow-y-auto"
             >
-                <div className="happy-agent-artifacts-panel__content">
+                <div className="box-border flex w-full flex-[1_0_auto] flex-col gap-2 px-2 pt-1 pb-6">
                     {catalog.error ? (
-                        <Banner tone="danger" title="May be out of date">
-                            {catalog.error.message}
-                        </Banner>
+                        <Alert variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertTitle>May be out of date</AlertTitle>
+                            <AlertDescription>{catalog.error.message}</AlertDescription>
+                        </Alert>
                     ) : null}
                     {count === 0 ? (
                         <EmptyState
@@ -105,39 +128,30 @@ export function HappyAgentArtifactsPanel(props: HappyAgentArtifactsPanelProps) {
                             title={catalog.loading ? "Loading artifacts…" : "No artifacts yet"}
                         />
                     ) : (
-                        <div
-                            className="happy-agent-artifacts-panel__list"
-                            data-happy-desktop-ui="happy-agent-artifacts-panel-list"
-                            role="list"
-                        >
+                        <ItemGroup data-happy-desktop-ui="happy-agent-artifacts-panel-list">
                             {catalog.artifacts.map((artifact) => (
-                                <div
-                                    className="happy-agent-artifacts-panel__item"
+                                <HappyAgentArtifactRow
+                                    artifact={artifact}
+                                    density="panel"
                                     key={artifact.id}
-                                    role="listitem"
-                                >
-                                    <HappyAgentArtifactRow
-                                        artifact={artifact}
-                                        density="panel"
-                                        labels={props.labels}
-                                        onOpen={props.onArtifactOpen}
-                                        selected={artifact.id === props.selectedId}
-                                    />
-                                </div>
+                                    labels={props.labels}
+                                    onOpen={props.onArtifactOpen}
+                                    selected={artifact.id === props.selectedId}
+                                />
                             ))}
-                        </div>
+                        </ItemGroup>
                     )}
                     {catalog.hasMore ? (
-                        <div className="happy-agent-artifacts-panel__more">
-                            <Button
-                                loading={catalog.loadingMore}
-                                onClick={props.onLoadMore}
-                                size="small"
-                                variant="ghost"
-                            >
-                                Show older
-                            </Button>
-                        </div>
+                        <Button
+                            className="self-center"
+                            disabled={catalog.loadingMore}
+                            onClick={props.onLoadMore}
+                            size="sm"
+                            variant="ghost"
+                        >
+                            {catalog.loadingMore ? <Spinner data-icon="inline-start" /> : null}
+                            Show older
+                        </Button>
                     ) : null}
                 </div>
             </ScrollArea>

@@ -15,16 +15,8 @@ const source = "http://8f3a1c62d4b95e07a1c3f5d6e7b8a9c0.localhost/docs/release-n
 function region(children: ReactNode, height = 300, width = 720) {
     return (
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                display: "flex",
-                height: `${height}px`,
-                overflow: "hidden",
-                position: "relative",
-                width: `${width}px`,
-            }}
+            className="relative flex overflow-hidden rounded-[10px] border bg-background"
+            style={{ height: `${String(height)}px`, width: `${String(width)}px` }}
         >
             {children}
         </div>

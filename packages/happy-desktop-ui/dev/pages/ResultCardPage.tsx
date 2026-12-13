@@ -56,7 +56,7 @@ export function ResultCardPage() {
                     <ResultCard
                         detail="PDF · 1.7 MB"
                         glyph={
-                            <span className="happy-file-family-glyph" data-family="prose">
+                            <span data-family="prose">
                                 <FileTreeFamilyIcon family="prose" size={20} />
                             </span>
                         }
@@ -66,7 +66,7 @@ export function ResultCardPage() {
                     <ResultCard
                         detail="File · 40.2 MB"
                         glyph={
-                            <span className="happy-file-family-glyph" data-family="archive">
+                            <span data-family="archive">
                                 <FileTreeFamilyIcon family="archive" size={20} />
                             </span>
                         }

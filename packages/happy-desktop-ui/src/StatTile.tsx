@@ -1,6 +1,17 @@
-import { partitionComponentProps } from "./componentProps";
+import { MinusIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { type CSSProperties } from "react";
+import { Badge } from "./components/ui/badge";
+import {
+    Card,
+    CardAction,
+    CardDescription,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+} from "./components/ui/card";
 import { Icon, type IconName } from "./Icon";
+import { cn } from "./lib/utils";
+
 export type StatTrend = "up" | "down" | "flat";
 export type StatTone = "neutral" | "accent" | "success" | "warning" | "danger";
 export type StatDelta = {
@@ -8,8 +19,10 @@ export type StatDelta = {
     trend: StatTrend;
 };
 export type StatTileProps = {
+    /** Placement only (width, flex item, margin). */
     className?: string;
     "data-testid"?: string;
+    /** Placement only, like `className`. */
     style?: CSSProperties;
     label: string;
     value: string;
@@ -18,105 +31,94 @@ export type StatTileProps = {
     tone?: StatTone;
     hint?: string;
 };
-/*
- * Trend markers are component-owned artwork (the shared Icon set carries no
- * up/down glyph). Each is drawn on a 12-unit grid and is bilaterally symmetric
- * about x = 6, so its alpha centroid lands on the box center horizontally; the
- * up/down triangles are intentionally directional on the vertical axis.
- */
-const trendArrows: Record<StatTrend, string> = {
-    up: "M6 2.4 10.6 9.6 1.4 9.6Z",
-    down: "M1.4 2.4 10.6 2.4 6 9.6Z",
-    flat: "M1.8 4.8 10.2 4.8 10.2 7.2 1.8 7.2Z",
+
+const trendIcons = {
+    up: TrendingUpIcon,
+    down: TrendingDownIcon,
+    flat: MinusIcon,
+} as const;
+
+/** The metric's icon ink by tone: shadcn's roles, and the status tokens where shadcn has none. */
+const toneInk: Record<StatTone, string> = {
+    neutral: "text-muted-foreground",
+    accent: "text-primary",
+    success: "text-(--success)",
+    warning: "text-(--status-warning)",
+    danger: "text-destructive",
 };
+
 /**
- * C-031 StatTile — metric card. A muted label + tone icon chip header, a large
- * tabular value, and an optional trend delta with a hint. `tone` colours the
- * icon chip; `delta.trend` colours the delta (up success, down danger, flat
- * muted) and selects its arrow.
+ * C-031 StatTile — one metric at a glance, composed the way shadcn's
+ * dashboard-01 block composes its section cards: a stock Card whose header
+ * carries the label as the description and the value as the title, the trend
+ * delta as an outline Badge in the card action, and the hint in the footer.
+ * `tone` colours the metric's icon; `delta.trend` picks the trend icon.
  */
 export function StatTile(props: StatTileProps) {
-    const [local] = partitionComponentProps(props, [
-        "className",
-        "data-testid",
-        "style",
-        "label",
-        "value",
-        "delta",
-        "icon",
-        "tone",
-        "hint",
-    ]);
-    const tone = () => local.tone ?? "neutral";
-    const hasFooter = () => Boolean(local.delta || local.hint);
+    const tone = props.tone ?? "neutral";
+    const delta = props.delta;
+    const TrendIcon = delta ? trendIcons[delta.trend] : undefined;
     return (
-        <div
-            className={["happy-stat-tile", local.className].filter(Boolean).join(" ")}
+        <Card
+            className={props.className}
             data-happy-desktop-ui="stat-tile"
-            data-testid={local["data-testid"]}
-            data-tone={tone()}
-            style={local.style}
+            data-testid={props["data-testid"]}
+            data-tone={tone}
+            style={props.style}
         >
-            <div className="happy-stat-tile__header" data-happy-desktop-ui="stat-tile-header">
-                <span className="happy-stat-tile__label" data-happy-desktop-ui="stat-tile-label">
-                    {local.label}
-                </span>
-                {local.icon
-                    ? ((name) => (
-                          <span
-                              className="happy-stat-tile__icon"
-                              data-happy-desktop-ui="stat-tile-icon"
-                          >
-                              <Icon name={name} size={16} />
-                          </span>
-                      ))(local.icon)
-                    : null}
-            </div>
-
-            <div className="happy-stat-tile__value" data-happy-desktop-ui="stat-tile-value">
-                {local.value}
-            </div>
-
-            {hasFooter() ? (
-                <div className="happy-stat-tile__footer" data-happy-desktop-ui="stat-tile-footer">
-                    {local.delta
-                        ? ((delta) => (
-                              <span
-                                  className="happy-stat-tile__delta"
-                                  data-happy-desktop-ui="stat-tile-delta"
-                                  data-trend={delta.trend}
-                              >
-                                  <svg
-                                      aria-hidden="true"
-                                      className="happy-stat-tile__delta-arrow"
-                                      data-happy-desktop-ui="stat-tile-delta-arrow"
-                                      data-trend={delta.trend}
-                                      fill="currentColor"
-                                      height="12"
-                                      viewBox="0 0 12 12"
-                                      width="12"
-                                  >
-                                      <path d={trendArrows[delta.trend]} />
-                                  </svg>
-                                  <span
-                                      className="happy-stat-tile__delta-value"
-                                      data-happy-desktop-ui="stat-tile-delta-value"
-                                  >
-                                      {delta.value}
-                                  </span>
-                              </span>
-                          ))(local.delta)
-                        : null}
-                    {local.hint ? (
-                        <span
-                            className="happy-stat-tile__hint"
-                            data-happy-desktop-ui="stat-tile-hint"
+            <CardHeader>
+                <CardDescription data-happy-desktop-ui="stat-tile-label">
+                    {props.label}
+                </CardDescription>
+                {/* A grid item takes its content's width unless told otherwise,
+                    so a long value would push past the card instead of
+                    ellipsizing; min-w-0 keeps it inside its column. */}
+                <CardTitle className="min-w-0">
+                    <span
+                        className="block truncate text-2xl font-semibold tabular-nums"
+                        data-happy-desktop-ui="stat-tile-value"
+                    >
+                        {props.value}
+                    </span>
+                </CardTitle>
+                {delta && TrendIcon ? (
+                    <CardAction>
+                        <Badge
+                            data-happy-desktop-ui="stat-tile-delta"
+                            data-trend={delta.trend}
+                            variant="outline"
                         >
-                            {local.hint}
-                        </span>
-                    ) : null}
-                </div>
+                            <TrendIcon data-icon="inline-start" />
+                            {delta.value}
+                        </Badge>
+                    </CardAction>
+                ) : props.icon ? (
+                    <CardAction>
+                        <Icon className={toneInk[tone]} name={props.icon} size={16} />
+                    </CardAction>
+                ) : null}
+            </CardHeader>
+            {props.hint || (delta && props.icon) ? (
+                <CardFooter>
+                    <div
+                        className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
+                        data-happy-desktop-ui="stat-tile-footer"
+                    >
+                        {delta && props.icon ? (
+                            <Icon
+                                className={cn("shrink-0", toneInk[tone])}
+                                name={props.icon}
+                                size={16}
+                            />
+                        ) : null}
+                        {props.hint ? (
+                            <span className="truncate" data-happy-desktop-ui="stat-tile-hint">
+                                {props.hint}
+                            </span>
+                        ) : null}
+                    </div>
+                </CardFooter>
             ) : null}
-        </div>
+        </Card>
     );
 }

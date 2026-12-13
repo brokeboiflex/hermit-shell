@@ -1,4 +1,6 @@
 import { type ReactNode, useState } from "react";
+import { useTheme } from "shadcn-theme-provider";
+import { ThemeScope } from "../../src/ThemeScope";
 import { ChangedFileDiff } from "../../src/ChangedFileDiff";
 import { CodeEditor } from "../../src/CodeEditor";
 import { FilePreview } from "../../src/FilePreview";
@@ -71,9 +73,10 @@ function preview(path: string, text: string) {
  */
 function EditableFile(props: { path: string; text: string }) {
     const [text, textSet] = useState(props.text);
+    const appearance = useTheme().resolvedMode;
     return (
         <ChangedFileDiff
-            appearance="light"
+            appearance={appearance}
             mode="file"
             newContent={text}
             oldContent={sourceBefore}
@@ -83,14 +86,7 @@ function EditableFile(props: { path: string; text: string }) {
             preview={
                 <FilePreview
                     content={{ type: "text", text }}
-                    editor={
-                        <CodeEditor
-                            className="happy-changed-file-editor"
-                            name={props.path}
-                            onValueChange={textSet}
-                            value={text}
-                        />
-                    }
+                    editor={<CodeEditor name={props.path} onValueChange={textSet} value={text} />}
                     path={props.path}
                 />
             }
@@ -98,32 +94,27 @@ function EditableFile(props: { path: string; text: string }) {
     );
 }
 
-/* The diff renderer is told which appearance to draw in, so each specimen pins
-   the face it names rather than following the workbench and disagreeing with
-   the surface underneath it. */
-function frame(children: ReactNode, height = 420, appearance: "dark" | "light" = "light") {
-    return (
+/* The diff renderer is told which appearance to draw in, and it has to be the
+   appearance of the tokens underneath it, or the one disagrees with the other.
+   Specimens follow the workbench; the Dark specimen pins its frame dark with a
+   ThemeScope, so its tokens and its renderers are all the dark face. */
+function frame(children: ReactNode, height = 420, appearance?: "dark") {
+    const body = (
         <div
-            className={appearance === "dark" ? "happy-theme-dark" : "happy-theme-light"}
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                display: "flex",
-                flexDirection: "column",
-                height: `${height}px`,
-                overflow: "hidden",
-                width: "720px",
-            }}
+            className="flex w-180 flex-col overflow-hidden rounded-lg border bg-background text-foreground"
+            style={{ height: `${String(height)}px` }}
         >
             {children}
         </div>
     );
+    // The scope pins the stock `dark` class and the scheme the source
+    // renderer (CodeBlock) reads, so tokens and renderers agree.
+    return appearance === "dark" ? <ThemeScope mode="dark">{body}</ThemeScope> : body;
 }
 
 /** The real three-layer file surface, used twice so Preview and Pierre can be
  * compared without either specimen quietly changing the surrounding chrome. */
-function tabbedDiff(mode: "rendered" | "file" | "unified") {
+function tabbedDiff(mode: "rendered" | "file" | "unified", appearance: "dark" | "light") {
     return (
         <TabbedPane
             activeId="master-plans/03-file-viewer.md"
@@ -137,7 +128,7 @@ function tabbedDiff(mode: "rendered" | "file" | "unified") {
             ]}
         >
             <ChangedFileDiff
-                appearance="light"
+                appearance={appearance}
                 mode={mode}
                 newContent={newContent}
                 oldContent={oldContent}
@@ -180,10 +171,11 @@ function CommentedDiff() {
     const [draft, draftSet] = useState<
         { lineNumber: number; side: "deletions" | "additions"; text: string } | undefined
     >(undefined);
+    const appearance = useTheme().resolvedMode;
 
     return (
         <ChangedFileDiff
-            appearance="light"
+            appearance={appearance}
             commentDraft={draft}
             comments={comments}
             mode="unified"
@@ -215,6 +207,7 @@ function CommentedDiff() {
 }
 
 export function ChangedFileDiffPage() {
+    const appearance = useTheme().resolvedMode;
     return (
         <ComponentPage
             number={componentNumber}
@@ -228,20 +221,20 @@ export function ChangedFileDiffPage() {
                 stage="surface"
             >
                 <div data-screen="00-rendered" style={{ display: "flex" }}>
-                    {frame(tabbedDiff("rendered"), 520)}
+                    {frame(tabbedDiff("rendered", appearance), 520)}
                 </div>
             </Specimen>
 
             <Specimen
-                detail="Preview and Pierre share the same three 32px layers and path origin"
+                detail="Preview and Pierre share the same 48px header rows and path origin"
                 label="Chrome and path alignment"
                 number="01"
                 stage="surface"
             >
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                    {frame(tabbedDiff("file"), 280)}
-                    {frame(tabbedDiff("unified"), 280)}
-                    <DimensionRule label="Preview ↔ Unified · consecutive 32 px bands · 16 px icon at x16 · path at x42 · diff stats right" />
+                    {frame(tabbedDiff("file", appearance), 280)}
+                    {frame(tabbedDiff("unified", appearance), 280)}
+                    <DimensionRule label="Preview ↔ Unified · consecutive 48 px bands · icon at x12 · diff stats right" />
                 </div>
             </Specimen>
 
@@ -253,7 +246,7 @@ export function ChangedFileDiffPage() {
             >
                 {frame(
                     <ChangedFileDiff
-                        appearance="light"
+                        appearance={appearance}
                         mode="file"
                         newContent={source}
                         oldContent={sourceBefore}
@@ -272,7 +265,7 @@ export function ChangedFileDiffPage() {
             >
                 {frame(
                     <ChangedFileDiff
-                        appearance="light"
+                        appearance={appearance}
                         mode="unified"
                         newContent={newContent}
                         oldContent={oldContent}
@@ -286,7 +279,7 @@ export function ChangedFileDiffPage() {
             <Specimen detail="Old and new side by side" label="Split" number="04" stage="surface">
                 {frame(
                     <ChangedFileDiff
-                        appearance="light"
+                        appearance={appearance}
                         mode="split"
                         newContent={newContent}
                         oldContent={oldContent}
@@ -318,7 +311,7 @@ export function ChangedFileDiffPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                     {frame(
                         <ChangedFileDiff
-                            appearance="light"
+                            appearance={appearance}
                             mode="file"
                             newContent={source}
                             oldContent=""
@@ -329,7 +322,7 @@ export function ChangedFileDiffPage() {
                     )}
                     {frame(
                         <ChangedFileDiff
-                            appearance="light"
+                            appearance={appearance}
                             mode="unified"
                             newContent={source}
                             oldContent={sourceBefore}
@@ -344,7 +337,7 @@ export function ChangedFileDiffPage() {
                         file now holds. */}
                     {frame(
                         <ChangedFileDiff
-                            appearance="light"
+                            appearance={appearance}
                             mode="file"
                             newContent=""
                             oldContent={source}
@@ -364,7 +357,7 @@ export function ChangedFileDiffPage() {
             >
                 {frame(
                     <ChangedFileDiff
-                        appearance="light"
+                        appearance={appearance}
                         mode="file"
                         newContent=""
                         oldContent={oldContent}
@@ -382,7 +375,7 @@ export function ChangedFileDiffPage() {
             >
                 {frame(
                     <ChangedFileDiff
-                        appearance="light"
+                        appearance={appearance}
                         loading
                         mode="file"
                         newContent={newContent}
@@ -435,7 +428,7 @@ export function ChangedFileDiffPage() {
             >
                 {frame(
                     <ChangedFileDiff
-                        appearance="light"
+                        appearance={appearance}
                         mode="file"
                         newContent={source}
                         oldContent={sourceBefore}
@@ -457,7 +450,7 @@ export function ChangedFileDiffPage() {
             >
                 {frame(
                     <ChangedFileDiff
-                        appearance="light"
+                        appearance={appearance}
                         mode="unified"
                         newContent={longAfter}
                         oldContent={longBefore}
@@ -485,7 +478,7 @@ export function ChangedFileDiffPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                     {frame(
                         <ChangedFileDiff
-                            appearance="light"
+                            appearance={appearance}
                             mode="unified"
                             newContent={wide}
                             oldContent={wideBefore}
@@ -496,7 +489,7 @@ export function ChangedFileDiffPage() {
                     )}
                     {frame(
                         <ChangedFileDiff
-                            appearance="light"
+                            appearance={appearance}
                             mode="unified"
                             newContent={wide}
                             oldContent={wideBefore}

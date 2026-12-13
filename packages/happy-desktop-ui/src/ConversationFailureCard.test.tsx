@@ -1,5 +1,5 @@
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { useState } from "react";
 import type {
     ComposerSnapshot,
@@ -144,7 +144,7 @@ const notice = (failure: ConversationFailure): ConversationServiceNoticeEntry =>
 });
 
 it.each(["light", "dark"] as const)(
-    "frames a usage limit in warning tokens with normal text in %s mode",
+    "frames a usage limit in a stock Alert with normal text in %s mode",
     async (theme) => {
         const view = createRenderer();
         const failure: ConversationFailure = {
@@ -156,9 +156,10 @@ it.each(["light", "dark"] as const)(
         view.render(
             () => (
                 <div
-                    className={`happy-theme-${theme}`}
-                    style={{ padding: 24, background: "var(--surface)" }}
+                    className={theme === "dark" ? "dark" : undefined}
+                    style={{ padding: 24, background: "var(--background)" }}
                 >
+                    <span data-testid="foreground" style={{ color: "var(--foreground)" }} />
                     <Row
                         failure={failure}
                         onRetry={() => undefined}
@@ -171,24 +172,17 @@ it.each(["light", "dark"] as const)(
         );
         await view.ready();
         const card = view.container.querySelector<HTMLElement>(".happy-conversation-failure-card")!;
-        const message = card.querySelector<HTMLElement>(
-            ".happy-conversation-failure-card__message",
+        const frame = card.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="conversation-failure-frame"]',
         )!;
-        const style = getComputedStyle(
-            card.querySelector<HTMLElement>(".happy-conversation-failure-card__frame")!,
-        );
-        expect(style.borderTopWidth).toBe("1px");
-        expect(style.borderTopStyle).toBe("solid");
-        expect(style.borderTopColor).toBe(
-            theme === "light" ? "rgb(255, 149, 0)" : "rgb(255, 159, 10)",
-        );
-        expect(style.backgroundColor).toBe(
-            theme === "light" ? "rgb(255, 248, 240)" : "rgba(255, 159, 10, 0.15)",
-        );
+        const message = card.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="conversation-error-reason"]',
+        )!;
+        // The frame is the stock Alert; the message reads in the page's own ink.
+        expect(frame.getAttribute("data-slot")).toBe("alert");
         expect(getComputedStyle(message).color).toBe(
-            theme === "light" ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)",
+            view.$('[data-testid="foreground"]').computedStyle("color"),
         );
-        expect(style.borderTopLeftRadius).toBe("12px");
         expect(card.getBoundingClientRect().height).toBe(
             modeled(failure, 832, { retry: true, newChat: false, switch: true }),
         );
@@ -200,7 +194,7 @@ it("says why each account of a spent pool was set aside, at the height the row m
     const failure = poolMembers();
     view.render(
         () => (
-            <div className="happy-theme-dark" style={{ padding: 24, background: "var(--surface)" }}>
+            <div className="dark" style={{ padding: 24, background: "var(--background)" }}>
                 <Row
                     failure={failure}
                     onRetry={() => undefined}
@@ -379,12 +373,34 @@ const modeled = (
         conversationRowHeightCacheCreate(),
     );
 
+/* Every stock Button in a card but a command's own copy button: its name,
+   whether it is the filled primary one or a quiet ghost, and its height. */
 const buttons = (root: ParentNode) =>
-    [...root.querySelectorAll<HTMLButtonElement>(".happy-button")].map((button) => ({
-        text: button.getAttribute("aria-label") ?? button.textContent,
-        variant: button.dataset["variant"],
-        height: button.getBoundingClientRect().height,
-    }));
+    [...root.querySelectorAll<HTMLButtonElement>("button")]
+        .filter((button) => !button.closest('[data-happy-desktop-ui="conversation-failure-code"]'))
+        .map((button) => ({
+            text: button.getAttribute("aria-label") ?? button.textContent,
+            variant:
+                getComputedStyle(button).backgroundColor === "rgba(0, 0, 0, 0)"
+                    ? "ghost"
+                    : "primary",
+            height: button.getBoundingClientRect().height,
+        }));
+/* The split switch: its main button names the target; the chevron opens the list. */
+const switchMain = (root: ParentNode) =>
+    root.querySelector<HTMLButtonElement>('[data-happy-desktop-ui="conversation-switch"] button')!;
+const switchChevron = (root: ParentNode) =>
+    root.querySelector<HTMLButtonElement>(
+        '[data-happy-desktop-ui="conversation-switch"] [aria-label="Choose another account"]',
+    )!;
+const switchPopup = () =>
+    document.querySelector<HTMLElement>('[data-happy-desktop-ui="conversation-switch-popup"]');
+async function switchOpened() {
+    await expect.poll(switchPopup).not.toBeNull();
+    for (const animation of document.getAnimations())
+        if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    return switchPopup()!;
+}
 
 it.each([360, 720])(
     "puts Retry on the message line, one primary switch below, and models the row exactly at %ipx",
@@ -419,20 +435,32 @@ it.each([360, 720])(
             },
             { text: "Choose another account", variant: "primary", height: 28 },
         ]);
-        /* Retry follows the message 8px after it, centred on its first 20px line
-           and hanging 4px over it, so the line keeps the icon's height; Ask
-           Chief of Staff follows Retry 4px after it. */
+        /* In a column of 24rem or more Retry follows the message, centred on
+           its first line; in a narrower one it sits under the message so the
+           message keeps the column. Ask Chief of Staff follows Retry either way. */
         const message = view.$('[data-happy-desktop-ui="conversation-error-reason"]').bounds();
-        const retry = view.$(".happy-conversation-failure-card__line-action").bounds();
-        const ask = view.$(".happy-conversation-failure-card__ask").bounds();
-        expect(retry.x - (message.x + message.width)).toBeCloseTo(8, 1);
-        expect(retry.y + retry.height / 2).toBeCloseTo(message.y + 10, 1);
-        expect(ask.x - (retry.x + retry.width)).toBeCloseTo(4, 1);
+        const retry = view.$('[data-happy-desktop-ui="conversation-failure-line-action"]').bounds();
+        const ask = view.$('[data-happy-desktop-ui="conversation-failure-ask"]').bounds();
+        const column = view.$('[data-happy-desktop-ui="conversation-failure-line"]').bounds();
+        if (column.width >= 384) {
+            expect(retry.x).toBeGreaterThanOrEqual(message.x + message.width);
+            const firstLine = Number.parseFloat(
+                view
+                    .$('[data-happy-desktop-ui="conversation-error-reason"]')
+                    .computedStyle("line-height"),
+            );
+            expect(retry.y + retry.height / 2).toBeCloseTo(message.y + firstLine / 2, 1);
+        } else {
+            expect(message.width).toBe(column.width);
+            expect(retry.x).toBe(message.x);
+            expect(retry.y).toBe(message.y + message.height + 8);
+        }
+        expect(ask.x).toBeGreaterThanOrEqual(retry.x + retry.width);
         expect(ask.y).toBe(retry.y);
-        // The switch row starts on the warning icon's left edge.
-        const icon = view.$('[data-happy-desktop-ui="conversation-error-icon"]').bounds();
+        // The switch row starts on the message's own text column, below it.
         const actions = view.$('[data-happy-desktop-ui="conversation-failure-actions"]').bounds();
-        expect(actions.x).toBe(icon.x);
+        expect(actions.x).toBe(message.x);
+        expect(actions.y).toBeGreaterThanOrEqual(message.y + message.height);
         // The command copies itself.
         const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
         card.querySelector<HTMLButtonElement>('[aria-label="Copy claude auth login"]')!.click();
@@ -464,7 +492,9 @@ it("makes the message line's own action primary when nothing can be switched to"
         { text: "New chat", variant: "primary", height: 28 },
         { text: "Ask Chief of Staff", variant: "ghost", height: 28 },
     ]);
-    card.querySelector<HTMLButtonElement>(".happy-conversation-failure-card__line-action")!.click();
+    card.querySelector<HTMLButtonElement>(
+        '[data-happy-desktop-ui="conversation-failure-line-action"]',
+    )!.click();
     expect(onNewChat).toHaveBeenCalledOnce();
     expect(card.getBoundingClientRect().height).toBe(
         modeled(tooLong, 720, { retry: true, newChat: true, switch: false }, true, undefined, []),
@@ -499,33 +529,26 @@ it("opens the picker's accounts from the chevron, asks for fresh usage, picks wi
     );
     await view.ready();
     const split = view.$('[data-happy-desktop-ui="conversation-switch"]').element as HTMLElement;
-    const chevron = split.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    const chevron = switchChevron(split.parentElement!);
     expect(onSwitchOpen).not.toHaveBeenCalled();
     chevron.click();
-    await expect
-        .poll(() => document.querySelector('[data-happy-desktop-ui="conversation-switch-popup"]'))
-        .not.toBeNull();
+    const popup = await switchOpened();
     // Unfolding is when the picker reads every account again.
     expect(onSwitchOpen).toHaveBeenCalledOnce();
     expect(chevron.getAttribute("aria-expanded")).toBe("true");
-    expect(chevron.dataset["open"]).toBe("");
-    const popup = document.querySelector<HTMLElement>(
-        '[data-happy-desktop-ui="conversation-switch-popup"]',
-    )!;
-    // The model picker's own popup and rows, grouped by its services.
-    expect(popup.classList.contains("happy-composer-model-control__popup")).toBe(true);
+    expect(split.hasAttribute("data-open")).toBe(true);
+    // The accounts grouped by their services, as the model picker groups them.
     expect(
-        [...popup.querySelectorAll(".happy-composer-model-control__service-header")].map(
+        [...popup.querySelectorAll('[data-slot="dropdown-menu-label"]')].map(
             (node) => node.textContent,
         ),
     ).toEqual(["Claude", "Codex", "Grok"]);
-    const rows = [...popup.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
-    /* Read the words, not the check: an icon is a font glyph with a character of its own.
-       Each row ends on the picker's own gauge of the week left; an account with
+    const rows = [...popup.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    /* Each row ends on the picker's own gauge of the week left; an account with
        no reading has none. */
     const words = (row: Element) =>
         [
-            row.querySelector(".happy-composer-model-control__name")?.textContent,
+            row.querySelector(".truncate")?.textContent,
             row.querySelector('[data-happy-desktop-ui="composer-model-control-usage-gauge"]')
                 ?.textContent ?? "",
         ].join("|");
@@ -535,18 +558,18 @@ it("opens the picker's accounts from the chevron, asks for fresh usage, picks wi
         "codex · GPT-6.1 Sol|82%",
         "grok · Grok 4.7|",
     ]);
-    expect(rows.map((row) => row.hasAttribute("data-selected"))).toEqual([
-        true,
-        false,
-        false,
-        false,
+    expect(rows.map((row) => row.getAttribute("aria-checked"))).toEqual([
+        "true",
+        "false",
+        "false",
+        "false",
     ]);
-    expect(document.activeElement).toBe(rows[0]);
-    // Trailing edges aligned, 4px from the button, above it where there is room.
+    // Trailing edges aligned, above the button where there is room.
     const button = split.getBoundingClientRect();
-    const anchor = popup.parentElement!.getBoundingClientRect();
-    expect(anchor.right).toBeCloseTo(button.right, 1);
-    expect(button.top - anchor.bottom).toBeCloseTo(4, 1);
+    await expect.poll(() => Math.round(popup.getBoundingClientRect().right - button.right)).toBe(0);
+    const box = popup.getBoundingClientRect();
+    expect(popup.getAttribute("data-side")).toBe("top");
+    expect(box.bottom).toBeLessThanOrEqual(button.top);
     // Beneath the list, the picked account's week, session, and freshness, as the picker shows them.
     const details = () =>
         [
@@ -554,22 +577,20 @@ it("opens the picker's accounts from the chevron, asks for fresh usage, picks wi
                 '[data-happy-desktop-ui="composer-model-control-usage"], [data-happy-desktop-ui="composer-model-control-usage-freshness"], [data-happy-desktop-ui="composer-model-control-usage-unknown"]',
             ),
         ].map((node) => node.textContent);
-    expect(details()).toEqual([
-        "Weekresets Thu 8:00 PM62% left",
-        "Sessionresets 5:50 PM90% left",
-        "Updated just now",
-    ]);
+    const [weekLine, sessionLine, freshness] = details();
+    for (const part of ["Week", "resets Thu 8:00 PM", "62% left"]) expect(weekLine).toContain(part);
+    for (const part of ["Session", "resets 5:50 PM", "90% left"])
+        expect(sessionLine).toContain(part);
+    expect(freshness).toBe("Updated just now");
     rows[3]!.focus();
     await expect.poll(details).toEqual(["Usage unknown"]);
     // Picking only changes the target.
     rows[2]!.click();
-    await expect
-        .poll(() => document.querySelector('[data-happy-desktop-ui="conversation-switch-popup"]'))
-        .toBeNull();
+    await expect.poll(switchPopup).toBeNull();
     expect(onSwitch).not.toHaveBeenCalled();
-    const main = split.querySelector<HTMLButtonElement>(".happy-conversation-switch__main")!;
+    const main = switchMain(split.parentElement!);
     await expect.poll(() => main.textContent).toBe("Switch to codex · GPT-6.1 Sol and continue");
-    expect(document.activeElement).toBe(chevron);
+    await expect.poll(() => document.activeElement).toBe(chevron);
     const card = view.$('[data-happy-desktop-ui="conversation-error-card"]').element as HTMLElement;
     expect(card.getBoundingClientRect().height).toBe(
         modeled(
@@ -596,27 +617,17 @@ it("opens the list downward when there is no room above, and closes on Escape", 
     );
     await view.ready();
     const split = view.$('[data-happy-desktop-ui="conversation-switch"]').element as HTMLElement;
-    const chevron = split.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    const chevron = switchChevron(split.parentElement!);
     chevron.click();
-    await expect
-        .poll(() => document.querySelector('[data-happy-desktop-ui="conversation-switch-anchor"]'))
-        .not.toBeNull();
-    const anchor = document.querySelector<HTMLElement>(
-        '[data-happy-desktop-ui="conversation-switch-anchor"]',
-    )!;
+    const popup = await switchOpened();
     const button = split.getBoundingClientRect();
-    // The card is at the top of the surface: the list cannot fit above it.
-    expect(button.top - 4 - anchor.getBoundingClientRect().height).toBeLessThan(8);
-    expect(anchor.dataset["placement"]).toBe("below");
-    expect(anchor.getBoundingClientRect().top - button.bottom).toBeCloseTo(4, 1);
-    expect(anchor.getBoundingClientRect().right).toBeCloseTo(button.right, 1);
-    (document.activeElement as HTMLElement).dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
-    await expect
-        .poll(() => document.querySelector('[data-happy-desktop-ui="conversation-switch-anchor"]'))
-        .toBeNull();
-    expect(document.activeElement).toBe(chevron);
+    // The card is at the top of the window: the list cannot fit above it.
+    await expect.poll(() => popup.getAttribute("data-side")).toBe("bottom");
+    expect(popup.getBoundingClientRect().top).toBeGreaterThanOrEqual(button.bottom);
+    expect(Math.abs(popup.getBoundingClientRect().right - button.right)).toBeLessThanOrEqual(0.5);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(switchPopup).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(chevron);
 });
 
 it("keeps a resolved card in history with a muted record and no actions", async () => {
@@ -641,10 +652,11 @@ it("keeps a resolved card in history with a muted record and no actions", async 
     );
     await view.ready();
     const card = view.$('[data-happy-desktop-ui="conversation-error-card"]').element as HTMLElement;
-    expect(card.querySelectorAll(".happy-button")).toHaveLength(0);
-    expect(view.$(".happy-conversation-failure-card__resolution-text").element.textContent).toBe(
-        "Switched to claude_work · Opus 5.5",
-    );
+    expect(buttons(card)).toHaveLength(0);
+    expect(
+        view.$('[data-happy-desktop-ui="conversation-failure-resolution-text"]').element
+            .textContent,
+    ).toBe("Switched to claude_work · Opus 5.5");
     expect(card.getBoundingClientRect().height).toBe(
         modeled(switched, 720, { retry: true, newChat: false, switch: true }),
     );
@@ -660,7 +672,9 @@ it("keeps a resolved card in history with a muted record and no actions", async 
     // Each render is a case of its own; the handled one is the second card.
     expect(
         [
-            ...view.container.querySelectorAll(".happy-conversation-failure-card__resolution-text"),
+            ...view.container.querySelectorAll(
+                '[data-happy-desktop-ui="conversation-failure-resolution-text"]',
+            ),
         ].map((node) => node.textContent),
     ).toEqual(["Switched to claude_work · Opus 5.5", "Handled"]);
 });
@@ -887,7 +901,9 @@ it("switches from the conversation's live picker source, follows its usage, and 
     view.render(() => <Conversation />, { width: 720, height: 600 });
     await view.ready();
     const main = () =>
-        document.querySelector<HTMLButtonElement>(".happy-conversation-switch__main")?.textContent;
+        document.querySelector<HTMLButtonElement>(
+            '[data-happy-desktop-ui="conversation-switch"] button',
+        )?.textContent;
     await expect.poll(main).toBe("Switch to claude_work · Opus 5.5 and continue");
     expect(live.held()).toBe(1);
     expect(live.refresh).not.toHaveBeenCalled();
@@ -899,10 +915,8 @@ it("switches from the conversation's live picker source, follows its usage, and 
     });
     await expect.poll(main).toBe("Switch to claude_extra · Opus 5.5 and continue");
 
-    document.querySelector<HTMLButtonElement>(".happy-conversation-switch__menu")!.click();
-    await expect
-        .poll(() => document.querySelector('[data-happy-desktop-ui="conversation-switch-popup"]'))
-        .not.toBeNull();
+    switchChevron(document).click();
+    await switchOpened();
     // The refresh the picker asks for when it opens: every account it lists.
     expect(live.refresh).toHaveBeenCalledExactlyOnceWith([
         "claude_work",
@@ -927,7 +941,8 @@ it("switches from the conversation's live picker source, follows its usage, and 
     document
         .querySelector<HTMLButtonElement>('[data-happy-desktop-ui="conversation-switch-row"]')!
         .click();
-    document.querySelector<HTMLButtonElement>(".happy-conversation-switch__main")!.click();
+    await expect.poll(switchPopup).toBeNull();
+    switchMain(document).click();
     expect(onSwitch).toHaveBeenCalledOnce();
     expect(onSwitch.mock.calls[0]![0]).toBe("failed");
     expect(onSwitch.mock.calls[0]![1]).toMatchObject({
@@ -938,7 +953,7 @@ it("switches from the conversation's live picker source, follows its usage, and 
     // A resolved failure offers nothing, and nothing is followed for it.
     failureSet({ ...signin(), resolution: { action: "retried", at: NOW } });
     await expect.poll(live.held).toBe(0);
-    expect(document.querySelector(".happy-conversation-switch")).toBeNull();
+    expect(document.querySelector('[data-happy-desktop-ui="conversation-switch"]')).toBeNull();
 });
 
 it("offers Retry alone when the live picker has no other account", async () => {
@@ -972,8 +987,8 @@ it("offers Retry alone when the live picker has no other account", async () => {
     await view.ready();
     await expect
         .poll(() =>
-            [...document.querySelectorAll(".happy-conversation-failure-card .happy-button")].map(
-                (button) => `${button.textContent}:${(button as HTMLElement).dataset["variant"]}`,
+            buttons(document.querySelector(".happy-conversation-failure-card")!).map(
+                (button) => `${button.text}:${button.variant}`,
             ),
         )
         .toEqual(["Retry:primary"]);
@@ -1015,31 +1030,23 @@ it("keeps every account reachable in a short window: the list takes the roomier 
     );
     await view.ready();
     const split = view.$('[data-happy-desktop-ui="conversation-switch"]').element as HTMLElement;
-    split.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click();
-    await expect
-        .poll(() => document.querySelector('[data-happy-desktop-ui="conversation-switch-popup"]'))
-        .not.toBeNull();
-    const popup = document.querySelector<HTMLElement>(
-        '[data-happy-desktop-ui="conversation-switch-popup"]',
-    )!;
+    switchChevron(split.parentElement!).click();
+    const popup = await switchOpened();
     const button = split.getBoundingClientRect();
     const box = popup.getBoundingClientRect();
-    const roomAbove = button.top - 4 - 8;
-    const roomBelow = window.innerHeight - button.bottom - 4 - 8;
+    const roomAbove = button.top;
+    const roomBelow = window.innerHeight - button.bottom;
     // Neither side holds the whole list, so it opens on the roomier one, inside the window.
-    expect(popup.parentElement!.dataset["placement"]).toBe(
-        roomAbove >= roomBelow ? "above" : "below",
-    );
-    expect(box.top).toBeGreaterThanOrEqual(8 - 0.5);
-    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight - 8 + 0.5);
+    expect(popup.getAttribute("data-side")).toBe(roomAbove >= roomBelow ? "top" : "bottom");
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
     // The last account scrolls into the list's view and takes a click.
-    const rows = [...popup.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+    const rows = [...popup.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
     const last = rows.at(-1)!;
     last.scrollIntoView({ block: "nearest" });
     const lastBox = last.getBoundingClientRect();
-    const viewport = popup.querySelector(".happy-composer-model-control__list-viewport")!;
-    expect(viewport.scrollTop).toBeGreaterThan(0);
-    expect(lastBox.bottom).toBeLessThanOrEqual(viewport.getBoundingClientRect().bottom + 0.5);
+    if (popup.scrollHeight > popup.clientHeight) expect(popup.scrollTop).toBeGreaterThan(0);
+    expect(lastBox.bottom).toBeLessThanOrEqual(popup.getBoundingClientRect().bottom + 0.5);
     expect(
         document
             .elementFromPoint(lastBox.left + lastBox.width / 2, lastBox.top + lastBox.height / 2)

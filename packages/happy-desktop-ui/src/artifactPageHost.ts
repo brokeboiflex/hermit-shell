@@ -1,5 +1,4 @@
-import figtreeFont from "@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2?inline";
-import monoFont from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?inline";
+import geistFont from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline";
 
 /**
  * Where an artifact's page is shown: laid into a reply, or on a surface of its
@@ -16,22 +15,22 @@ export type ArtifactPagePlacement = "inline" | "panel";
  * itself wins over both.
  */
 const ARTIFACT_PAGE_HOST_TOKENS: readonly (readonly [input: string, token: string])[] = [
-    ["text", "--text"],
-    ["muted", "--text-secondary"],
-    ["faint", "--input-placeholder"],
-    ["border", "--divider"],
+    ["text", "--foreground"],
+    ["muted", "--muted-foreground"],
+    ["faint", "--muted-foreground"],
+    ["border", "--border"],
     /* The sunk surface code sits on, as inline code in a reply does. */
-    ["surface", "--input-background"],
+    ["surface", "--muted"],
     // Diff gutters stay opaque while source scrolls behind their sticky numbers.
     // This is the page's material, distinct from a code block's sunk surface.
-    ["code-background", "--surface"],
+    ["code-background", "--background"],
     ["accent", "--text-link"],
     ["added", "--git-added-text"],
     ["removed", "--git-removed-text"],
     ["diff-added", "--diff-added-border"],
     ["diff-removed", "--diff-removed-border"],
-    ["font", "--happy-font-ui"],
-    ["mono", "--happy-font-mono"],
+    ["font", "--font-sans"],
+    ["mono", "--font-mono"],
     /* A native bar cannot fade the way the app's own does, so the page's thumb
        always shows at the quiet strength and takes the interaction one under
        the pointer. */
@@ -41,13 +40,11 @@ const ARTIFACT_PAGE_HOST_TOKENS: readonly (readonly [input: string, token: strin
 ];
 
 /**
- * The app's own typefaces, carried into the page as data: a page is another
- * origin, which cannot load the app's files.
+ * The app's own typeface, shadcn's stock Geist, carried into the page as data:
+ * a page is another origin, which cannot load the app's files. Its mono is the
+ * system's, Tailwind's stock stack, which needs no face.
  */
-const ARTIFACT_PAGE_FONT_FACES = [
-    `@font-face { font-family: "happy Figtree"; font-style: normal; font-display: block; font-weight: 300 900; src: url("${figtreeFont}") format("woff2-variations"); }`,
-    `@font-face { font-family: "happy Mono"; font-style: normal; font-display: block; font-weight: 100 800; src: url("${monoFont}") format("woff2-variations"); }`,
-].join("\n");
+const ARTIFACT_PAGE_FONT_FACES = `@font-face { font-family: "Geist Variable"; font-style: normal; font-display: block; font-weight: 100 900; src: url("${geistFont}") format("woff2-variations"); }`;
 
 /**
  * What a page declares, in its `<head>`, to be laid across the whole width it

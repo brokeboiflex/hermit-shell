@@ -19,12 +19,25 @@ import {
     type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { Avatar, type AvatarSize, type ToneName } from "./Avatar";
+import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
+import { Avatar, type ToneName } from "./Avatar";
 import { happyLogoBlackUrl } from "./assets";
 import { AutomatedTag } from "./AutomatedTag";
 import { ReactionChip } from "./Badge";
-import { Button } from "./Button";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { AttachmentTrigger } from "./components/ui/attachment";
+import { Bubble, BubbleContent } from "./components/ui/bubble";
+import { Button } from "./components/ui/button";
+import { Marker, MarkerContent, MarkerIcon } from "./components/ui/marker";
+import {
+    Message as ShadcnMessage,
+    MessageAvatar,
+    MessageContent,
+    MessageFooter,
+    MessageHeader,
+} from "./components/ui/message";
 import { Icon, type IconName } from "./Icon";
+import { cn } from "./lib/utils";
 import {
     MESSAGE_MEDIA_LIMITS,
     MESSAGE_MEDIA_MAX,
@@ -52,8 +65,8 @@ import {
     type MessageGenerationStatus,
     type MessageLayoutRender,
 } from "./MessageMarkdown";
+import { MessageMarkdownSurfaceContext, type MessageMarkdownSurface } from "./messageMarkdownStyle";
 import { ScrollArea } from "./Scrollbar";
-import { ShimmerText } from "./ShimmerText";
 import { AgentTraceRow } from "./AgentTraceRow";
 import { MessageListRowWidthContext } from "./messageListRowWidth";
 export type MessageSegment =
@@ -95,57 +108,61 @@ export type MessageImage = {
  * One image tile at its box in the message's photo flow: the box `MediaFlow`
  * sizes from every photo's own shape, so the layout is reserved up front and
  * nothing reflows when the bytes arrive — and the transcript's virtualizer,
- * which reserves the row from the same plan, agrees with it. Without an open
- * action it remains media, not a fake button.
+ * which reserves the row from the same plan, agrees with it. With an open
+ * action the whole tile is the stock `AttachmentTrigger` the attachment docs
+ * lay over an image to open it; without one it remains media. A hairline is
+ * drawn over the photo, so it never shrinks the photo's box.
  */
 export function MessageMediaItem(props: {
     image: MessageImage;
     style: CSSProperties;
     onOpen?: (id: string) => void;
 }) {
-    const content = props.image.url ? (
-        <img
-            alt={props.image.alt ?? ""}
-            className="happy-message__media-image"
-            data-happy-desktop-ui="message-media-image"
-            draggable={false}
-            height={props.image.height}
-            loading="lazy"
-            src={props.image.url}
-            width={props.image.width}
-        />
-    ) : (
-        <span
-            aria-label={`Loading ${props.image.alt ?? "image"}`}
-            className="happy-message__media-loading"
-            data-happy-desktop-ui="message-media-loading"
-            role="status"
-            style={
-                props.image.placeholderUrl
-                    ? { backgroundImage: `url(${props.image.placeholderUrl})` }
-                    : undefined
-            }
-        />
-    );
-    const shared = {
-        className: "happy-message__media-item",
-        "data-fixed": "",
-        "data-media-id": props.image.id,
-        "data-happy-desktop-ui": "message-media-item",
-        style: props.style,
-    } as const;
-    return props.onOpen ? (
-        <button
-            {...shared}
-            aria-label={props.image.alt ? `Open ${props.image.alt}` : "Open image"}
-            data-interactive=""
-            onClick={() => props.onOpen?.(props.image.id)}
-            type="button"
+    return (
+        <div
+            className="happy-message__media-item relative block overflow-hidden rounded-lg bg-muted focus-within:ring-3 focus-within:ring-ring/50 data-interactive:cursor-zoom-in"
+            data-fixed=""
+            data-happy-desktop-ui="message-media-item"
+            data-interactive={props.onOpen ? "" : undefined}
+            data-media-id={props.image.id}
+            style={props.style}
         >
-            {content}
-        </button>
-    ) : (
-        <div {...shared}>{content}</div>
+            {props.image.url ? (
+                <img
+                    alt={props.image.alt ?? ""}
+                    className="happy-message__media-image pointer-events-none absolute inset-0 block size-full object-contain select-none"
+                    data-happy-desktop-ui="message-media-image"
+                    draggable={false}
+                    height={props.image.height}
+                    loading="lazy"
+                    src={props.image.url}
+                    width={props.image.width}
+                />
+            ) : (
+                <span
+                    aria-label={`Loading ${props.image.alt ?? "image"}`}
+                    className="happy-message__media-loading absolute inset-0 block size-full bg-muted bg-contain bg-center bg-no-repeat"
+                    data-happy-desktop-ui="message-media-loading"
+                    role="status"
+                    style={
+                        props.image.placeholderUrl
+                            ? { backgroundImage: `url(${props.image.placeholderUrl})` }
+                            : undefined
+                    }
+                />
+            )}
+            <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-[inherit] border"
+            />
+            {props.onOpen ? (
+                <AttachmentTrigger
+                    aria-label={props.image.alt ? `Open ${props.image.alt}` : "Open image"}
+                    data-happy-desktop-ui="message-media-open"
+                    onClick={() => props.onOpen?.(props.image.id)}
+                />
+            ) : null}
+        </div>
     );
 }
 export type MessageDeliveryState = "failed" | "pending_steering" | "sending" | "sent";
@@ -291,23 +308,42 @@ function deriveInitials(author: string) {
         .join("")
         .toUpperCase();
 }
-function renderSegment(segment: MessageSegment): ReactNode {
+function renderSegment(segment: MessageSegment, surface: MessageMarkdownSurface): ReactNode {
     switch (segment.kind) {
         case "mention":
             return (
-                <span className="happy-message__mention" data-happy-desktop-ui="message-mention">
+                <span
+                    className={cn(
+                        "happy-message__mention rounded px-[5px] pt-[0.3px] pb-[1.7px] font-medium whitespace-nowrap [box-decoration-break:clone]",
+                        /* A tint of the ink it sits in, so the name reads at
+                           the text's own contrast on any palette. */
+                        surface === "primary"
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : "bg-foreground/10",
+                    )}
+                    data-happy-desktop-ui="message-mention"
+                >
                     @{segment.text}
                 </span>
             );
         case "code":
             return (
-                <code className="happy-message__code" data-happy-desktop-ui="message-code">
+                <code
+                    className={cn(
+                        "happy-message__code rounded px-[5px] pt-[1.5px] pb-[0.5px] font-mono text-[13px] whitespace-nowrap [box-decoration-break:clone]",
+                        surface === "primary" ? "bg-primary-foreground/20" : "bg-muted",
+                    )}
+                    data-happy-desktop-ui="message-code"
+                >
                     {segment.text}
                 </code>
             );
         case "link":
             return (
-                <span className="happy-message__link" data-happy-desktop-ui="message-link">
+                <span
+                    className="happy-message__link cursor-pointer underline underline-offset-4 hover:opacity-80"
+                    data-happy-desktop-ui="message-link"
+                >
                     {segment.text}
                 </span>
             );
@@ -322,18 +358,6 @@ function hasRenderableChild(value: ReactNode): boolean {
     );
 }
 /**
- * One chat message on the app surface: a compact inline identity, author/time row,
- * rich body segments, attachment slot, reactions, and reply affordance.
- */
-/**
- * Edge of the mark in the identity gutter. An `Avatar` is shrunk to this by
- * `.happy-message__avatar-dangling` in `message.css`; a generated mark carries
- * its size inline, where a stylesheet cannot reach it, so it is stated here and
- * the two must stay equal or the gutter's marks will not match.
- */
-const GUTTER_MARK_PIXELS = 12;
-
-/**
  * Literal text with the same 16px/24px body type as agent paragraphs. A Happy
  * reference in it reads as what it names, as a link when it can be opened;
  * everything else is exactly as typed.
@@ -346,7 +370,10 @@ function renderMessagePlainText(
     const text = messagePlainTextNormalize(source);
     if (text.length === 0) return null;
     return (
-        <p className="happy-message__plain-text" data-happy-desktop-ui="message-plain-text">
+        <p
+            className="happy-message__plain-text text-base leading-6 whitespace-pre-wrap wrap-anywhere not-first:mt-2 in-data-[body-fold=closed]:max-h-(--message-preview-height) in-data-[body-fold=closed]:overflow-clip"
+            data-happy-desktop-ui="message-plain-text"
+        >
             {!/happy/iu.test(text)
                 ? text
                 : messagePlainTextSegments(text, references).map((segment, index) =>
@@ -368,7 +395,7 @@ function renderMessagePlainText(
                   )}
             {trailing === null || trailing === undefined ? null : (
                 <>
-                    {"\u00a0"}
+                    {" "}
                     {trailing}
                 </>
             )}
@@ -376,6 +403,31 @@ function renderMessagePlainText(
     );
 }
 
+/** The quiet two-pixel dot between metadata items. */
+function MessageMetaSeparator() {
+    return (
+        <span
+            aria-hidden="true"
+            className="happy-message__meta-separator block size-0.5 flex-none self-center rounded-full bg-muted-foreground"
+            data-happy-desktop-ui="message-meta-separator"
+        />
+    );
+}
+
+/** Shown while the row is hovered or holds focus; it keeps its box either way. */
+const HOVER_REVEAL =
+    "opacity-0 transition-opacity duration-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100";
+
+/**
+ * One chat message on the app surface, composed the way the registry's own
+ * message examples compose one: a stock `Message` holding the author's
+ * `MessageAvatar` and a `MessageContent` with a `MessageHeader` (author,
+ * automation, the hover time), the body in a stock `Bubble` (the reader's own
+ * message the default primary bubble, another person's the muted one, an
+ * agent's the unframed ghost bubble the docs give assistant text), photos,
+ * attachment cards, reactions, and a `MessageFooter` with the reader's own
+ * actions. The row around it carries the transcript's padding.
+ */
 export function Message(props: MessageProps) {
     const [local, rest] = partitionComponentProps(props, [
         "agent",
@@ -427,48 +479,35 @@ export function Message(props: MessageProps) {
     const plainBody = () => local.bodyFormat === "plain";
     const hasAttachments = () => hasRenderableChild(attachments);
     const grouped = () => local.grouped || local.compact;
-    const showIncomingIdentity = () => !local.own && !grouped();
-    /* The leading incoming message owns the author line. Grouped follow-ups keep
-       their hover metadata inline after the body instead of repeating identity. */
-    const showIncomingMeta = () => !local.own && !grouped();
+    const own = local.own === true;
+    const agent = local.agent === true;
+    /* The reader's own bubble is the primary surface; everything else reads on
+       the page or on a muted bubble. */
+    const surface: MessageMarkdownSurface = own ? "primary" : "plain";
+    const bubbleVariant = agent ? "ghost" : own ? "default" : "muted";
+    const showIncomingIdentity = () => !own && !grouped();
     const authorActionLabel = () => `View ${local.author}’s profile`;
     /* The conversation's own agent wears the Happy logo; a bot keeps the picture
        its Happy Agent gives it. */
-    const happyAgent = () =>
-        local.agent && local.brandAvatar === true && local.imageUrl === undefined;
-    const renderAvatar = (size: AvatarSize) =>
-        local.imageMark ? (
-            <img
-                alt={local.imageMark.alt ?? ""}
-                className="happy-message__image-mark"
-                src={local.imageMark.src}
-                srcSet={local.imageMark.srcSet}
-            />
-        ) : (
-            <Avatar
-                imageTheme={happyAgent() ? "brand" : undefined}
-                imageUrl={happyAgent() ? happyLogoBlackUrl : local.imageUrl}
-                initials={local.initials ?? deriveInitials(local.author)}
-                placeholderSeed={happyAgent() ? undefined : local.placeholderSeed}
-                size={size}
-                tone={local.tone}
-                type={local.agent ? "agent" : "human"}
-            />
-        );
-    const renderDanglingAvatar = () =>
-        local.onAuthorSelect ? (
-            <button
-                aria-label={authorActionLabel()}
-                className="happy-message__identity happy-message__avatar-dangling"
-                data-happy-desktop-ui="message-identity"
-                onClick={() => local.onAuthorSelect?.()}
-                type="button"
-            >
-                {renderAvatar("xs")}
-            </button>
-        ) : (
-            <span className="happy-message__avatar-dangling">{renderAvatar("xs")}</span>
-        );
+    const happyAgent = () => agent && local.brandAvatar === true && local.imageUrl === undefined;
+    const avatar = local.imageMark ? (
+        <img
+            alt={local.imageMark.alt ?? ""}
+            className="happy-message__image-mark block size-6 object-contain"
+            src={local.imageMark.src}
+            srcSet={local.imageMark.srcSet}
+        />
+    ) : (
+        <Avatar
+            imageTheme={happyAgent() ? "brand" : undefined}
+            imageUrl={happyAgent() ? happyLogoBlackUrl : local.imageUrl}
+            initials={local.initials ?? deriveInitials(local.author)}
+            placeholderSeed={happyAgent() ? undefined : local.placeholderSeed}
+            size="sm"
+            tone={local.tone}
+            type={agent ? "agent" : "human"}
+        />
+    );
     const deliveryState = () => local.deliveryState ?? "sent";
     /* A failed-generation marker is painted at the end of the final rendered
        text run. It stays absolutely positioned so settling cannot alter the
@@ -513,46 +552,41 @@ export function Message(props: MessageProps) {
        plugin posted this before reading a word of it. It never depends on hover
        for the same reason. */
     const ownAutomatedLine =
-        local.own && local.automated ? (
+        own && local.automated ? (
             <span
-                className="happy-message__automated happy-message__automated--own"
+                className="happy-message__automated happy-message__automated--own mb-1 flex h-4 flex-none items-center"
                 data-happy-desktop-ui="message-automated"
             >
-                <AutomatedTag />
+                <AutomatedTag tone="inherit" />
             </span>
         ) : null;
     const renderIncomingHoverMeta = (placement: "header" | "inline", leadingSeparator = false) =>
-        !local.own && (local.metaAccessory || local.time) ? (
+        !own && (local.metaAccessory || local.time) ? (
             <span
-                className="happy-message__hover-meta"
+                className={cn(
+                    "happy-message__hover-meta inline-flex h-4 gap-1.5",
+                    placement === "header" ? "items-baseline" : "items-center pl-2 align-baseline",
+                    HOVER_REVEAL,
+                )}
                 data-happy-desktop-ui="message-hover-meta"
                 data-has-accessory={local.metaAccessory ? "" : undefined}
                 data-placement={placement}
             >
-                {leadingSeparator ? (
-                    <span
-                        aria-hidden="true"
-                        className="happy-message__meta-separator"
-                        data-happy-desktop-ui="message-meta-separator"
-                    />
-                ) : null}
+                {leadingSeparator ? <MessageMetaSeparator /> : null}
                 {local.metaAccessory ? (
                     <span
-                        className="happy-message__meta-accessory"
+                        className="happy-message__meta-accessory flex h-4 items-center"
                         data-happy-desktop-ui="message-meta-accessory"
                     >
                         {local.metaAccessory}
                     </span>
                 ) : null}
-                {local.metaAccessory && local.time ? (
-                    <span
-                        aria-hidden="true"
-                        className="happy-message__meta-separator"
-                        data-happy-desktop-ui="message-meta-separator"
-                    />
-                ) : null}
+                {local.metaAccessory && local.time ? <MessageMetaSeparator /> : null}
                 {local.time ? (
-                    <span className="happy-message__time" data-happy-desktop-ui="message-time">
+                    <span
+                        className="happy-message__time flex h-4 items-center font-mono text-[11px] leading-4 font-medium whitespace-nowrap text-muted-foreground"
+                        data-happy-desktop-ui="message-time"
+                    >
                         <span data-happy-desktop-ui="message-time-label">{local.time}</span>
                     </span>
                 ) : null}
@@ -561,16 +595,22 @@ export function Message(props: MessageProps) {
     const inlineIncomingHoverMeta = showIncomingIdentity()
         ? null
         : renderIncomingHoverMeta("inline");
+    const streamingCaret = local.streamingCaret && local.generationStatus === "streaming";
     const bodyNode =
         !local.body &&
         local.emptyText === undefined &&
         local.generationStatus === undefined ? null : isStringBody() ? (
             <div
-                className={
-                    plainBody()
-                        ? "happy-message__body happy-message__body--plain"
-                        : "happy-message__body happy-message__body--markdown"
-                }
+                className={cn(
+                    "happy-message__body relative text-[15px] leading-[22px] wrap-break-word",
+                    plainBody() ? "happy-message__body--plain" : "happy-message__body--markdown",
+                    local.bodyFold && "flex flex-col gap-2",
+                    /* A caret rides the end of a streaming body when the surface
+                       asks for it, after the last rendered block so partial
+                       Markdown keeps its layout; it takes no width of its own. */
+                    streamingCaret &&
+                        "[&>:last-child]:after:ml-0.5 [&>:last-child]:after:inline-flex [&>:last-child]:after:h-[1em] [&>:last-child]:after:w-0.5 [&>:last-child]:after:animate-caret-blink [&>:last-child]:after:bg-current [&>:last-child]:after:align-[-0.125em] [&>:last-child]:after:content-[''] motion-reduce:[&>:last-child]:after:animate-none",
+                )}
                 data-markdown={plainBody() ? undefined : ""}
                 data-body-fold={
                     local.bodyFold?.expanded === false
@@ -589,22 +629,28 @@ export function Message(props: MessageProps) {
                 data-happy-desktop-ui="message-body"
                 ref={body}
             >
-                {ownAutomatedLine}
-                {typeof local.body === "string" && plainBody()
-                    ? renderMessagePlainText(local.body, inlineIncomingHoverMeta, local.references)
-                    : typeof local.body === "string"
-                      ? renderMessageMarkdown(
-                            local.body,
-                            inlineIncomingHoverMeta ?? undefined,
-                            local.onFileOpen,
-                            local.generationStatus,
-                            local.onLinkOpen,
-                            local.linkOpenDefault,
-                            local.references,
-                            local.onFileLinkOpen,
-                            local.layoutRender,
-                        )
-                      : null}
+                <MessageMarkdownSurfaceContext.Provider value={surface}>
+                    {ownAutomatedLine}
+                    {typeof local.body === "string" && plainBody()
+                        ? renderMessagePlainText(
+                              local.body,
+                              inlineIncomingHoverMeta,
+                              local.references,
+                          )
+                        : typeof local.body === "string"
+                          ? renderMessageMarkdown(
+                                local.body,
+                                inlineIncomingHoverMeta ?? undefined,
+                                local.onFileOpen,
+                                local.generationStatus,
+                                local.onLinkOpen,
+                                local.linkOpenDefault,
+                                local.references,
+                                local.onFileLinkOpen,
+                                local.layoutRender,
+                            )
+                          : null}
+                </MessageMarkdownSurfaceContext.Provider>
                 {local.bodyFold ? (
                     <AgentTraceRow
                         entryCount={0}
@@ -623,20 +669,34 @@ export function Message(props: MessageProps) {
                     so generation-state changes cannot collapse the message row. */}
                 {!local.body && local.emptyText !== undefined ? (
                     <p
-                        className="happy-message__empty-text"
+                        className={cn(
+                            "happy-message__empty-text italic not-first:mt-2",
+                            /* On the reader's own primary bubble the placeholder
+                               keeps the bubble's primary-foreground at full
+                               strength (some palettes pair primary and its
+                               foreground at barely 3:1, so any fade loses it);
+                               the italic marks it. muted-foreground is for the
+                               unframed and muted bubbles. */
+                            own ? undefined : "text-muted-foreground",
+                        )}
                         data-happy-desktop-ui="message-empty-text"
                     >
                         {local.emptyText}
                     </p>
                 ) : !local.body && local.generationStatus !== undefined ? (
-                    <p aria-hidden="true" className="happy-message__generation-anchor">
-                        {"\u00a0"}
+                    <p
+                        aria-hidden="true"
+                        // The line a Markdown paragraph takes, so the reply keeps
+                        // its height when its first words arrive.
+                        className="happy-message__generation-anchor block text-base leading-6 not-first:mt-2"
+                    >
+                        {" "}
                     </p>
                 ) : null}
                 {local.generationStatus === "failed" ? (
                     <span
                         aria-label="Generation failed"
-                        className="happy-message__generation-marker"
+                        className="happy-message__generation-marker pointer-events-none invisible absolute top-0 left-0 m-0 block h-4 w-0 after:absolute after:top-0 after:left-0 after:block after:size-2 after:rounded-full after:bg-destructive after:content-['']"
                         data-empty={!local.body ? "" : undefined}
                         data-generation-marker="failed"
                         data-happy-desktop-ui="message-generation-failed"
@@ -646,88 +706,140 @@ export function Message(props: MessageProps) {
                 ) : null}
             </div>
         ) : (
-            <div className="happy-message__body" data-happy-desktop-ui="message-body">
+            <div
+                className="happy-message__body relative text-[15px] leading-[22px] wrap-break-word"
+                data-happy-desktop-ui="message-body"
+            >
                 {ownAutomatedLine}
                 {segments().map((segment, index) => (
-                    <span key={`${segment.kind}-${index}`}>{renderSegment(segment)}</span>
+                    <span key={`${segment.kind}-${index}`}>{renderSegment(segment, surface)}</span>
                 ))}
                 {inlineIncomingHoverMeta ? (
                     <>
-                        {"\u00a0"}
+                        {" "}
                         {inlineIncomingHoverMeta}
                     </>
                 ) : null}
             </div>
         );
+    /* A body is drawn on its bubble. A human bubble holding a table takes its
+       whole cap, since the table's columns are solved against that measure; an
+       agent's unframed bubble always spans the row. */
+    const bubble =
+        bodyNode === null ? null : (
+            <Bubble
+                align={own ? "end" : "start"}
+                className={
+                    agent ? "w-full" : "has-data-[happy-desktop-ui=message-table-scroll]:w-full"
+                }
+                data-happy-desktop-ui="message-bubble"
+                variant={bubbleVariant}
+            >
+                <BubbleContent
+                    className={
+                        agent ? "w-full" : "has-data-[happy-desktop-ui=message-table-scroll]:w-full"
+                    }
+                >
+                    {bodyNode}
+                </BubbleContent>
+            </Bubble>
+        );
     // An own attachment/image-only automated message still needs the durable
     // attribution marker. Normal media remains flush: this line exists only
     // when automation requires it, never for ordinary media-only messages.
     const ownBubbleLine =
-        local.own &&
+        own &&
         (bodyNode !== null ||
             (local.automated && (Boolean(local.images?.length) || hasAttachments())));
-    const ownActions = local.own && local.ownActions ? local.ownActions : null;
+    const ownActions = own && local.ownActions ? local.ownActions : null;
     const shownImages = local.images?.slice(0, MESSAGE_MEDIA_MAX) ?? [];
     const mediaPlan = mediaJustifiedPlan(shownImages, MESSAGE_MEDIA_LIMITS);
-    const groupedIncomingLine =
-        !local.own && grouped() && bodyNode !== null ? (
-            <div
-                className="happy-message__incoming-line"
-                data-happy-desktop-ui="message-incoming-line"
-            >
-                {bodyNode}
-            </div>
-        ) : null;
-    const incomingMeta = showIncomingMeta() ? (
-        <div className="happy-message__meta" data-happy-desktop-ui="message-meta">
-            {!showIncomingIdentity() ? null : local.onAuthorSelect ? (
-                <button
-                    aria-label={authorActionLabel()}
-                    className="happy-message__author happy-message__author--button"
-                    data-happy-desktop-ui="message-author"
-                    onClick={() => local.onAuthorSelect?.()}
-                    type="button"
-                >
-                    <span data-happy-desktop-ui="message-author-label">{local.author}</span>
-                </button>
-            ) : (
-                <span className="happy-message__author" data-happy-desktop-ui="message-author">
-                    <span data-happy-desktop-ui="message-author-label">{local.author}</span>
-                </span>
-            )}
-            {local.automated && showIncomingIdentity() ? (
-                <>
-                    <span
-                        aria-hidden="true"
-                        className="happy-message__meta-separator"
-                        data-happy-desktop-ui="message-meta-separator"
-                    />
-                    <span
-                        className="happy-message__automated"
-                        data-happy-desktop-ui="message-automated"
+    const header = showIncomingIdentity() ? (
+        <MessageHeader data-happy-desktop-ui="message-meta">
+            {/* The sender line is the header docs example's plain muted text:
+                the author, the automation marker, and the time that shows on
+                hover, on one 16px line. */}
+            <span className="flex h-4 min-w-0 items-center gap-1.5">
+                {local.onAuthorSelect ? (
+                    // The link Button's own border, padding and height are
+                    // cancelled by margins, so a clickable name sits exactly
+                    // where a plain one does.
+                    <Button
+                        aria-label={authorActionLabel()}
+                        className="-mx-[9px] -my-1"
+                        data-happy-desktop-ui="message-author"
+                        onClick={() => local.onAuthorSelect?.()}
+                        size="xs"
+                        variant="link"
                     >
-                        <AutomatedTag />
+                        <span data-happy-desktop-ui="message-author-label">{local.author}</span>
+                    </Button>
+                ) : (
+                    <span
+                        className="happy-message__author truncate"
+                        data-happy-desktop-ui="message-author"
+                    >
+                        <span data-happy-desktop-ui="message-author-label">{local.author}</span>
                     </span>
-                </>
-            ) : null}
-            {showIncomingIdentity() && (local.metaAccessory || local.time)
-                ? renderIncomingHoverMeta("header", true)
-                : null}
-        </div>
+                )}
+                {local.automated ? (
+                    <>
+                        <MessageMetaSeparator />
+                        <span
+                            className="happy-message__automated flex h-4 flex-none items-center"
+                            data-happy-desktop-ui="message-automated"
+                        >
+                            <AutomatedTag />
+                        </span>
+                    </>
+                ) : null}
+                {local.metaAccessory || local.time ? renderIncomingHoverMeta("header", true) : null}
+            </span>
+        </MessageHeader>
     ) : null;
+    const extraClasses = local.className ?? "";
+    const isActivityLead = extraClasses.includes("happy-message--activity-lead");
+    const isWorkingLead = extraClasses.includes("happy-message--working-lead");
+    const isResumed = extraClasses.includes("happy-conversation__resumed");
+    const isContinues = extraClasses.includes("happy-conversation__continues");
+    const isClosing = extraClasses.includes("happy-conversation__closing");
+    const isOwnContinued = extraClasses.includes("happy-conversation__own-continued");
+    const isQueued = extraClasses.includes("happy-conversation__queued");
     return (
         <div
             {...rest}
-            className={["happy-message", local.className].filter(Boolean).join(" ")}
-            data-agent={local.agent ? "" : undefined}
-            data-own={local.own ? "" : undefined}
+            className={cn(
+                "happy-message group/row relative text-foreground transition-opacity duration-100",
+                // Row spacing: a fresh author group keeps 16px above and below, a grouped follow-up 4px.
+                // Conversation rows narrow grouped agent prose to 2px and adjust edges at tool/status boundaries.
+                grouped() ? "pt-1 pb-1" : "pt-4 pb-4",
+                agent ? "pr-16 pl-7.5" : own ? "pr-7 pl-5" : "pr-8 pl-4.5",
+                agent && grouped() && !isResumed && "in-[.happy-conversation]:pt-0.5",
+                agent &&
+                    grouped() &&
+                    !isContinues &&
+                    !isClosing &&
+                    !isActivityLead &&
+                    "in-[.happy-conversation]:pb-0.5",
+                agent && isResumed && "in-[.happy-conversation]:pt-2",
+                agent && isContinues && "in-[.happy-conversation]:pb-2",
+                agent && isClosing && "in-[.happy-conversation]:pb-1",
+                own && isOwnContinued && "in-[.happy-conversation]:pb-1",
+                isActivityLead &&
+                    "pb-0 has-[.happy-agent-activity-row[data-treatment='focused']]:pr-7.5",
+                agent && isWorkingLead && "pr-0",
+                isQueued && "opacity-62 transition-opacity duration-160 ease",
+                "data-[delivery-state=sending]:opacity-56 data-[delivery-state=failed]:text-muted-foreground data-[delivery-state=failed]:opacity-78",
+                "data-own-actions:z-1",
+                local.className,
+            )}
+            data-agent={agent ? "" : undefined}
+            data-own={own ? "" : undefined}
             data-own-actions={ownActions ? "" : undefined}
             data-compact={grouped() ? "" : undefined}
             data-delivery-state={deliveryState()}
             data-generation-status={local.generationStatus}
-            data-streaming-caret={
-                local.streamingCaret && local.generationStatus === "streaming" ? "" : undefined
-            }
+            data-streaming-caret={streamingCaret ? "" : undefined}
             data-grouped={grouped() ? "" : undefined}
             data-has-body={local.body || local.emptyText !== undefined ? "" : undefined}
             data-happy-desktop-ui="message"
@@ -740,101 +852,134 @@ export function Message(props: MessageProps) {
             }
             style={local.style}
         >
-            <div className="happy-message__gutter" data-happy-desktop-ui="message-gutter">
-                {showIncomingIdentity() ? renderDanglingAvatar() : null}
-            </div>
-            <div className="happy-message__content" data-happy-desktop-ui="message-content">
-                {/* Own messages carry no meta row — the accent bubble on the
-                    right is identity enough; no author, time, or audience pill. */}
-                {incomingMeta}
-                {/* A standing fact about the message belongs under the name it
-                    is a fact about, not inside the hover metadata: it is read
-                    before the body, once, and it does not appear and disappear
-                    with the pointer. */}
-                {showIncomingIdentity() && local.contextNote ? (
-                    <span
-                        className="happy-message__context-note"
-                        data-happy-desktop-ui="message-context-note"
+            <ShadcnMessage align={own ? "end" : "start"} data-happy-desktop-ui="message-content">
+                {/* Incoming identities hang in the row's gutter, centred on the
+                    author line and clear of the text column, so the content
+                    never pays for an avatar column and every row's text starts
+                    on the composer's measure. */}
+                {showIncomingIdentity() ? (
+                    <MessageAvatar
+                        className={cn("absolute -top-1 min-w-6", agent ? "-left-7" : "-left-4")}
+                        data-happy-desktop-ui="message-gutter"
                     >
-                        {local.contextNote}
-                    </span>
-                ) : null}
-                {ownBubbleLine ? (
-                    <div
-                        className="happy-message__bubble-line"
-                        data-happy-desktop-ui="message-bubble-line"
-                    >
-                        {/* A media-only automated message has no bubble to open, so
-                            its marker rides the bubble line beside the hover time
-                            instead. It stays visible either way. */}
-                        {local.automated && bodyNode === null ? (
-                            <span
-                                className="happy-message__automated happy-message__automated--own"
-                                data-happy-desktop-ui="message-automated"
+                        {local.onAuthorSelect ? (
+                            <Button
+                                aria-label={authorActionLabel()}
+                                data-happy-desktop-ui="message-identity"
+                                onClick={() => local.onAuthorSelect?.()}
+                                size="icon-xs"
+                                variant="ghost"
                             >
-                                <AutomatedTag />
-                            </span>
-                        ) : null}
-                        <span
-                            className="happy-message__aside-time"
-                            data-happy-desktop-ui="message-aside-time"
-                        >
-                            {local.gutterTime ?? local.time ?? ""}
-                        </span>
-                        {bodyNode}
-                    </div>
-                ) : (
-                    (groupedIncomingLine ?? bodyNode)
-                )}
-                {shownImages.length > 0 ? (
-                    <MediaFlow
-                        align={local.own ? "end" : "start"}
-                        className="happy-message__media"
-                        maxWidth={MESSAGE_MEDIA_MAX_WIDTH}
-                        plan={mediaPlan}
-                        renderTile={(position, style) => (
-                            <MessageMediaItem
-                                image={shownImages[position]!}
-                                key={shownImages[position]!.id}
-                                onOpen={local.onImageOpen}
-                                style={style}
-                            />
+                                {avatar}
+                            </Button>
+                        ) : (
+                            avatar
                         )}
-                    />
+                    </MessageAvatar>
                 ) : null}
-                {hasAttachments() ? (
-                    <div
-                        className="happy-message__attachments"
-                        data-happy-desktop-ui="message-attachments"
-                    >
-                        {attachments}
-                    </div>
-                ) : null}
-                {local.reactions && local.reactions.length > 0 ? (
-                    <div
-                        className="happy-message__reactions"
-                        data-happy-desktop-ui="message-reactions"
-                    >
-                        {local.reactions.map((reaction, index) => (
-                            <ReactionChip
-                                active={reaction.active}
-                                count={reaction.count}
-                                emoji={reaction.emoji}
-                                onSelect={() => local.onReactionSelect?.(reaction.emoji)}
-                                key={`${reaction.emoji}-${index}`}
-                            />
-                        ))}
-                    </div>
-                ) : null}
-                {ownActions ? (
-                    <div
-                        className="happy-message__own-actions"
-                        data-happy-desktop-ui="message-own-actions"
-                    >
-                        {ownActions}
-                    </div>
-                ) : null}
-            </div>
+                <MessageContent>
+                    {/* Own messages carry no header — the primary bubble on the
+                        right is identity enough; no author, time, or audience. */}
+                    {header}
+                    {/* A standing fact about the message belongs under the name it
+                        is a fact about, not inside the hover metadata: it is read
+                        before the body, once, and it does not appear and disappear
+                        with the pointer. */}
+                    {showIncomingIdentity() && local.contextNote ? (
+                        <span
+                            className={cn(
+                                "happy-message__context-note block truncate text-xs leading-4 text-muted-foreground",
+                                agent ? undefined : "px-3",
+                            )}
+                            data-happy-desktop-ui="message-context-note"
+                        >
+                            {local.contextNote}
+                        </span>
+                    ) : null}
+                    {ownBubbleLine ? (
+                        <div
+                            className="happy-message__bubble-line flex w-full min-w-0 items-end justify-end gap-2"
+                            data-happy-desktop-ui="message-bubble-line"
+                        >
+                            {/* A media-only automated message has no bubble to open, so
+                                its marker rides the bubble line beside the hover time
+                                instead. It stays visible either way. */}
+                            {local.automated && bodyNode === null ? (
+                                <span
+                                    className="happy-message__automated happy-message__automated--own mb-[13px] flex h-4 flex-none items-center"
+                                    data-happy-desktop-ui="message-automated"
+                                >
+                                    <AutomatedTag />
+                                </span>
+                            ) : null}
+                            <span
+                                className={cn(
+                                    "happy-message__aside-time mb-[9px] flex-none font-mono text-[11px] leading-[22px] font-medium whitespace-nowrap text-muted-foreground tabular-nums",
+                                    HOVER_REVEAL,
+                                )}
+                                data-happy-desktop-ui="message-aside-time"
+                            >
+                                {local.gutterTime ?? local.time ?? ""}
+                            </span>
+                            {bubble}
+                        </div>
+                    ) : (
+                        bubble
+                    )}
+                    {shownImages.length > 0 ? (
+                        <MediaFlow
+                            align={own ? "end" : "start"}
+                            className="happy-message__media min-w-0 flex-none group-data-[align=end]/message:self-end"
+                            maxWidth={MESSAGE_MEDIA_MAX_WIDTH}
+                            plan={mediaPlan}
+                            renderTile={(position, style) => (
+                                <MessageMediaItem
+                                    image={shownImages[position]!}
+                                    key={shownImages[position]!.id}
+                                    onOpen={local.onImageOpen}
+                                    style={style}
+                                />
+                            )}
+                        />
+                    ) : null}
+                    {hasAttachments() ? (
+                        <div
+                            className="happy-message__attachments flex min-w-0 flex-col gap-1 group-data-[align=end]/message:items-end [&>[data-happy-desktop-ui=file-attachment]]:self-start group-data-[align=end]/message:[&>[data-happy-desktop-ui=file-attachment]]:self-end"
+                            data-happy-desktop-ui="message-attachments"
+                        >
+                            {attachments}
+                        </div>
+                    ) : null}
+                    {local.reactions && local.reactions.length > 0 ? (
+                        <div
+                            className="happy-message__reactions flex flex-wrap items-center gap-1.5 group-data-[align=end]/message:justify-end"
+                            data-happy-desktop-ui="message-reactions"
+                        >
+                            {local.reactions.map((reaction, index) => (
+                                <ReactionChip
+                                    active={reaction.active}
+                                    count={reaction.count}
+                                    emoji={reaction.emoji}
+                                    onSelect={() => local.onReactionSelect?.(reaction.emoji)}
+                                    key={`${reaction.emoji}-${index}`}
+                                />
+                            ))}
+                        </div>
+                    ) : null}
+                    {/* The reader's own actions hang below the row without
+                        taking room, so revealing them on hover moves nothing. */}
+                    {ownActions ? (
+                        <MessageFooter
+                            className="absolute top-full right-0 mt-1"
+                            data-happy-desktop-ui="message-own-actions"
+                        >
+                            <div className={cn("flex h-5 items-center gap-1", HOVER_REVEAL)}>
+                                {ownActions}
+                            </div>
+                        </MessageFooter>
+                    ) : null}
+                </MessageContent>
+            </ShadcnMessage>
         </div>
     );
 }
@@ -1469,7 +1614,7 @@ export function MessageList(props: MessageListProps) {
                   ...(headerLeads
                       ? [
                             <div
-                                className="happy-message-list__header"
+                                className="happy-message-list__header flex w-full flex-none flex-col"
                                 data-happy-desktop-ui="message-list-header"
                                 key={MESSAGE_LIST_HEADER_KEY}
                             >
@@ -1482,7 +1627,7 @@ export function MessageList(props: MessageListProps) {
                       ? []
                       : [
                             <div
-                                className="happy-message-list__footer"
+                                className="happy-message-list__footer flex w-full flex-none flex-col"
                                 data-happy-desktop-ui="message-list-footer"
                                 data-item-id="working-status"
                                 key={MESSAGE_LIST_FOOTER_KEY}
@@ -3806,55 +3951,77 @@ export function MessageList(props: MessageListProps) {
         <MessageListDisclosureAnchorProvider value={disclosureAnchor}>
             <MessageListRowWidthContext.Provider value={rowSizeModel.width}>
                 <ScrollArea
-                    className={["happy-message-list", props.className].filter(Boolean).join(" ")}
+                    className={cn(
+                        "happy-message-list group/list min-h-0 flex-1 in-[.happy-conversation]:min-h-[min(48px,100cqh)]",
+                        props.className,
+                    )}
                     data-happy-desktop-ui="message-list"
                     data-header={headerLeads ? "" : undefined}
                     style={props.style}
-                    viewportClassName="happy-message-list__viewport"
+                    /* The row model reads the resolved width as the measure rows
+                       lay out at, so a content box keeps the native bar's lane out
+                       of it. TanStack's row model and the reader anchor own the
+                       scroll geometry. A line scrolled up under the header fades
+                       out over the content's own 12px top clearance instead of
+                       being sliced; at rest that band is empty. */
+                    viewportClassName="happy-message-list__viewport box-content flex flex-col overflow-x-hidden overflow-y-auto [overflow-anchor:none] [-webkit-mask-image:linear-gradient(to_bottom,transparent,black_12px)] [mask-image:linear-gradient(to_bottom,transparent,black_12px)]"
                     viewportRef={list}
                     overlay={
                         props.jumpToEnd ? (
-                            <div className="happy-message-list__jump" hidden ref={jump}>
+                            // The way back to the newest row floats over the
+                            // transcript's lower edge, so showing it moves nothing;
+                            // it is the stock secondary icon Button MessageScroller
+                            // draws for the same job.
+                            <div
+                                className="happy-message-list__jump absolute bottom-3 left-1/2 z-2 flex -translate-x-1/2"
+                                hidden
+                                ref={jump}
+                            >
                                 <Button
                                     aria-label="Jump to latest"
-                                    iconOnly
                                     onClick={jumpToEnd}
-                                    size="small"
+                                    size="icon-sm"
                                     variant="secondary"
                                 >
-                                    {props.jumpToEndWorking ? (
-                                        <ShimmerText sweep="sheen" tone="inherit">
-                                            <Icon name="arrow-down" size={16} />
-                                        </ShimmerText>
-                                    ) : (
-                                        <Icon name="arrow-down" size={16} />
-                                    )}
+                                    <ArrowDownIcon
+                                        className={
+                                            props.jumpToEndWorking ? "animate-pulse" : undefined
+                                        }
+                                    />
                                 </Button>
                             </div>
                         ) : undefined
                     }
                 >
                     <div
-                        className="happy-message-list__content"
+                        className={cn(
+                            "happy-message-list__content relative flex flex-[1_0_auto] flex-col in-[.happy-conversation]:mx-auto in-[.happy-conversation]:w-full in-[.happy-conversation]:max-w-(--happy-content-measure)",
+                            virtualized ? "p-0" : "pt-3 pb-2 in-[.happy-conversation]:pb-6",
+                        )}
                         data-happy-desktop-ui="message-list-content"
                         data-virtualized={virtualized ? "" : undefined}
                     >
+                        {/* Bottom-anchors a short thread. A list with a header rests
+                            it centred while its rows fit: the spacer grows into the
+                            free space up to the max-height MessageList writes, and a
+                            row added below takes the space under the rows instead of
+                            lifting the header. */}
                         <div
                             aria-hidden="true"
-                            className="happy-message-list__spacer"
+                            className="happy-message-list__spacer mt-auto flex-none group-data-header/list:mt-0 group-data-header/list:max-h-0 group-data-header/list:min-h-0 group-data-header/list:flex-[1_1_0]"
                             data-happy-desktop-ui="message-list-spacer"
                             ref={spacer}
                         />
                         {virtualized ? (
                             <div
-                                className="happy-message-list__virtual"
+                                className="happy-message-list__virtual relative w-full flex-none"
                                 data-happy-desktop-ui="message-list-virtual"
                                 ref={virtualContent}
                                 style={{ height: `${String(virtualizer.getTotalSize())}px` }}
                             >
                                 {virtualItems.map((virtualItem) => (
                                     <div
-                                        className="happy-message-list__virtual-row"
+                                        className="happy-message-list__virtual-row absolute top-0 left-0 w-full has-data-own-actions:z-1"
                                         data-index={virtualItem.index}
                                         data-item-id={
                                             virtualItem.index === footerIndex
@@ -3886,18 +4053,24 @@ export function MessageList(props: MessageListProps) {
         </MessageListDisclosureAnchorProvider>
     );
 }
-/** Centered plain-text date separating message days. */
+/**
+ * A date between message days: the stock Marker's separator variant, which
+ * the marker docs give "labeled dividers, such as dates", on a 20px line with
+ * 20px of air around it.
+ */
 export function DayDivider(props: { className?: string; label: string }) {
     return (
         <div
             aria-label={props.label}
-            className={["happy-day-divider", props.className].filter(Boolean).join(" ")}
+            className={cn("happy-day-divider flex flex-none p-5", props.className)}
             data-happy-desktop-ui="day-divider"
             role="separator"
         >
-            <span className="happy-day-divider__label" data-happy-desktop-ui="day-divider-label">
-                {props.label}
-            </span>
+            <Marker variant="separator">
+                <MarkerContent data-happy-desktop-ui="day-divider-label">
+                    {props.label}
+                </MarkerContent>
+            </Marker>
         </div>
     );
 }
@@ -3944,37 +4117,53 @@ export function SystemNotice(props: {
     text: string;
 }) {
     const segments = systemNoticeSegments(props.text);
+    const start = props.align === "start";
     return (
         <div
             aria-label={props.text}
-            className={["happy-system-notice", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "happy-system-notice flex flex-none",
+                /* Every notice owns its full vertical measure. A turn's hint
+                   sits on the transcript's 30px text column at a compact tool
+                   row's height; inside the identity message that opens a turn,
+                   that message already supplies the inset. */
+                start
+                    ? "py-1.5 pr-24 pl-[30px] in-[.happy-message--activity-lead]:px-0"
+                    : "justify-center px-5 py-4",
+                props.className,
+            )}
             data-align={props.align ?? "center"}
             data-happy-desktop-ui="system-notice"
             role="note"
             style={props.style}
         >
-            <span
-                aria-hidden="true"
-                className="happy-system-notice__icon"
-                data-happy-desktop-ui="system-notice-icon"
-            >
-                <Icon name={props.icon ?? "users"} size={14} />
-            </span>
-            <span className="happy-system-notice__text" data-happy-desktop-ui="system-notice-text">
-                {segments.map((segment, index) =>
-                    segment.kind === "ref" ? (
-                        <span
-                            className="happy-system-notice__ref"
-                            data-happy-desktop-ui="system-notice-ref"
-                            key={`${segment.text}-${index}`}
-                        >
-                            {segment.text}
-                        </span>
-                    ) : (
-                        <span key={index}>{segment.text}</span>
-                    ),
-                )}
-            </span>
+            <Marker className={start ? undefined : "w-fit max-w-full"}>
+                <MarkerIcon data-happy-desktop-ui="system-notice-icon">
+                    <Icon name={props.icon ?? "users"} />
+                </MarkerIcon>
+                <MarkerContent data-happy-desktop-ui="system-notice-text">
+                    <span
+                        className={cn(
+                            "happy-system-notice__text block",
+                            start ? "truncate font-medium" : "text-center text-balance",
+                        )}
+                    >
+                        {segments.map((segment, index) =>
+                            segment.kind === "ref" ? (
+                                <span
+                                    className="happy-system-notice__ref font-medium"
+                                    data-happy-desktop-ui="system-notice-ref"
+                                    key={`${segment.text}-${index}`}
+                                >
+                                    {segment.text}
+                                </span>
+                            ) : (
+                                <span key={index}>{segment.text}</span>
+                            ),
+                        )}
+                    </span>
+                </MarkerContent>
+            </Marker>
         </div>
     );
 }
@@ -3993,22 +4182,18 @@ export function SteeringNotice(props: {
     return (
         <div
             aria-label={`${props.text}: ${props.quote}`}
-            className={["happy-steering-notice", props.className].filter(Boolean).join(" ")}
+            className={cn("flex flex-none justify-center px-5 py-3", props.className)}
             data-happy-desktop-ui="steering-notice"
             role="note"
             style={props.style}
         >
-            <SystemNotice
-                className="happy-steering-notice__line"
-                icon="arrow-right"
-                text={props.text}
-            />
-            <blockquote
-                className="happy-steering-notice__quote"
-                data-happy-desktop-ui="steering-notice-quote"
-            >
-                {props.quote}
-            </blockquote>
+            <Alert className="max-w-140">
+                <ArrowRightIcon />
+                <AlertTitle>{props.text}</AlertTitle>
+                <AlertDescription data-happy-desktop-ui="steering-notice-quote">
+                    <span className="whitespace-pre-wrap wrap-anywhere">{props.quote}</span>
+                </AlertDescription>
+            </Alert>
         </div>
     );
 }

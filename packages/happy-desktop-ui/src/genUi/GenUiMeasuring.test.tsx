@@ -1,11 +1,6 @@
 import { expect, it } from "vitest";
 import "../theme.css";
-import "../styles/icon.css";
-import "../styles/vector-icon.css";
-import "../styles/button.css";
-import "../styles/copy-button.css";
-import "../styles/code-block.css";
-import "../styles/gen-ui.css";
+import "../styles.css";
 import { createRenderer } from "../testing";
 import { genUiActionsServed, genUiRenderParse } from "./genUiRender";
 import { GenUiRenderView } from "./GenUiRenderView";
@@ -133,7 +128,11 @@ async function measureOne(measure: Measure): Promise<{ name: string; height: num
     );
     // Code is highlighted after the first paint; measure the block it settles on.
     for (let waited = 0; waited < 3_000; waited += 16) {
-        const bodies = [...view.container.querySelectorAll<HTMLElement>(".gen-ui-code__body")];
+        const bodies = [
+            ...view.container.querySelectorAll<HTMLElement>(
+                '[data-happy-desktop-ui="gen-ui-code-body"]',
+            ),
+        ];
         if (bodies.every((body) => body.offsetHeight > 0)) break;
         await frame();
     }

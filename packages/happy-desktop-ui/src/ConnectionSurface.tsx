@@ -10,7 +10,10 @@ export function ConnectionSurface(props: {
     return (
         <Activity mode={props.active ? "visible" : "hidden"}>
             <div
-                className="happy-connections__surface"
+                // Fixed setup and modal chrome is contained by its connection,
+                // never the rail: layout containment only, so the sidebar
+                // toggle may still reach back over the rail's title band.
+                className="relative flex min-h-0 min-w-0 flex-auto flex-col [contain:layout] isolate"
                 data-happy-desktop-ui="connection-surface"
                 ref={hostSet}
             >

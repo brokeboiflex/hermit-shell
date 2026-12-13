@@ -4,20 +4,21 @@ import { Banner } from "../../src/Banner";
 import { CommandPalette } from "../../src/CommandPalette";
 import {
     CommandPaletteResults,
+    commandPaletteResultsRows,
     type CommandPaletteResultsSection,
 } from "../../src/CommandPaletteResults";
 import { EmptyState } from "../../src/EmptyState";
 import { FormRow } from "../../src/FormRow";
 import { commandShortcut } from "../../src/keyboardShortcut";
 import { ModalOverlay, ModalOverlayPresence } from "../../src/ModalOverlay";
-import { SearchResults, type SearchResultGroup } from "../../src/SearchResults";
 import { SegmentedControl } from "../../src/SegmentedControl";
 import { Sidebar, type SidebarSection } from "../../src/Sidebar";
 import { Switch } from "../../src/Switch";
 import { TabbedPane } from "../../src/TabbedPane";
 import { ThemeScope } from "../../src/ThemeScope";
-import { ComponentPage, DimensionRule, FullScreenSpecimen, Specimen } from "../kit";
-import { happyLogoBlackUrl as happyMark } from "../../src/assets";
+import { useTheme } from "shadcn-theme-provider";
+import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { happyLogoBlackUrl as happyMark, happyLogoWhiteUrl } from "../../src/assets";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-060";
@@ -25,66 +26,75 @@ export const componentNumber = "C-060";
 const PLACEHOLDER = "Search work, documents, todos, and artifacts…";
 const NUMBERS = Array.from({ length: 9 }, (_, index) => commandShortcut(String(index + 1)));
 
-const suggestions: CommandPaletteResultsSection[] = [
-    {
-        id: "update",
-        rows: [
-            {
-                kind: "command",
-                id: "update",
-                emphasis: "update",
-                meta: "Version 2.6.1 · restart to apply",
-                title: "Update Hermit",
-            },
-        ],
-    },
-    {
-        id: "recent",
-        caption: "Recent",
-        rows: [
-            {
-                kind: "command",
-                id: "bot-happy",
-                imageMark: { src: happyMark },
-                meta: "Bot",
-                shortcut: NUMBERS[0],
-                title: "Hermit",
-            },
-            {
-                kind: "command",
-                id: "task-release",
-                avatar: { icon: "tasks", initials: "", type: "agent" },
-                meta: "Task",
-                shortcut: NUMBERS[1],
-                title: "Release desktop",
-            },
-            {
-                kind: "command",
-                id: "project-infra",
-                avatar: { initials: "S", type: "agent" },
-                meta: "~/Developer/search-infra",
-                shortcut: NUMBERS[2],
-                title: "search-infra",
-            },
-            {
-                kind: "command",
-                id: "task-onboarding",
-                avatar: { initials: "KS", type: "agent" },
-                meta: "Task · Kirill",
-                shortcut: NUMBERS[3],
-                title: "Onboarding copy pass",
-            },
-            {
-                kind: "command",
-                id: "chat-index",
-                icon: "chat",
-                meta: "search-infra",
-                shortcut: NUMBERS[4],
-                title: "Index rebuild",
-            },
-        ],
-    },
-];
+/**
+ * What ⌘K opens on. The Hermit mark is drawn in a black and a white file, so
+ * the rows are built for the scheme the specimen is drawn in.
+ */
+function suggestionsWith(mark: string): CommandPaletteResultsSection[] {
+    return [
+        {
+            id: "update",
+            rows: [
+                {
+                    kind: "command",
+                    id: "update",
+                    emphasis: "update",
+                    meta: "Version 2.6.1 · restart to apply",
+                    title: "Update Hermit",
+                },
+            ],
+        },
+        {
+            id: "recent",
+            caption: "Recent",
+            rows: [
+                {
+                    kind: "command",
+                    id: "bot-happy",
+                    imageMark: { src: mark },
+                    meta: "Bot",
+                    shortcut: NUMBERS[0],
+                    title: "Hermit",
+                },
+                {
+                    kind: "command",
+                    id: "task-release",
+                    avatar: { icon: "tasks", initials: "", type: "agent" },
+                    meta: "Task",
+                    shortcut: NUMBERS[1],
+                    title: "Release desktop",
+                },
+                {
+                    kind: "command",
+                    id: "project-infra",
+                    avatar: { initials: "S", type: "agent" },
+                    meta: "~/Developer/search-infra",
+                    shortcut: NUMBERS[2],
+                    title: "search-infra",
+                },
+                {
+                    kind: "command",
+                    id: "task-onboarding",
+                    avatar: { initials: "KS", type: "agent" },
+                    meta: "Task · Kirill",
+                    shortcut: NUMBERS[3],
+                    title: "Onboarding copy pass",
+                },
+                {
+                    kind: "command",
+                    id: "chat-index",
+                    icon: "chat",
+                    meta: "search-infra",
+                    shortcut: NUMBERS[4],
+                    title: "Index rebuild",
+                },
+            ],
+        },
+    ];
+}
+
+const suggestions = suggestionsWith(happyMark);
+const suggestionsDark = suggestionsWith(happyLogoWhiteUrl);
 
 /** What “launch” finds across the machine: work, documents, todos, artifacts, a calendar. */
 const mixed: CommandPaletteResultsSection[] = [
@@ -317,48 +327,50 @@ const typed: CommandPaletteResultsSection[] = [
     },
 ];
 
-const overflowGroups: SearchResultGroup[] = (["channel", "user", "message", "file"] as const).map(
-    (type) => ({
-        type,
-        results: Array.from({ length: 5 }, (_, index) => ({
-            id: `${type}-${index + 1}`,
-            title: `${type} result ${index + 1} for calm`,
-            meta: `Workspace match ${index + 1}`,
-        })),
-    }),
-);
-
-/** The sidebar behind the window specimens: Search heads it, and opens the palette. */
-const WINDOW_SECTIONS: SidebarSection[] = [
-    {
-        id: "top",
-        items: [
-            { icon: "package", id: "artifacts", kind: "action", label: "Artifacts" },
-            { icon: "tasks", id: "groceries", kind: "project", label: "Launch checklist" },
-            { icon: "doc", id: "plan", kind: "project", label: "Launch plan" },
-        ],
-    },
-    {
-        id: "bots",
-        label: "Bots",
-        items: [{ id: "happy", imageUrl: happyMark, kind: "project", label: "Hermit" }],
-    },
-    {
-        id: "tasks",
-        label: "Tasks",
-        items: [
-            { icon: "tasks", id: "launch", kind: "project", label: "Launch the desktop beta" },
-            { icon: "tasks", id: "release", kind: "project", label: "Release desktop" },
-        ],
-    },
-];
+/**
+ * The sidebar behind the window specimens: Search heads it, and opens the
+ * palette. Its Hermit row wears the brand file for the window's scheme.
+ */
+function windowSections(mode: "light" | "dark"): SidebarSection[] {
+    return [
+        {
+            id: "top",
+            items: [
+                { icon: "package", id: "artifacts", kind: "action", label: "Artifacts" },
+                { icon: "tasks", id: "groceries", kind: "project", label: "Launch checklist" },
+                { icon: "doc", id: "plan", kind: "project", label: "Launch plan" },
+            ],
+        },
+        {
+            id: "bots",
+            label: "Bots",
+            items: [
+                {
+                    id: "happy",
+                    imageUrl: mode === "dark" ? happyLogoWhiteUrl : happyMark,
+                    kind: "project",
+                    label: "Hermit",
+                },
+            ],
+        },
+        {
+            id: "tasks",
+            label: "Tasks",
+            items: [
+                { icon: "tasks", id: "launch", kind: "project", label: "Launch the desktop beta" },
+                { icon: "tasks", id: "release", kind: "project", label: "Release desktop" },
+            ],
+        },
+    ];
+}
 
 function noop() {}
 
-function PaletteFrame(props: { children: ReactNode; query: string }) {
+function PaletteFrame(props: { children: ReactNode; className?: string; query: string }) {
     return (
         <CommandPalette
             autoFocus={false}
+            className={props.className}
             onClose={noop}
             onQueryChange={noop}
             onSelectionCommit={noop}
@@ -375,15 +387,19 @@ function PaletteSpecimen(props: {
     children: ReactNode;
     detail: string;
     label: string;
+    mode?: "light" | "dark";
     number: string;
     query: string;
 }) {
     return (
         <Specimen detail={props.detail} label={props.label} number={props.number} stage="app">
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <DimensionRule label="640 wide · fits its rows up to 461 · 56px field · 40px rows · 36px key footer" />
-                <PaletteFrame query={props.query}>{props.children}</PaletteFrame>
-            </div>
+            {/* The command docs' Usage example: an inline Command with
+                "max-w-sm rounded-lg border", the stock CommandDialog's own width. */}
+            <ThemeScope mode={props.mode ?? "light"}>
+                <PaletteFrame className="max-w-sm rounded-lg border" query={props.query}>
+                    {props.children}
+                </PaletteFrame>
+            </ThemeScope>
         </Specimen>
     );
 }
@@ -391,36 +407,30 @@ function PaletteSpecimen(props: {
 /**
  * The window as the app draws it: integrated chrome whose band holds the
  * sidebar toggle and New task beside the traffic lights (or at the window's
- * edge without them), the sidebar headed by its Search row, and the palette
- * hung from the top gutter over a soft dim when it is open.
+ * edge without them), the sidebar headed by its Search row. The palette itself
+ * is the stock CommandDialog, which covers the whole browser window, so it is
+ * shown open only by the live specimens below.
  */
-function PaletteWindow(props: {
-    children?: ReactNode;
-    mode: "light" | "dark";
-    query?: string;
-    trafficLights?: boolean;
-}) {
+function PaletteWindow(props: { mode: "light" | "dark"; trafficLights?: boolean }) {
     return (
         <ThemeScope mode={props.mode}>
             <div style={{ display: "flex", height: "100%", position: "relative", width: "100%" }}>
-                <WindowBehind onSearchOpen={noop} trafficLights={props.trafficLights !== false} />
-                {props.children ? (
-                    <ModalOverlay
-                        backdrop="soft"
-                        onDismiss={noop}
-                        placement="top"
-                        style={{ position: "absolute" }}
-                    >
-                        <PaletteFrame query={props.query ?? ""}>{props.children}</PaletteFrame>
-                    </ModalOverlay>
-                ) : null}
+                <WindowBehind
+                    mode={props.mode}
+                    onSearchOpen={noop}
+                    trafficLights={props.trafficLights !== false}
+                />
             </div>
         </ThemeScope>
     );
 }
 
 /** The window behind the palette, its Search row opening it. */
-function WindowBehind(props: { onSearchOpen: () => void; trafficLights: boolean }) {
+function WindowBehind(props: {
+    mode: "light" | "dark";
+    onSearchOpen: () => void;
+    trafficLights: boolean;
+}) {
     return (
         <AppShell
             navigationChrome="integrated"
@@ -436,7 +446,7 @@ function WindowBehind(props: { onSearchOpen: () => void; trafficLights: boolean 
                         onOpen: props.onSearchOpen,
                         shortcut: commandShortcut("k"),
                     }}
-                    sections={WINDOW_SECTIONS}
+                    sections={windowSections(props.mode)}
                 />
             }
             sidebarCollapsed={false}
@@ -466,10 +476,16 @@ function WindowBehind(props: { onSearchOpen: () => void; trafficLights: boolean 
     );
 }
 
-/** The rows of `mixed` whose titles hold the query, under their own captions. */
-function mixedMatching(query: string): CommandPaletteResultsSection[] {
+/**
+ * The rows of `mixed` whose titles hold the query, under their own captions;
+ * with no query, the suggestions drawn for the scheme the dialog opens in.
+ */
+function mixedMatching(
+    query: string,
+    empty: CommandPaletteResultsSection[],
+): CommandPaletteResultsSection[] {
     const needle = query.trim().toLowerCase();
-    if (needle === "") return suggestions;
+    if (needle === "") return empty;
     return mixed
         .map((section) => ({
             ...section,
@@ -490,12 +506,17 @@ function LivePaletteWindow(props: { mode: "light" | "dark" }) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     const [active, setActive] = useState(0);
-    const sections = mixedMatching(query);
-    const count = sections.reduce((sum, section) => sum + section.rows.length, 0);
+    // The stock dialog portals into the document, so it is drawn in the
+    // document's scheme rather than this window's pinned one.
+    const documentDark = useTheme().resolvedMode === "dark";
+    const sections = mixedMatching(query, documentDark ? suggestionsDark : suggestions);
+    const rows = commandPaletteResultsRows(sections);
+    const count = rows.length;
     return (
         <ThemeScope mode={props.mode}>
             <div style={{ display: "flex", height: "100%", position: "relative", width: "100%" }}>
                 <WindowBehind
+                    mode={props.mode}
                     onSearchOpen={() => {
                         setQuery("");
                         setActive(0);
@@ -504,13 +525,9 @@ function LivePaletteWindow(props: { mode: "light" | "dark" }) {
                     trafficLights
                 />
                 <ModalOverlayPresence open={open}>
-                    <ModalOverlay
-                        backdrop="soft"
-                        onDismiss={() => setOpen(false)}
-                        placement="top"
-                        style={{ position: "absolute" }}
-                    >
+                    <ModalOverlay backdrop="soft" onDismiss={() => setOpen(false)} placement="top">
                         <CommandPalette
+                            activeId={rows[active]?.id}
                             onClose={() => setOpen(false)}
                             onQueryChange={(value) => {
                                 setQuery(value);
@@ -545,114 +562,98 @@ export function CommandPalettePage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="The ⌘K palette in Linear's and Slack's proportions — a 640px card on the 14px shell radius that fits its rows — its results scroll only past 365px, a 461px card, opaque, with a hairline edge and a soft dissolving shadow. A 56px borderless search field, a hairline, the scrolling results in compact 40px rows under sentence-case captions, a hairline, and a 36px footer naming the keys: ↑↓ navigate, ↵ open, ESC close. Closed by Escape, ⌘K again, or a press outside it; ⌘1…⌘9 open the numbered rows. Renders the card only; ModalOverlay hangs it from the top gutter over a soft dim."
+            summary="The ⌘K palette is the stock composition: CommandDialog > Command > CommandInput, the results in CommandList under CommandGroup captions parted by CommandSeparator, and a line of Kbd hints (↑↓ navigate, ↵ open, Esc close). It takes the stock dialog's own width. Escape, ⌘K again, or a press outside closes it; ⌘1…⌘9 open the numbered rows. Static specimens show it inline, as the docs' Usage example does; the live windows open the real dialog from Search."
             title="Command palette"
         >
-            <FullScreenSpecimen
-                detail="What ⌘K opens on: the waiting update, then the work the reader opened last. The card ends under its last row."
-                label="Window, empty query, light"
-                number="W-01"
-                screen="01-empty-light-1100x760"
-                window={{ width: 1100, height: 760 }}
-            >
-                <PaletteWindow mode="light" query="">
+            <div className="specimen-grid">
+                <PaletteSpecimen
+                    detail="what ⌘K opens on: the waiting update, then the work the reader opened last"
+                    label="Empty query, light"
+                    number="W-01"
+                    query=""
+                >
                     <CommandPaletteResults activeIndex={0} sections={suggestions} />
-                </PaletteWindow>
-            </FullScreenSpecimen>
+                </PaletteSpecimen>
+                <PaletteSpecimen
+                    detail="the same, dark"
+                    label="Empty query, dark"
+                    mode="dark"
+                    number="W-02"
+                    query=""
+                >
+                    <CommandPaletteResults activeIndex={0} sections={suggestionsDark} />
+                </PaletteSpecimen>
+            </div>
 
-            <FullScreenSpecimen
-                detail="The same, dark."
-                label="Window, empty query, dark"
-                number="W-02"
-                screen="02-empty-dark-1100x760"
-                window={{ width: 1100, height: 760 }}
-            >
-                <PaletteWindow mode="dark" query="">
-                    <CommandPaletteResults activeIndex={0} sections={suggestions} />
-                </PaletteWindow>
-            </FullScreenSpecimen>
-
-            <FullScreenSpecimen
-                detail="Three rows for “plan”: the card is only as tall as they are."
-                label="Window, few results, light"
-                number="W-03"
-                screen="03-few-light-1100x760"
-                window={{ width: 1100, height: 760 }}
-            >
-                <PaletteWindow mode="light" query="plan">
+            <div className="specimen-grid">
+                <PaletteSpecimen
+                    detail="three rows for “plan”: the card is only as tall as they are"
+                    label="Few results, light"
+                    number="W-03"
+                    query="plan"
+                >
                     <CommandPaletteResults activeIndex={0} sections={few} />
-                </PaletteWindow>
-            </FullScreenSpecimen>
-
-            <FullScreenSpecimen
-                detail="The same, dark."
-                label="Window, few results, dark"
-                number="W-04"
-                screen="04-few-dark-1100x760"
-                window={{ width: 1100, height: 760 }}
-            >
-                <PaletteWindow mode="dark" query="plan">
+                </PaletteSpecimen>
+                <PaletteSpecimen
+                    detail="the same, dark"
+                    label="Few results, dark"
+                    mode="dark"
+                    number="W-04"
+                    query="plan"
+                >
                     <CommandPaletteResults activeIndex={0} sections={few} />
-                </PaletteWindow>
-            </FullScreenSpecimen>
+                </PaletteSpecimen>
+            </div>
 
-            <FullScreenSpecimen
-                detail="“launch” across the machine: work, documents joined or not, a todo list and an open todo in another, artifacts, and a calendar. Past 365px of rows the list scrolls under a still card."
-                label="Window, many results, light"
-                number="W-05"
-                screen="05-many-light-1100x760"
-                window={{ width: 1100, height: 760 }}
-            >
-                <PaletteWindow mode="light" query="launch">
-                    <CommandPaletteResults activeIndex={1} sections={mixed} />
-                </PaletteWindow>
-            </FullScreenSpecimen>
+            <div className="specimen-grid">
+                <PaletteSpecimen
+                    detail="“launch” across the machine; past CommandList’s own height the list scrolls under a still card"
+                    label="Many results, light"
+                    number="W-05"
+                    query="launch"
+                >
+                    <CommandPaletteResults activeIndex={0} sections={mixed} />
+                </PaletteSpecimen>
+                <PaletteSpecimen
+                    detail="the same, dark"
+                    label="Many results, dark"
+                    mode="dark"
+                    number="W-06"
+                    query="launch"
+                >
+                    <CommandPaletteResults activeIndex={0} sections={mixed} />
+                </PaletteSpecimen>
+            </div>
 
-            <FullScreenSpecimen
-                detail="The same, dark."
-                label="Window, many results, dark"
-                number="W-06"
-                screen="06-many-dark-1100x760"
-                window={{ width: 1100, height: 760 }}
-            >
-                <PaletteWindow mode="dark" query="launch">
-                    <CommandPaletteResults activeIndex={1} sections={mixed} />
-                </PaletteWindow>
-            </FullScreenSpecimen>
-
-            <FullScreenSpecimen
-                detail="Nothing found is one row's height."
-                label="Window, no results, light"
-                number="W-07"
-                screen="07-no-results-light-1100x760"
-                window={{ width: 1100, height: 760 }}
-            >
-                <PaletteWindow mode="light" query="cobalt">
+            <div className="specimen-grid">
+                <PaletteSpecimen
+                    detail="nothing found is CommandEmpty"
+                    label="No results, light"
+                    number="W-07"
+                    query="cobalt"
+                >
                     <CommandPaletteResults
                         activeIndex={0}
                         emptyDescription="Try a different search."
                         emptyLabel="No results"
                         sections={[]}
                     />
-                </PaletteWindow>
-            </FullScreenSpecimen>
-
-            <FullScreenSpecimen
-                detail="The same, dark."
-                label="Window, no results, dark"
-                number="W-08"
-                screen="08-no-results-dark-1100x760"
-                window={{ width: 1100, height: 760 }}
-            >
-                <PaletteWindow mode="dark" query="cobalt">
+                </PaletteSpecimen>
+                <PaletteSpecimen
+                    detail="the same, dark"
+                    label="No results, dark"
+                    mode="dark"
+                    number="W-08"
+                    query="cobalt"
+                >
                     <CommandPaletteResults
                         activeIndex={0}
                         emptyDescription="Try a different search."
                         emptyLabel="No results"
                         sections={[]}
                     />
-                </PaletteWindow>
-            </FullScreenSpecimen>
+                </PaletteSpecimen>
+            </div>
 
             <FullScreenSpecimen
                 detail="The band beside the traffic lights holds the sidebar toggle and New task; Search is the sidebar's first row and nothing else."
@@ -714,18 +715,6 @@ export function CommandPalettePage() {
                 <LivePaletteWindow mode="dark" />
             </FullScreenSpecimen>
 
-            <FullScreenSpecimen
-                detail="At the window's 720 × 640 minimum the card keeps its width and its top gutter."
-                label="Window, many results, minimum"
-                number="W-13"
-                screen="05-many-light-720x640"
-                window={{ width: 720, height: 640 }}
-            >
-                <PaletteWindow mode="light" query="launch">
-                    <CommandPaletteResults activeIndex={1} sections={mixed} />
-                </PaletteWindow>
-            </FullScreenSpecimen>
-
             <div className="specimen-grid">
                 <PaletteSpecimen
                     detail="what ⌘K opens on: a waiting update, then the sidebar's tasks, bots, and projects, last opened first · ⌘1…⌘9 open the numbered rows"
@@ -744,7 +733,7 @@ export function CommandPalettePage() {
                     number="CP-09"
                     query="launch"
                 >
-                    <CommandPaletteResults activeIndex={1} sections={mixed} />
+                    <CommandPaletteResults activeIndex={0} sections={mixed} />
                 </PaletteSpecimen>
             </div>
 
@@ -772,12 +761,12 @@ export function CommandPalettePage() {
 
             <div className="specimen-grid">
                 <PaletteSpecimen
-                    detail="genuinely overflowing grouped results · the shared scrollbar over the body's inset · the footer stays put"
+                    detail="genuinely overflowing grouped results · CommandList scrolls · the footer stays put"
                     label="Overflowing results"
                     number="CP-01"
-                    query="calm"
+                    query="launch"
                 >
-                    <SearchResults groups={overflowGroups} query="calm" variant="flush" />
+                    <CommandPaletteResults activeIndex={0} sections={mixed} />
                 </PaletteSpecimen>
             </div>
 
@@ -812,7 +801,7 @@ export function CommandPalettePage() {
 
             <div className="specimen-grid">
                 <PaletteSpecimen
-                    detail="completed query without matches · one row’s height"
+                    detail="completed query without matches · CommandEmpty"
                     label="No results"
                     number="CP-04"
                     query="cobalt"

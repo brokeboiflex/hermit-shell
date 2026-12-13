@@ -82,14 +82,7 @@ function Pane(props: {
     withWorkControls?: boolean;
 }) {
     return (
-        <div
-            style={{
-                border: "1px solid var(--divider)",
-                display: "flex",
-                height: "260px",
-                width: "560px",
-            }}
-        >
+        <div className="flex h-65 w-140 border">
             <TabbedPane
                 actions={
                     props.withAction ? (

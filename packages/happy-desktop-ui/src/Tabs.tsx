@@ -9,15 +9,20 @@ import {
     type MouseEvent,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { CountBadge } from "./Badge";
+import { CircleQuestionMarkIcon, ClockIcon, MicIcon, XIcon } from "lucide-react";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Spinner } from "./components/ui/spinner";
+import { Tabs as TabsRoot, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { fixedBlockMeasure } from "./fixedBlock";
 import { haptic } from "./haptics";
 import { FileKindIcon } from "./FileKindIcon";
 import { Icon, type IconName } from "./Icon";
 import type { KeyboardShortcut } from "./keyboardShortcut";
-import { Menu, type MenuItem } from "./Menu";
+import { ContextMenu } from "./ContextMenu";
+import { cn } from "./lib/utils";
+import { type MenuItem } from "./Menu";
 import { ShimmerText } from "./ShimmerText";
-import { Spinner } from "./Spinner";
 import { type ImageMark } from "./imageMark";
 import {
     transferFocusClaim,
@@ -27,7 +32,6 @@ import {
     transferZonesDisarm,
     type TabTransferTarget,
 } from "./tabTransfer";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 export type TabsSize = "small" | "medium" | "large";
 export type TabItem = {
     id: string;
@@ -85,22 +89,19 @@ export type TabItem = {
 };
 
 /**
- * The tab's leading lane: what the tab *is*. An explicit icon outranks the
- * generated mark, and a tab with neither has no lane at all, so its title starts
- * at the tab's edge. Unread rides on top of whichever mark is there as a corner
- * dot; with no mark to ride, the dot sits in the tab's own leading padding, so
- * the news arriving never moves the label.
+ * The tab's leading mark: what the tab *is*. An explicit picture or face
+ * outranks a file kind, which outranks a glyph; a tab with none has no mark,
+ * so its title starts at the tab's edge. Unread rides on top of whichever mark
+ * is there as a corner dot, or stands before the title when there is none.
  *
- * What the tab is *doing* is reported at the trailing edge instead. The two are
- * different questions, and answering both in one lane meant a busy tab lost the
- * only thing distinguishing it from its neighbours at exactly the moment the
- * reader was most likely to be looking for it.
+ * What the tab is *doing* is reported at the trailing edge instead, so a busy
+ * tab keeps the mark the reader picks it out by.
  */
 function tabLeadingMark(tab: TabItem, iconSize: 14 | 16 | 18) {
     const mark = tab.imageMark ? (
         <img
             alt={tab.imageMark.alt ?? ""}
-            className="happy-tabs__image-mark"
+            className="size-4 object-contain"
             src={tab.imageMark.src}
             srcSet={tab.imageMark.srcSet}
         />
@@ -111,25 +112,34 @@ function tabLeadingMark(tab: TabItem, iconSize: 14 | 16 | 18) {
     ) : tab.icon ? (
         <Icon name={tab.icon} size={iconSize} />
     ) : null;
+    const unreadDot = (corner: boolean) => (
+        <span
+            aria-hidden={corner ? "true" : undefined}
+            className={cn(
+                "size-1.5 shrink-0 rounded-full bg-destructive",
+                corner && "absolute -top-0.5 -right-0.5 ring-[1.5px] ring-background",
+            )}
+        />
+    );
     if (mark === null)
         return tab.unread ? (
             <span
                 aria-label={`${tab.label} has unread activity`}
-                className="happy-tabs__tab-unread happy-tabs__tab-unread--edge"
+                className="flex"
                 data-happy-desktop-ui="tab-unread"
                 role="img"
-            />
+            >
+                {unreadDot(false)}
+            </span>
         ) : null;
     return (
         <span
             aria-label={tab.unread ? `${tab.label} has unread activity` : undefined}
-            className="happy-tabs__tab-icon"
+            className="relative flex shrink-0 items-center justify-center"
             data-happy-desktop-ui={tab.unread ? "tab-unread" : "tab-icon"}
         >
             {mark}
-            {tab.unread ? (
-                <span className="happy-tabs__tab-unread happy-tabs__tab-unread--corner" />
-            ) : null}
+            {tab.unread ? unreadDot(true) : null}
         </span>
     );
 }
@@ -144,30 +154,31 @@ function tabActivityMark(tab: TabItem) {
         return (
             <span
                 aria-label={`${tab.label} is waiting for your answer`}
-                className="happy-tabs__tab-question"
+                className="flex text-destructive"
                 data-happy-desktop-ui="tab-awaiting-input"
                 role="img"
             >
-                <Icon name="question" size={12} />
+                <CircleQuestionMarkIcon className="size-3" />
             </span>
         );
-    if (tab.busy) return <Spinner label={`${tab.label} is working`} size={12} tone="muted" />;
+    if (tab.busy)
+        return <Spinner aria-label={`${tab.label} is working`} data-happy-desktop-ui="tab-busy" />;
     if (tab.waiting)
         return (
             <span
                 aria-label={`${tab.label} is waiting`}
-                className="happy-tabs__tab-waiting"
+                className="flex text-muted-foreground"
                 data-happy-desktop-ui="tab-waiting"
                 role="img"
             >
-                <Icon name="clock" size={12} />
+                <ClockIcon className="size-3" />
             </span>
         );
     if (tab.dirty)
         return (
             <span
                 aria-label={`${tab.label} has unsaved changes`}
-                className="happy-tabs__tab-dirty"
+                className="size-2 rounded-full bg-foreground"
                 data-happy-desktop-ui="tab-dirty"
                 role="img"
             />
@@ -200,8 +211,14 @@ export type TabsProps = {
     closeLabel?: string;
     /** Non-visual shortcut announced on the active tab's close control. */
     closeShortcut?: KeyboardShortcut;
-    /** Reveal close over the title's trailing edge instead of reserving a lane. */
+    /** Accepted for existing hosts; the close control always sits over the trailing lane. */
     closePresentation?: "trailing" | "overlay";
+    /**
+     * `content` (default): each tab is as wide as its title. `equal`: every tab
+     * is one width (160px), and they give way together down to 88px before the
+     * strip around them has to scroll, the way a browser's tabs do.
+     */
+    tabSizing?: "equal" | "content";
     /** Controlled reveal for a tab whose close affordance should stay discoverable. */
     closeRevealedId?: string;
     /**
@@ -321,42 +338,31 @@ function tabShift(drag: TabDrag, index: number): number {
     return 0;
 }
 /**
- * C-025 Tabs — horizontal tab bar on a bottom hairline. Each tab is a `role=tab`
- * button that optionally carries a leading Icon and a trailing CountBadge; the
- * active tab paints a 2px accent underline that overlaps the container hairline
- * and switches its label/icon to the primary text color. Sizes 32/40/48 high.
- * With `onClose` each tab also carries a close control that reveals on hover,
- * and with `onReorder` the tabs can be dragged into a different order: the
- * dragged tab follows the pointer while its neighbours slide aside, and the new
- * order is reported once on release. Dragging a tab never selects it — a drag
- * rearranges the bar, and only a press that stays put chooses a tab. With
- * `tabMenuItems` a right click on a tab opens a context menu of the actions the
- * owner returns for it — archive this one, the ones beside it, all of them —
- * clamped to the viewport and dismissed by a click elsewhere or Escape.
+ * C-025 Tabs — the workspace tab strip, on shadcn's Tabs: a TabsList in its
+ * `line` variant with one TabsTrigger per tab (its mark, its title, a count
+ * Badge, and a trailing lane reporting what the tab is doing). The owner keeps
+ * the selection: a press on a tab reports it through `onSelect`.
+ *
+ * With `onClose` each tab also carries a stock ghost icon Button that closes
+ * it, revealed while the pointer is over the tab or the button has focus. With
+ * `onReorder` the tabs can be dragged into a different order: the dragged tab
+ * follows the pointer while its neighbours slide aside, and the new order is
+ * reported once on release. Dragging a tab never selects it. With
+ * `tabMenuItems` a right click opens the stock context menu of the actions the
+ * owner returns for it, and with `transferTargets` a tab can be dragged, sent
+ * with Alt and an arrow, or moved from that menu to another strip.
  */
-export function Tabs(props: TabsProps) {
-    const [local, rest] = partitionComponentProps(props, [
-        "className",
-        "closeLabel",
-        "closeShortcut",
-        "closePresentation",
-        "closeRevealedId",
-        "style",
-        "activeId",
-        "onClose",
-        "onDoubleClick",
-        "onIntent",
-        "onReorder",
-        "onSelect",
-        "onTabMenuSelect",
-        "onTransfer",
-        "tabMenuItems",
-        "tabs",
-        "size",
-        "transferTargets",
-        "transferable",
-    ]);
+export type TabsStripProps = Omit<TabsProps, "className" | "data-testid" | "style">;
+
+/**
+ * The tab strip inside a stock Tabs root: a `line` TabsList with drag, close,
+ * context menu, and cross-pane transfer. Used by `Tabs` (standalone) and
+ * `TabbedPane` (paired with a stock `TabsContent` under one `Tabs` root).
+ */
+export function TabsStrip(props: TabsStripProps) {
+    const local = props;
     const size = () => local.size ?? "medium";
+    const equal = local.tabSizing === "equal";
     // A pointer that rests on a tab, or presses it, reports the intent; one only passing over
     // reports nothing, and neither does a tab taken off the screen while the pointer rested.
     const intentTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -373,56 +379,12 @@ export function Tabs(props: TabsProps) {
     // The context menu is local UI state: it exists between the right click
     // that opened it and the dismissal or selection that closes it, and never
     // becomes product state.
-    const menuRoot = useRef<HTMLDivElement>(null);
     const [tabMenu, setTabMenu] = useState<{
         tab: TabItem;
         items: MenuItem[];
         x: number;
         y: number;
-        /**
-         * The fixed offsets that put the menu at `x`, `y` in the window, once
-         * measured: inside a connection the menu is laid out against the
-         * connection's surface, not the window the pointer was reported in.
-         */
-        left?: number;
-        top?: number;
     }>();
-    // eslint-disable-next-line happy-react/no-layout-effect -- the context menu must measure its rendered height before clamping the fixed popover to the viewport, and global dismissal listeners require imperative cleanup
-    useLayoutEffect(() => {
-        if (!tabMenu) return;
-        const bounds = menuRoot.current?.getBoundingClientRect();
-        if (bounds) {
-            const x = Math.max(8, Math.min(tabMenu.x, window.innerWidth - bounds.width - 8));
-            const y = Math.max(8, Math.min(tabMenu.y, window.innerHeight - bounds.height - 8));
-            const block = fixedBlockMeasure(menuRoot.current?.parentElement ?? document.body);
-            const left = x - block.left;
-            const top = y - block.top;
-            if (
-                x !== tabMenu.x ||
-                y !== tabMenu.y ||
-                left !== tabMenu.left ||
-                top !== tabMenu.top
-            ) {
-                setTabMenu({ ...tabMenu, x, y, left, top });
-                return;
-            }
-        }
-        const close = (event: Event) => {
-            if (!menuRoot.current?.contains(event.target as Node)) setTabMenu(undefined);
-        };
-        const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key === "Escape") setTabMenu(undefined);
-        };
-        const dismiss = () => setTabMenu(undefined);
-        document.addEventListener("pointerdown", close);
-        document.addEventListener("keydown", closeOnEscape);
-        window.addEventListener("resize", dismiss);
-        return () => {
-            document.removeEventListener("pointerdown", close);
-            document.removeEventListener("keydown", closeOnEscape);
-            window.removeEventListener("resize", dismiss);
-        };
-    }, [tabMenu]);
     const openTabMenu = (tab: TabItem, event: MouseEvent<HTMLButtonElement>) => {
         const owned = local.tabMenuItems?.(tab) ?? [];
         // Moving the tab is this component's own act, so it offers it itself
@@ -691,170 +653,171 @@ export function Tabs(props: TabsProps) {
     };
 
     return (
-        <div
-            {...rest}
-            className={["happy-tabs", local.className].filter(Boolean).join(" ")}
-            data-dragging={drag?.moved ? "" : undefined}
-            data-happy-desktop-ui="tabs"
-            data-close-presentation={local.closePresentation}
-            data-size={size()}
-            ref={list}
-            role="tablist"
-            style={local.style}
-        >
-            {local.tabs.map((tab, index) => {
-                const active = () => tab.id === local.activeId;
-                const dragged = () => drag?.moved === true && drag.from === index;
-                const shift = () => (drag?.moved ? tabShift(drag, index) : 0);
-                return (
-                    <button
-                        aria-selected={active() ? "true" : "false"}
-                        key={tab.id}
-                        className="happy-tabs__tab"
-                        data-active={active() ? "" : undefined}
-                        data-close-revealed={tab.id === local.closeRevealedId ? "" : undefined}
-                        data-carried={dragged() && drag?.carried ? "" : undefined}
-                        data-dragged={dragged() ? "" : undefined}
-                        data-voice-focus={tab.voiceFocus ? "" : undefined}
-                        data-happy-desktop-ui="tab"
-                        data-preview={tab.preview ? "" : undefined}
-                        data-reorderable={local.onReorder || movable(tab) ? "" : undefined}
-                        data-tab-id={tab.id}
-                        onClick={() => {
-                            if (dragClick.current) {
-                                dragClick.current = false;
-                                return;
-                            }
-                            local.onSelect(tab.id);
-                        }}
-                        onContextMenu={(event) => openTabMenu(tab, event)}
-                        onDoubleClick={() => local.onDoubleClick?.(tab.id)}
-                        onKeyDown={(event) => moveByKey(event, tab)}
-                        onPointerCancel={dragEnd}
-                        onPointerDown={(event) => {
-                            if (event.button === 0) intent(event.currentTarget, tab.id, true);
-                            dragStart(event, index);
-                        }}
-                        onPointerEnter={(event) => intent(event.currentTarget, tab.id, false)}
-                        onPointerLeave={() => clearTimeout(intentTimer.current)}
-                        onPointerMove={dragMove}
-                        onPointerUp={dragEnd}
-                        role="tab"
-                        style={
-                            dragged()
-                                ? { transform: `translateX(${drag!.deltaX}px)` }
-                                : shift() !== 0
-                                  ? { transform: `translateX(${shift()}px)` }
-                                  : undefined
-                        }
-                        type="button"
-                    >
-                        {tabLeadingMark(tab, iconSizes[size()])}
-                        <span className="happy-tabs__tab-label" data-happy-desktop-ui="tab-label">
-                            {/* The tab's own colour, with a pale band wiping
-                                through it. Busy is a passing state, so it may
-                                not restyle the title: the active tab is already
-                                the darkest one in the strip, and painting its
-                                title again here would stack a second emphasis
-                                on top of one the tab had already earned. Only
-                                the travelling band is new. */}
-                            {tab.busy && !tab.awaitingInput && tab.labelShimmer !== false ? (
-                                <ShimmerText sweep="sheen" tone="inherit">
-                                    {tab.label}
-                                </ShimmerText>
-                            ) : (
-                                tab.label
+        <>
+            <TabsList
+                className={equal ? "max-w-full min-w-0" : undefined}
+                data-close-presentation={local.closePresentation}
+                data-dragging={drag?.moved ? "" : undefined}
+                data-happy-desktop-ui="tabs"
+                data-size={size()}
+                ref={list}
+                variant="line"
+            >
+                {local.tabs.map((tab, index) => {
+                    const active = tab.id === local.activeId;
+                    const dragged = drag?.moved === true && drag.from === index;
+                    const carried = dragged && drag?.carried === true;
+                    const shift = drag?.moved ? tabShift(drag, index) : 0;
+                    const closable = local.onClose !== undefined && tab.closable !== false;
+                    const activity = tabActivityMark(tab);
+                    const revealed = tab.id === local.closeRevealedId;
+                    return (
+                        /* One cell per tab: it carries the drag's travel and
+                           holds the close control beside the trigger, since a
+                           button may not sit inside the trigger's button. */
+                        <div
+                            className={cn(
+                                "group/tab relative flex h-full min-w-0 items-start transition-transform data-[dragged]:z-10 data-[dragged]:cursor-grabbing data-[dragged]:transition-none data-[reorderable]:touch-none",
+                                equal ? "w-40 min-w-22 shrink" : "shrink-0",
+                                carried && "opacity-30",
+                                !drag?.moved && "transition-none",
+                                tab.voiceFocus && "rounded-md ring-2 ring-(--success) ring-inset",
                             )}
-                        </span>
-                        {tab.voiceFocus ? (
-                            <span
-                                aria-label="Voice focus"
-                                className="happy-tabs__tab-voice"
-                                data-happy-desktop-ui="tab-voice"
-                                role="img"
+                            data-carried={carried ? "" : undefined}
+                            data-close-revealed={revealed ? "" : undefined}
+                            data-dragged={dragged ? "" : undefined}
+                            data-happy-desktop-ui="tab-cell"
+                            data-reorderable={local.onReorder || movable(tab) ? "" : undefined}
+                            key={tab.id}
+                            style={
+                                dragged && !carried
+                                    ? { transform: `translateX(${drag!.deltaX}px)` }
+                                    : shift !== 0
+                                      ? { transform: `translateX(${shift}px)` }
+                                      : undefined
+                            }
+                        >
+                            <TabsTrigger
+                                className={equal ? "w-full min-w-0" : undefined}
+                                data-happy-desktop-ui="tab"
+                                data-preview={tab.preview ? "" : undefined}
+                                data-tab-id={tab.id}
+                                data-voice-focus={tab.voiceFocus ? "" : undefined}
+                                onClick={() => {
+                                    if (dragClick.current) {
+                                        dragClick.current = false;
+                                        return;
+                                    }
+                                    local.onSelect(tab.id);
+                                }}
+                                onContextMenu={(event) => openTabMenu(tab, event)}
+                                onDoubleClick={() => local.onDoubleClick?.(tab.id)}
+                                onKeyDown={(event) => moveByKey(event, tab)}
+                                onPointerCancel={dragEnd}
+                                onPointerDown={(event) => {
+                                    if (event.button === 0)
+                                        intent(event.currentTarget, tab.id, true);
+                                    dragStart(event, index);
+                                }}
+                                onPointerEnter={(event) =>
+                                    intent(event.currentTarget, tab.id, false)
+                                }
+                                onPointerLeave={() => clearTimeout(intentTimer.current)}
+                                onPointerMove={dragMove}
+                                onPointerUp={dragEnd}
+                                value={tab.id}
                             >
-                                <Icon name="mic" size={12} />
-                            </span>
-                        ) : null}
-                        {tab.badge !== undefined ? (
-                            <CountBadge
-                                className="happy-tabs__tab-badge"
-                                count={tab.badge!}
-                                tone={active() ? "accent" : "neutral"}
-                            />
-                        ) : null}
-                        {((closable, activity) =>
-                            /* One lane at the trailing edge, holding what the
-                               tab is doing and the control that closes it. They
-                               share it rather than sitting side by side: both
-                               answer "this tab, right now", the reader only ever
-                               wants one of them, and a second box would leave a
-                               permanent gap on every tab that is merely
-                               closable. The close control wins whenever it is
-                               revealed, so reaching for it is never a race
-                               against a spinner appearing under the pointer. */
-                            local.onClose !== undefined || tab.busy !== undefined || activity ? (
+                                {tabLeadingMark(tab, iconSizes[size()])}
                                 <span
-                                    className="happy-tabs__tab-trailing"
-                                    data-happy-desktop-ui="tab-trailing"
+                                    className={cn(
+                                        // A busy title is ShimmerText, an atomic box of its
+                                        // own; laid out as a truncating block it ends in the
+                                        // same ellipsis a resting title does.
+                                        "min-w-0 truncate *:block *:truncate",
+                                        equal && "flex-1 text-left",
+                                        tab.preview && "italic",
+                                    )}
+                                    data-happy-desktop-ui="tab-label"
                                 >
-                                    {activity ? (
-                                        <span
-                                            className="happy-tabs__tab-activity"
-                                            data-happy-desktop-ui="tab-activity"
-                                        >
-                                            {activity}
-                                        </span>
-                                    ) : null}
-                                    {closable ? (
-                                        /* A `span` because the tab itself is the
-                                           button: nesting one button inside
-                                           another is invalid, and this control
-                                           must sit inside the tab box so it
-                                           tracks its hover. */
-                                        <span
-                                            aria-keyshortcuts={
-                                                active() ? local.closeShortcut?.aria : undefined
-                                            }
-                                            aria-label={local.closeLabel ?? "Close tab"}
-                                            className="happy-tabs__tab-close"
-                                            data-happy-desktop-ui="tab-close"
-                                            onClick={(event) => {
-                                                event.stopPropagation();
-                                                local.onClose!(tab.id);
-                                            }}
-                                            onKeyDown={(event) => {
-                                                if (event.key !== "Enter" && event.key !== " ")
-                                                    return;
-                                                event.preventDefault();
-                                                event.stopPropagation();
-                                                local.onClose!(tab.id);
-                                            }}
-                                            role="button"
-                                            tabIndex={0}
-                                        >
-                                            {local.closePresentation === "overlay" ? (
-                                                <Ionicon name="close-outline" size={14} />
-                                            ) : (
-                                                <Icon name="close" size={12} />
-                                            )}
-                                        </span>
-                                    ) : null}
+                                    {/* A band of light wipes through a busy
+                                        tab's own title; it never restyles it. */}
+                                    {tab.busy &&
+                                    !tab.awaitingInput &&
+                                    tab.labelShimmer !== false ? (
+                                        <ShimmerText sweep="sheen" tone="inherit">
+                                            {tab.label}
+                                        </ShimmerText>
+                                    ) : (
+                                        tab.label
+                                    )}
                                 </span>
-                            ) : null)(
-                            local.onClose !== undefined && tab.closable !== false,
-                            tabActivityMark(tab),
-                        )}
-                        {active() ? (
-                            <span
-                                aria-hidden="true"
-                                className="happy-tabs__tab-underline"
-                                data-happy-desktop-ui="tab-underline"
-                            />
-                        ) : null}
-                    </button>
-                );
-            })}
+                                {tab.voiceFocus ? (
+                                    <span
+                                        aria-label="Voice focus"
+                                        className="flex text-(--success)"
+                                        data-happy-desktop-ui="tab-voice"
+                                        role="img"
+                                    >
+                                        <MicIcon className="size-3" />
+                                    </span>
+                                ) : null}
+                                {tab.badge !== undefined ? (
+                                    <Badge
+                                        data-happy-desktop-ui="count-badge"
+                                        variant={active ? "default" : "secondary"}
+                                    >
+                                        {tab.badge}
+                                    </Badge>
+                                ) : null}
+                                {local.onClose !== undefined ||
+                                tab.busy !== undefined ||
+                                activity ? (
+                                    /* One lane at the trailing edge, for what
+                                       the tab is doing; the close control is
+                                       laid over it, so a tab that is merely
+                                       closable keeps one lane, not two. The
+                                       lane stays whenever the strip closes tabs
+                                       or the tab reports work, so starting or
+                                       finishing work, or losing its close,
+                                       never moves the title. */
+                                    <span
+                                        className={cn(
+                                            "flex size-4 shrink-0 items-center justify-center",
+                                            closable &&
+                                                "group-hover/tab:opacity-0 group-data-[close-revealed]/tab:opacity-0",
+                                        )}
+                                        data-happy-desktop-ui="tab-trailing"
+                                    >
+                                        {activity}
+                                    </span>
+                                ) : null}
+                            </TabsTrigger>
+                            {closable ? (
+                                <span
+                                    className="absolute top-1/2 right-0.5 flex -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 group-data-[close-revealed]/tab:opacity-100 group-data-[dragged]/tab:opacity-0 focus-within:opacity-100"
+                                    data-happy-desktop-ui="tab-close-lane"
+                                >
+                                    <Button
+                                        aria-keyshortcuts={
+                                            active ? local.closeShortcut?.aria : undefined
+                                        }
+                                        aria-label={local.closeLabel ?? "Close tab"}
+                                        data-happy-desktop-ui="tab-close"
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            local.onClose!(tab.id);
+                                        }}
+                                        size="icon-xs"
+                                        variant="ghost"
+                                    >
+                                        <XIcon />
+                                    </Button>
+                                </span>
+                            ) : null}
+                        </div>
+                    );
+                })}
+            </TabsList>
             {drag?.carried && local.tabs[drag.from] ? (
                 /* The tab under the pointer once it has left the strip. It is
                    drawn at the pointer rather than in the bar because that is
@@ -862,7 +825,7 @@ export function Tabs(props: TabsProps) {
                    drop zone is found by hit-testing what is underneath. */
                 <span
                     aria-hidden="true"
-                    className="happy-tabs__carried"
+                    className="pointer-events-none fixed z-60 flex -translate-x-1/2 -translate-y-1/2"
                     data-happy-desktop-ui="tab-carried"
                     data-over={drag.zone === undefined ? undefined : ""}
                     style={{
@@ -870,8 +833,9 @@ export function Tabs(props: TabsProps) {
                         top: drag.pointerY - (drag.carriedOriginY ?? 0),
                     }}
                 >
-                    {tabLeadingMark(local.tabs[drag.from]!, iconSizes[size()])}
-                    <span className="happy-tabs__tab-label">{local.tabs[drag.from]!.label}</span>
+                    <Badge variant={drag.zone === undefined ? "secondary" : "default"}>
+                        {local.tabs[drag.from]!.label}
+                    </Badge>
                 </span>
             ) : null}
             {/* Said out loud, never drawn. Both regions stay mounted, because a
@@ -880,7 +844,7 @@ export function Tabs(props: TabsProps) {
             {announcements.map((text, slot) => (
                 <span
                     aria-live="polite"
-                    className="happy-tabs__announcement"
+                    className="sr-only"
                     data-happy-desktop-ui="tabs-announcement"
                     key={slot === 0 ? "first" : "second"}
                     role="status"
@@ -889,31 +853,85 @@ export function Tabs(props: TabsProps) {
                 </span>
             ))}
             {tabMenu ? (
-                <div
-                    className="happy-tabs__menu"
-                    data-happy-desktop-ui="tabs-menu"
-                    ref={menuRoot}
-                    style={{ left: tabMenu.left ?? tabMenu.x, top: tabMenu.top ?? tabMenu.y }}
-                >
-                    <Menu
-                        items={tabMenu.items}
-                        onSelect={(actionId) => {
-                            const tab = tabMenu.tab;
-                            setTabMenu(undefined);
-                            if (actionId.startsWith(TRANSFER_MENU_PREFIX)) {
-                                const zone = actionId.slice(TRANSFER_MENU_PREFIX.length);
-                                const target = targets().find(
-                                    (candidate) => candidate.zone === zone,
-                                );
-                                if (target) transferRun(tab, target, true);
-                                return;
-                            }
-                            local.onTabMenuSelect?.(tab, actionId);
-                        }}
-                        width={216}
-                    />
-                </div>
+                <ContextMenu
+                    items={tabMenu.items}
+                    onClose={() => setTabMenu(undefined)}
+                    onSelect={(actionId) => {
+                        const tab = tabMenu.tab;
+                        setTabMenu(undefined);
+                        if (actionId.startsWith(TRANSFER_MENU_PREFIX)) {
+                            const zone = actionId.slice(TRANSFER_MENU_PREFIX.length);
+                            const target = targets().find((candidate) => candidate.zone === zone);
+                            if (target) transferRun(tab, target, true);
+                            return;
+                        }
+                        local.onTabMenuSelect?.(tab, actionId);
+                    }}
+                    width={216}
+                    x={tabMenu.x}
+                    y={tabMenu.y}
+                />
             ) : null}
-        </div>
+        </>
+    );
+}
+
+export function Tabs(props: TabsProps) {
+    const [local, rest] = partitionComponentProps(props, [
+        "className",
+        "closeLabel",
+        "closeShortcut",
+        "closePresentation",
+        "closeRevealedId",
+        "style",
+        "activeId",
+        "onClose",
+        "onDoubleClick",
+        "onIntent",
+        "onReorder",
+        "onSelect",
+        "onTabMenuSelect",
+        "onTransfer",
+        "tabMenuItems",
+        "tabs",
+        "tabSizing",
+        "size",
+        "transferTargets",
+        "transferable",
+    ]);
+    return (
+        <TabsRoot
+            {...rest}
+            className={cn("w-full", local.className)}
+            data-happy-desktop-ui="tabs-root"
+            style={local.style}
+            // The owner keeps the selection; a press reports it through
+            // `onSelect` (the trigger's own click), so the stock root is only
+            // told which tab is active.
+            value={local.activeId}
+        >
+            <div className="flex w-full items-center border-b border-border">
+                <TabsStrip
+                    activeId={local.activeId}
+                    closeLabel={local.closeLabel}
+                    closePresentation={local.closePresentation}
+                    closeRevealedId={local.closeRevealedId}
+                    closeShortcut={local.closeShortcut}
+                    onClose={local.onClose}
+                    onDoubleClick={local.onDoubleClick}
+                    onIntent={local.onIntent}
+                    onReorder={local.onReorder}
+                    onSelect={local.onSelect}
+                    onTabMenuSelect={local.onTabMenuSelect}
+                    onTransfer={local.onTransfer}
+                    size={local.size}
+                    tabMenuItems={local.tabMenuItems}
+                    tabSizing={local.tabSizing}
+                    tabs={local.tabs}
+                    transferTargets={local.transferTargets}
+                    transferable={local.transferable}
+                />
+            </div>
+        </TabsRoot>
     );
 }

@@ -1,10 +1,24 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import { Avatar, type ToneName } from "./Avatar";
+import { ChevronDownIcon, CircleCheckIcon, CircleIcon, GitBranchIcon } from "lucide-react";
+import { type ToneName } from "./Avatar";
 import { Badge, type BadgeVariant } from "./Badge";
 import { Button, type ButtonVariant } from "./Button";
+import { Button as StockButton } from "./components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+} from "./components/ui/card";
+import { Progress } from "./components/ui/progress";
+import { Spinner } from "./components/ui/spinner";
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "./components/ui/trace";
 import { compactCount, changeCountLabel } from "./countText";
-import { Icon } from "./Icon";
+import { cn } from "./lib/utils";
 export type AgentRunStatus = "queued" | "working" | "review" | "complete";
 export type AgentRunStep = {
     label: string;
@@ -13,6 +27,7 @@ export type AgentRunStep = {
 export type AgentRun = {
     agent: string;
     branch?: string;
+    /** @deprecated The card names its agent in words; kept so callers compile. */
     initials: string;
     /** 0..100, drives the working progress bar. */
     progress?: number;
@@ -26,6 +41,7 @@ export type AgentRun = {
     status: AgentRunStatus;
     steps: AgentRunStep[];
     title: string;
+    /** @deprecated Ignored, as above. */
     tone?: ToneName;
 };
 export type AgentRunAction = {
@@ -50,15 +66,21 @@ const statusBadges: Record<
         variant: BadgeVariant;
     }
 > = {
-    complete: { label: "COMPLETED", variant: "success" },
-    queued: { label: "QUEUED", variant: "neutral" },
-    review: { label: "NEEDS REVIEW", variant: "success" },
-    working: { label: "RUNNING", variant: "warning" },
+    complete: { label: "Completed", variant: "neutral" },
+    queued: { label: "Queued", variant: "outline" },
+    review: { label: "Needs review", variant: "accent" },
+    working: { label: "Running", variant: "neutral" },
 };
 function clampProgress(progress: number | undefined) {
     return Math.min(100, Math.max(0, progress ?? 0));
 }
-/** The hero card of the product: an agent run with status, diffstat, and steps. */
+/**
+ * The hero card of the product: an agent run, as a stock Card. The header
+ * names the run and its agent, with the status Badge and the ghost toggle that
+ * opens the steps as its action; a working run shows a stock Progress; the
+ * content states the diff and the branch; opened, a stock Trace lists the
+ * steps and the diff slot follows; the footer holds the run's Buttons.
+ */
 export function AgentRunCard(props: AgentRunCardProps) {
     const [local, rest] = partitionComponentProps(props, [
         "actions",
@@ -70,216 +92,167 @@ export function AgentRunCard(props: AgentRunCardProps) {
         "run",
         "style",
     ]);
-    const badge = () => statusBadges[local.run.status];
-    const detail = () => {
-        const stats = local.run.stats;
-        if (!stats) return "";
-        return [
-            stats.files === undefined ? undefined : `${String(stats.files)} files`,
-            stats.steps === undefined ? undefined : `${String(stats.steps)} steps`,
-            stats.note,
-        ]
-            .filter(Boolean)
-            .join(" · ");
-    };
+    const badge = statusBadges[local.run.status];
+    const stats = local.run.stats;
+    const detail = stats
+        ? [
+              stats.files === undefined ? undefined : `${String(stats.files)} files`,
+              stats.steps === undefined ? undefined : `${String(stats.steps)} steps`,
+              stats.note,
+          ]
+              .filter(Boolean)
+              .join(" · ")
+        : "";
+    const hasFacts = Boolean(stats || local.run.branch);
     return (
-        <article
+        <Card
             {...rest}
-            className={["happy-agent-run-card", local.className].filter(Boolean).join(" ")}
+            className={cn("w-full max-w-[680px]", local.className)}
             data-expanded={local.expanded ? "" : undefined}
             data-happy-desktop-ui="agent-run-card"
             data-status={local.run.status}
             style={local.style}
         >
-            {local.run.status === "working" ? (
-                <div
-                    aria-valuemax={100}
-                    aria-valuemin={0}
-                    aria-valuenow={clampProgress(local.run.progress)}
-                    className="happy-agent-run-card__progress"
-                    data-happy-desktop-ui="agent-run-card-progress"
-                    role="progressbar"
-                >
-                    <div
-                        className="happy-agent-run-card__progress-fill"
-                        data-happy-desktop-ui="agent-run-card-progress-fill"
-                        style={{ width: `${clampProgress(local.run.progress)}%` }}
-                    />
-                </div>
-            ) : null}
-            <header
-                className="happy-agent-run-card__header"
-                data-happy-desktop-ui="agent-run-card-header"
-            >
-                <Avatar
-                    initials={local.run.initials}
-                    size="sm"
-                    tone={local.run.tone}
-                    type="agent"
-                />
-                <span
-                    className="happy-agent-run-card__name"
-                    data-happy-desktop-ui="agent-run-card-name"
-                >
-                    <span
-                        className="happy-agent-run-card__agent"
-                        data-happy-desktop-ui="agent-run-card-agent"
-                    >
-                        {local.run.agent}
-                    </span>
-                    <span
-                        className="happy-agent-run-card__kind"
-                        data-happy-desktop-ui="agent-run-card-kind"
-                    >
-                        · run
-                    </span>
-                </span>
-                {local.run.status === "complete" ? (
-                    <span
-                        aria-hidden="true"
-                        className="happy-agent-run-card__check"
-                        data-happy-desktop-ui="agent-run-card-check"
-                    >
-                        <Icon name="check-circle" size={16} />
-                    </span>
-                ) : null}
-                <Badge label={badge().label} variant={badge().variant} />
-                <button
-                    aria-expanded={local.expanded ? "true" : "false"}
-                    aria-label={local.expanded ? "Collapse run details" : "Expand run details"}
-                    className="happy-agent-run-card__toggle"
-                    data-happy-desktop-ui="agent-run-card-toggle"
-                    onClick={() => local.onExpandedChange(!local.expanded)}
-                    type="button"
-                >
-                    <span
-                        className="happy-agent-run-card__toggle-icon"
-                        data-happy-desktop-ui="agent-run-card-toggle-icon"
-                    >
-                        <Icon name="chevron-down" size={16} />
-                    </span>
-                </button>
-            </header>
-            <h3
-                className="happy-agent-run-card__title"
-                data-happy-desktop-ui="agent-run-card-title"
-            >
-                {local.run.title}
-            </h3>
-            {local.run.stats
-                ? ((stats) => (
-                      <div
-                          className="happy-agent-run-card__meta"
-                          data-happy-desktop-ui="agent-run-card-meta"
-                      >
-                          {/* A side that changed nothing is not news; "+0" is
-                              a number the reader has to read before learning
-                              there was nothing to learn. */}
-                          {stats.added ? (
-                              <span
-                                  aria-hidden="true"
-                                  className="happy-agent-run-card__added"
-                                  data-happy-desktop-ui="agent-run-card-added"
-                              >
-                                  +{compactCount(stats.added)}
-                              </span>
-                          ) : null}
-                          {stats.removed ? (
-                              <span
-                                  aria-hidden="true"
-                                  className="happy-agent-run-card__removed"
-                                  data-happy-desktop-ui="agent-run-card-removed"
-                              >
-                                  &minus;{compactCount(stats.removed)}
-                              </span>
-                          ) : null}
-                          {stats.added || stats.removed ? (
-                              <span className="happy-visually-hidden">
-                                  {changeCountLabel(stats.added ?? 0, stats.removed ?? 0)}
-                              </span>
-                          ) : null}
-                          {detail() ? (
-                              <span
-                                  className="happy-agent-run-card__detail"
-                                  data-happy-desktop-ui="agent-run-card-detail"
-                              >
-                                  {detail()}
-                              </span>
-                          ) : null}
-                      </div>
-                  ))(local.run.stats)
-                : null}
-            {local.run.branch
-                ? ((branch) => (
-                      <div
-                          className="happy-agent-run-card__branch"
-                          data-happy-desktop-ui="agent-run-card-branch"
-                      >
-                          <span
-                              aria-hidden="true"
-                              className="happy-agent-run-card__branch-icon"
-                              data-happy-desktop-ui="agent-run-card-branch-icon"
-                          >
-                              <Icon name="branch" size={14} />
-                          </span>
-                          <span
-                              className="happy-agent-run-card__branch-name"
-                              data-happy-desktop-ui="agent-run-card-branch-name"
-                          >
-                              {branch}
-                          </span>
-                      </div>
-                  ))(local.run.branch)
-                : null}
-            {local.expanded && local.run.steps.length > 0 ? (
-                <ul
-                    className="happy-agent-run-card__steps"
-                    data-happy-desktop-ui="agent-run-card-steps"
-                >
-                    {local.run.steps.map((step, index) => (
-                        <li
-                            className="happy-agent-run-card__step"
-                            key={`${step.label}-${index}`}
-                            data-happy-desktop-ui="agent-run-card-step"
-                            data-status={step.status}
+            <CardHeader data-happy-desktop-ui="agent-run-card-header">
+                <CardTitle data-happy-desktop-ui="agent-run-card-title">
+                    {local.run.title}
+                </CardTitle>
+                <CardDescription data-happy-desktop-ui="agent-run-card-name">
+                    {local.run.agent} · run
+                </CardDescription>
+                <CardAction>
+                    <div className="flex items-center gap-1">
+                        <Badge label={badge.label} variant={badge.variant} />
+                        <StockButton
+                            aria-expanded={local.expanded}
+                            aria-label={
+                                local.expanded ? "Collapse run details" : "Expand run details"
+                            }
+                            data-happy-desktop-ui="agent-run-card-toggle"
+                            onClick={() => local.onExpandedChange(!local.expanded)}
+                            size="icon-xs"
+                            variant="ghost"
                         >
-                            <span
-                                aria-hidden="true"
-                                className="happy-agent-run-card__step-glyph"
-                                data-happy-desktop-ui="agent-run-card-step-glyph"
-                            >
-                                {step.status === "done" ? (
-                                    <Icon name="check-circle" size={16} />
-                                ) : (
-                                    <span
-                                        className="happy-agent-run-card__step-dot"
-                                        data-happy-desktop-ui="agent-run-card-step-dot"
-                                    />
+                            <ChevronDownIcon
+                                className={cn(
+                                    "transition-transform",
+                                    local.expanded ? "rotate-180" : undefined,
                                 )}
-                            </span>
-                            <span
-                                className="happy-agent-run-card__step-label"
-                                data-happy-desktop-ui="agent-run-card-step-label"
+                            />
+                        </StockButton>
+                    </div>
+                </CardAction>
+            </CardHeader>
+            {local.run.status === "working" ? (
+                <CardContent>
+                    <Progress
+                        aria-label="Run progress"
+                        data-happy-desktop-ui="agent-run-card-progress"
+                        value={clampProgress(local.run.progress)}
+                    />
+                </CardContent>
+            ) : null}
+            {hasFacts ? (
+                <CardContent>
+                    <div className="flex flex-col gap-1.5 font-mono text-xs text-muted-foreground">
+                        {stats ? (
+                            <div
+                                className="flex min-w-0 items-center gap-3"
+                                data-happy-desktop-ui="agent-run-card-meta"
                             >
-                                {step.label}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
+                                {/* A side that changed nothing is not news; "+0" is
+                                    a number the reader has to read before learning
+                                    there was nothing to learn. */}
+                                {stats.added ? (
+                                    <span
+                                        aria-hidden="true"
+                                        className="shrink-0 text-(color:--git-added-text)"
+                                        data-happy-desktop-ui="agent-run-card-added"
+                                    >
+                                        +{compactCount(stats.added)}
+                                    </span>
+                                ) : null}
+                                {stats.removed ? (
+                                    <span
+                                        aria-hidden="true"
+                                        className="shrink-0 text-(color:--git-removed-text)"
+                                        data-happy-desktop-ui="agent-run-card-removed"
+                                    >
+                                        &minus;{compactCount(stats.removed)}
+                                    </span>
+                                ) : null}
+                                {stats.added || stats.removed ? (
+                                    <span className="sr-only">
+                                        {changeCountLabel(stats.added ?? 0, stats.removed ?? 0)}
+                                    </span>
+                                ) : null}
+                                {detail ? (
+                                    <span
+                                        className="min-w-0 truncate"
+                                        data-happy-desktop-ui="agent-run-card-detail"
+                                    >
+                                        {detail}
+                                    </span>
+                                ) : null}
+                            </div>
+                        ) : null}
+                        {local.run.branch ? (
+                            <div
+                                className="flex min-w-0 items-center gap-1.5"
+                                data-happy-desktop-ui="agent-run-card-branch"
+                            >
+                                <GitBranchIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                                <span
+                                    className="min-w-0 truncate"
+                                    data-happy-desktop-ui="agent-run-card-branch-name"
+                                >
+                                    {local.run.branch}
+                                </span>
+                            </div>
+                        ) : null}
+                    </div>
+                </CardContent>
+            ) : null}
+            {local.expanded && local.run.steps.length > 0 ? (
+                <CardContent>
+                    <Trace data-happy-desktop-ui="agent-run-card-steps">
+                        {local.run.steps.map((step, index) => (
+                            <TraceLine
+                                data-happy-desktop-ui="agent-run-card-step"
+                                data-step-status={step.status}
+                                key={`${step.label}-${index}`}
+                                status={
+                                    step.status === "working"
+                                        ? "running"
+                                        : step.status === "pending"
+                                          ? "pending"
+                                          : undefined
+                                }
+                            >
+                                <TraceIcon data-happy-desktop-ui="agent-run-card-step-glyph">
+                                    {step.status === "done" ? (
+                                        <CircleCheckIcon />
+                                    ) : step.status === "working" ? (
+                                        <Spinner />
+                                    ) : (
+                                        <CircleIcon />
+                                    )}
+                                </TraceIcon>
+                                <TraceTitle data-happy-desktop-ui="agent-run-card-step-label">
+                                    {step.label}
+                                </TraceTitle>
+                            </TraceLine>
+                        ))}
+                    </Trace>
+                </CardContent>
             ) : null}
             {local.expanded && local.children ? (
-                <div
-                    className="happy-agent-run-card__body"
-                    data-happy-desktop-ui="agent-run-card-body"
-                >
+                <CardContent data-happy-desktop-ui="agent-run-card-body">
                     {local.children}
-                </div>
+                </CardContent>
             ) : null}
             {local.actions?.length ? (
-                <div
-                    className="happy-agent-run-card__actions"
-                    data-happy-desktop-ui="agent-run-card-actions"
-                >
+                <CardFooter className="gap-2" data-happy-desktop-ui="agent-run-card-actions">
                     {local.actions.map((action) => (
                         <Button
                             key={action.id}
@@ -290,8 +263,8 @@ export function AgentRunCard(props: AgentRunCardProps) {
                             {action.label}
                         </Button>
                     ))}
-                </div>
+                </CardFooter>
             ) : null}
-        </article>
+        </Card>
     );
 }

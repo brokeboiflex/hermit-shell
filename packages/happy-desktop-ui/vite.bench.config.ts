@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -13,5 +14,7 @@ export default defineConfig({
         babel({ presets: [reactCompilerPreset()] }),
         lottieLocalWasmPlugin(),
     ],
+    // The vendored shadcn files (src/components/ui, src/lib) import through `@/`, as the CLI writes them.
+    resolve: { alias: { "@": resolve(import.meta.dirname, "src") } },
     build: { outDir: process.env.BENCH_OUT_DIR ?? "dist/bench", emptyOutDir: true },
 });

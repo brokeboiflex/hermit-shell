@@ -4,6 +4,8 @@ import {
     debugMetricsArgument,
     doNotTrackArgument,
     desktopIpc,
+    legacyThemeModeArgument,
+    legacyThemePaletteArgument,
     mediaPreviewArgument,
     liveWindowArgument,
     type DesktopAppHookEvent,
@@ -322,6 +324,38 @@ const mediaPreview: HappyMediaPreviewBridge = {
  * itself. The preview window therefore has no route to the application's
  * capabilities at all, instead of having them and being asked not to use them.
  */
+/**
+ * One-time, idempotent carry-over from the pre-shadcn `appearance` key in
+ * `~/.happy/desktop/config.json` into `shadcn-theme-provider`'s localStorage.
+ * Runs in preload before `theme-init.js` and React, and never overwrites an
+ * existing stored preference (including `"system"`).
+ */
+function legacyThemeSeed(): void {
+    const mode = process.argv
+        .find((value) => value.startsWith(legacyThemeModeArgument))
+        ?.slice(legacyThemeModeArgument.length);
+    const palette = process.argv
+        .find((value) => value.startsWith(legacyThemePaletteArgument))
+        ?.slice(legacyThemePaletteArgument.length);
+    if (mode !== "light" && mode !== "dark" && mode !== "system") return;
+    try {
+        if (window.localStorage.getItem("shadcn-theme-mode") === null) {
+            window.localStorage.setItem("shadcn-theme-mode", mode);
+        }
+        if (
+            palette === "midnight" &&
+            window.localStorage.getItem("shadcn-theme-palette") === null
+        ) {
+            window.localStorage.setItem("shadcn-theme-palette", palette);
+        }
+    } catch {
+        // Storage unavailable; ThemeProvider will fall back to its defaults.
+    }
+}
+
 if (process.argv.includes(mediaPreviewArgument))
     contextBridge.exposeInMainWorld("happyMediaPreview", mediaPreview);
-else contextBridge.exposeInMainWorld("happyDesktop", bridge);
+else {
+    legacyThemeSeed();
+    contextBridge.exposeInMainWorld("happyDesktop", bridge);
+}

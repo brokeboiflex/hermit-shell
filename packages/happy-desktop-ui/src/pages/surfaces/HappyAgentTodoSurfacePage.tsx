@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import { ChevronDownIcon, ChevronRightIcon, ListTodoIcon, PlusIcon } from "lucide-react";
+import { useRef, type CSSProperties } from "react";
 import {
     happyAgentTodoHeading,
     type HappyAgentSurfaceActiveTodo,
@@ -6,10 +7,24 @@ import {
     type HappyAgentSurfaceTodoId,
     type HappyAgentTodoListSnapshot,
 } from "happy-desktop-state";
-import { Icon } from "../../Icon";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from "../../components/ui/collapsible";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "../../components/ui/input-group";
 import { ReorderingList } from "../../ReorderingList";
 import { ScrollArea } from "../../Scrollbar";
-import { TextField } from "../../TextField";
+import { useFocusOnType } from "../../useFocusOnType";
 import {
     HappyAgentSurfaceHeader,
     type HappyAgentSurfaceChatToggle,
@@ -107,24 +122,40 @@ export function HappyAgentTodoSurfacePage(props: HappyAgentTodoSurfacePageProps)
             text={todo.text}
         />
     );
+    const addField = useRef<HTMLInputElement | null>(null);
+    // The add field is the window's place to type, as a chat's composer is.
+    useFocusOnType(
+        addField,
+        props.focusOnType === true,
+        props.focusOnType === true ? list.surfaceId : undefined,
+    );
     const completedCount = list.completed.length;
     const completed =
         completedCount === 0 ? null : (
-            <div
-                className="happy-agent-todo-surface__completed"
+            <Collapsible
+                className="flex flex-col gap-2"
                 data-happy-desktop-ui="happy-agent-todo-surface-completed"
+                onOpenChange={props.onCompletedShownChange}
+                open={list.completedShown}
             >
-                <button
-                    aria-expanded={list.completedShown}
-                    className="happy-agent-todo-surface__completed-toggle"
-                    data-testid="happy-agent-todo-completed-toggle"
-                    onClick={() => props.onCompletedShownChange(!list.completedShown)}
-                    type="button"
+                <CollapsibleTrigger
+                    render={
+                        <Button
+                            className="self-start"
+                            data-testid="happy-agent-todo-completed-toggle"
+                            size="sm"
+                            variant="secondary"
+                        />
+                    }
                 >
-                    <Icon name={list.completedShown ? "chevron-down" : "chevron-right"} size={14} />
+                    {list.completedShown ? (
+                        <ChevronDownIcon data-icon="inline-start" />
+                    ) : (
+                        <ChevronRightIcon data-icon="inline-start" />
+                    )}
                     {list.completedShown ? "Hide" : "Show"} {String(completedCount)} completed
-                </button>
-                {list.completedShown ? (
+                </CollapsibleTrigger>
+                <CollapsibleContent>
                     <ReorderingList
                         aria-label="Completed todos"
                         data-testid="happy-agent-todo-completed-list"
@@ -134,12 +165,18 @@ export function HappyAgentTodoSurfacePage(props: HappyAgentTodoSurfacePageProps)
                         items={list.completed}
                         renderItem={row}
                     />
-                ) : null}
-            </div>
+                </CollapsibleContent>
+            </Collapsible>
         );
     return (
         <div
-            className={["happy-agent-todo-surface", props.className].filter(Boolean).join(" ")}
+            className={[
+                // The cards' column, which the header lines up with.
+                "flex bg-background text-foreground min-h-0 w-full min-w-0 flex-1 flex-col [--happy-agent-surface-column-inset:var(--happy-content-gutter)] [--happy-agent-surface-column:var(--happy-content-measure)]",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-todo-surface"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -148,35 +185,51 @@ export function HappyAgentTodoSurfacePage(props: HappyAgentTodoSurfacePageProps)
                 {...(props.chat ? { chat: props.chat } : {})}
                 surface={props.surface}
             />
+            {/* The list's picture stays put behind the column while it scrolls. */}
             <ScrollArea
-                className="happy-agent-todo-surface__scroll"
+                className="min-h-0 w-full flex-auto bg-background bg-(image:--happy-todo-backdrop-source) bg-cover bg-center"
                 data-happy-desktop-ui="happy-agent-todo-surface-scroll"
-                viewportClassName="happy-agent-todo-surface__scroll-viewport"
+                viewportClassName="flex flex-col overflow-y-auto"
             >
-                <div className="happy-agent-todo-surface__content">
-                    <TextField
-                        aria-label="Add a todo"
-                        className="happy-agent-todo-surface__add"
-                        data-testid="happy-agent-todo-add"
-                        {...(props.focusOnType
-                            ? { focusKey: list.surfaceId, focusOnType: true }
-                            : {})}
-                        fullWidth
-                        leadingIcon="plus"
-                        onSubmit={props.onDraftSubmit}
-                        onValueChange={props.onDraftChange}
-                        placeholder="Add a todo"
-                        size="large"
-                        value={list.draft}
-                    />
+                <div className="box-border flex w-full max-w-(--happy-agent-surface-column) flex-[1_0_auto] flex-col gap-3 self-center px-(--happy-agent-surface-column-inset) pt-6 pb-12">
+                    {/* On the page's own ground, so it reads over any part of the picture. */}
+                    <div className="rounded-lg bg-background">
+                        <InputGroup data-testid="happy-agent-todo-add">
+                            <InputGroupAddon>
+                                <PlusIcon />
+                            </InputGroupAddon>
+                            <InputGroupInput
+                                aria-label="Add a todo"
+                                onChange={(event) => props.onDraftChange(event.currentTarget.value)}
+                                onKeyDown={(event) => {
+                                    if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                                        return;
+                                    // The Enter is the submit's, not the next field's.
+                                    event.preventDefault();
+                                    props.onDraftSubmit();
+                                }}
+                                placeholder="Add a todo"
+                                ref={addField}
+                                value={list.draft}
+                            />
+                        </InputGroup>
+                    </div>
                     {list.status === "ready" && list.active.length === 0 && completedCount === 0 ? (
-                        <p className="happy-agent-todo-surface__empty">
-                            Nothing here yet. What needs doing?
-                        </p>
+                        <Card>
+                            <Empty>
+                                <EmptyHeader>
+                                    <EmptyMedia variant="icon">
+                                        <ListTodoIcon />
+                                    </EmptyMedia>
+                                    <EmptyTitle>Nothing here yet</EmptyTitle>
+                                    <EmptyDescription>What needs doing?</EmptyDescription>
+                                </EmptyHeader>
+                            </Empty>
+                        </Card>
                     ) : null}
                     <ReorderingList
                         aria-label="Todos"
-                        className="happy-agent-todo-surface__list"
+                        className="gap-4"
                         data-testid="happy-agent-todo-list"
                         footer={completed}
                         gap={ROW_GAP}

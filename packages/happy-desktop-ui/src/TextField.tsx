@@ -1,8 +1,21 @@
 import { partitionComponentProps } from "./componentProps";
-import { useCallback, useId, useRef, type CSSProperties } from "react";
+import { useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { Field, FieldDescription, FieldError, FieldLabel } from "./components/ui/field";
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupInput,
+    InputGroupText,
+    InputGroupTextarea,
+} from "./components/ui/input-group";
 import { Icon, type IconName } from "./Icon";
+import { cn } from "./lib/utils";
 import { useFocusOnType } from "./useFocusOnType";
 export type TextFieldType = "text" | "email" | "password" | "search";
+/**
+ * Kept for callers. shadcn's Input has one height, so every size renders the
+ * stock 32px control.
+ */
 export type TextFieldSize = "small" | "medium" | "large";
 export type TextFieldProps = {
     "aria-label"?: string;
@@ -45,6 +58,11 @@ export type TextFieldProps = {
     leadingIcon?: IconName;
     /** Fixed text before the value, such as `@` before a handle; not part of the value. */
     leadingText?: string;
+    /**
+     * A small control inside the field's box after the value, such as the
+     * show/hide toggle of `SecretValueField`: an `InputGroupButton`.
+     */
+    trailing?: ReactNode;
     fullWidth?: boolean;
     id?: string;
     name?: string;
@@ -54,28 +72,15 @@ export type TextFieldProps = {
     /** Off for a value that is not prose, such as a code, which a spell checker would underline whole. */
     spellCheck?: boolean;
 };
-/** Leading-icon glyph box by control size (matches Button's 14/16/18 ramp). */
-const iconSizes: Record<TextFieldSize, 14 | 16 | 18> = {
-    small: 14,
-    medium: 16,
-    large: 18,
-};
-/*
- * Multiline line box. The textarea is given an explicit height of
- * rows × MULTILINE_LINE_HEIGHT so its box is deterministic across engines
- * (native `rows` sizing drifts a pixel or two between Blink/Gecko/WebKit).
- */
-const MULTILINE_LINE_HEIGHT = 20;
 /**
- * C-018 TextField — labeled text input / textarea on the Happy inset well.
- * Three contract heights (28/36/44), optional label with required marker,
- * leading icon, hint, and error message. Props-only and fully controlled.
+ * C-018 TextField — stock shadcn: a Field holding an optional FieldLabel (with
+ * the docs' required marker), an InputGroup around an InputGroupInput or
+ * InputGroupTextarea with optional addons, and a FieldDescription hint or
+ * FieldError below. A multiline field puts its addons in the group's block
+ * rows, as shadcn's textarea examples do. Props-only and fully controlled.
  */
 export function TextField(props: TextFieldProps) {
     const controlEl = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
-    const textareaAttach = useCallback((element: HTMLTextAreaElement | null) => {
-        controlEl.current = element;
-    }, []);
     const [local] = partitionComponentProps(props, [
         "aria-label",
         "autoComplete",
@@ -105,121 +110,83 @@ export function TextField(props: TextFieldProps) {
         "size",
         "spellCheck",
         "style",
+        "trailing",
         "type",
         "value",
     ]);
-    const size = () => local.size ?? "medium";
-    const invalid = () => local.error !== undefined && local.error !== "";
-    const message = () => (invalid() ? local.error : local.hint);
-    const rows = () => local.rows ?? 3;
+    const invalid = local.error !== undefined && local.error !== "";
+    const message = invalid ? local.error : local.hint;
     const generatedId = useId();
-    const fallbackId = `happy-text-field-${generatedId}`;
-    const fieldId = () => local.id ?? fallbackId;
-    const messageId = () => `${fieldId()}-message`;
-    const describedBy = () => (message() ? messageId() : undefined);
+    const fieldId = local.id ?? `happy-text-field-${generatedId}`;
+    const messageId = `${fieldId}-message`;
+    const describedBy = message ? messageId : undefined;
+    const leadingAlign = local.multiline ? "block-start" : "inline-start";
+    const trailingAlign = local.multiline ? "block-end" : "inline-end";
     useFocusOnType(
         controlEl,
         local.focusOnType === true && !local.disabled,
         local.disabled ? undefined : local.focusKey,
     );
     return (
-        <div
-            className={["happy-text-field", local.className].filter(Boolean).join(" ")}
-            data-disabled={local.disabled ? "" : undefined}
-            data-full-width={local.fullWidth ? "" : undefined}
-            data-invalid={invalid() ? "" : undefined}
-            data-multiline={local.multiline ? "" : undefined}
+        <Field
+            className={cn(!local.fullWidth && "w-60", local.className)}
+            data-disabled={local.disabled ? "true" : undefined}
             data-happy-desktop-ui="text-field"
-            data-size={size()}
+            data-invalid={invalid ? "true" : undefined}
             data-testid={local["data-testid"]}
             style={local.style}
         >
             {local.label ? (
-                <label
-                    className="happy-text-field__label"
-                    data-happy-desktop-ui="text-field-label"
-                    htmlFor={fieldId()}
-                >
+                <FieldLabel data-happy-desktop-ui="text-field-label" htmlFor={fieldId}>
                     {local.label}
                     {local.required ? (
                         <span
                             aria-hidden="true"
-                            className="happy-text-field__required"
+                            className="text-destructive"
                             data-happy-desktop-ui="text-field-required"
                         >
                             *
                         </span>
                     ) : null}
-                </label>
+                </FieldLabel>
             ) : null}
 
-            <div
-                className="happy-text-field__control"
-                data-invalid={invalid() ? "" : undefined}
-                data-multiline={local.multiline ? "" : undefined}
-                data-happy-desktop-ui="text-field-control"
-                data-size={size()}
-            >
-                {local.leadingIcon
-                    ? ((name) => (
-                          <span
-                              aria-hidden="true"
-                              className="happy-text-field__icon"
-                              data-happy-desktop-ui="text-field-icon"
-                          >
-                              <Icon name={name} size={iconSizes[size()]} />
-                          </span>
-                      ))(local.leadingIcon)
-                    : null}
-                {local.leadingText ? (
-                    <span
-                        aria-hidden="true"
-                        className="happy-text-field__leading-text"
-                        data-happy-desktop-ui="text-field-leading-text"
-                    >
-                        {local.leadingText}
-                    </span>
-                ) : null}
-
+            <InputGroup data-happy-desktop-ui="text-field-control">
                 {local.multiline ? (
-                    <div className="happy-text-field__textarea-scroll">
-                        <textarea
-                            aria-label={local["aria-label"]}
-                            aria-describedby={describedBy()}
-                            aria-invalid={invalid() ? "true" : undefined}
-                            className="happy-text-field__input"
-                            data-happy-desktop-ui="text-field-input"
-                            data-scrollbar-axes="vertical"
-                            data-scrollbar-viewport=""
-                            disabled={local.disabled}
-                            id={fieldId()}
-                            name={local.name}
-                            onBlur={() => local.onBlur?.()}
-                            onInput={(event) => local.onValueChange?.(event.currentTarget.value)}
-                            placeholder={local.placeholder}
-                            ref={textareaAttach}
-                            required={local.required}
-                            rows={rows()}
-                            spellCheck={local.spellCheck}
-                            style={{ height: `${rows() * MULTILINE_LINE_HEIGHT}px` }}
-                            value={local.value ?? ""}
-                        />
-                    </div>
-                ) : (
-                    <input
+                    <InputGroupTextarea
+                        aria-describedby={describedBy}
+                        aria-invalid={invalid ? "true" : undefined}
                         aria-label={local["aria-label"]}
-                        aria-describedby={describedBy()}
-                        aria-invalid={invalid() ? "true" : undefined}
-                        autoComplete={local.autoComplete}
-                        autoFocus={local.autoFocus}
-                        className="happy-text-field__input"
-                        inputMode={local.inputMode}
                         data-happy-desktop-ui="text-field-input"
                         disabled={local.disabled}
-                        id={fieldId()}
+                        id={fieldId}
                         name={local.name}
                         onBlur={() => local.onBlur?.()}
-                        onInput={(event) => local.onValueChange?.(event.currentTarget.value)}
+                        onChange={(event) => local.onValueChange?.(event.currentTarget.value)}
+                        placeholder={local.placeholder}
+                        readOnly={local.readOnly}
+                        ref={(element) => {
+                            controlEl.current = element;
+                        }}
+                        required={local.required}
+                        rows={local.rows ?? 3}
+                        spellCheck={local.spellCheck}
+                        value={local.value ?? ""}
+                    />
+                ) : (
+                    <InputGroupInput
+                        aria-describedby={describedBy}
+                        aria-invalid={invalid ? "true" : undefined}
+                        aria-label={local["aria-label"]}
+                        autoComplete={local.autoComplete}
+                        autoFocus={local.autoFocus}
+                        data-happy-desktop-ui="text-field-input"
+                        disabled={local.disabled}
+                        id={fieldId}
+                        inputMode={local.inputMode}
+                        name={local.name}
+                        onBlur={() => local.onBlur?.()}
+                        onChange={(event) => local.onValueChange?.(event.currentTarget.value)}
                         onKeyDown={(event) => {
                             if (event.key !== "Enter" || local.onSubmit === undefined) return;
                             // The Enter is the submit's. Left to the browser, it
@@ -239,18 +206,43 @@ export function TextField(props: TextFieldProps) {
                         value={local.value ?? ""}
                     />
                 )}
-            </div>
+                {local.leadingIcon ? (
+                    <InputGroupAddon
+                        align={leadingAlign}
+                        aria-hidden="true"
+                        data-happy-desktop-ui="text-field-icon"
+                    >
+                        <Icon name={local.leadingIcon} />
+                    </InputGroupAddon>
+                ) : null}
+                {local.leadingText ? (
+                    <InputGroupAddon align={leadingAlign} aria-hidden="true">
+                        <InputGroupText data-happy-desktop-ui="text-field-leading-text">
+                            {local.leadingText}
+                        </InputGroupText>
+                    </InputGroupAddon>
+                ) : null}
+                {local.trailing ? (
+                    <InputGroupAddon
+                        align={trailingAlign}
+                        data-happy-desktop-ui="text-field-trailing"
+                    >
+                        {local.trailing}
+                    </InputGroupAddon>
+                ) : null}
+            </InputGroup>
 
-            {message() ? (
-                <div
-                    className="happy-text-field__message"
-                    data-happy-desktop-ui={invalid() ? "text-field-error" : "text-field-hint"}
-                    data-tone={invalid() ? "error" : "hint"}
-                    id={messageId()}
-                >
-                    {message()}
-                </div>
+            {message ? (
+                invalid ? (
+                    <FieldError data-happy-desktop-ui="text-field-error" id={messageId}>
+                        {message}
+                    </FieldError>
+                ) : (
+                    <FieldDescription data-happy-desktop-ui="text-field-hint" id={messageId}>
+                        {message}
+                    </FieldDescription>
+                )
             ) : null}
-        </div>
+        </Field>
     );
 }

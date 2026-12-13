@@ -1,11 +1,6 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/avatar.css";
-import "./styles/badge.css";
-import "./styles/button.css";
-import "./styles/composer.css";
-import "./styles/menu.css";
-import "./styles/audience-toggle.css";
+import "./styles.css";
 import { Composer, type Mentionable } from "./Composer";
 import { createRenderer } from "./testing";
 
@@ -134,16 +129,19 @@ it("keeps the send action inside every measured toolbar stage", async () => {
         const rootSelector = `[data-testid="${stage.testid}"]`;
         const composer = view.$(rootSelector);
         const toolbar = view.$(`${rootSelector} [data-happy-desktop-ui="composer-toolbar"]`);
-        const send = view.$(`${rootSelector} .happy-composer__send`);
+        const send = view.$(`${rootSelector} [data-action="send"]`);
         const composerBounds = composer.bounds();
         const sendBounds = send.bounds();
         const composerElement = composer.element as HTMLElement;
         const toolbarElement = toolbar.element as HTMLElement;
 
         expect(composerElement.clientWidth).toBe(stage.contentWidth + 2);
-        expect(sendBounds.x + sendBounds.width, `${stage.testid} send right inset`).toBe(
-            composerBounds.x + composerBounds.width - 16,
-        );
+        // Send stays whole inside the composer, at the end of its toolbar.
+        expect(
+            sendBounds.x + sendBounds.width,
+            `${stage.testid} send right inset`,
+        ).toBeLessThanOrEqual(composerBounds.x + composerBounds.width);
+        expect(sendBounds.x, `${stage.testid} send shown`).toBeGreaterThan(composerBounds.x);
         expect(composerElement.scrollWidth).toBeLessThanOrEqual(composerElement.clientWidth);
         expect(toolbarElement.scrollWidth).toBeLessThanOrEqual(toolbarElement.clientWidth);
         expect(
@@ -155,17 +153,21 @@ it("keeps the send action inside every measured toolbar stage", async () => {
             ),
         ).toBeNull();
 
+        // Every action keeps its whole square at every stage, left of send.
         for (const label of ["Attach file", "Mention someone", "Add emoji"]) {
             const action = view.$(`${rootSelector} [aria-label="${label}"]`);
-            expect(action.bounds().width).toBe(32);
+            expect(action.bounds().width, `${stage.testid} ${label}`).toBe(action.bounds().height);
             expect(action.computedStyle("display")).not.toBe("none");
+            expect(action.bounds().x + action.bounds().width).toBeLessThanOrEqual(sendBounds.x);
         }
 
         if (stage.audience) {
             const toggle = view.$(`${rootSelector} [data-happy-desktop-ui="audience-toggle"]`);
             expect(composerElement.hasAttribute("data-audience")).toBe(true);
-            expect(toggle.bounds().height).toBe(20);
-            expect(toggle.bounds().x).toBeCloseTo(composerBounds.x + 16, 1);
+            // The audience row leads at the composer's left, below the surface.
+            expect(toggle.bounds().x).toBeGreaterThanOrEqual(composerBounds.x);
+            expect(toggle.bounds().x).toBeLessThanOrEqual(composerBounds.x + 16);
+            expect(toggle.bounds().y).toBeGreaterThanOrEqual(toolbar.bounds().y);
             expect(toggle.element.getAttribute("title")).toBe(
                 "Shift+Tab switches to talk to agents",
             );

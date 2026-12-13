@@ -1,6 +1,15 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type ReactNode } from "react";
-import { Icon } from "./Icon";
+import { Checkbox } from "./components/ui/checkbox";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "./components/ui/table";
+import { cn } from "./lib/utils";
 export type DataTableAlign = "start" | "end" | "center";
 export type DataTableColumn = {
     id: string;
@@ -25,6 +34,7 @@ export type DataTableProps = {
     onToggleAll?: (checked: boolean) => void;
     rowActions?: (row: DataTableRow) => ReactNode;
     empty?: ReactNode;
+    /** Kept for callers; shadcn's Table has one density, so it changes nothing. */
     dense?: boolean;
     /** Fixed pixel width of the trailing row-actions column. Defaults to 96. */
     actionsWidth?: number;
@@ -35,52 +45,24 @@ function colWidth(width?: number | string) {
     if (width === undefined) return undefined;
     return typeof width === "number" ? `${width}px` : width;
 }
-/*
- * Selection control. Built from the already-tuned `check` Icon glyph (optically
- * centered to ≤0.4px in every engine) inside a fixed 18px box rather than the
- * sibling Checkbox component, so DataTable stays self-contained. Indeterminate
- * draws a plain bar (a shape, not a glyph) because the icon set has no minus.
- */
-function TableCheckbox(props: {
-    checked: boolean;
-    indeterminate?: boolean;
-    label: string;
-    testid: string;
-    onChange: (checked: boolean) => void;
-}) {
-    return (
-        <button
-            aria-checked={props.indeterminate ? "mixed" : props.checked ? "true" : "false"}
-            aria-label={props.label}
-            className="happy-data-table__check"
-            data-checked={props.checked ? "" : undefined}
-            data-indeterminate={props.indeterminate ? "" : undefined}
-            data-happy-desktop-ui={props.testid}
-            onClick={(event) => {
-                event.stopPropagation();
-                props.onChange(!props.checked);
-            }}
-            role="checkbox"
-            type="button"
-        >
-            <span
-                className="happy-data-table__check-box"
-                data-happy-desktop-ui="data-table-check-box"
-            >
-                {props.indeterminate ? (
-                    <span className="happy-data-table__check-bar" aria-hidden="true" />
-                ) : props.checked ? (
-                    <Icon name="check" size={14} />
-                ) : null}
-            </span>
-        </button>
-    );
+/* Alignment rides an inner block, the way shadcn's data table example aligns
+   its amount column, so the cell itself stays stock. */
+const alignClass: Record<DataTableAlign, string | undefined> = {
+    start: undefined,
+    center: "text-center",
+    end: "text-right",
+};
+function aligned(align: DataTableAlign | undefined, content: ReactNode) {
+    const className = alignClass[align ?? "start"];
+    return className === undefined ? content : <div className={className}>{content}</div>;
 }
 /**
- * C-030 DataTable — Happy admin table. Column headers with alignment, body rows
- * with optional selection checkboxes, a trailing row-actions slot, dense mode,
- * and an empty slot. Renders a real <table> so column widths, alignment,
- * truncation, and a sticky header all resolve to exact geometry.
+ * C-030 DataTable — Happy admin table, as shadcn's data table example draws
+ * it: stock Table inside a bordered, rounded frame, header cells with
+ * alignment, rows with optional stock Checkbox selection (select-all goes
+ * `indeterminate` when some rows are chosen), a selected row marked with
+ * `data-state="selected"`, a trailing row-actions slot, and an empty slot.
+ * Table has one density, so `dense` draws the same rows.
  */
 export function DataTable(props: DataTableProps) {
     const [local] = partitionComponentProps(props, [
@@ -104,15 +86,16 @@ export function DataTable(props: DataTableProps) {
     const someSelected = () => local.rows.some((row) => row.selected);
     return (
         <div
-            className={["happy-data-table", local.className].filter(Boolean).join(" ")}
+            className={cn("overflow-hidden rounded-md border", local.className)}
             data-dense={local.dense ? "" : undefined}
             data-happy-desktop-ui="data-table"
             data-testid={local["data-testid"]}
             style={local.style}
         >
-            <table className="happy-data-table__table" data-happy-desktop-ui="data-table-table">
+            <Table data-happy-desktop-ui="data-table-table">
+                {/* Column widths ride plain <col>s, so every TableHead stays stock. */}
                 <colgroup>
-                    {local.selectable ? <col style={{ width: "44px" }} /> : null}
+                    {local.selectable ? <col /> : null}
                     {local.columns.map((column) => {
                         const width = colWidth(column.width);
                         return (
@@ -126,128 +109,96 @@ export function DataTable(props: DataTableProps) {
                         <col style={{ width: `${local.actionsWidth ?? 96}px` }} />
                     ) : null}
                 </colgroup>
-                <thead className="happy-data-table__head" data-happy-desktop-ui="data-table-head">
-                    <tr
-                        className="happy-data-table__head-row"
-                        data-happy-desktop-ui="data-table-head-row"
-                    >
+                <TableHeader data-happy-desktop-ui="data-table-head">
+                    <TableRow data-happy-desktop-ui="data-table-head-row">
                         {local.selectable ? (
-                            <th
-                                className="happy-data-table__th happy-data-table__th--select"
-                                data-align="center"
-                                scope="col"
-                            >
-                                <TableCheckbox
+                            <TableHead scope="col">
+                                <Checkbox
+                                    aria-label={local.selectLabel ?? "Select all rows"}
                                     checked={allSelected()}
+                                    data-happy-desktop-ui="data-table-select-all"
                                     indeterminate={!allSelected() && someSelected()}
-                                    label={local.selectLabel ?? "Select all rows"}
-                                    onChange={(checked) => local.onToggleAll?.(checked)}
-                                    testid="data-table-select-all"
+                                    onCheckedChange={(checked) => local.onToggleAll?.(checked)}
                                 />
-                            </th>
+                            </TableHead>
                         ) : null}
                         {local.columns.map((column) => (
-                            <th
-                                className="happy-data-table__th"
-                                key={column.id}
+                            <TableHead
                                 data-align={column.align ?? "start"}
                                 data-column-id={column.id}
+                                data-happy-desktop-ui="data-table-header"
+                                key={column.id}
                                 scope="col"
                             >
-                                <span
-                                    className="happy-data-table__head-label"
-                                    data-happy-desktop-ui="data-table-header"
-                                >
-                                    {column.header}
-                                </span>
-                            </th>
+                                {aligned(column.align, column.header)}
+                            </TableHead>
                         ))}
                         {local.rowActions ? (
-                            <th
-                                className="happy-data-table__th happy-data-table__th--actions"
-                                data-align="end"
+                            <TableHead
+                                data-happy-desktop-ui="data-table-actions-header"
                                 scope="col"
                             >
-                                <span
-                                    className="happy-data-table__sr"
-                                    data-happy-desktop-ui="data-table-actions-header"
-                                >
-                                    Actions
-                                </span>
-                            </th>
+                                <span className="sr-only">Actions</span>
+                            </TableHead>
                         ) : null}
-                    </tr>
-                </thead>
-                <tbody className="happy-data-table__body" data-happy-desktop-ui="data-table-body">
+                    </TableRow>
+                </TableHeader>
+                <TableBody data-happy-desktop-ui="data-table-body">
                     {local.rows.length > 0 ? (
                         local.rows.map((row) => (
-                            <tr
-                                className="happy-data-table__row"
-                                key={row.id}
+                            <TableRow
                                 data-clickable={row.onClick ? "" : undefined}
                                 data-happy-desktop-ui="data-table-row"
                                 data-row-id={row.id}
-                                data-selected={row.selected ? "" : undefined}
+                                data-state={row.selected ? "selected" : undefined}
+                                key={row.id}
                                 onClick={() => row.onClick?.()}
                             >
                                 {local.selectable ? (
-                                    <td
-                                        className="happy-data-table__td happy-data-table__td--select"
-                                        data-align="center"
-                                    >
-                                        <TableCheckbox
+                                    <TableCell>
+                                        <Checkbox
+                                            aria-label={local.selectLabel ?? "Select row"}
                                             checked={row.selected ?? false}
-                                            label={local.selectLabel ?? "Select row"}
-                                            onChange={(checked) =>
+                                            data-happy-desktop-ui="data-table-select-row"
+                                            onCheckedChange={(checked) =>
                                                 local.onToggleRow?.(row.id, checked)
                                             }
-                                            testid="data-table-select-row"
+                                            // A press on the box never reaches the row's own click.
+                                            onClick={(event) => event.stopPropagation()}
                                         />
-                                    </td>
+                                    </TableCell>
                                 ) : null}
                                 {local.columns.map((column) => (
-                                    <td
-                                        className="happy-data-table__td"
-                                        key={column.id}
+                                    <TableCell
                                         data-align={column.align ?? "start"}
                                         data-column-id={column.id}
+                                        data-happy-desktop-ui="data-table-cell"
+                                        key={column.id}
                                     >
-                                        <span
-                                            className="happy-data-table__cell"
-                                            data-happy-desktop-ui="data-table-cell"
-                                        >
-                                            {row.cells[column.id]}
-                                        </span>
-                                    </td>
+                                        {aligned(column.align, row.cells[column.id])}
+                                    </TableCell>
                                 ))}
                                 {local.rowActions ? (
-                                    <td
-                                        className="happy-data-table__td happy-data-table__td--actions"
-                                        data-align="end"
-                                    >
-                                        <span
-                                            className="happy-data-table__actions"
-                                            data-happy-desktop-ui="data-table-actions"
-                                        >
-                                            {local.rowActions!(row)}
-                                        </span>
-                                    </td>
+                                    <TableCell data-happy-desktop-ui="data-table-actions">
+                                        <div className="flex items-center justify-end gap-1">
+                                            {local.rowActions(row)}
+                                        </div>
+                                    </TableCell>
                                 ) : null}
-                            </tr>
+                            </TableRow>
                         ))
                     ) : (
-                        <tr className="happy-data-table__empty-row">
-                            <td
-                                className="happy-data-table__empty-cell"
+                        <TableRow>
+                            <TableCell
                                 colSpan={columnCount()}
                                 data-happy-desktop-ui="data-table-empty"
                             >
-                                {local.empty}
-                            </td>
-                        </tr>
+                                {aligned("center", local.empty)}
+                            </TableCell>
+                        </TableRow>
                     )}
-                </tbody>
-            </table>
+                </TableBody>
+            </Table>
         </div>
     );
 }

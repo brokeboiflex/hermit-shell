@@ -344,6 +344,13 @@ class DeterministicInferenceServer implements GymInferenceServer {
                 ? {
                       textDeltaChunkSize: 8,
                       textDeltaDelayMs: 48,
+                      usage: {
+                          input: 64,
+                          output: 32,
+                          cacheRead: 0,
+                          cacheWrite: 0,
+                          totalTokens: 96,
+                      },
                   }
                 : composerTyping
                   ? {

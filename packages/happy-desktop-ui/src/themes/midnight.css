@@ -1,0 +1,40 @@
+/*
+ * Midnight: shadcn's stock light palette, and a dark taken down to a neutral
+ * near-black. Surfaces step lighter as they rise (the window floor under the
+ * sidebar, the panels, the hovered and selected fills), so depth survives
+ * without shadows, which barely read this dark. Secondary ink is a neutral
+ * grey, and the primary action turns near-white because black would vanish
+ * into the canvas.
+ *
+ * A palette file in shadcn's theme format (https://ui.shadcn.com/docs/theming):
+ * `:root` holds the light tokens and `.dark` the dark ones. Light is the stock
+ * palette already in shadcn.css, so this file has no `:root` block, and every
+ * dark token it does not name keeps its stock dark value.
+ */
+.dark,
+[data-palette].dark,
+[data-palette] .dark {
+    --background: #121212;
+    --foreground: #ececec;
+    --card-foreground: #ececec;
+    --popover-foreground: #ececec;
+    --primary: #ececec;
+    --primary-foreground: #0b0b0b;
+    --secondary: #1f1f1f;
+    --secondary-foreground: #ececec;
+    --muted: #1f1f1f;
+    --muted-foreground: #a3a3a3;
+    --accent: #1c1c1c;
+    --accent-foreground: #ececec;
+    --border: #1f1f1f;
+    --input: #2a2a2a;
+    --sidebar: #0b0b0b;
+    --sidebar-foreground: #ececec;
+    --sidebar-accent: #1c1c1c;
+    --sidebar-accent-foreground: #ececec;
+    --sidebar-border: #1f1f1f;
+
+    /* Happy's own domain tokens (theme.css) that midnight deepens. */
+    --overlay-backdrop: rgb(0 0 0 / 0.72);
+    --terminal-selection: #333338;
+}

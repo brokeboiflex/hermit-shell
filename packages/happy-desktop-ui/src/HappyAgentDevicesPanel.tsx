@@ -1,15 +1,49 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import {
+    ArrowLeftIcon,
+    ArrowRightIcon,
+    BluetoothIcon,
+    CircleAlertIcon,
+    CircleCheckIcon,
+    CircleMinusIcon,
+    UsbIcon,
+    type LucideIcon,
+} from "lucide-react";
+import {
+    useState,
+    type CSSProperties,
+    type KeyboardEvent as ReactKeyboardEvent,
+    type ReactNode,
+} from "react";
 import type {
     HappyAgentDeviceBridgeCapability,
     HappyAgentDeviceBridgeItem,
     HappyAgentDeviceBridgesSnapshot,
     HappyAgentLocalUsbDevice,
 } from "happy-desktop-state";
-import { Button } from "./Button";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import {
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldLabel,
+    FieldLegend,
+    FieldSet,
+} from "./components/ui/field";
+import { Input } from "./components/ui/input";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
 import { ScrollArea } from "./Scrollbar";
-import { TextField } from "./TextField";
-import { Ionicon } from "./vectorIcons/VectorIcon";
-import type { IoniconName } from "./vectorIcons/ioniconsGlyphs";
+import { Spinner } from "./components/ui/spinner";
+import { cn } from "./lib/utils";
 
 export type HappyAgentDevicesPanelProps = {
     /** One workspace's bridges, as its store projects them. */
@@ -42,78 +76,79 @@ function portRead(text: string, fallback?: number): number {
 
 function Capability(props: { label: string; capability: HappyAgentDeviceBridgeCapability }) {
     const available = props.capability.available;
+    const Mark = available ? CircleCheckIcon : CircleMinusIcon;
     return (
-        <li
-            className="happy-agent-devices__capability"
+        <Item
             data-available={available ? "" : undefined}
             data-happy-desktop-ui="happy-agent-devices-capability"
+            role="listitem"
+            size="sm"
+            variant="outline"
         >
-            <span className="happy-agent-devices__capability-mark" aria-hidden="true">
-                <Ionicon
-                    name={available ? "checkmark-circle" : "remove-circle-outline"}
-                    size={14}
+            <ItemMedia variant="icon">
+                <Mark
+                    aria-hidden="true"
+                    className={available ? undefined : "text-muted-foreground"}
                 />
-            </span>
-            <span className="happy-agent-devices__text">
-                <span className="happy-agent-devices__title">{props.label}</span>
+            </ItemMedia>
+            <ItemContent>
+                <ItemTitle>{props.label}</ItemTitle>
                 {props.capability.available ? null : (
-                    <span className="happy-agent-devices__detail">{props.capability.reason}</span>
+                    <ItemDescription>{props.capability.reason}</ItemDescription>
                 )}
-            </span>
-            <span className="happy-visually-hidden">
-                {available ? "Available" : "Not available"}
-            </span>
-        </li>
+            </ItemContent>
+            <span className="sr-only">{available ? "Available" : "Not available"}</span>
+        </Item>
     );
 }
 
 function Row(props: {
-    icon: IoniconName;
+    icon: LucideIcon;
     title: string;
     detail: readonly string[];
     error?: string | null;
     trailing?: ReactNode;
     tone?: "failed";
 }) {
+    const Mark = props.icon;
     return (
-        <li
-            className="happy-agent-devices__row"
+        <Item
             data-happy-desktop-ui="happy-agent-devices-row"
             data-tone={props.tone}
+            role="listitem"
+            size="sm"
+            variant="outline"
         >
-            <span className="happy-agent-devices__row-icon" aria-hidden="true">
-                <Ionicon name={props.icon} size={16} />
-            </span>
-            <span className="happy-agent-devices__text">
-                <span className="happy-agent-devices__title" title={props.title}>
-                    {props.title}
-                </span>
+            <ItemMedia variant="icon">
+                <Mark
+                    aria-hidden="true"
+                    className={props.tone === "failed" ? "text-destructive" : undefined}
+                />
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+                <ItemTitle title={props.title}>{props.title}</ItemTitle>
                 {props.detail.length > 0 ? (
-                    <span className="happy-agent-devices__detail">{props.detail.join(" · ")}</span>
+                    <ItemDescription>{props.detail.join(" · ")}</ItemDescription>
                 ) : null}
                 {props.error ? (
-                    <span className="happy-agent-devices__error" role="status">
+                    <p className="text-sm text-destructive" role="status">
                         {props.error}
-                    </span>
+                    </p>
                 ) : null}
-            </span>
-            {props.trailing ? (
-                <span className="happy-agent-devices__row-action">{props.trailing}</span>
-            ) : null}
-        </li>
+            </ItemContent>
+            {props.trailing ? <ItemActions>{props.trailing}</ItemActions> : null}
+        </Item>
     );
 }
 
+/** One block of the tab: a stock FieldSet whose legend names it, its rows, then any note. */
 function Section(props: { title: string; children: ReactNode; note?: ReactNode }) {
     return (
-        <section
-            className="happy-agent-devices__section"
-            data-happy-desktop-ui="happy-agent-devices-section"
-        >
-            <h3 className="happy-agent-devices__heading">{props.title}</h3>
+        <FieldSet className="min-w-0" data-happy-desktop-ui="happy-agent-devices-section">
+            <FieldLegend>{props.title}</FieldLegend>
             {props.children}
-            {props.note ? <p className="happy-agent-devices__note">{props.note}</p> : null}
-        </section>
+            {props.note ? <FieldDescription>{props.note}</FieldDescription> : null}
+        </FieldSet>
     );
 }
 
@@ -123,14 +158,15 @@ function bridgeRow(
     actionable: boolean,
 ): ReactNode {
     const status = STATUS_LABELS[bridge.status];
+    const closing = bridge.status === "closing";
     const close = (
         <Button
-            disabled={!actionable || bridge.status === "closing"}
-            loading={bridge.status === "closing"}
+            disabled={!actionable || closing}
             onClick={() => onClose(bridge.id)}
-            size="small"
+            size="sm"
             variant="ghost"
         >
+            {closing ? <Spinner data-icon="inline-start" /> : null}
             Close
         </Button>
     );
@@ -146,7 +182,7 @@ function bridgeRow(
             <Row
                 detail={[status, `${bridge.vendorId}:${bridge.productId}`, ...elsewhere, ...held]}
                 error={bridge.error}
-                icon={bridge.bluetooth ? "bluetooth-outline" : "hardware-chip-outline"}
+                icon={bridge.bluetooth ? BluetoothIcon : UsbIcon}
                 key={bridge.id}
                 title={bridge.name}
                 tone={bridge.status === "failed" ? "failed" : undefined}
@@ -166,7 +202,7 @@ function bridgeRow(
             <Row
                 detail={[status, ...connections, ...elsewhere]}
                 error={bridge.error}
-                icon="arrow-back-outline"
+                icon={ArrowLeftIcon}
                 key={bridge.id}
                 title={`Workspace :${workspacePort}${local}`}
                 tone={bridge.status === "failed" ? "failed" : undefined}
@@ -178,7 +214,7 @@ function bridgeRow(
         <Row
             detail={[status, ...connections]}
             error={bridge.error}
-            icon="arrow-forward-outline"
+            icon={ArrowRightIcon}
             key={bridge.id}
             title={`Mac :${String(bridge.localPort)} → Workspace :${String(bridge.workspacePort)}`}
             tone={bridge.status === "failed" ? "failed" : undefined}
@@ -205,47 +241,51 @@ function PortForm(props: {
         if (props.disabled || props.pending) return;
         props.onSubmit(firstPort, portRead(second, firstPort));
     };
+    const submitOnEnter = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        submit();
+    };
     return (
-        <div className="happy-agent-devices__form" data-happy-desktop-ui="happy-agent-devices-form">
-            <p className="happy-agent-devices__note">
+        <div className="flex flex-col gap-3" data-happy-desktop-ui="happy-agent-devices-form">
+            <FieldDescription>
                 {props.description(first.trim() || "N", secondShown || "N")}
-            </p>
-            <div className="happy-agent-devices__fields">
-                <TextField
-                    disabled={props.disabled}
-                    id={`${props.id}-first`}
-                    label={props.firstLabel}
-                    onSubmit={submit}
-                    onValueChange={setFirst}
-                    placeholder="3000"
-                    size="small"
-                    value={first}
-                />
-                <TextField
-                    disabled={props.disabled}
-                    id={`${props.id}-second`}
-                    label={props.secondLabel}
-                    onSubmit={submit}
-                    onValueChange={setSecond}
-                    placeholder="Same"
-                    size="small"
-                    value={second}
-                />
+            </FieldDescription>
+            <div className="flex items-end gap-2">
+                <Field className="min-w-0 flex-1" data-disabled={props.disabled || undefined}>
+                    <FieldLabel htmlFor={`${props.id}-first`}>{props.firstLabel}</FieldLabel>
+                    <Input
+                        disabled={props.disabled}
+                        id={`${props.id}-first`}
+                        inputMode="numeric"
+                        onChange={(event) => setFirst(event.currentTarget.value)}
+                        onKeyDown={submitOnEnter}
+                        placeholder="3000"
+                        value={first}
+                    />
+                </Field>
+                <Field className="min-w-0 flex-1" data-disabled={props.disabled || undefined}>
+                    <FieldLabel htmlFor={`${props.id}-second`}>{props.secondLabel}</FieldLabel>
+                    <Input
+                        disabled={props.disabled}
+                        id={`${props.id}-second`}
+                        inputMode="numeric"
+                        onChange={(event) => setSecond(event.currentTarget.value)}
+                        onKeyDown={submitOnEnter}
+                        placeholder="Same"
+                        value={second}
+                    />
+                </Field>
                 <Button
-                    disabled={props.disabled || first.trim().length === 0}
-                    loading={props.pending}
+                    disabled={props.disabled || props.pending || first.trim().length === 0}
                     onClick={submit}
-                    size="small"
-                    variant="secondary"
+                    variant="outline"
                 >
+                    {props.pending ? <Spinner data-icon="inline-start" /> : null}
                     Forward
                 </Button>
             </div>
-            {props.error ? (
-                <p className="happy-agent-devices__error" role="status">
-                    {props.error}
-                </p>
-            ) : null}
+            {props.error ? <FieldError role="status">{props.error}</FieldError> : null}
         </div>
     );
 }
@@ -282,20 +322,20 @@ export function HappyAgentDevicesPanel(props: HappyAgentDevicesPanelProps) {
                     `${device.vendorId}:${device.productId}`,
                 ]}
                 error={devices.usbError?.busId === device.busId ? devices.usbError.message : null}
-                icon={device.bluetooth ? "bluetooth-outline" : "hardware-chip-outline"}
+                icon={device.bluetooth ? BluetoothIcon : UsbIcon}
                 key={device.busId}
                 title={device.name}
                 trailing={
                     attached ? (
-                        <span className="happy-agent-devices__detail">Attached</span>
+                        <Badge variant="secondary">Attached</Badge>
                     ) : (
                         <Button
-                            disabled={!actionable || capability?.available !== true}
-                            loading={attaching}
+                            disabled={!actionable || capability?.available !== true || attaching}
                             onClick={() => props.onUsbAttach(device.busId)}
-                            size="small"
-                            variant="secondary"
+                            size="sm"
+                            variant="outline"
                         >
+                            {attaching ? <Spinner data-icon="inline-start" /> : null}
                             Attach
                         </Button>
                     )
@@ -304,40 +344,47 @@ export function HappyAgentDevicesPanel(props: HappyAgentDevicesPanelProps) {
         );
     };
     const usbList = (bluetooth: boolean, empty: string): ReactNode => {
-        if (!usb)
-            return <p className="happy-agent-devices__note">Looking for devices on this Mac…</p>;
-        if (!usb.available) return <p className="happy-agent-devices__note">{usb.reason}</p>;
+        if (!usb) return <FieldDescription>Looking for devices on this Mac…</FieldDescription>;
+        if (!usb.available) return <FieldDescription>{usb.reason}</FieldDescription>;
         const listed = usb.devices.filter((device) => device.bluetooth === bluetooth);
-        if (listed.length === 0) return <p className="happy-agent-devices__note">{empty}</p>;
-        return <ul className="happy-agent-devices__list">{listed.map(deviceRow)}</ul>;
+        if (listed.length === 0) return <FieldDescription>{empty}</FieldDescription>;
+        return <ItemGroup>{listed.map(deviceRow)}</ItemGroup>;
     };
 
     const content = (
-        <div className="happy-agent-devices" data-happy-desktop-ui="happy-agent-devices-panel">
+        <div
+            className="flex w-full flex-col gap-6"
+            data-happy-desktop-ui="happy-agent-devices-panel"
+        >
             {devices.support === "unsupported" ? (
-                <p className="happy-agent-devices__note">
+                <p className="text-sm text-muted-foreground">
                     The Hermit Agent this workspace runs on cannot bridge devices or ports. Updating
                     it adds them.
                 </p>
             ) : (
                 <>
                     {devices.host.status === "appOutdated" ? (
-                        <p className="happy-agent-devices__banner" role="status">
-                            Update Hermit to attach devices and forward ports.
-                        </p>
+                        <Alert role="status">
+                            <CircleAlertIcon />
+                            <AlertDescription>
+                                Update Hermit to attach devices and forward ports.
+                            </AlertDescription>
+                        </Alert>
                     ) : devices.host.status === "error" ? (
-                        <p className="happy-agent-devices__error" role="status">
-                            {devices.host.message}
-                        </p>
+                        <Alert role="status" variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertDescription>{devices.host.message}</AlertDescription>
+                        </Alert>
                     ) : null}
                     {devices.error ? (
-                        <p className="happy-agent-devices__error" role="status">
-                            {devices.error}
-                        </p>
+                        <Alert role="status" variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertDescription>{devices.error}</AlertDescription>
+                        </Alert>
                     ) : null}
                     <Section title="What the workspace can use">
                         {capabilities ? (
-                            <ul className="happy-agent-devices__list">
+                            <ItemGroup>
                                 <Capability capability={capabilities.usb} label="USB devices" />
                                 <Capability
                                     capability={capabilities.bluetooth}
@@ -351,11 +398,9 @@ export function HappyAgentDevicesPanel(props: HappyAgentDevicesPanelProps) {
                                     capability={capabilities.localToWorkspace}
                                     label="This Mac can reach the workspace"
                                 />
-                            </ul>
+                            </ItemGroup>
                         ) : (
-                            <p className="happy-agent-devices__note">
-                                Checking the workspace’s machine…
-                            </p>
+                            <FieldDescription>Checking the workspace’s machine…</FieldDescription>
                         )}
                     </Section>
                     {/* An app too old to hold bridges has nothing to offer from
@@ -412,9 +457,9 @@ export function HappyAgentDevicesPanel(props: HappyAgentDevicesPanelProps) {
                     )}
                     <Section title="Open">
                         {devices.bridges.length === 0 ? (
-                            <p className="happy-agent-devices__note">Nothing is bridged yet.</p>
+                            <FieldDescription>Nothing is bridged yet.</FieldDescription>
                         ) : (
-                            <ul className="happy-agent-devices__list">
+                            <ItemGroup>
                                 {devices.bridges.map((bridge) =>
                                     bridgeRow(
                                         bridge,
@@ -426,7 +471,7 @@ export function HappyAgentDevicesPanel(props: HappyAgentDevicesPanelProps) {
                                             : devices.support === "supported",
                                     ),
                                 )}
-                            </ul>
+                            </ItemGroup>
                         )}
                     </Section>
                 </>
@@ -434,14 +479,18 @@ export function HappyAgentDevicesPanel(props: HappyAgentDevicesPanelProps) {
         </div>
     );
     return (
-        <ScrollArea
-            className={["happy-agent-devices-scroll", props.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="happy-agent-devices-scroll"
+        <div
+            className={cn("flex min-h-0 w-full flex-1 flex-col", props.className)}
             data-testid={props["data-testid"]}
             style={props.style}
-            viewportClassName="happy-agent-devices-scroll__viewport"
         >
-            <div className="happy-agent-devices-scroll__content">{content}</div>
-        </ScrollArea>
+            <ScrollArea
+                className="min-h-0 flex-1"
+                data-happy-desktop-ui="happy-agent-devices-scroll"
+                viewportClassName="flex flex-col overflow-y-auto"
+            >
+                <div className="flex w-full flex-col px-3 py-4">{content}</div>
+            </ScrollArea>
+        </div>
     );
 }

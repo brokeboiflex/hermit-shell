@@ -1,11 +1,29 @@
-import { useState } from "react";
-import { AssistantMark, type AssistantMarkName } from "./AssistantMark";
-import { Button } from "./Button";
+import { BotIcon, CheckIcon, KeyRoundIcon } from "lucide-react";
+import { Badge } from "./components/ui/badge";
+import { Button, buttonVariants } from "./components/ui/button";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemFooter,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
+import {
+    Popover,
+    PopoverContent,
+    PopoverDescription,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverTrigger,
+} from "./components/ui/popover";
+import { Spinner } from "./components/ui/spinner";
 import { CopyButton } from "./CopyButton";
-import { SetupCommand } from "./SetupCommand";
-import { Spinner } from "./Spinner";
 import { Icon, type IconName } from "./Icon";
-import { Ionicon } from "./vectorIcons/VectorIcon";
+import { cn } from "./lib/utils";
+import { SetupCommand } from "./SetupCommand";
 
 /** One instruction somebody hands to the coding agent they already use. */
 export interface SetupAgentPrompt {
@@ -35,8 +53,7 @@ export type SetupAssistantAction =
     /**
      * One press does it: sign in, install, or open what explains how. The
      * button also says where the assistant stands, so it stays when there is
-     * nothing to press: without `onSelect` it is drawn disabled, as for one
-     * already connected.
+     * nothing to press: without `onSelect` it is drawn disabled.
      */
     | {
           readonly kind: "button";
@@ -46,16 +63,9 @@ export type SetupAssistantAction =
           readonly busy?: boolean;
           readonly onSelect?: () => void;
       }
-    /**
-     * Nothing left to do, said in words rather than as a disabled button: a
-     * green check and the label, in exactly the box a button takes, so the
-     * column does not move when a sign-in lands.
-     */
+    /** Nothing left to do, said as a badge with a check rather than a disabled button. */
     | { readonly kind: "done"; readonly label: string }
-    /**
-     * Not known yet: a quiet spinner and "Checking" in the box a button takes,
-     * and the answer fades in there in its place.
-     */
+    /** Not known yet: a quiet spinner and "Checking" where the answer will be. */
     | { readonly kind: "pending" }
     /**
      * A sign-in waiting on the vendor's page: the code to confirm there when
@@ -81,40 +91,39 @@ export type SetupAssistantAction =
           readonly onCopy?: () => void;
       };
 
+/** The vendors setup knows by name, and a custom setup. */
+export type SetupAssistantMark = "claude" | "openai" | "grok" | "gemini" | "custom";
 /** What setup found out about one assistant on this machine. */
 export interface SetupAssistantEntry {
     /** Stable row key, and the command the person would type. */
     readonly id: string;
     readonly name: string;
     /**
-     * Whose mark goes above the name. Codex is OpenAI's, so it is named that.
-     * `custom` is the column for a setup that is none of those vendors' CLIs.
+     * Whose assistant the row is. Codex is OpenAI's, so it is named that.
+     * `custom` is the row for a setup that is none of those vendors' CLIs.
+     * Every vendor row shows the same lucide glyph (lucide has no vendor
+     * logos); the name beside it says whose it is.
      */
-    readonly mark: AssistantMarkName | "custom";
+    readonly mark: SetupAssistantMark;
     /**
      * `checking` is still being verified, `found` is usable, `signed-out` is
-     * installed but unusable, and `missing` is not here at all.
-     *
-     * The caller owns that product truth. This component uses it only to keep
-     * the same three columns in place while their emphasis changes.
+     * installed but unusable, and `missing` is not here at all. The caller owns
+     * that product truth; the row only carries it.
      */
     readonly status: "checking" | "found" | "signed-out" | "missing";
-    /**
-     * Where it is, or what to do about it, in one line under the name. Absent
-     * when the action button already says it.
-     */
+    /** Where it is, or what to do about it, in one line under the name. */
     readonly detail?: string;
     /**
      * What that line is. A path is set in the monospace face and allowed to
      * break at its separators, because it is read as a location rather than as a
-     * sentence and a column is narrower than most of them.
+     * sentence and a row is narrower than most of them.
      */
     readonly detailKind?: "sentence" | "path";
     /** The one thing that would make this assistant usable, when there is one. */
     readonly action?: SetupAssistantAction;
 }
 
-/** One quiet line under the row: a way in that is none of the cards. */
+/** One quiet line under the list: a way in that is none of the rows. */
 export interface SetupAssistantsAside {
     /** What is true of it, when anything is, such as "Bedrock ready ✓". */
     readonly detail?: string;
@@ -129,285 +138,266 @@ export interface SetupAssistantsProps {
     readonly onExternalOpen?: (url: string) => void;
 }
 
-/** Every card's button one width, so the row of them reads as one line. */
-const ASSISTANT_BUTTON_WIDTH = 160;
-
 /**
- * Lets a path wrap where a reader would break it: after a separator.
- *
- * A path is one long token with nowhere to break, so a column either overflows,
- * clips the part that identifies the binary, or splits a directory name down the
- * middle. A zero-width space after each separator offers the layout the breaks
- * the path already has, and adds nothing to what is copied out.
+ * Lets a path wrap where a reader would break it: after a separator. A zero-width
+ * space after each separator offers the layout the breaks the path already has,
+ * and adds nothing to what is copied out.
  */
 function pathBreakable(path: string): string {
     return path.replaceAll("/", "/​");
 }
 
 /**
- * C-270 SetupAssistants — the coding assistants this machine has, side by side.
+ * C-270 SetupAssistants — the coding assistants this machine has, as the item
+ * example's outline ItemGroup: each row the product's own mark, its name, a
+ * line about where it is when there is one, and the one thing to do about it
+ * (or a Connected badge) at the end. A sign-in waiting on the vendor's page
+ * adds a footer with its code and the ways back and out.
  *
- * Three columns holding the three things worth knowing: whose tool it is, what
- * it is called, and where it is — or, when it is not here, that it is not. No
- * cards, no icon tiles, no status pills. Each of those was chrome around a fact
- * short enough to read without help, and the row is read across rather than
- * down: same mark size, same baselines, so the column that differs is the one
- * that catches the eye.
- *
- * The marks are the products' own, because that is the one thing a house glyph
- * could not say. A terminal square on all three told the reader they are
- * command-line tools, which they already knew, and left the name doing every
- * bit of the identifying.
- *
- * Only a verified usable assistant is at full ink; unresolved assistants keep
- * their mark, name, and state dimmed. Remedies stay readable so the person can
- * make an assistant ready.
- *
- * The install links point to the vendors' official instructions and leave Happy
- * through the host's external browser. The report still owns no setup state:
- * the terminal and the provider remain the source of truth.
+ * The custom setup is one quiet line under the list; its prompts open in a
+ * stock Popover over it.
  *
  * Props only: which assistants exist and what is true of them belongs to setup.
  */
 export function SetupAssistants(props: SetupAssistantsProps) {
     return (
         <div
-            className="happy-setup-assistants"
+            className="flex w-full flex-col gap-4"
             data-happy-desktop-ui="setup-assistants"
             data-testid={props["data-testid"]}
         >
-            <div className="happy-setup-assistants__row">
+            <ItemGroup>
                 {props.assistants.map((assistant) => (
-                    <article
-                        className="happy-setup-assistants__item"
+                    <Item
                         data-happy-desktop-ui="setup-assistants-item"
                         data-status={assistant.status}
                         key={assistant.id}
+                        variant="outline"
                     >
-                        <span
-                            className="happy-setup-assistants__mark"
-                            data-happy-desktop-ui="setup-assistants-mark"
-                        >
-                            {assistant.mark === "custom" ? (
-                                <Ionicon name="key" size={56} />
-                            ) : (
-                                <AssistantMark name={assistant.mark} size={56} tone="brand" />
+                        <ItemMedia data-happy-desktop-ui="setup-assistants-mark" variant="icon">
+                            {assistant.mark === "custom" ? <KeyRoundIcon /> : <BotIcon />}
+                        </ItemMedia>
+                        <ItemContent>
+                            <ItemTitle data-happy-desktop-ui="setup-assistants-name">
+                                {assistant.name}
+                            </ItemTitle>
+                            {assistant.detail === undefined ? null : (
+                                <ItemDescription
+                                    data-happy-desktop-ui="setup-assistants-detail"
+                                    data-kind={assistant.detailKind ?? "sentence"}
+                                >
+                                    {assistant.detailKind === "path"
+                                        ? pathBreakable(assistant.detail)
+                                        : assistant.detail}
+                                </ItemDescription>
                             )}
-                        </span>
-                        <span
-                            className="happy-setup-assistants__name"
-                            data-happy-desktop-ui="setup-assistants-name"
-                        >
-                            {assistant.name}
-                        </span>
-                        {assistant.detail === undefined ? null : (
-                            <span
-                                className="happy-setup-assistants__detail"
-                                data-happy-desktop-ui="setup-assistants-detail"
-                                data-kind={assistant.detailKind ?? "sentence"}
-                            >
-                                {assistant.detailKind === "path"
-                                    ? pathBreakable(assistant.detail)
-                                    : assistant.detail}
-                            </span>
-                        )}
-                        {assistant.action
-                            ? ((action) => (
-                                  <span
-                                      className="happy-setup-assistants__action"
-                                      data-happy-desktop-ui="setup-assistants-action"
-                                      // Checking and its answer are two mounts, so
-                                      // the answer fades in where "Checking" was.
-                                      key={action.kind === "pending" ? "pending" : "settled"}
-                                  >
-                                      {action.kind === "pending" ? (
-                                          <span
-                                              className="happy-setup-assistants__checking"
-                                              data-happy-desktop-ui="setup-assistants-checking"
-                                              role="status"
-                                              style={{ width: ASSISTANT_BUTTON_WIDTH }}
-                                          >
-                                              <Spinner size={14} tone="muted" />
-                                              Checking
-                                          </span>
-                                      ) : action.kind === "command" ? (
-                                          <>
-                                              <SetupCommand
-                                                  command={action.command}
-                                                  label={action.label}
-                                                  {...(action.onCopy
-                                                      ? { onCopy: action.onCopy }
-                                                      : {})}
-                                              />
-                                              {action.note === undefined ? null : (
-                                                  <span className="happy-setup-assistants__note">
-                                                      {action.note}
-                                                  </span>
-                                              )}
-                                          </>
-                                      ) : action.kind === "prompts" ? (
-                                          <SetupAssistantPrompts action={action} />
-                                      ) : action.kind === "button" ? (
-                                          <Button
-                                              disabled={!action.onSelect}
-                                              {...(action.icon ? { icon: action.icon } : {})}
-                                              loading={action.busy === true}
-                                              onClick={action.onSelect}
-                                              width={ASSISTANT_BUTTON_WIDTH}
-                                          >
-                                              {action.label}
-                                          </Button>
-                                      ) : action.kind === "done" ? (
-                                          <span
-                                              className="happy-setup-assistants__done"
-                                              data-happy-desktop-ui="setup-assistants-done"
-                                              role="status"
-                                              style={{ width: ASSISTANT_BUTTON_WIDTH }}
-                                          >
-                                              <span className="happy-setup-assistants__done-word">
-                                                  <Ionicon name="checkmark-sharp" size={16} />
-                                                  {action.label}
-                                              </span>
-                                          </span>
-                                      ) : action.kind === "waiting" ? (
-                                          <>
-                                              <Button loading width={ASSISTANT_BUTTON_WIDTH}>
-                                                  {action.label}
-                                              </Button>
-                                              {action.userCode === undefined ? null : (
-                                                  <span
-                                                      className="happy-setup-assistants__code"
-                                                      data-happy-desktop-ui="setup-assistants-code"
-                                                  >
-                                                      {action.userCode}
-                                                  </span>
-                                              )}
-                                              <span className="happy-setup-assistants__links">
-                                                  <button
-                                                      className="happy-setup-assistants__link"
-                                                      data-happy-desktop-ui="setup-assistants-link"
-                                                      onClick={action.onOpen}
-                                                      type="button"
-                                                  >
-                                                      Open again
-                                                  </button>
-                                                  <button
-                                                      className="happy-setup-assistants__link"
-                                                      data-happy-desktop-ui="setup-assistants-link"
-                                                      onClick={action.onCancel}
-                                                      type="button"
-                                                  >
-                                                      Cancel
-                                                  </button>
-                                              </span>
-                                          </>
-                                      ) : (
-                                          <>
-                                              <a
-                                                  className="happy-setup-assistants__link"
-                                                  data-happy-desktop-ui="setup-assistants-link"
-                                                  href={action.href}
-                                                  onClick={(event) => {
-                                                      if (!props.onExternalOpen) return;
-                                                      event.preventDefault();
-                                                      props.onExternalOpen(action.href);
-                                                  }}
-                                                  rel="noopener noreferrer"
-                                                  target="_blank"
-                                              >
-                                                  {action.label}
-                                              </a>
-                                          </>
-                                      )}
-                                  </span>
-                              ))(assistant.action)
-                            : null}
-                    </article>
+                        </ItemContent>
+                        {assistant.action ? (
+                            <AssistantAction
+                                action={assistant.action}
+                                {...(props.onExternalOpen
+                                    ? { onExternalOpen: props.onExternalOpen }
+                                    : {})}
+                            />
+                        ) : null}
+                    </Item>
                 ))}
-            </div>
+            </ItemGroup>
             {props.aside ? (
-                <p
-                    className="happy-setup-assistants__aside"
+                <div
+                    className="flex min-h-8 flex-wrap items-center justify-center gap-x-1 text-sm text-muted-foreground"
                     data-happy-desktop-ui="setup-assistants-aside"
                 >
                     {props.aside.detail === undefined ? null : <span>{props.aside.detail}</span>}
                     {props.aside.action ? (
                         <SetupAssistantPrompts action={props.aside.action} />
                     ) : null}
-                </p>
+                </div>
             ) : null}
         </div>
     );
 }
 
+/** The row's trailing action, and the footer a command or a waiting sign-in needs. */
+function AssistantAction(props: {
+    readonly action: SetupAssistantAction;
+    readonly onExternalOpen?: (url: string) => void;
+}) {
+    const { action } = props;
+    switch (action.kind) {
+        case "pending":
+            return (
+                <ItemActions data-happy-desktop-ui="setup-assistants-action">
+                    <span
+                        className="flex items-center gap-2 text-sm text-muted-foreground"
+                        data-happy-desktop-ui="setup-assistants-checking"
+                        role="status"
+                    >
+                        <Spinner aria-hidden="true" />
+                        Checking
+                    </span>
+                </ItemActions>
+            );
+        case "done":
+            return (
+                <ItemActions data-happy-desktop-ui="setup-assistants-action">
+                    <Badge
+                        data-happy-desktop-ui="setup-assistants-done"
+                        role="status"
+                        variant="secondary"
+                    >
+                        <CheckIcon data-icon="inline-start" />
+                        {action.label}
+                    </Badge>
+                </ItemActions>
+            );
+        case "button":
+            return (
+                <ItemActions data-happy-desktop-ui="setup-assistants-action">
+                    <Button
+                        disabled={!action.onSelect || action.busy === true}
+                        onClick={action.onSelect}
+                        size="sm"
+                        variant="outline"
+                    >
+                        {action.busy ? (
+                            <Spinner data-icon="inline-start" />
+                        ) : action.icon ? (
+                            <Icon data-icon="inline-start" name={action.icon} />
+                        ) : null}
+                        {action.label}
+                    </Button>
+                </ItemActions>
+            );
+        case "waiting":
+            return (
+                <>
+                    <ItemActions data-happy-desktop-ui="setup-assistants-action">
+                        <Button disabled size="sm" variant="outline">
+                            <Spinner data-icon="inline-start" />
+                            {action.label}
+                        </Button>
+                    </ItemActions>
+                    <ItemFooter>
+                        {action.userCode === undefined ? (
+                            <span />
+                        ) : (
+                            <span
+                                className="font-mono text-sm font-medium tracking-widest select-all"
+                                data-happy-desktop-ui="setup-assistants-code"
+                            >
+                                {action.userCode}
+                            </span>
+                        )}
+                        <span className="flex items-center">
+                            <Button
+                                data-happy-desktop-ui="setup-assistants-link"
+                                onClick={action.onOpen}
+                                size="sm"
+                                variant="link"
+                            >
+                                Open again
+                            </Button>
+                            <Button
+                                data-happy-desktop-ui="setup-assistants-link"
+                                onClick={action.onCancel}
+                                size="sm"
+                                variant="link"
+                            >
+                                Cancel
+                            </Button>
+                        </span>
+                    </ItemFooter>
+                </>
+            );
+        case "command":
+            return (
+                <ItemFooter>
+                    <div className="flex w-full min-w-0 flex-col gap-1">
+                        <SetupCommand
+                            command={action.command}
+                            label={action.label}
+                            {...(action.onCopy ? { onCopy: action.onCopy } : {})}
+                        />
+                        {action.note === undefined ? null : (
+                            <span className="text-sm text-muted-foreground">{action.note}</span>
+                        )}
+                    </div>
+                </ItemFooter>
+            );
+        case "prompts":
+            return (
+                <ItemActions data-happy-desktop-ui="setup-assistants-action">
+                    <SetupAssistantPrompts action={action} />
+                </ItemActions>
+            );
+        case "link":
+            return (
+                <ItemActions data-happy-desktop-ui="setup-assistants-action">
+                    <a
+                        className={cn(buttonVariants({ variant: "link", size: "sm" }))}
+                        data-happy-desktop-ui="setup-assistants-link"
+                        href={action.href}
+                        onClick={(event) => {
+                            if (!props.onExternalOpen) return;
+                            event.preventDefault();
+                            props.onExternalOpen(action.href);
+                        }}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                    >
+                        {action.label}
+                    </a>
+                </ItemActions>
+            );
+    }
+}
+
 /**
- * The column's way through for somebody who would rather not do it by hand:
- * a link like the other columns' remedies that opens, right over itself, the
- * prompts to paste into the coding agent already on this machine.
+ * The way through for somebody who would rather not do it by hand: a link that
+ * opens, in a stock Popover, the prompts to paste into the coding agent already
+ * on this machine, each with its copy button.
  */
 function SetupAssistantPrompts(props: {
     readonly action: Extract<SetupAssistantAction, { readonly kind: "prompts" }>;
 }) {
     const { action } = props;
-    const [open, setOpen] = useState(action.defaultOpen ?? false);
     return (
-        <span
-            className="happy-setup-assistants__prompts"
-            data-happy-desktop-ui="setup-assistants-prompts"
-            onKeyDown={(event) => {
-                if (open && event.key === "Escape") {
-                    event.stopPropagation();
-                    setOpen(false);
-                }
-            }}
-        >
-            <button
-                aria-expanded={open}
-                aria-haspopup="dialog"
-                className="happy-setup-assistants__link"
+        <Popover {...(action.defaultOpen ? { defaultOpen: true } : {})}>
+            <PopoverTrigger
                 data-happy-desktop-ui="setup-assistants-link"
-                onClick={() => setOpen(!open)}
-                type="button"
+                render={<Button size="sm" variant="link" />}
             >
                 {action.label}
-            </button>
-            {open ? (
-                <>
-                    <button
-                        aria-label="Close"
-                        className="happy-setup-assistants__prompts-backdrop"
-                        onClick={() => setOpen(false)}
-                        tabIndex={-1}
-                        type="button"
-                    />
-                    <span
-                        aria-label={action.label}
-                        className="happy-setup-assistants__popover"
-                        role="dialog"
-                    >
-                        <span className="happy-setup-assistants__popover-title">
-                            {action.title}
-                        </span>
-                        {action.prompts.map((prompt) => (
-                            <span className="happy-setup-assistants__prompt" key={prompt.id}>
-                                <span className="happy-setup-assistants__prompt-words">
-                                    <span className="happy-setup-assistants__prompt-label">
-                                        {prompt.label}
-                                    </span>
-                                    <span className="happy-setup-assistants__prompt-text">
-                                        {prompt.text}
-                                    </span>
-                                </span>
+            </PopoverTrigger>
+            <PopoverContent
+                aria-label={action.label}
+                className="w-96"
+                data-happy-desktop-ui="setup-assistants-prompts"
+                side="top"
+            >
+                <PopoverHeader>
+                    <PopoverTitle>{action.label}</PopoverTitle>
+                    <PopoverDescription>{action.title}</PopoverDescription>
+                </PopoverHeader>
+                <ItemGroup>
+                    {action.prompts.map((prompt) => (
+                        <Item key={prompt.id} size="sm" variant="outline">
+                            <ItemContent>
+                                <ItemTitle>{prompt.label}</ItemTitle>
+                                <ItemDescription>{prompt.text}</ItemDescription>
+                            </ItemContent>
+                            <ItemActions>
                                 <CopyButton
                                     label={`Copy "${prompt.label}"`}
                                     {...(action.onCopy ? { onCopy: action.onCopy } : {})}
                                     text={prompt.text}
                                 />
-                            </span>
-                        ))}
-                    </span>
-                </>
-            ) : null}
-        </span>
+                            </ItemActions>
+                        </Item>
+                    ))}
+                </ItemGroup>
+            </PopoverContent>
+        </Popover>
     );
 }

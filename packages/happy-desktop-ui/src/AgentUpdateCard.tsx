@@ -1,7 +1,17 @@
-import { Button } from "./Button";
+import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+} from "./components/ui/card";
+import { cn } from "./lib/utils";
 import { LottieScene } from "./LottieScene";
 import { SegmentedProgress, type SegmentedProgressSegment } from "./SegmentedProgress";
-import { Octicon } from "./vectorIcons/VectorIcon";
 
 /** The steps an update runs through, in the order it runs them. */
 export type AgentUpdateStep = "draining" | "stopping" | "starting" | "reconnecting";
@@ -124,24 +134,27 @@ type Line =
 
 /**
  * C-288 AgentUpdateCard — a Happy Agent update, told while the window keeps
- * working.
+ * working, as a stock Card (size sm): the step as the CardTitle with how long
+ * the update has been going as its CardDescription, the fold control in the
+ * CardAction, the snail beside three detail lines in the CardContent, and the
+ * four-step bar in the CardFooter.
  *
- * Every box but the width has a fixed size: the 128px-tall card, the 56px
- * snail, one title slot, three detail slots, and the four-track bar. The width
- * is its host's — the sidebar column it sits in — and every line truncates
- * inside it. A failed card grows to show up to six lines of selectable,
- * scrollable error text. Other phase changes rewrite the text in those slots,
- * so the card never moves under the pointer while the update runs on its own.
+ * The width is its host's — the sidebar column it sits in — and every line
+ * truncates inside it. The description and the three detail lines are fixed
+ * slots whose words change, so a phase change only rewrites text and the card
+ * never moves under the pointer while the update runs on its own. A failed card
+ * grows to show a few lines of selectable, scrollable error text.
  *
  * While work is finishing the slots list what is still running first, and
- * "Restart now", which stops waiting, takes the last slot below them.
+ * "Restart now", which stops waiting, takes the last slot below them. On a
+ * narrow card (under 240px) the slots summarise the agents in one line and say
+ * what restarting costs on a line of its own, and the snail draws smaller.
  *
- * The title names the step, and beside it, while the update runs, how long it
- * has been going (at the bar's end on a narrow card, where it cannot fit): measured from the update's own start, which its owner
- * supplies, so a card shown part-way through still counts from the beginning.
- * The bar says where in the sequence that step is, so it carries no labels of
- * its own, and there is no version or step count to read twice. The snail is mounted once and loops while the update runs; when
- * it finishes or fails, the cycle under way plays out and holds.
+ * The clock is measured from the update's own start, which its owner supplies,
+ * so a card shown part-way through still counts from the beginning. The bar
+ * says where in the sequence the step is, so it carries no labels of its own.
+ * The snail is mounted once and loops while the update runs; when it finishes
+ * or fails, the cycle under way plays out and holds.
  */
 export function AgentUpdateCard(props: AgentUpdateCardProps) {
     const { view } = props;
@@ -162,99 +175,108 @@ export function AgentUpdateCard(props: AgentUpdateCardProps) {
         />
     );
     return (
+        /* The card's own width decides its narrow form, so the wrapper is the
+           container the detail lines query. */
         <div
-            aria-live="polite"
-            className={["happy-agent-update-card", props.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="agent-update-card"
-            data-phase={view.kind}
+            className={cn("@container w-full min-w-0 select-none", props.className)}
             data-testid={props["data-testid"]}
-            role="status"
         >
-            <div className="happy-agent-update-card__row">
-                <span aria-hidden="true" className="happy-agent-update-card__scene">
-                    <LottieScene
-                        loop={!settled}
-                        name="snail"
-                        replayLabel="Play the snail again"
-                        size={56}
-                    />
-                </span>
-                <span className="happy-agent-update-card__content">
-                    <span
-                        className="happy-agent-update-card__heading"
-                        data-happy-desktop-ui="agent-update-card-heading"
-                    >
+            <Card
+                aria-live="polite"
+                data-happy-desktop-ui="agent-update-card"
+                data-phase={view.kind}
+                role="status"
+                size="sm"
+            >
+                <CardHeader>
+                    <CardTitle data-happy-desktop-ui="agent-update-card-heading">
                         <span
-                            className="happy-agent-update-card__title"
+                            className={cn(
+                                "block truncate",
+                                view.kind === "failed" && "text-destructive",
+                            )}
                             data-happy-desktop-ui="agent-update-card-title"
                             data-tone={view.kind === "failed" ? "failed" : undefined}
                         >
                             {title(view)}
                         </span>
-                        {elapsed === undefined ? null : (
-                            <span
-                                className="happy-agent-update-card__elapsed"
-                                data-form="wide"
-                                data-happy-desktop-ui="agent-update-card-elapsed"
-                            >
-                                {clockText(elapsed)}
-                            </span>
-                        )}
-                    </span>
-                    {view.kind === "draining" && props.onRestartNow ? (
-                        /* What is still running fills the slots first, and the
-                           way out takes the last one. In each of the card's two
-                           widths; the narrow card cannot fit the cost beside the
-                           action, so it says it on a line of its own. */
-                        <>
-                            <span className="happy-agent-update-card__lines" data-form="wide">
-                                {[
-                                    ...slots(drainLines(view, DETAIL_LINES - 1), DETAIL_LINES - 1),
-                                    RESTART_LINE,
-                                ].map(detail)}
-                            </span>
-                            <span className="happy-agent-update-card__lines" data-form="narrow">
-                                {[drainSummaryNarrow(view), RESTART_LINE, RESTART_COST_LINE].map(
-                                    detail,
-                                )}
-                            </span>
-                        </>
-                    ) : (
-                        slots(linesFilled(view), DETAIL_LINES).map(detail)
-                    )}
-                </span>
-            </div>
-            <Button
-                aria-label={settled ? "Dismiss" : "Hide update progress"}
-                className="happy-agent-update-card__collapse"
-                icon="chevron-down"
-                iconOnly
-                onClick={props.onCollapse}
-                size="small"
-                variant="ghost"
-            />
-            <span className="happy-agent-update-card__footer">
-                <SegmentedProgress
-                    className="happy-agent-update-card__bar"
-                    label="Update progress"
-                    labels="hidden"
-                    segments={segments(view)}
-                />
-                {/* The narrow card has no room for the clock beside its title,
-                    so it reads at the end of the bar instead. */}
-                {elapsed === undefined ? null : (
-                    <span
-                        aria-hidden="true"
-                        className="happy-agent-update-card__elapsed"
-                        data-form="narrow"
-                    >
-                        {clockText(elapsed)}
-                    </span>
-                )}
-            </span>
+                    </CardTitle>
+                    <CardDescription data-happy-desktop-ui="agent-update-card-elapsed">
+                        {/* Tabular figures, so the clock ticking never nudges
+                            anything; a settled card keeps the line empty. */}
+                        <span className="block truncate tabular-nums">
+                            {elapsed === undefined ? "\u00a0" : clockText(elapsed)}
+                        </span>
+                    </CardDescription>
+                    <CardAction>
+                        <Button
+                            aria-label={settled ? "Dismiss" : "Hide update progress"}
+                            data-happy-desktop-ui="agent-update-card-collapse"
+                            onClick={props.onCollapse}
+                            size="icon-sm"
+                            variant="ghost"
+                        >
+                            <ChevronDownIcon />
+                        </Button>
+                    </CardAction>
+                </CardHeader>
+                <CardContent>
+                    <div className="flex items-center gap-3">
+                        <span
+                            aria-hidden="true"
+                            className="flex size-14 shrink-0 items-center justify-center @max-[240px]:size-10 @max-[240px]:*:scale-[calc(40/56)]"
+                        >
+                            <LottieScene
+                                loop={!settled}
+                                name="snail"
+                                replayLabel="Play the snail again"
+                                size={56}
+                            />
+                        </span>
+                        <div className="flex min-w-0 flex-1 flex-col">
+                            {view.kind === "draining" && props.onRestartNow ? (
+                                /* What is still running fills the slots first,
+                                   and the way out takes the last one. The narrow
+                                   card cannot fit the cost beside the action, so
+                                   it says it on a line of its own. */
+                                <>
+                                    <div className="flex min-w-0 flex-col @max-[240px]:hidden">
+                                        {[
+                                            ...slots(
+                                                drainLines(view, DETAIL_LINES - 1),
+                                                DETAIL_LINES - 1,
+                                            ),
+                                            RESTART_LINE,
+                                        ].map(detail)}
+                                    </div>
+                                    <div className="hidden min-w-0 flex-col @max-[240px]:flex">
+                                        {[
+                                            drainSummaryNarrow(view),
+                                            RESTART_LINE,
+                                            RESTART_COST_LINE,
+                                        ].map(detail)}
+                                    </div>
+                                </>
+                            ) : (
+                                slots(linesFilled(view), DETAIL_LINES).map(detail)
+                            )}
+                        </div>
+                    </div>
+                </CardContent>
+                <CardFooter>
+                    <SegmentedProgress
+                        label="Update progress"
+                        labels="hidden"
+                        segments={segments(view)}
+                    />
+                </CardFooter>
+            </Card>
         </div>
     );
 }
+
+/** One detail slot: a fixed-height line that truncates inside the card. */
+const LINE = "flex h-6 min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap";
 
 function DetailLine(props: {
     line: Line;
@@ -269,120 +291,122 @@ function DetailLine(props: {
     switch (line.kind) {
         case "restart":
             return (
-                <span
-                    className="happy-agent-update-card__line"
+                <div
+                    className={LINE}
                     data-happy-desktop-ui="agent-update-card-line"
                     title="Restart without waiting. Running commands and file edits are stopped and not run again."
                 >
-                    <button
-                        className="happy-agent-update-card__action"
+                    <Button
+                        className="-ml-2"
                         data-happy-desktop-ui="agent-update-card-restart-now"
                         disabled={props.restartNowPending}
                         onClick={props.onRestartNow}
-                        type="button"
+                        size="xs"
+                        variant="link"
                     >
                         {props.restartNowPending ? "Restarting…" : "Restart now"}
-                    </button>
-                    <span className="happy-agent-update-card__text happy-agent-update-card__restart-cost">{`· ${RESTART_COST}`}</span>
-                </span>
+                    </Button>
+                    <span className="truncate text-muted-foreground @max-[240px]:hidden">{`· ${RESTART_COST}`}</span>
+                </div>
             );
         case "empty":
             return (
-                <span
+                <div
                     aria-hidden="true"
-                    className="happy-agent-update-card__line"
+                    className={LINE}
                     data-happy-desktop-ui="agent-update-card-line"
                 />
             );
         case "error":
-        case "text":
             return (
-                <span
-                    className="happy-agent-update-card__line"
+                <div
+                    aria-label="Restart or update error"
+                    className="max-h-20 min-h-6 overflow-auto overscroll-contain py-0.5 break-words whitespace-pre-wrap text-muted-foreground select-text"
+                    data-detail="error"
                     data-happy-desktop-ui="agent-update-card-line"
-                    data-detail={line.kind}
-                    tabIndex={line.kind === "error" ? 0 : undefined}
-                    role={line.kind === "error" ? "region" : undefined}
-                    aria-label={line.kind === "error" ? "Restart or update error" : undefined}
+                    role="region"
+                    // A scrollable region of text is reached by keyboard too.
+                    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable error text must be keyboard reachable
+                    tabIndex={0}
                     title={line.text}
                 >
-                    <span className="happy-agent-update-card__text">{line.text}</span>
-                </span>
+                    {line.text}
+                </div>
+            );
+        case "text":
+            return (
+                <div
+                    className={LINE}
+                    data-detail="text"
+                    data-happy-desktop-ui="agent-update-card-line"
+                    title={line.text}
+                >
+                    <span className="truncate text-muted-foreground">{line.text}</span>
+                </div>
             );
         case "agent": {
             // Only the name is shown, so it gets the whole row; the stage is
             // still read out to a screen reader.
             const name = line.agent.name ?? "Agent";
             const status = STAGE_WORDS[line.agent.stage];
-            const words = (
-                <span className="happy-agent-update-card__agent-name" title={name}>
-                    {name}
-                </span>
-            );
             return (
-                <span
-                    className="happy-agent-update-card__line"
-                    data-happy-desktop-ui="agent-update-card-line"
-                >
+                <div className={LINE} data-happy-desktop-ui="agent-update-card-line">
                     {line.agent.onSelect ? (
-                        <button
+                        <Button
                             aria-label={`Open ${name} — ${status}`}
-                            className="happy-agent-update-card__agent"
+                            className="-ml-2 min-w-0 shrink"
                             data-happy-desktop-ui="agent-update-card-agent"
                             onClick={line.agent.onSelect}
-                            type="button"
+                            size="xs"
+                            title={name}
+                            variant="link"
                         >
-                            {words}
-                            <Octicon
-                                className="happy-agent-update-card__agent-go"
-                                name="arrow-up-right"
-                                size={12}
-                            />
-                        </button>
+                            <span className="truncate">{name}</span>
+                            <ArrowUpRightIcon data-icon="inline-end" />
+                        </Button>
                     ) : (
                         <span
-                            className="happy-agent-update-card__agent"
+                            className="truncate font-medium"
                             data-happy-desktop-ui="agent-update-card-agent"
+                            title={name}
                         >
-                            {words}
+                            {name}
                         </span>
                     )}
-                </span>
+                </div>
             );
         }
         case "more":
             return (
-                <span
-                    className="happy-agent-update-card__line"
-                    data-happy-desktop-ui="agent-update-card-line"
-                >
+                <div className={LINE} data-happy-desktop-ui="agent-update-card-line">
                     <span
-                        className="happy-agent-update-card__text"
+                        className="truncate text-muted-foreground"
                         data-happy-desktop-ui="agent-update-card-more"
                     >
                         {`+${String(line.count)} more`}
                     </span>
-                </span>
+                </div>
             );
         case "retry":
             return (
-                <span
-                    className="happy-agent-update-card__line"
-                    data-happy-desktop-ui="agent-update-card-line"
-                >
+                <div className={LINE} data-happy-desktop-ui="agent-update-card-line">
                     {props.onRetry ? (
-                        <button
-                            className="happy-agent-update-card__action"
+                        <Button
+                            className="-ml-2"
                             data-happy-desktop-ui="agent-update-card-retry"
                             onClick={props.onRetry}
-                            type="button"
+                            size="xs"
+                            variant="link"
                         >
                             Try again
-                        </button>
+                        </Button>
                     ) : null}
                     {line.previousRunning ? (
                         <span
-                            className="happy-agent-update-card__text happy-agent-update-card__note"
+                            className={cn(
+                                "truncate text-muted-foreground",
+                                props.onRetry && "@max-[240px]:hidden",
+                            )}
                             title="The previous version is still running."
                         >
                             {props.onRetry
@@ -390,27 +414,24 @@ function DetailLine(props: {
                                 : "Old version still running"}
                         </span>
                     ) : null}
-                </span>
+                </div>
             );
         case "ask":
             return (
-                <span
-                    className="happy-agent-update-card__line"
-                    data-happy-desktop-ui="agent-update-card-line"
-                >
+                <div className={LINE} data-happy-desktop-ui="agent-update-card-line">
                     {props.onChiefOfStaffAsk ? (
-                        <button
-                            className="happy-agent-update-card__action"
+                        <Button
+                            className="-ml-2"
                             data-happy-desktop-ui="agent-update-card-ask"
-                            data-quiet=""
                             disabled={props.chiefOfStaffPending}
                             onClick={props.onChiefOfStaffAsk}
-                            type="button"
+                            size="xs"
+                            variant="ghost"
                         >
                             Ask {props.chiefOfStaffName}
-                        </button>
+                        </Button>
                     ) : null}
-                </span>
+                </div>
             );
     }
 }

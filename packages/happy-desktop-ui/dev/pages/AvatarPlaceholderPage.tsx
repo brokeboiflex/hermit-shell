@@ -11,10 +11,10 @@ import { ComponentPage, DimensionRule, Specimen } from "../kit";
 export const componentNumber = "C-335";
 
 const SIZES: readonly { size: AvatarSize; dimension: number }[] = [
-    { size: "xs", dimension: 20 },
-    { size: "sm", dimension: 28 },
-    { size: "md", dimension: 36 },
-    { size: "lg", dimension: 44 },
+    { size: "xs", dimension: 24 },
+    { size: "sm", dimension: 24 },
+    { size: "md", dimension: 32 },
+    { size: "lg", dimension: 40 },
 ];
 
 /** A seed for every placeholder, found once, so the wall shows each of the 200 by its own pick. */
@@ -97,7 +97,7 @@ export function AvatarPlaceholderPage() {
             title="AvatarPlaceholder"
         >
             <Specimen
-                detail="Avatar with placeholderSeed and no picture · circle for a person, rounded square for an agent"
+                detail="Avatar with placeholderSeed and no picture · the stock Avatar circle for a person and for an agent"
                 label="Sizes"
                 number="01"
                 stage="app"

@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/icon.css";
-import "./styles/turn-summary.css";
+import "./styles.css";
 import { TurnSummary } from "./TurnSummary";
 import { createRenderer } from "./testing";
 

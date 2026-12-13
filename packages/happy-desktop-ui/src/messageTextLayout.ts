@@ -12,11 +12,13 @@ import {
 } from "@chenglou/pretext";
 import {
     layoutNextRichInlineLineRange,
+    materializeRichInlineLineRange,
     measureRichInlineStats,
     prepareRichInline,
     type PreparedRichInline,
     type RichInlineCursor,
     type RichInlineItem,
+    type RichInlineLine,
     type RichInlineLineRange,
 } from "@chenglou/pretext/rich-inline";
 import {
@@ -54,8 +56,10 @@ import { messagePlainTextNormalize } from "./messagePlainText";
  * out of the cascade needs a mounted element, which is the thing this module
  * exists to avoid — so a change to either must be made here too.
  */
-const UI_FAMILY = '"happy Figtree", system-ui, sans-serif';
-const MONO_FAMILY = '"happy Mono", ui-monospace, monospace';
+/* shadcn's stock sans (`--font-sans` in shadcn.css) and Tailwind's stock mono. */
+const UI_FAMILY = '"Geist Variable", sans-serif';
+const MONO_FAMILY =
+    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
 /** `.happy-message__body p` — the shape almost every chat line takes. */
 const PARAGRAPH_SIZE = 16;
 export const MESSAGE_PLAIN_LINE_HEIGHT = 24;
@@ -94,9 +98,10 @@ const QUOTE_INSET = 12;
 /** `ul/ol` indent, and the extra leading between consecutive `li`. */
 const LIST_INDENT = 24;
 const LIST_ITEM_GAP = 6;
-/** Deterministic inline box reserved by a rendered GFM task checkbox. The
- * non-breaking space item beside it models remark-rehype's generated separator. */
-const TASK_CHECKBOX_INLINE = 19;
+/** Deterministic inline box reserved by a rendered GFM task checkbox (`size-4`
+ * = 16px stock `Checkbox` plus `mr-1.5` = 6px). The non-breaking space item
+ * beside it models remark-rehype's generated separator. */
+const TASK_CHECKBOX_INLINE = 22;
 /** Default layout quantum; table scrollports still expose integer client widths. */
 const INLINE_MEASURE_EPSILON = 1 / 64;
 let inlineLayoutUnit = INLINE_MEASURE_EPSILON;
@@ -150,8 +155,8 @@ const WEBKIT_INLINE_SLICE =
     /AppleWebKit\//u.test(navigator.userAgent) &&
     !/(?:Chrome|Chromium|CriOS|Edg|OPR)\//u.test(navigator.userAgent);
 const GECKO_INLINE_SLICE = typeof navigator !== "undefined" && /Gecko\//u.test(navigator.userAgent);
-/** `.happy-system-notice__text` — 13px copy on a 20px line. */
-const NOTICE_SIZE = 13;
+/** A service line's text: the stock Marker's `text-sm`, 14px copy on a 20px line. */
+const NOTICE_SIZE = 14;
 const NOTICE_LINE = 20;
 let fontsWatched = false;
 let fontGeneration = 0;
@@ -330,6 +335,8 @@ export function monoOutputTextHeight(
     measure: number,
     cache: MessageTextLayoutCache = sharedCache,
     streaming = false,
+    size = 12,
+    lineHeight = 18,
 ): number {
     const lines = text.split("\n");
     if (lines.length > 1 && lines.at(-1) === "") lines.pop();
@@ -341,12 +348,12 @@ export function monoOutputTextHeight(
     for (const [index, line] of lines.entries())
         height += runHeight(
             line,
-            `12px ${MONO_FAMILY}`,
-            18,
+            `${String(size)}px ${MONO_FAMILY}`,
+            lineHeight,
             measure,
             index < open ? cache : streamingCache(cache),
         );
-    return Math.max(18, height);
+    return Math.max(lineHeight, height);
 }
 function cacheReady(cache: MessageTextLayoutCache): MessageTextLayoutCache {
     messageTextLayoutCacheRefresh(cache);
@@ -479,6 +486,13 @@ type MarkdownInlineItem = RichInlineItem & {
     /** Inline code a table cell keeps on one line, which floors its column. */
     keepsLine?: true;
 };
+/**
+ * The 1/64px Blink rounding a text node's whole shaped run charged to its last
+ * word, kept so a run that ends its line box can give it back (see
+ * `markdownInlineRuns`).
+ */
+const blinkRunRounding = new WeakMap<MarkdownInlineItem, number>();
+const blinkRunWidth = new WeakMap<MarkdownInlineItem, number>();
 /** Stand-in glyph for a formula item; its own advance is subtracted again. */
 const MATH_PLACEHOLDER = "x";
 function preparedRichItems(
@@ -501,25 +515,295 @@ function preparedRichItems(
     for (const item of items) bytes += PREPARED_RUN_BYTES + item.text.length * PREPARED_CHAR_BYTES;
     return preparationRetain(ready, ready.richPrepared, key, prepareRichInline([...items]), bytes);
 }
+let kerningContext: CanvasRenderingContext2D | null | undefined;
+let kerningGeneration = -1;
+const kerningCache = new Map<string, Map<string, number>>();
+function canvasTextWidth(font: string, text: string): number {
+    if (kerningContext === undefined) {
+        kerningContext =
+            typeof document !== "undefined"
+                ? document.createElement("canvas").getContext("2d")
+                : null;
+    }
+    if (!kerningContext) return 0;
+    kerningContext.font = font;
+    return kerningContext.measureText(text).width;
+}
+function pairKerning(font: string, left: string, right: string): number {
+    if (kerningGeneration !== fontGeneration) {
+        kerningCache.clear();
+        kerningGeneration = fontGeneration;
+    }
+    let byPair = kerningCache.get(font);
+    if (!byPair) {
+        byPair = new Map();
+        kerningCache.set(font, byPair);
+    }
+    const pair = left + right;
+    const hit = byPair.get(pair);
+    if (hit !== undefined) return hit;
+    if (kerningContext === undefined) {
+        kerningContext =
+            typeof document !== "undefined"
+                ? document.createElement("canvas").getContext("2d")
+                : null;
+    }
+    if (!kerningContext) return 0;
+    kerningContext.font = font;
+    const value =
+        kerningContext.measureText(pair).width -
+        kerningContext.measureText(left).width -
+        kerningContext.measureText(right).width;
+    byPair.set(pair, value);
+    return value;
+}
 /**
- * Lays rich items out a line at a time as the browser breaks them. A browser
- * fits a line one layout unit wider than its box where it breaks between
+ * Kerning lost when Pretext splits a Gecko text run at `/` or `-` and measures
+ * each segment separately: when adjacent `"text"` segments stay on the same
+ * line, Gecko shapes them together (e.g. `Before/After` or `a/really/long`).
+ */
+function geckoTextKerning(text: string, font: string, cache: MessageTextLayoutCache): number {
+    if (!/[/-]/u.test(text)) return 0;
+    const prepared = preparedTextSegments(text, font, cache);
+    let total = 0;
+    for (let index = 1; index < prepared.segments.length; index += 1) {
+        if (prepared.kinds[index - 1] !== "text" || prepared.kinds[index] !== "text") continue;
+        const left = prepared.segments[index - 1]!.at(-1);
+        const right = prepared.segments[index]![0];
+        if (left !== undefined && right !== undefined) total += pairKerning(font, left, right);
+    }
+    return total;
+}
+function geckoLineKerning(
+    items: readonly MarkdownInlineItem[],
+    line: RichInlineLine,
+    cache: MessageTextLayoutCache,
+): number {
+    let total = 0;
+    for (const fragment of line.fragments) {
+        const item = items[fragment.itemIndex];
+        if (item === undefined || item.break === "never") continue;
+        total += geckoTextKerning(fragment.text, item.font, cache);
+    }
+    return total;
+}
+function geckoBoundaryKerning(items: readonly MarkdownInlineItem[], line: RichInlineLine): number {
+    const last = line.fragments.at(-1);
+    if (last === undefined) return 0;
+    const item = items[last.itemIndex];
+    if (item === undefined || item.break === "never") return 0;
+    const left = last.text.at(-1);
+    const right = item.text[last.sourceEnd];
+    if (left === undefined || right === undefined || (left !== "/" && left !== "-") || right <= " ")
+        return 0;
+    return pairKerning(item.font, left, right);
+}
+/**
+ * Total Gecko cross-segment kerning on a line: both pairs inside the line and
+ * the trailing `/` or `-` pair at `line`'s end, because Gecko shapes the whole
+ * text run before breaking and keeps the line-end glyph's kerned advance.
+ */
+function geckoTotalLineKerning(
+    items: readonly MarkdownInlineItem[],
+    line: RichInlineLine,
+    cache: MessageTextLayoutCache,
+): number {
+    return geckoLineKerning(items, line, cache) + geckoBoundaryKerning(items, line);
+}
+/**
+ * Trailing `/` or `-` kerning of the very next segment after `line` in the same
+ * item (e.g. `without/` before `any/`): Gecko already shaped that segment with
+ * its following character, so its advance is narrower when testing whether it
+ * fits on `line`. Verification still checks the candidate's actual kerning.
+ */
+function geckoNextSegmentBoundaryKerning(
+    items: readonly MarkdownInlineItem[],
+    line: RichInlineLine,
+): number {
+    const last = line.fragments.at(-1);
+    if (last === undefined) return 0;
+    const item = items[last.itemIndex];
+    if (item === undefined || item.break === "never") return 0;
+    const text = item.text;
+    let index = last.sourceEnd;
+    while (index < text.length && text[index]! <= " ") index += 1;
+    while (index < text.length && text[index]! > " ") {
+        const ch = text[index]!;
+        if ((ch === "/" || ch === "-") && index + 1 < text.length && text[index + 1]! > " ") {
+            let end = index;
+            while (end + 1 < text.length && text[end + 1] === ch) end += 1;
+            const next = text[end + 1];
+            if (next !== undefined && next > " ")
+                return Math.min(0, pairKerning(item.font, ch, next));
+            return 0;
+        }
+        index += 1;
+    }
+    return 0;
+}
+function richCursorEqual(a: RichInlineCursor, b: RichInlineCursor): boolean {
+    return (
+        a.itemIndex === b.itemIndex &&
+        a.segmentIndex === b.segmentIndex &&
+        a.graphemeIndex === b.graphemeIndex
+    );
+}
+/**
+ * Difference between actual shaped canvas width and Pretext's sum-of-graphemes
+ * `occupiedWidth` for a line that starts or ends inside an emergency-broken
+ * word. Returns a negative delta when intra-word kerning makes the line narrower.
+ */
+function emergencyBreakWidthDelta(
+    items: readonly MarkdownInlineItem[],
+    mat: RichInlineLine,
+    startsMidWord: boolean,
+    endsMidWord: boolean,
+): number {
+    let delta = 0;
+    const indices = new Set<number>();
+    if (startsMidWord && mat.fragments.length > 0) indices.add(0);
+    if (endsMidWord && mat.fragments.length > 0) indices.add(mat.fragments.length - 1);
+    for (const index of indices) {
+        const frag = mat.fragments[index]!;
+        const item = items[frag.itemIndex];
+        if (
+            item === undefined ||
+            item.break === "never" ||
+            item.letterSpacing !== undefined ||
+            ((item.extraWidth ?? 0) !== 0 && !blinkRunRounding.has(item))
+        )
+            continue;
+        const trimmed = frag.text.trimEnd();
+        if (trimmed.length === 0) continue;
+        const shaped = canvasTextWidth(item.font, trimmed);
+        if (shaped > 0 && shaped < frag.occupiedWidth) delta += shaped - frag.occupiedWidth;
+    }
+    return delta;
+}
+/**
+ * Pretext cuts an overflowing word between graphemes by summing individual
+ * grapheme advances, which drops intra-word kerning on both the prefix
+ * (`metada`) and the remaining tail (`ity` before `and`). When a line starts
+ * or ends mid-word, check whether the shaped width leaves room for more text
+ * inside `measure`.
+ */
+function emergencyBreakRefit(
+    items: readonly MarkdownInlineItem[],
+    measured: PreparedRichInline,
+    line: RichInlineLineRange,
+    measure: number,
+    relaxedMeasure: number,
+    cursor: RichInlineCursor | undefined,
+): RichInlineLineRange {
+    const startsMidWord = cursor !== undefined && cursor.graphemeIndex > 0;
+    let current = line;
+    for (let step = 0; step < 4; step += 1) {
+        const endsMidWord = current.end.graphemeIndex > 0;
+        if (!startsMidWord && !endsMidWord) return current;
+        const mat = materializeRichInlineLineRange(measured, current);
+        const delta = emergencyBreakWidthDelta(items, mat, startsMidWord, endsMidWord);
+        let budget = (endsMidWord ? measure : relaxedMeasure) - delta;
+        if (endsMidWord) {
+            const last = mat.fragments.at(-1);
+            const item = last === undefined ? undefined : items[last.itemIndex];
+            if (
+                last !== undefined &&
+                item !== undefined &&
+                item.break !== "never" &&
+                item.letterSpacing === undefined &&
+                ((item.extraWidth ?? 0) === 0 || blinkRunRounding.has(item))
+            ) {
+                const rest = item.text.slice(last.sourceEnd);
+                const nextGrapheme = GRAPHEME_SEGMENTER.segment(rest)[Symbol.iterator]().next()
+                    .value?.segment;
+                if (nextGrapheme !== undefined && nextGrapheme > " ") {
+                    const shapedWithNext = canvasTextWidth(item.font, last.text + nextGrapheme);
+                    const prefixWidth = current.width - last.occupiedWidth;
+                    if (shapedWithNext > 0 && prefixWidth + shapedWithNext <= measure) {
+                        const nextWidth = canvasTextWidth(item.font, nextGrapheme);
+                        budget = Math.max(budget, current.width + nextWidth + 0.01);
+                    }
+                }
+            }
+        }
+        const limit = endsMidWord ? measure : relaxedMeasure;
+        if (budget <= limit + 0.001) return current;
+        const candidate = layoutNextRichInlineLineRange(measured, budget, cursor);
+        if (candidate === null || richCursorEqual(candidate.end, current.end)) return current;
+        const candEndsMidWord = candidate.end.graphemeIndex > 0;
+        const candLimit = candEndsMidWord ? measure : relaxedMeasure;
+        const candMat = materializeRichInlineLineRange(measured, candidate);
+        const candDelta = emergencyBreakWidthDelta(items, candMat, startsMidWord, candEndsMidWord);
+        if (candidate.width + candDelta <= candLimit) {
+            current = candidate;
+            continue;
+        }
+        return current;
+    }
+    return current;
+}
+/**
+ * Lays rich items out a line at a time as the browser breaks them. Blink and
+ * WebKit fit a line one layout unit wider than its box where it breaks between
  * words, since rounding each run up to a whole unit leaves the last run's
  * rounding outside, but not where it cuts a word between letters, nor past an
- * item that overflows. Such a line is laid out again at the box's width.
+ * item that overflows. Gecko breaks strictly at the box width and kerns across
+ * `/` and `-` break boundaries that stay on the same line.
  */
 function richItemsLinesWalk(
+    items: readonly MarkdownInlineItem[],
     measured: PreparedRichInline,
     measure: number,
+    cache: MessageTextLayoutCache,
     onLine: (line: RichInlineLineRange) => void,
 ): void {
-    const relaxedMeasure = measure + inlineLayoutUnit;
+    const relaxedMeasure = GECKO_INLINE_SLICE ? measure : measure + inlineLayoutUnit;
+    const checkKerning =
+        GECKO_INLINE_SLICE &&
+        items.some((item) => item.break !== "never" && /[/-]/u.test(item.text));
     let cursor: RichInlineCursor | undefined;
     for (;;) {
         let line = layoutNextRichInlineLineRange(measured, relaxedMeasure, cursor);
         if (line === null) return;
         if (line.width > measure && (line.end.graphemeIndex > 0 || line.width > relaxedMeasure))
             line = layoutNextRichInlineLineRange(measured, measure, cursor)!;
+        if (line.end.graphemeIndex > 0 || (cursor !== undefined && cursor.graphemeIndex > 0))
+            line = emergencyBreakRefit(items, measured, line, measure, relaxedMeasure, cursor);
+        if (checkKerning) {
+            for (let step = 0; step < 8; step += 1) {
+                const materialized = materializeRichInlineLineRange(measured, line);
+                const extra = -(
+                    geckoTotalLineKerning(items, materialized, cache) +
+                    geckoNextSegmentBoundaryKerning(items, materialized)
+                );
+                if (extra <= 0) break;
+                const candidate = layoutNextRichInlineLineRange(
+                    measured,
+                    relaxedMeasure + extra,
+                    cursor,
+                );
+                if (candidate === null || richCursorEqual(candidate.end, line.end)) break;
+                const candidateMat = materializeRichInlineLineRange(measured, candidate);
+                const candidateKern = geckoTotalLineKerning(items, candidateMat, cache);
+                if (candidate.width + candidateKern <= relaxedMeasure) {
+                    line = candidate;
+                    continue;
+                }
+                if (candidateKern < 0) {
+                    const tightened = layoutNextRichInlineLineRange(
+                        measured,
+                        relaxedMeasure - candidateKern,
+                        cursor,
+                    );
+                    if (tightened !== null) {
+                        const tightMat = materializeRichInlineLineRange(measured, tightened);
+                        const tightKern = geckoTotalLineKerning(items, tightMat, cache);
+                        if (tightened.width + tightKern <= relaxedMeasure) line = tightened;
+                    }
+                }
+                break;
+            }
+        }
         onLine(line);
         cursor = line.end;
     }
@@ -535,7 +819,7 @@ function richItemsHeight(
        deepest descent on it; each extent was measured with the line's own
        strut, so a formula that fits the line leaves it at `lineHeight`. */
     let height = 0;
-    richItemsLinesWalk(preparedRichItems(items, cache), measure, (line) => {
+    richItemsLinesWalk(items, preparedRichItems(items, cache), measure, cache, (line) => {
         let ascent = 0;
         let descent = 0;
         for (const fragment of line.fragments) {
@@ -552,8 +836,17 @@ function richItemsNaturalWidth(
     items: readonly RichInlineItem[],
     cache: MessageTextLayoutCache,
 ): number {
-    return measureRichInlineStats(preparedRichItems(items, cache), Number.MAX_SAFE_INTEGER)
-        .maxLineWidth;
+    let width = measureRichInlineStats(
+        preparedRichItems(items, cache),
+        Number.MAX_SAFE_INTEGER,
+    ).maxLineWidth;
+    if (GECKO_INLINE_SLICE) {
+        for (const item of items) {
+            if (item.break === "never") continue;
+            width += geckoTextKerning(item.text, item.font, cache);
+        }
+    }
+    return width;
 }
 
 type MarkdownRootContent = MessageMarkdownAst["children"][number];
@@ -643,10 +936,16 @@ function markdownAtomicContinuationAttach(
 }
 /** Preserve the last token as an attachment/rounding boundary, while preparing
  * the rest of a same-font text node together. Trailing whitespace stays its own
- * item, as it was in the word-wise path, so it never receives font rounding. */
+ * item, as it was in the word-wise path, so it never receives font rounding,
+ * and the word immediately before that trailing whitespace is still split off
+ * so a multi-word prefix never clones `blinkRunRounding` onto earlier lines. */
 function markdownTextChunks(text: string): string[] {
-    const match = /^(.*\S)(\s+)$/su.exec(text) ?? /^([\s\S]*\s)(\S+)$/u.exec(text);
-    return match ? [match[1]!, match[2]!] : [text];
+    const trailing = /^(.*\S)(\s+)$/su.exec(text);
+    const body = trailing ? trailing[1]! : text;
+    const lastWord = /^([\s\S]*\s)(\S+)$/u.exec(body);
+    const chunks = lastWord ? [lastWord[1]!, lastWord[2]!] : [body];
+    if (trailing) chunks.push(trailing[2]!);
+    return chunks;
 }
 /** Right-to-left words, with the spaces between them, split from the
  * left-to-right text around them: the stretches a paragraph's bidi levels
@@ -700,7 +999,10 @@ function markdownInlineItemsAppend(
                 const width = measureNaturalWidth(
                     preparedTextSegments(run, font, cache, "pre-wrap"),
                 );
-                last.extraWidth = (last.extraWidth ?? 0) + Math.ceil(width * 64) / 64 - width;
+                const rounding = Math.ceil(width * 64) / 64 - width;
+                last.extraWidth = (last.extraWidth ?? 0) + rounding;
+                blinkRunRounding.set(last, (blinkRunRounding.get(last) ?? 0) + rounding);
+                blinkRunWidth.set(last, width);
             }
         }
         return;
@@ -871,6 +1173,67 @@ function markdownInlineRuns(
     }
     for (const child of children)
         markdownInlineItemsAppend(child, style, runs, cache, footnotes, measure, false, tableCell);
+    /* Adjacent DOM text nodes that share a font (e.g. `<a>safe link</a>,`)
+       shape together across the element boundary while still rounding each DOM
+       run's sliced width independently in Blink. Apply the boundary pair
+       kerning to the left node's closing word and recompute its Blink rounding
+       against the kerned width. */
+    for (const run of runs) {
+        for (let index = 0; index < run.length - 1; index += 1) {
+            const leftItem = run[index]!;
+            const rightItem = run[index + 1]!;
+            if (
+                leftItem.font !== rightItem.font ||
+                leftItem.break === "never" ||
+                rightItem.break === "never" ||
+                leftItem.math !== undefined ||
+                rightItem.math !== undefined ||
+                leftItem.keepsLine === true ||
+                rightItem.keepsLine === true
+            )
+                continue;
+            const leftChar = leftItem.text.at(-1);
+            const rightChar = rightItem.text[0];
+            if (
+                leftChar === undefined ||
+                rightChar === undefined ||
+                leftChar <= " " ||
+                rightChar <= " "
+            )
+                continue;
+            const kern = pairKerning(leftItem.font, leftChar, rightChar);
+            if (kern === 0) continue;
+            const runWidth = blinkRunWidth.get(leftItem);
+            const oldRounding = blinkRunRounding.get(leftItem);
+            if (runWidth !== undefined && oldRounding !== undefined) {
+                const kernedWidth = runWidth + kern;
+                const newRounding = Math.ceil(kernedWidth * 64) / 64 - kernedWidth;
+                leftItem.extraWidth =
+                    (leftItem.extraWidth ?? 0) + kern + (newRounding - oldRounding);
+                blinkRunRounding.set(leftItem, newRounding);
+                blinkRunWidth.set(leftItem, kernedWidth);
+            } else {
+                leftItem.extraWidth = (leftItem.extraWidth ?? 0) + kern;
+            }
+        }
+    }
+    /* The rounding above is the whole run's, which is right while the run sits
+       on one line. A run that wraps ends on a fragment of its own, and when
+       nothing follows it in its line box (the paragraph's end, or a hard
+       break) Blink fits that fragment when it fits one unit past the box,
+       which the line walk already allows. Charging the whole run's remainder
+       there instead put a 397.008px last line past a 397px box. Anything
+       appended after (a timestamp, a suffix) keeps the charge. */
+    for (const run of runs)
+        for (let index = run.length - 1; index >= 0; index -= 1) {
+            const item = run[index]!;
+            const rounding = blinkRunRounding.get(item);
+            if (rounding !== undefined) {
+                item.extraWidth = (item.extraWidth ?? 0) - rounding;
+                break;
+            }
+            if (item.text.trim().length > 0 || item.extraWidth !== undefined) break;
+        }
     if (children.length > 0) markdownTrailingInlineApply(runs, trailingExtraWidth, baseFont, cache);
     if (suffixText.length > 0) runs.at(-1)!.push({ font: baseFont, text: suffixText });
     return runs;
@@ -1459,6 +1822,10 @@ function markdownListHeight(
     return total;
 }
 
+/** Stock CodeBlockContent inside Card (`text-sm` + `py-3` + `leading-relaxed`). */
+const MERMAID_SOURCE_PADDING = 12;
+const MERMAID_SOURCE_LINE = 22.75;
+
 function mermaidBlockHeight(
     source: string,
     measure: number,
@@ -1466,7 +1833,8 @@ function mermaidBlockHeight(
     enabled: boolean,
 ): number {
     const lines = Math.max(1, source.split("\n").length);
-    const sourceHeight = MERMAID_DIAGRAM_BORDER + CODE_PADDING * 2 + lines * CODE_LINE;
+    const sourceHeight =
+        MERMAID_DIAGRAM_BORDER + MERMAID_SOURCE_PADDING * 2 + lines * MERMAID_SOURCE_LINE;
     if (!enabled) return sourceHeight;
     let dimensions = cache.mermaidDimensions[source];
     if (dimensions === undefined) {
@@ -1606,11 +1974,12 @@ export type MarkdownTableLayout = {
     readonly width: number;
     readonly height: number;
 };
+/** A header cell is the typography page's `font-bold`. */
 const TABLE_HEADER_STYLE: MarkdownInlineStyle = {
     italic: false,
     line: PARAGRAPH_LINE,
     size: PARAGRAPH_SIZE,
-    weight: 600,
+    weight: 700,
 };
 const TABLE_BODY_STYLE: MarkdownInlineStyle = {
     italic: false,
@@ -2193,7 +2562,7 @@ function markdownTableLayoutIn(
     );
 }
 
-/** Painted height of a service line's 13px copy wrapped at `measure` px. */
+/** Painted height of a service line's 14px copy wrapped at `measure` px. */
 export function noticeTextHeight(
     text: string,
     measure: number,

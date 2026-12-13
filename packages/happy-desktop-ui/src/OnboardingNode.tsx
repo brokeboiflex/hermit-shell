@@ -23,7 +23,6 @@ export function OnboardingNode(props: { readonly node: OnboardingNodeIdentity })
             initials={node.name.slice(0, 1).toUpperCase()}
             placeholderSeed={node.placeholderSeed}
             size="md"
-            style={{ width: 36, height: 36, borderRadius: 10 }}
             type="agent"
             {...(node.imageUrl ? { imageUrl: node.imageUrl } : {})}
         />

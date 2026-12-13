@@ -1,8 +1,7 @@
-import { AssistantMark, type AssistantMarkName } from "./AssistantMark";
+import { ItemMedia } from "./components/ui/item";
 import { Icon, type IconName } from "./Icon";
-import { Ionicon, type IoniconName } from "./vectorIcons/VectorIcon";
 
-/** The tile hues: iOS's system colours, from the `--happy-tile-*` roles. */
+/** @deprecated Ignored: the stock ItemMedia has no tone. */
 export type IconTileTone =
     | "blue"
     | "green"
@@ -13,47 +12,31 @@ export type IconTileTone =
     | "teal"
     | "gray";
 
-/** `small` stands in a 20px glyph lane (a sidebar row); `medium` leads a settings row. */
+/** @deprecated Ignored: the stock ItemMedia `icon` variant has one size. */
 export type IconTileSize = "small" | "medium";
 
-type IconTileGlyph =
-    | { readonly icon: IconName; readonly ionicon?: never; readonly mark?: never }
-    | { readonly ionicon: IoniconName; readonly icon?: never; readonly mark?: never }
-    /** A vendor's own mark, a little smaller than a glyph, as the native clients draw it. */
-    | { readonly mark: AssistantMarkName; readonly icon?: never; readonly ionicon?: never };
-
-export type IconTileProps = IconTileGlyph & {
+export type IconTileProps = {
+    readonly icon: IconName;
     readonly tone: IconTileTone;
     readonly size?: IconTileSize;
+    /** Layout placement only (margin, alignment, position). */
     readonly className?: string;
 };
 
-const GLYPH_SIZE = { small: 14, medium: 18 } as const;
-const MARK_SIZE = { small: 12, medium: 16 } as const;
-
 /**
- * A white glyph on a filled, rounded square of one hue: the mark the native
- * clients' settings put at the head of a row, and macOS System Settings at the
- * head of each pane in its sidebar. The hue says which kind of thing the row is,
- * never its state, so it does not change while the row is used.
+ * The mark at the head of a settings row or a sidebar entry: shadcn/ui's stock
+ * ItemMedia, `icon` variant, around one Lucide icon, sized by its stock
+ * `[&_svg]` selector.
  */
 export function IconTile(props: IconTileProps) {
-    const size = props.size ?? "medium";
     return (
-        <span
+        <ItemMedia
             aria-hidden="true"
-            className={["happy-icon-tile", props.className].filter(Boolean).join(" ")}
+            className={props.className}
             data-happy-desktop-ui="icon-tile"
-            data-size={size}
-            data-tone={props.tone}
+            variant="icon"
         >
-            {props.icon !== undefined ? (
-                <Icon name={props.icon} size={GLYPH_SIZE[size]} />
-            ) : props.mark !== undefined ? (
-                <AssistantMark name={props.mark} size={MARK_SIZE[size]} />
-            ) : (
-                <Ionicon name={props.ionicon} size={GLYPH_SIZE[size]} />
-            )}
-        </span>
+            <Icon name={props.icon} />
+        </ItemMedia>
     );
 }

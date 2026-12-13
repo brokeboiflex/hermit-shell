@@ -1,4 +1,5 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { RouterProvider } from "@tanstack/react-router";
 import { expect, it, onTestFinished } from "vitest";
 import type {
@@ -156,7 +157,7 @@ async function windowOpen(address: string) {
     onTestFinished(() => router.history.destroy());
     const experiments = experimentsStoreCreate();
     const context: HappyAgentRouterContext = {
-        appearance: appearanceStoreCreate({ mode: "light" }),
+        appearance: appearanceStoreCreate(),
         happyAgents: directory(),
         settings: happyAgentSettingsStoreCreate(),
         mobilePairingMethod: mobilePairingMethodStoreCreate({ defaultMethod: "direct" }),
@@ -164,9 +165,13 @@ async function windowOpen(address: string) {
     };
     router.update({ context });
     await router.load();
-    const view = render(<RouterProvider context={context} router={router} />);
+    const view = render(<RouterProvider context={context} router={router} />, {
+        wrapper: TestThemeProvider,
+    });
     const scroller = () =>
-        view.container.querySelector<HTMLElement>(".happy-sidebar__body-viewport");
+        view.container.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="sidebar-body"] > [data-scrollbar-viewport]',
+        );
     const row = (id: string) =>
         view.container.querySelector<HTMLElement>(
             `[data-happy-desktop-ui="sidebar-item"][data-item-id="${id}"]`,

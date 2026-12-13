@@ -2,14 +2,21 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const THEME_FILE = "/packages/happy-desktop-ui/src/theme.css";
-const THEME_PATH = fileURLToPath(
-    new URL("../packages/happy-desktop-ui/src/theme.css", import.meta.url),
+/* The tokens a reference may resolve to: Happy's own, and shadcn's stock set,
+   which is vendored verbatim beside it (src/shadcn.css) rather than copied in. */
+const THEME_PATHS = ["theme.css", "shadcn.css"].map((file) =>
+    fileURLToPath(new URL(`../packages/happy-desktop-ui/src/${file}`, import.meta.url)),
 );
 
 const directColorPattern = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\s*\(/iu;
 
+/* A palette (src/themes/<id>.css, loaded by shadcn-theme-provider) is a shadcn
+   theme file: it restates the tokens above with its own literal colours. */
+const PALETTE_DIRECTORY = "/packages/happy-desktop-ui/src/themes/";
+
 function isThemeFile(filename) {
-    return filename.replaceAll("\\", "/").endsWith(THEME_FILE);
+    const path = filename.replaceAll("\\", "/");
+    return path.endsWith(THEME_FILE) || (path.includes(PALETTE_DIRECTORY) && path.endsWith(".css"));
 }
 
 function hasDirectColor(sourceCode, declaration) {
@@ -17,8 +24,10 @@ function hasDirectColor(sourceCode, declaration) {
 }
 
 const themeVariables = new Set(
-    [...readFileSync(THEME_PATH, "utf8").matchAll(/(?:^|[;{\n]\s*)(--[\w-]+)\s*:/gu)].map(
-        (match) => match[1],
+    THEME_PATHS.flatMap((path) =>
+        [...readFileSync(path, "utf8").matchAll(/(?:^|[;{\n]\s*)(--[\w-]+)\s*:/gu)].map(
+            (match) => match[1],
+        ),
     ),
 );
 

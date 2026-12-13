@@ -1,22 +1,46 @@
+import {
+    ExternalLinkIcon,
+    FileCodeIcon,
+    FileIcon,
+    FileMusicIcon,
+    FileTextIcon,
+    FileVideoCameraIcon,
+    FileXIcon,
+    GlobeIcon,
+    ImageIcon,
+    XIcon,
+    type LucideIcon,
+} from "lucide-react";
 import { partitionComponentProps } from "./componentProps";
 import type { FileLinkOpenHandler, FileOpenHandler } from "./fileReference";
 import type { MessageReferences } from "./messageReferences";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "./Button";
 import { CodeBlock } from "./CodeBlock";
+import { Button } from "./components/ui/button";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
+import { Spinner } from "./components/ui/spinner";
 import { FileTreeFamilyIcon, fileTreeFamily, type FileTreeNode } from "./FileTree";
 import { FilePathLabel } from "./FilePathLabel";
 import { FileActionsMenu } from "./FileActionsMenu";
-import { FileWorkspaceBody, type FileWorkspaceControls } from "./FileWorkspace";
+import {
+    FileWorkspaceBody,
+    FileWorkspaceFilesToggle,
+    FileWorkspaceHeader,
+    FileWorkspaceHeaderActions,
+    type FileWorkspaceControls,
+} from "./FileWorkspace";
 import { useFileRevealMenu } from "./FileRevealMenu";
-import { Icon, type IconName } from "./Icon";
 import { ImageViewer } from "./ImageViewer";
 import { MarkdownDocument } from "./MarkdownDocument";
 import { ScrollArea } from "./Scrollbar";
 import { SegmentedControl } from "./SegmentedControl";
-import { Spinner } from "./Spinner";
 import { VideoViewer } from "./VideoViewer";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 /**
  * How a file is shown. `binary` is the honest answer for something this surface
  * cannot render — an executable, an archive, a format nobody wrote a viewer for
@@ -223,16 +247,16 @@ export function filePreviewKind(path: string): FilePreviewKind {
     if (OPAQUE_EXTENSIONS.has(ext)) return "binary";
     return fileTreeFamily({ kind: "file", name }) === "archive" ? "binary" : "text";
 }
-/** Header glyph for each kind — what sort of thing is being looked at. */
-const KIND_ICON: Record<FilePreviewKind, IconName> = {
-    audio: "mic",
-    binary: "doc",
-    html: "globe",
-    image: "image",
-    markdown: "doc",
-    pdf: "doc",
-    text: "code",
-    video: "play",
+/** The glyph for each kind — what sort of thing is being looked at. */
+const KIND_ICON: Record<FilePreviewKind, LucideIcon> = {
+    audio: FileMusicIcon,
+    binary: FileIcon,
+    html: GlobeIcon,
+    image: ImageIcon,
+    markdown: FileTextIcon,
+    pdf: FileTextIcon,
+    text: FileCodeIcon,
+    video: FileVideoCameraIcon,
 };
 /**
  * C-169 FilePreview — one file, shown rather than downloaded.
@@ -291,51 +315,47 @@ export function FilePreview(props: FilePreviewProps) {
     const revealMenu = useFileRevealMenu(local.path);
     return (
         <section
-            className={["happy-file-preview", local.className].filter(Boolean).join(" ")}
+            className={["flex min-h-0 min-w-0 flex-1 flex-col", local.className]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="file-preview"
             data-kind={kind}
             data-testid={local["data-testid"]}
             style={local.style}
         >
-            <header
-                className="happy-file-preview__header"
+            <FileWorkspaceHeader
                 data-happy-desktop-ui="file-preview-header"
-                data-path-hidden={local.pathHidden ? "" : undefined}
                 onContextMenu={revealMenu.onContextMenu}
             >
                 {revealMenu.menu}
                 {local.pathHidden ? null : (
-                    <>
-                        <span
-                            className="happy-file-family-glyph happy-file-preview__glyph"
-                            data-family={family}
-                            data-happy-desktop-ui="file-preview-glyph"
-                        >
-                            {local.type ? (
-                                <Ionicon name={local.type.glyph} size={16} />
-                            ) : (
-                                <FileTreeFamilyIcon family={family} size={16} />
-                            )}
-                        </span>
-                        <FilePathLabel className="happy-file-preview__path" path={local.path} />
-                    </>
+                    <span
+                        className="flex min-w-0 items-center gap-2"
+                        data-happy-desktop-ui="file-preview-glyph"
+                    >
+                        <FileTreeFamilyIcon
+                            family={family}
+                            {...(local.type ? { glyph: local.type.glyph } : {})}
+                        />
+                        <FilePathLabel path={local.path} />
+                    </span>
                 )}
                 {meta ? (
                     <span
-                        className="happy-file-preview__meta"
+                        className="shrink-0 text-xs tabular-nums text-muted-foreground"
                         data-happy-desktop-ui="file-preview-meta"
                     >
                         {meta}
                     </span>
                 ) : null}
-                <span className="happy-file-preview__actions">
+                <FileWorkspaceHeaderActions>
                     {local.updating ? (
                         <span
                             aria-live="polite"
-                            className="happy-file-preview__updating"
+                            className="flex items-center gap-1.5 text-xs text-muted-foreground"
                             data-happy-desktop-ui="file-preview-updating"
                         >
-                            <Spinner size={12} tone="muted" />
+                            <Spinner />
                             Updating…
                         </span>
                     ) : null}
@@ -356,33 +376,24 @@ export function FilePreview(props: FilePreviewProps) {
                         onDownload={local.onDownload}
                         onOpenInTab={local.onOpenInTab}
                     />
-                    {local.files ? (
-                        <Button
-                            aria-label={
-                                local.files.filesVisible ? "Hide file tree" : "Show file tree"
-                            }
-                            aria-pressed={local.files.filesVisible}
-                            icon="files"
-                            iconOnly
-                            onClick={local.files.onFilesToggle}
-                            size="small"
-                            variant="ghost"
-                        />
-                    ) : null}
+                    {local.files ? <FileWorkspaceFilesToggle files={local.files} /> : null}
                     {local.onClose ? (
                         <Button
                             aria-label={local.closeLabel ?? "Close preview"}
-                            icon="close"
-                            iconOnly
                             onClick={() => local.onClose?.()}
-                            size="small"
+                            size="icon-sm"
                             variant="ghost"
-                        />
+                        >
+                            <XIcon />
+                        </Button>
                     ) : null}
-                </span>
-            </header>
+                </FileWorkspaceHeaderActions>
+            </FileWorkspaceHeader>
             <FileWorkspaceBody>
-                <div className="happy-file-preview__body" data-happy-desktop-ui="file-preview-body">
+                <div
+                    className="flex min-h-0 min-w-0 flex-1 flex-col"
+                    data-happy-desktop-ui="file-preview-body"
+                >
                     <FilePreviewBody
                         content={local.content}
                         cacheKey={local.cacheKey}
@@ -434,18 +445,14 @@ function FilePreviewBody(props: {
             <ImageViewer
                 actions={
                     props.onMediaWindowOpen ? (
-                        <>
-                            <Button
-                                aria-label="Open in a new window"
-                                iconOnly
-                                onClick={props.onMediaWindowOpen}
-                                size="small"
-                                variant="ghost"
-                            >
-                                <Ionicon name="open-outline" size={14} />
-                            </Button>
-                            <span className="happy-image-viewer__divider" />
-                        </>
+                        <Button
+                            aria-label="Open in a new window"
+                            onClick={props.onMediaWindowOpen}
+                            size="icon-sm"
+                            variant="ghost"
+                        >
+                            <ExternalLinkIcon />
+                        </Button>
                     ) : undefined
                 }
                 content={props.content}
@@ -462,12 +469,11 @@ function FilePreviewBody(props: {
                     props.onMediaWindowOpen ? (
                         <Button
                             aria-label="Open in a new window"
-                            iconOnly
                             onClick={props.onMediaWindowOpen}
-                            size="small"
+                            size="icon-sm"
                             variant="ghost"
                         >
-                            <Ionicon name="open-outline" size={14} />
+                            <ExternalLinkIcon />
                         </Button>
                     ) : undefined
                 }
@@ -478,39 +484,38 @@ function FilePreviewBody(props: {
         );
     if (props.content.type === "loading")
         return (
-            <div
-                className="happy-file-preview__notice"
-                data-happy-desktop-ui="file-preview-loading"
-            >
-                <Spinner size={16} />
-                <span className="happy-file-preview__notice-title">Opening {props.name}…</span>
-            </div>
+            <Empty data-happy-desktop-ui="file-preview-loading">
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        <Spinner />
+                    </EmptyMedia>
+                    <EmptyTitle>Opening {props.name}…</EmptyTitle>
+                </EmptyHeader>
+            </Empty>
         );
     if (props.content.type === "error")
         return (
-            <div
-                className="happy-file-preview__notice"
-                data-happy-desktop-ui="file-preview-error"
-                data-tone="danger"
-            >
-                <Icon name="close" size={20} />
-                <span className="happy-file-preview__notice-title">
-                    {props.name} could not be opened
-                </span>
-                <span className="happy-file-preview__notice-detail">{props.content.message}</span>
-            </div>
+            <Empty data-happy-desktop-ui="file-preview-error" data-tone="danger">
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        <FileXIcon />
+                    </EmptyMedia>
+                    <EmptyTitle>{props.name} could not be opened</EmptyTitle>
+                    <EmptyDescription>{props.content.message}</EmptyDescription>
+                </EmptyHeader>
+            </Empty>
         );
     if (props.content.type === "url" && URL_KINDS.has(props.kind)) {
         const url = props.content.url;
         if (props.kind === "audio")
             return (
                 <div
-                    className="happy-file-preview__stage"
+                    className="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-muted p-4"
                     data-happy-desktop-ui="file-preview-stage"
                 >
                     {/* eslint-disable-next-line jsx-a11y/media-has-caption -- a workspace file has no caption track to offer */}
                     <audio
-                        className="happy-file-preview__audio"
+                        className="block w-full max-w-105"
                         controls
                         data-happy-desktop-ui="file-preview-audio"
                         src={url}
@@ -519,7 +524,7 @@ function FilePreviewBody(props: {
             );
         return (
             <iframe
-                className="happy-file-preview__document"
+                className="block min-h-0 w-full flex-1 border-0 bg-background"
                 data-happy-desktop-ui="file-preview-document"
                 src={url}
                 title={props.name}
@@ -550,12 +555,12 @@ function FilePreviewBody(props: {
         return (
             <ScrollArea
                 axes="both"
-                className="happy-file-preview__source"
+                className="min-h-0 min-w-0 flex-1"
                 data-happy-desktop-ui="file-preview-code"
-                viewportClassName="happy-file-preview__source-viewport"
+                viewportClassName="overflow-auto"
             >
                 <CodeBlock
-                    className="happy-file-preview__source-renderer"
+                    className="min-h-full flex-none [--diffs-gap-block:0px]"
                     {...(props.cacheKey ? { cacheKey: props.cacheKey } : {})}
                     lineNumbers
                     name={props.name}
@@ -563,16 +568,16 @@ function FilePreviewBody(props: {
                 />
             </ScrollArea>
         );
+    const KindGlyph = KIND_ICON[props.kind];
     return (
-        <div
-            className="happy-file-preview__notice"
-            data-happy-desktop-ui="file-preview-unavailable"
-        >
-            <Icon name={KIND_ICON[props.kind]} size={20} />
-            <span className="happy-file-preview__notice-title">{props.name} has no preview</span>
-            <span className="happy-file-preview__notice-detail">
-                This file is not a format Hermit can show.
-            </span>
-        </div>
+        <Empty data-happy-desktop-ui="file-preview-unavailable">
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <KindGlyph />
+                </EmptyMedia>
+                <EmptyTitle>{props.name} has no preview</EmptyTitle>
+                <EmptyDescription>This file is not a format Hermit can show.</EmptyDescription>
+            </EmptyHeader>
+        </Empty>
     );
 }

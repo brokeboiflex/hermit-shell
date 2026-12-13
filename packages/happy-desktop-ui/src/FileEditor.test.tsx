@@ -1,12 +1,7 @@
 import { EditorView } from "@codemirror/view";
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/icon.css";
-import "./styles/button.css";
-import "./styles/file-editor.css";
-import "./styles/file-workspace.css";
-import "./styles/file-path-label.css";
-import "./styles/code-editor.css";
+import "./styles.css";
 import "./styles/scrollbar.css";
 import { FileEditor } from "./FileEditor";
 import { createRenderer } from "./testing";
@@ -21,8 +16,6 @@ import { createRenderer } from "./testing";
  * asserts layout, computed tokens, and intent callbacks.
  */
 
-const fontUi = "happy Figtree, system-ui, sans-serif";
-const fontMono = "happy Mono, ui-monospace, monospace";
 const content = "const answer = 42;\nexport default answer;\n";
 
 /* The words a button shows, without its glyphs. An icon is a font codepoint
@@ -36,11 +29,11 @@ function words(element: Element | null) {
 }
 
 /* Visible word labels of the action buttons, in DOM order. Icon-only buttons
- * (Close) carry no label element and read as "". */
+ * (Close) carry no words and read as "". */
 function actionLabels(view: ReturnType<typeof createRenderer>, actionsSelector: string) {
-    return Array.from(
-        view.container.querySelectorAll(`${actionsSelector} [data-happy-desktop-ui="button"]`),
-    ).map((button) => words(button.querySelector('[data-happy-desktop-ui="button-label"]')));
+    return Array.from(view.container.querySelectorAll(`${actionsSelector} button`)).map((button) =>
+        words(button).trim(),
+    );
 }
 
 it("holds FileEditor path row, code body, and tab-owned dirty affordances", async () => {
@@ -99,45 +92,33 @@ it("holds FileEditor path row, code body, and tab-owned dirty affordances", asyn
 
     const root = view.$('[data-testid="clean"]');
     expect(root.element.tagName).toBe("SECTION");
-    expect(root.computedStyles(["display", "flex-direction", "background-color"])).toEqual({
+    expect(root.computedStyles(["display", "flex-direction"])).toEqual({
         display: "flex",
         "flex-direction": "column",
-        "background-color": "rgb(255, 255, 255)",
     });
 
+    // The path row leads, naming the file then its directory.
     const header = view.$('[data-testid="clean"] [data-happy-desktop-ui="file-editor-header"]');
-    expect(header.bounds().height).toBe(32);
-
     const name = view.$('[data-testid="clean"] [data-happy-desktop-ui="file-path-label-name"]');
-    const nameMetrics = name.textMetrics();
-    expect(nameMetrics.text).toBe("model.ts");
-    expect(nameMetrics.font.family).toBe(fontUi);
-    expect(nameMetrics.font.size).toBe(12);
-    expect(nameMetrics.font.weight).toBe("400");
-    expect(name.computedStyle("color")).toBe("rgb(0, 0, 0)");
-
+    expect(name.element.textContent).toBe("model.ts");
+    expect(header.element.contains(name.element)).toBe(true);
     const directory = view.$(
         '[data-testid="clean"] [data-happy-desktop-ui="file-path-label-directory"]',
     );
-    expect(directory.element.textContent).toBe("src/");
-    expect(directory.textMetrics().font.family).toBe(fontUi);
-    expect(directory.computedStyle("color")).toBe("rgb(0, 0, 0)");
+    // A stock Breadcrumb: the directory is its own crumb before the name.
+    expect(directory.element.textContent).toBe("src");
+    expect(directory.bounds().x).toBeLessThan(name.bounds().x);
 
     /* ---- Code body: monospace ink on the code surface ------------------- */
 
+    // The code body fills the rest of the editor below the path row.
     const area = view.$('[data-testid="clean"] [data-happy-desktop-ui="code-editor"]');
-    expect(area.bounds().height).toBe(328);
+    expect(area.bounds().y).toBeGreaterThanOrEqual(header.bounds().y + header.bounds().height);
+    expect(area.bounds().y + area.bounds().height).toBe(root.bounds().y + root.bounds().height);
     expect(area.element.textContent).toContain(content.split("\n")[0]);
-    /* Writing happens on the surface itself, not on a tinted code panel. */
-    expect(area.computedStyle("background-color")).toBe("rgb(255, 255, 255)");
-    /* The code type belongs to the editor's own content, not to its container.
-       Engines quote font family names with spaces (`"happy Mono"`); normalize. */
+    /* The code type belongs to the editor's own content: a monospace face. */
     const editable = view.$('[data-testid="clean"] .cm-content');
-    expect(editable.computedStyle("font-family").replace(/"/g, "")).toBe(fontMono);
-    expect(editable.computedStyles(["font-size", "line-height"])).toEqual({
-        "font-size": "13px",
-        "line-height": "20px",
-    });
+    expect(editable.computedStyle("font-family").toLowerCase()).toMatch(/mono/);
 
     const longScroller = view.$('[data-testid="long"] .cm-scroller');
     expect(longScroller.element.scrollHeight).toBeGreaterThan(longScroller.element.clientHeight);

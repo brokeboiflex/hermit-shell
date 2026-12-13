@@ -4,7 +4,6 @@ import type { DesktopConfig, HappyDesktopBridge } from "../shared/desktopContrac
 
 it("retains Ultrafast in the desktop document and restores it without losing unrelated preferences", () => {
     const initial: DesktopConfig = {
-        appearance: "dark",
         defaultEffort: "high",
         defaultPermissionMode: "auto",
         scrollbarVisibility: "always",
@@ -25,7 +24,6 @@ it("retains Ultrafast in the desktop document and restores it without losing unr
     const saved = desktopConfigWrite.mock.calls[0]![0];
     expect(saved.modelPreferences[0]?.lastSpeed).toBe("ultrafast");
     expect(saved).toMatchObject({
-        appearance: "dark",
         scrollbarVisibility: "always",
         titleShimmerEnabled: false,
     });

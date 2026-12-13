@@ -6,12 +6,11 @@ import {
     type KeyboardEvent as ReactKeyboardEvent,
     type ReactNode,
 } from "react";
-import { KeyCap } from "./Badge";
-import { Icon } from "./Icon";
+import { ArrowDownIcon, ArrowUpIcon, CornerDownLeftIcon } from "lucide-react";
+import { Command, CommandInput, CommandSeparator } from "./components/ui/command";
+import { Kbd, KbdGroup } from "./components/ui/kbd";
 import { commandShortcut, commandShortcutMatches } from "./keyboardShortcut";
-import { ScrollArea } from "./Scrollbar";
 import { useModalOverlayPresence } from "./ModalOverlay";
-import { Ionicon } from "./vectorIcons/VectorIcon";
 /**
  * The chord that opens the palette, owned here as well so it can close it. The
  * window dispatcher cannot: an open palette is a dialog, and every window
@@ -44,7 +43,13 @@ export type CommandPaletteProps = {
      * navigation, even when no row wears that number.
      */
     onNumberCommit?: (number: number) => void;
-    /** Result/command body rendered under the input row. */
+    /**
+     * The id of the owner's highlighted row (`CommandItem` value), which the
+     * card's Command root shows as its selection. Without it the first row is
+     * selected.
+     */
+    activeId?: string;
+    /** Result/command body rendered under the input row: `CommandPaletteResults`. */
     children: ReactNode;
     placeholder?: string;
     /**
@@ -56,24 +61,34 @@ export type CommandPaletteProps = {
     style?: CSSProperties;
     "data-testid"?: string;
 };
+/* One key hint in the footer: its keys, then what they do. */
+const hintClassName = "flex items-center gap-1.5";
 /**
- * C-060 CommandPalette — the ⌘K palette card, in Linear's and Slack's
- * proportions: a large borderless search field over a scrollable
- * result/command body, and a footer naming the keys that drive it. Hosted by
- * ModalOverlay at its `top` placement.
+ * C-060 CommandPalette — the ⌘K palette card: shadcn's Command (cmdk) with its
+ * CommandInput, the body the owner hands it (CommandPaletteResults), and a
+ * footer of Kbd hints naming the keys that drive it. Hosted by ModalOverlay at
+ * its `top` placement; it renders the card only (no scrim/stacking).
+ *
+ * The owner holds the query and the highlight, so cmdk is told not to filter
+ * (`shouldFilter={false}`), its selection is the owner's `activeId`, and the
+ * pointer does not move it (`disablePointerSelection`). ArrowUp/ArrowDown and
+ * Enter typed in the input go to the owner and are kept from cmdk; Home and
+ * End move the caret, as in any text field. cmdk itself selects the first row
+ * whenever the query changes, so an owner resets its highlight to the first
+ * row on every query change, as the palette store does.
  *
  * The card owns four behaviors application code should not re-implement: it
- * focuses its input on mount with the caret after the query, returns focus to whatever control
- * was focused when it opened once it unmounts, closes on Escape and on ⌘K
- * again, and reads ArrowUp/ArrowDown/Enter and ⌘1…⌘9 for the owner's result
- * list without ever surrendering focus. Typing is IME-safe —
+ * focuses its input on mount with the caret after the query, returns focus to
+ * whatever control was focused when it opened once it unmounts, closes on
+ * Escape and on ⌘K again, and reads ArrowUp/ArrowDown/Enter and ⌘1…⌘9 for the
+ * owner's result list without ever surrendering focus. Typing is IME-safe —
  * intermediate composition text is left to the browser's buffer and only the
  * committed value is emitted, so a controlled `query` never interrupts an
- * active composition. It renders the card only (no scrim/stacking); compose it
- * inside `ModalOverlay` so the host owns its dim, stacking, and placement.
+ * active composition.
  */
 export function CommandPalette(props: CommandPaletteProps) {
     const [local, rest] = partitionComponentProps(props, [
+        "activeId",
         "query",
         "onQueryChange",
         "onClose",
@@ -138,13 +153,15 @@ export function CommandPalette(props: CommandPaletteProps) {
     const isComposing = (event: ReactKeyboardEvent) =>
         composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229;
     return (
-        <div
+        // The stock composition: CommandDialog (ModalOverlay's `top` placement)
+        // > Command > CommandInput + CommandList. The Command root is the card
+        // and takes the dialog's own width; it is not a dialog of its own.
+        <Command
             {...rest}
-            aria-label={label()}
-            aria-modal="true"
-            className={["happy-command-palette", local.className].filter(Boolean).join(" ")}
+            className={local.className}
             data-happy-desktop-ui="command-palette"
-            ref={cardRef}
+            disablePointerSelection
+            label={label()}
             onKeyDown={(event) => {
                 if (event.key === "Escape" && !isComposing(event)) {
                     event.preventDefault();
@@ -173,130 +190,102 @@ export function CommandPalette(props: CommandPaletteProps) {
                 event.stopPropagation();
                 onNumberCommit(number);
             }}
-            role="dialog"
+            ref={cardRef}
+            shouldFilter={false}
             style={local.style}
+            value={local.activeId ?? ""}
+            vimBindings={false}
         >
-            <div
-                className="happy-command-palette__header"
-                data-happy-desktop-ui="command-palette-header"
-            >
-                <span
-                    aria-hidden="true"
-                    className="happy-command-palette__icon"
-                    data-happy-desktop-ui="command-palette-icon"
-                >
-                    <Icon name="search" size={18} />
-                </span>
-                <input
-                    aria-label={label()}
-                    className="happy-command-palette__input"
-                    data-happy-desktop-ui="command-palette-input"
-                    onCompositionEnd={() => {
-                        composingRef.current = false;
-                    }}
-                    onCompositionStart={() => {
-                        composingRef.current = true;
-                    }}
-                    onInput={(event) => {
-                        // Single commit path. Intermediate composition input events
-                        // are held back on either signal: the local composition flag
-                        // (authoritative, so an unreliable/absent `isComposing` hint
-                        // is still suppressed) or the event's `isComposing` hint.
-                        // `compositionend` clears the flag before the browser's
-                        // trailing input (isComposing === false), so that one event is
-                        // the sole commit — a value is never emitted twice.
-                        if (composingRef.current || event.nativeEvent.isComposing) return;
-                        local.onQueryChange(event.currentTarget.value);
-                    }}
-                    onKeyDown={(event) => {
-                        // Travelling the result list is typing, so it is read
-                        // here rather than on the card: the list never takes
-                        // focus, and Escape keeps the card-level path above.
-                        if (isComposing(event) || event.metaKey || event.ctrlKey || event.altKey)
-                            return;
-                        if (event.key === "ArrowDown" && local.onSelectionMove) {
-                            // Without this the caret jumps to the end of the query.
-                            event.preventDefault();
-                            local.onSelectionMove(1);
-                            return;
-                        }
-                        if (event.key === "ArrowUp" && local.onSelectionMove) {
-                            event.preventDefault();
-                            local.onSelectionMove(-1);
-                            return;
-                        }
-                        if (event.key === "Enter" && local.onSelectionCommit) {
-                            event.preventDefault();
-                            local.onSelectionCommit();
-                        }
-                    }}
-                    placeholder={label()}
-                    ref={inputRef}
-                    type="text"
-                    value={local.query}
-                />
-            </div>
-            <ScrollArea
-                className="happy-command-palette__body"
-                data-happy-desktop-ui="command-palette-body"
-                data-scrollbar-rows=""
-                viewportClassName="happy-command-palette__body-viewport"
-            >
-                <div
-                    className="happy-command-palette__body-content"
-                    data-happy-desktop-ui="command-palette-body-content"
-                >
-                    {local.children}
-                </div>
-            </ScrollArea>
+            <CommandInput
+                aria-label={label()}
+                data-happy-desktop-ui="command-palette-input"
+                onCompositionEnd={() => {
+                    composingRef.current = false;
+                }}
+                onCompositionStart={() => {
+                    composingRef.current = true;
+                }}
+                onInput={(event) => {
+                    // Single commit path. Intermediate composition input events
+                    // are held back on either signal: the local composition flag
+                    // (authoritative, so an unreliable/absent `isComposing` hint
+                    // is still suppressed) or the event's `isComposing` hint.
+                    // `compositionend` clears the flag before the browser's
+                    // trailing input (isComposing === false), so that one event is
+                    // the sole commit — a value is never emitted twice.
+                    if (composingRef.current || event.nativeEvent.isComposing) return;
+                    local.onQueryChange(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                    // Home and End belong to the caret; cmdk would take them
+                    // to move its selection.
+                    if (event.key === "Home" || event.key === "End") {
+                        event.stopPropagation();
+                        return;
+                    }
+                    // Travelling the result list is typing, so it is read
+                    // here rather than on the card: the list never takes
+                    // focus, and Escape keeps the card-level path above.
+                    // A prevented key is one cmdk leaves alone.
+                    if (isComposing(event) || event.metaKey || event.ctrlKey || event.altKey)
+                        return;
+                    if (event.key === "ArrowDown" && local.onSelectionMove) {
+                        // Without this the caret jumps to the end of the query.
+                        event.preventDefault();
+                        local.onSelectionMove(1);
+                        return;
+                    }
+                    if (event.key === "ArrowUp" && local.onSelectionMove) {
+                        event.preventDefault();
+                        local.onSelectionMove(-1);
+                        return;
+                    }
+                    if (event.key === "Enter" && local.onSelectionCommit) {
+                        event.preventDefault();
+                        local.onSelectionCommit();
+                    }
+                }}
+                placeholder={label()}
+                ref={inputRef}
+                value={local.query}
+            />
+            {local.children}
+            <CommandSeparator alwaysRender />
             {/* The keys that drive the card, named once at its foot rather
-                than taught on every row. Travel and commit are offered only by
-                an owner that reads them; Escape always closes. A picture of
-                the keys, so it is not read out: the keys themselves work. */}
+                    than taught on every row. Travel and commit are offered only
+                    by an owner that reads them; Escape always closes. A picture
+                    of the keys, so it is not read out: the keys themselves work. */}
             <div
                 aria-hidden="true"
-                className="happy-command-palette__footer"
+                className="flex items-center gap-4 px-2 py-1.5 text-sm text-muted-foreground"
                 data-happy-desktop-ui="command-palette-footer"
             >
                 {local.onSelectionMove ? (
-                    <span
-                        className="happy-command-palette__hint"
-                        data-happy-desktop-ui="command-palette-hint"
-                    >
-                        <span className="happy-command-palette__hint-keys">
-                            <kbd className="happy-command-palette__key">
-                                <Icon name="arrow-up" size={12} />
-                            </kbd>
-                            <kbd className="happy-command-palette__key">
-                                <Icon name="arrow-down" size={12} />
-                            </kbd>
-                        </span>
-                        <span className="happy-command-palette__hint-label">Navigate</span>
+                    <span className={hintClassName} data-happy-desktop-ui="command-palette-hint">
+                        <KbdGroup>
+                            <Kbd>
+                                <ArrowUpIcon />
+                            </Kbd>
+                            <Kbd>
+                                <ArrowDownIcon />
+                            </Kbd>
+                        </KbdGroup>
+                        Navigate
                     </span>
                 ) : null}
                 {local.onSelectionCommit ? (
-                    <span
-                        className="happy-command-palette__hint"
-                        data-happy-desktop-ui="command-palette-hint"
-                    >
-                        <span className="happy-command-palette__hint-keys">
-                            <kbd className="happy-command-palette__key">
-                                <Ionicon name="return-down-back" size={12} />
-                            </kbd>
-                        </span>
-                        <span className="happy-command-palette__hint-label">Open</span>
+                    <span className={hintClassName} data-happy-desktop-ui="command-palette-hint">
+                        <Kbd>
+                            <CornerDownLeftIcon />
+                        </Kbd>
+                        Open
                     </span>
                 ) : null}
-                <span
-                    className="happy-command-palette__hint"
-                    data-happy-desktop-ui="command-palette-hint"
-                >
-                    <span className="happy-command-palette__hint-keys">
-                        <KeyCap decorative keys="ESC" />
-                    </span>
-                    <span className="happy-command-palette__hint-label">Close</span>
+                <span className={hintClassName} data-happy-desktop-ui="command-palette-hint">
+                    <Kbd>Esc</Kbd>
+                    Close
                 </span>
             </div>
-        </div>
+        </Command>
     );
 }

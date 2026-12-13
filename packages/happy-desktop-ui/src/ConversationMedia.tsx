@@ -4,15 +4,18 @@ import { artifactSizeText } from "./pages/artifacts/artifactPresentation";
 import { conversationMediaPlan, mediaFlowPointSize } from "./mediaLayout";
 import { MediaFlow } from "./MediaFlow";
 import { MediaVideoTile } from "./MediaVideoTile";
-import { MediaTree } from "./MediaTree";
+import { MEDIA_TREE_ITEM_CLASS, MediaTree } from "./MediaTree";
 import {
     mediaItemsFramed,
     mediaItemsUnframed,
     mediaVideoFramesSubscribe,
     mediaVideoFramesVersion,
 } from "./mediaVideoFrames";
+import { ImageOffIcon } from "lucide-react";
+import { AspectRatio } from "./components/ui/aspect-ratio";
+import { AttachmentTrigger } from "./components/ui/attachment";
 import { FileTreeFamilyIcon, fileTreeFamily } from "./FileTree";
-import { Icon } from "./Icon";
+import { cn } from "./lib/utils";
 import { ResultCard } from "./ResultCard";
 import { thumbhashDataUrl } from "./thumbhashDataUrl";
 
@@ -86,7 +89,7 @@ export function MediaImageTile(props: MediaImageTileProps) {
         <>
             <span
                 aria-hidden="true"
-                className="happy-media-image-tile__placeholder"
+                className="happy-media-image-tile__placeholder absolute inset-0 size-full bg-contain bg-center bg-no-repeat group-data-[fit=cover]/tile:bg-cover group-data-[fit=fill]/tile:bg-[length:100%_100%] group-data-[state=loaded]/tile:opacity-0 group-data-[state=loaded]/tile:transition-opacity group-data-[state=loaded]/tile:delay-160 group-data-[state=loaded]/tile:duration-0"
                 data-happy-desktop-ui="media-image-tile-placeholder"
                 style={{
                     ...(props.placeholderUrl
@@ -97,7 +100,7 @@ export function MediaImageTile(props: MediaImageTileProps) {
             />
             <img
                 alt={props.alt}
-                className="happy-media-image-tile__image"
+                className="happy-media-image-tile__image absolute inset-0 block size-full object-contain opacity-0 transition-opacity duration-160 select-none [-webkit-user-drag:none] group-data-[fit=cover]/tile:object-cover group-data-[fit=fill]/tile:object-fill group-data-[fit=none]/tile:object-none group-data-[fit=scale-down]/tile:object-scale-down group-data-[state=loaded]/tile:opacity-100 group-data-still/tile:invisible"
                 data-happy-desktop-ui="media-image-tile-image"
                 decoding="async"
                 draggable={false}
@@ -124,7 +127,7 @@ export function MediaImageTile(props: MediaImageTileProps) {
                 // canvas appears is drawn onto it at once.
                 <canvas
                     aria-label={props.alt}
-                    className="happy-media-image-tile__image"
+                    className="happy-media-image-tile__image absolute inset-0 block size-full object-contain opacity-0 transition-opacity duration-160 select-none [-webkit-user-drag:none] group-data-[fit=cover]/tile:object-cover group-data-[fit=fill]/tile:object-fill group-data-[fit=none]/tile:object-none group-data-[fit=scale-down]/tile:object-scale-down group-data-[state=loaded]/tile:opacity-100"
                     data-happy-desktop-ui="media-image-tile-still"
                     ref={(element) => {
                         canvas.current = element;
@@ -137,33 +140,65 @@ export function MediaImageTile(props: MediaImageTileProps) {
             {state === "failed" ? (
                 <span
                     aria-hidden="true"
-                    className="happy-media-image-tile__failure"
+                    className="happy-media-image-tile__failure absolute inset-0 flex items-center justify-center text-muted-foreground"
                     data-happy-desktop-ui="media-image-tile-failure"
                 >
-                    <Icon name="image" size={20} />
+                    <ImageOffIcon className="size-5" />
                 </span>
             ) : null}
         </>
     );
-    const shared = {
-        className: ["happy-media-image-tile", props.className].filter(Boolean).join(" "),
-        "data-happy-desktop-ui": "media-image-tile",
-        "data-fit": props.fit === undefined || props.fit === "contain" ? undefined : props.fit,
-        "data-state": state,
-        "data-still": props.still ? "" : undefined,
-        "data-testid": props["data-testid"],
-        style:
-            props.width === undefined || props.height === undefined
-                ? props.style
-                : { ...props.style, width: `${props.width}px`, height: `${props.height}px` },
-    } as const;
-    return props.onOpen ? (
-        <button {...shared} aria-label={`Open ${props.alt}`} onClick={props.onOpen} type="button">
+    const hasFixedSize =
+        props.width !== undefined && props.height !== undefined && props.height > 0;
+    const tile = (
+        <span
+            className={cn(
+                // The hairline is drawn over the picture, not around it: a border would
+                // shrink the picture's box by two pixels on each axis, which for a 7:1
+                // strip is enough to letterbox it visibly.
+                "happy-media-image-tile group/tile relative m-0 box-border flex flex-none overflow-hidden rounded-[calc(var(--radius)*0.8)] border-0 bg-muted p-0",
+                "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border after:transition-[border-color] after:duration-120 after:content-['']",
+                "data-openable:cursor-zoom-in data-openable:hover:after:border-ring data-openable:has-[:focus-visible]:outline-2 data-openable:has-[:focus-visible]:outline-offset-2 data-openable:has-[:focus-visible]:outline-ring",
+                hasFixedSize && "size-full",
+                props.className,
+            )}
+            data-fit={props.fit === undefined || props.fit === "contain" ? undefined : props.fit}
+            data-happy-desktop-ui="media-image-tile"
+            data-openable={props.onOpen ? "" : undefined}
+            data-state={state}
+            data-still={props.still ? "" : undefined}
+            data-testid={props["data-testid"]}
+            style={hasFixedSize ? undefined : props.style}
+        >
             {content}
-        </button>
-    ) : (
-        <span {...shared}>{content}</span>
+            {props.onOpen ? (
+                <AttachmentTrigger aria-label={`Open ${props.alt}`} onClick={props.onOpen} />
+            ) : null}
+        </span>
     );
+    /* A picture that opens carries the stock AttachmentTrigger, a full-box
+       overlay button, as shadcn's attachment example opens a picture. When both
+       dimensions are stated, stock AspectRatio holds the tile's box. */
+    if (hasFixedSize) {
+        const ratio = props.width! / props.height!;
+        return (
+            <AspectRatio
+                className="flex-none"
+                ratio={ratio}
+                style={
+                    {
+                        ...props.style,
+                        "--ratio": ratio,
+                        width: `${props.width}px`,
+                        height: `${props.height}px`,
+                    } as CSSProperties
+                }
+            >
+                {tile}
+            </AspectRatio>
+        );
+    }
+    return tile;
 }
 
 /**
@@ -249,7 +284,12 @@ export function ConversationMedia(props: ConversationMediaProps) {
     );
     const items = mediaItemsFramed(props.items, unframed ? framesAt : undefined);
     const open = props.onItemOpen;
-    const className = ["happy-conversation-media", props.className].filter(Boolean).join(" ");
+    // `happy-conversation-media` stays as the hook the row-model tests find it by;
+    // the column is the box `conversationRowHeight` reserves.
+    const className = cn(
+        "happy-conversation-media box-border flex w-full min-w-0 flex-col items-start gap-2",
+        props.className,
+    );
     const image = (tile: {
         index: number;
         style: CSSProperties;
@@ -301,6 +341,7 @@ export function ConversationMedia(props: ConversationMediaProps) {
         const family = fileTreeFamily({ kind: "file", name: item.name });
         return (
             <ResultCard
+                className="self-stretch"
                 detail={`${mediaTypeLabel(item)} · ${artifactSizeText(item.size)}`}
                 glyph={
                     <span className="happy-file-family-glyph" data-family={family}>
@@ -333,14 +374,14 @@ export function ConversationMedia(props: ConversationMediaProps) {
                                 ...(rendered.fit ? { fit: rendered.fit } : {}),
                                 ...(rendered.position ? { position: rendered.position } : {}),
                                 ...(rendered.alt === undefined ? {} : { alt: rendered.alt }),
-                                className: "happy-media-tree__item",
+                                className: MEDIA_TREE_ITEM_CLASS,
                             });
                         if (item.kind === "video")
                             return video({
                                 index: rendered.index,
                                 style: rendered.style,
                                 ...(rendered.alt === undefined ? {} : { name: rendered.alt }),
-                                className: "happy-media-tree__item",
+                                className: MEDIA_TREE_ITEM_CLASS,
                             });
                         return (
                             <div className={rendered.className} style={rendered.style}>
@@ -368,6 +409,7 @@ export function ConversationMedia(props: ConversationMediaProps) {
         >
             {visuals.length > 0 ? (
                 <MediaFlow
+                    className="self-stretch"
                     data-testid={
                         props["data-testid"] ? `${props["data-testid"]}-images` : undefined
                     }

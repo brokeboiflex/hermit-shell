@@ -1,6 +1,7 @@
 import { Avatar, type AvatarSize, type AvatarTint, type ToneName } from "../../src/Avatar";
 import type { IconName } from "../../src/Icon";
 import { happyLogoBlackUrl } from "../../src/assets";
+import { AvatarGroup } from "../../src/components/ui/avatar";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
@@ -12,10 +13,10 @@ const SIZES: Array<{
     initials: string;
     size: AvatarSize;
 }> = [
-    { size: "xs", dimension: 20, initials: "MJ" },
-    { size: "sm", dimension: 28, initials: "SK" },
-    { size: "md", dimension: 36, initials: "ST" },
-    { size: "lg", dimension: 44, initials: "AR" },
+    { size: "xs", dimension: 24, initials: "MJ" },
+    { size: "sm", dimension: 24, initials: "SK" },
+    { size: "md", dimension: 32, initials: "ST" },
+    { size: "lg", dimension: 40, initials: "AR" },
 ];
 const TONES: ToneName[] = ["violet", "ember", "mint", "ocean", "rose", "amber", "slate", "brand"];
 /** Each tile hue on the glyph the sidebar gives it. */
@@ -44,12 +45,12 @@ export function AvatarPage() {
         <ComponentPage
             number={componentNumber}
             title="Avatar"
-            summary="Identity mark for humans (circle) and agents (rounded square) with tone gradients, presence, and image variant."
+            summary="Identity mark on shadcn/ui's stock Avatar: Happy's four sizes on stock sm, default and lg, a picture over the stock fallback, and the stock presence badge."
         >
             <Specimen
                 number="01"
                 label="Human sizes"
-                detail="Circle · 20 / 28 / 36 / 44 · initials 8 / 10 / 12 / 14 px, 700"
+                detail="xs and sm are stock sm (24) · md is default (32) · lg is lg (40)"
                 stage="app"
             >
                 <div style={row}>
@@ -65,7 +66,7 @@ export function AvatarPage() {
             <Specimen
                 number="01A"
                 label="Initials calibration"
-                detail="Shared cap baseline · O is the balanced optical reference · content-shaped centroids remain distinct"
+                detail="stock AvatarFallback text"
                 stage="app"
             >
                 <div style={row}>
@@ -83,7 +84,7 @@ export function AvatarPage() {
             <Specimen
                 number="02"
                 label="Agent sizes"
-                detail="Rounded square · radius 6 / 7 / 9 / 10 by size"
+                detail="An agent draws the same stock circle"
                 stage="app"
             >
                 <div style={row}>
@@ -99,7 +100,7 @@ export function AvatarPage() {
             <Specimen
                 number="03"
                 label="Tone gradients"
-                detail="Theme identity tones · default slate"
+                detail="tone is ignored: every tone draws the stock muted fallback"
                 stage="app"
             >
                 <div style={row}>
@@ -119,7 +120,7 @@ export function AvatarPage() {
             <Specimen
                 number="03A"
                 label="Tinted glyph tiles"
-                detail="A glyph in its hue on the same hue very light, as the phone's home rows draw them · 20 and 36"
+                detail="tint is ignored: the glyph draws on the stock muted fallback · xs and md"
                 stage="app"
             >
                 <div style={row}>
@@ -145,12 +146,7 @@ export function AvatarPage() {
                 </div>
             </Specimen>
 
-            <Specimen
-                number="04"
-                label="Presence"
-                detail="Online dot 8px (10px on lg) · 2px app-colored ring · −1px overhang"
-                stage="app"
-            >
+            <Specimen number="04" label="Presence" detail="stock AvatarBadge" stage="app">
                 <div style={row}>
                     {SIZES.map((entry) => (
                         <div key={entry.size} style={cell}>
@@ -173,7 +169,7 @@ export function AvatarPage() {
             <Specimen
                 number="05"
                 label="Image variant"
-                detail="Portrait images cover the box and inherit its radius · the Hermit brand mark has no avatar rounding and keeps 1px internal padding"
+                detail="stock AvatarImage over AvatarFallback · the Hermit brand image swaps its picture for the theme"
                 stage="app"
             >
                 <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
@@ -214,7 +210,7 @@ export function AvatarPage() {
             <Specimen
                 number="05A"
                 label="Glyph variant"
-                detail="Glyph 12 / 16 / 18 / 20 replaces initials for a place, not a person"
+                detail="A 16px Lucide glyph on the stock fallback replaces initials for a place, not a person"
                 stage="app"
             >
                 <div style={row}>
@@ -246,34 +242,30 @@ export function AvatarPage() {
             <Specimen
                 number="06"
                 label="In context"
-                detail="Facepile overlap −6px with chrome ring · humans and agents mixed"
+                detail="stock AvatarGroup facepile · humans and agents mixed"
                 stage="chrome"
             >
                 <div style={{ display: "flex", alignItems: "center", gap: "32px" }}>
-                    <div style={{ display: "flex" }}>
+                    <AvatarGroup>
                         {[
                             { initials: "MJ", tone: "ember" as ToneName },
                             { initials: "SK", tone: "violet" as ToneName },
                             { initials: "AR", tone: "ocean" as ToneName },
-                        ].map((member, index) => (
+                        ].map((member) => (
                             <Avatar
                                 key={member.initials}
                                 initials={member.initials}
                                 size="xs"
                                 tone={member.tone}
-                                style={{
-                                    marginLeft: index === 0 ? "0" : "-6px",
-                                    boxShadow: "0 0 0 2px var(--header-background)",
-                                }}
                             />
                         ))}
-                    </div>
+                    </AvatarGroup>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                         <Avatar initials="CX" size="xs" tone="brand" type="agent" online />
                         <span
                             style={{
-                                color: "var(--text-secondary)",
-                                font: "500 13px/16px var(--happy-font-ui)",
+                                color: "var(--muted-foreground)",
+                                font: "500 13px/16px var(--font-sans)",
                             }}
                         >
                             Codex
@@ -283,8 +275,8 @@ export function AvatarPage() {
                         <Avatar initials="MJ" size="sm" tone="ember" online />
                         <span
                             style={{
-                                color: "var(--text-secondary)",
-                                font: "500 13px/16px var(--happy-font-ui)",
+                                color: "var(--muted-foreground)",
+                                font: "500 13px/16px var(--font-sans)",
                             }}
                         >
                             Maya Johnson

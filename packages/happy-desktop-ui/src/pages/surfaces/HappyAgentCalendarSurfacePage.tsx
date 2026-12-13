@@ -6,9 +6,27 @@ import type {
     HappyAgentCalendarView,
 } from "happy-desktop-state";
 import { calendarDateAdd, calendarDateOf } from "happy-desktop-state";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
-import { SegmentedControl } from "../../SegmentedControl";
+import {
+    CalendarXIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    TriangleAlertIcon,
+    XIcon,
+} from "lucide-react";
+import { Alert, AlertAction, AlertDescription } from "../../components/ui/alert";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { ButtonGroup } from "../../components/ui/button-group";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
+import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
+import { Separator } from "../../components/ui/separator";
+import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { calendarDateLabel, calendarItemKey, type CalendarItem } from "./calendarLayout";
 import {
     HappyAgentCalendarEventPopover,
@@ -21,13 +39,6 @@ import {
     type HappyAgentSurfaceChatToggle,
 } from "./HappyAgentSurfaceHeader";
 import type { HappyAgentSurfaceView } from "./surfacePresentation";
-
-/** The popover's width, and the gap it keeps from what it stands beside and from the page's edges. */
-const POPOVER_WIDTH = 360;
-const POPOVER_GAP = 8;
-const POPOVER_EDGE = 16;
-/** The tallest the popover is laid out at; taller content scrolls inside it. */
-const POPOVER_HEIGHT = 560;
 
 export interface HappyAgentCalendarSurfacePageProps extends HappyAgentCalendarEditorHandlers {
     surface: HappyAgentSurfaceView;
@@ -60,39 +71,6 @@ export interface HappyAgentCalendarSurfacePageProps extends HappyAgentCalendarEd
     className?: string;
     "data-testid"?: string;
     style?: CSSProperties;
-}
-
-/** Where the popover stands, in the page's own coordinates. */
-interface PopoverPlace {
-    readonly left: number;
-    readonly top: number;
-}
-
-/**
- * Beside what it is for, on whichever side has room, and inside the page. The
- * popover is a fixed width and at most a fixed height, so it is placed from
- * those rather than from its own measured size.
- */
-function popoverPlace(anchor: DOMRect, page: DOMRect): PopoverPlace {
-    const roomRight = page.right - anchor.right - POPOVER_GAP - POPOVER_EDGE;
-    const left =
-        roomRight >= POPOVER_WIDTH
-            ? anchor.right + POPOVER_GAP
-            : anchor.left - POPOVER_GAP - POPOVER_WIDTH;
-    const height = Math.min(POPOVER_HEIGHT, page.height - POPOVER_EDGE * 2);
-    const top = Math.min(
-        Math.max(page.top + POPOVER_EDGE, anchor.top),
-        page.bottom - POPOVER_EDGE - height,
-    );
-    return {
-        left: Math.round(
-            Math.min(
-                Math.max(page.left + POPOVER_EDGE, left),
-                page.right - POPOVER_EDGE - POPOVER_WIDTH,
-            ) - page.left,
-        ),
-        top: Math.round(top - page.top),
-    };
 }
 
 /** The month or week shown, in words: "October 2026", or "12 – 18 Oct 2026". */
@@ -177,19 +155,28 @@ export function HappyAgentCalendarSurfacePage(props: HappyAgentCalendarSurfacePa
               : calendarItemKey(editor.target.eventId, editor.target.index);
 
     /*
-     * The popover is placed once, as it mounts, beside the occurrence it is for
-     * as that is drawn then: the first piece of it on screen, or the middle of
-     * the page when none is. It is keyed by what it edits, so it is placed again
-     * only when it is opened on something else.
+     * The popover stands beside the occurrence it is for, on whichever side has
+     * room. Its anchor is laid once, as it mounts, over that occurrence as it is
+     * drawn then: the first piece of it on screen, or near the top middle of the
+     * page when none is. It is keyed by what it edits, so it is laid again only
+     * when it is opened on something else. Absolute: the anchor sits at the
+     * occurrence's own coordinates in the calendar body.
      */
-    const popoverRef = (element: HTMLDivElement | null) => {
+    const anchorRef = (element: HTMLSpanElement | null) => {
         const body = element?.parentElement;
         if (!element || !body || selectedKey === undefined) return;
         const anchor = body.querySelector(`[data-calendar-item="${CSS.escape(selectedKey)}"]`);
-        if (anchor === null) return;
-        const place = popoverPlace(anchor.getBoundingClientRect(), body.getBoundingClientRect());
-        element.style.left = `${String(place.left)}px`;
-        element.style.top = `${String(place.top)}px`;
+        const page = body.getBoundingClientRect();
+        if (anchor === null) {
+            element.style.left = `${String(Math.round(page.width / 2 - 180))}px`;
+            element.style.top = "16px";
+            return;
+        }
+        const rect = anchor.getBoundingClientRect();
+        element.style.left = `${String(Math.round(rect.left - page.left))}px`;
+        element.style.top = `${String(Math.round(rect.top - page.top))}px`;
+        element.style.width = `${String(Math.round(rect.width))}px`;
+        element.style.height = `${String(Math.round(rect.height))}px`;
     };
     const occurrenceMove = (
         eventId: HappyAgentCalendarEventId,
@@ -205,7 +192,15 @@ export function HappyAgentCalendarSurfacePage(props: HappyAgentCalendarSurfacePa
 
     return (
         <div
-            className={["happy-agent-calendar-surface", props.className].filter(Boolean).join(" ")}
+            className={[
+                // A week or a month is a grid of days, which takes the whole
+                // pane rather than the content column; its header goes across
+                // the pane with it.
+                "flex bg-background text-foreground min-h-0 w-full min-w-0 flex-1 flex-col [--happy-agent-surface-column:100%]",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-calendar-surface"
             data-testid={props["data-testid"]}
             style={props.style}
@@ -214,69 +209,86 @@ export function HappyAgentCalendarSurfacePage(props: HappyAgentCalendarSurfacePa
                 {...(props.chat ? { chat: props.chat } : {})}
                 surface={props.surface}
             />
-            <div className="happy-agent-calendar-surface__toolbar" role="toolbar">
+            <div className="flex flex-none items-center gap-2 px-4 py-2" role="toolbar">
                 <Button
                     data-testid="happy-agent-calendar-today"
                     onClick={props.onTodayShow}
-                    size="small"
-                    variant="secondary"
+                    size="sm"
+                    variant="outline"
                 >
                     Today
                 </Button>
-                <div className="happy-agent-calendar-surface__steps">
+                <ButtonGroup>
                     <Button
                         aria-label={calendar.view === "month" ? "Previous month" : "Previous week"}
-                        icon="chevron-left"
-                        iconOnly
                         onClick={() => props.onPeriodStep(-1)}
-                        size="small"
-                        variant="ghost"
-                    />
+                        size="icon-sm"
+                        variant="outline"
+                    >
+                        <ChevronLeftIcon />
+                    </Button>
                     <Button
                         aria-label={calendar.view === "month" ? "Next month" : "Next week"}
-                        icon="chevron-right"
-                        iconOnly
                         onClick={() => props.onPeriodStep(1)}
-                        size="small"
-                        variant="ghost"
-                    />
-                </div>
-                <h2 aria-live="polite" className="happy-agent-calendar-surface__period">
+                        size="icon-sm"
+                        variant="outline"
+                    >
+                        <ChevronRightIcon />
+                    </Button>
+                </ButtonGroup>
+                {/* The period takes the free space, and pushes the view switch to the edge. */}
+                <h2
+                    aria-live="polite"
+                    className="m-0 min-w-0 flex-1 truncate text-base font-semibold"
+                >
                     {periodLabel(calendar)}
                 </h2>
                 {calendar.truncated ? (
-                    <span className="happy-agent-calendar-surface__note">
-                        Too many events to show them all here
-                    </span>
+                    <Badge variant="secondary">Too many events to show them all here</Badge>
                 ) : null}
-                <SegmentedControl
+                <Tabs
                     data-testid="happy-agent-calendar-view"
-                    onChange={(value) => props.onViewChange(value as HappyAgentCalendarView)}
-                    segments={[
-                        { value: "month", label: "Month" },
-                        { value: "week", label: "Week" },
-                    ]}
-                    size="small"
+                    onValueChange={(value) => props.onViewChange(value as HappyAgentCalendarView)}
                     value={calendar.view}
-                />
+                >
+                    <TabsList>
+                        <TabsTrigger value="month">Month</TabsTrigger>
+                        <TabsTrigger value="week">Week</TabsTrigger>
+                    </TabsList>
+                </Tabs>
             </div>
             {calendar.failure ? (
-                <div className="happy-agent-calendar-surface__notice">
-                    <Banner
-                        data-testid="happy-agent-calendar-failure"
-                        icon="alert"
-                        onDismiss={props.onFailureDismiss}
-                        tone="warning"
-                    >
-                        {calendar.failure.message}
-                    </Banner>
+                <div className="flex flex-none flex-col px-4 pb-2">
+                    <Alert data-testid="happy-agent-calendar-failure">
+                        <TriangleAlertIcon />
+                        <AlertDescription>{calendar.failure.message}</AlertDescription>
+                        <AlertAction>
+                            <Button
+                                aria-label="Dismiss"
+                                onClick={props.onFailureDismiss}
+                                size="icon-xs"
+                                variant="ghost"
+                            >
+                                <XIcon />
+                            </Button>
+                        </AlertAction>
+                    </Alert>
                 </div>
             ) : null}
-            <div className="happy-agent-calendar-surface__body">
+            <Separator />
+            <div className="relative flex min-h-0 flex-1 flex-col">
                 {calendar.status === "missing" ? (
-                    <p className="happy-agent-calendar-surface__missing">
-                        This calendar is no longer on this Hermit Agent.
-                    </p>
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <CalendarXIcon />
+                            </EmptyMedia>
+                            <EmptyTitle>Calendar not found</EmptyTitle>
+                            <EmptyDescription>
+                                This calendar is no longer on this Hermit Agent.
+                            </EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
                 ) : calendar.view === "month" ? (
                     <HappyAgentCalendarMonthView
                         days={calendar.range.days}
@@ -305,19 +317,35 @@ export function HappyAgentCalendarSurfacePage(props: HappyAgentCalendarSurfacePa
                     />
                 )}
                 {editor === undefined ? null : (
-                    <>
-                        {/* A click outside the popover closes it without saving. */}
-                        <div
-                            aria-hidden="true"
-                            className="happy-agent-calendar-surface__dismiss"
-                            onPointerDown={props.onClose}
+                    // Modal, so a press beside it only closes it, without saving,
+                    // rather than starting a new event under it. It remounts for
+                    // each event, so its first field takes the caret and a new
+                    // draft starts at its top.
+                    <Popover
+                        key={selectedKey}
+                        modal
+                        onOpenChange={(open) => {
+                            if (!open) props.onClose();
+                        }}
+                        open
+                    >
+                        <PopoverTrigger
+                            nativeButton={false}
+                            render={
+                                <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute"
+                                    ref={anchorRef}
+                                    tabIndex={-1}
+                                />
+                            }
                         />
-                        <div
-                            className="happy-agent-calendar-surface__popover"
-                            // The popover remounts for each event, so its first field
-                            // takes the caret and a new draft starts at its top.
-                            key={selectedKey}
-                            ref={popoverRef}
+                        <PopoverContent
+                            align="start"
+                            aria-label={editor.target.kind === "new" ? "New event" : "Event"}
+                            className="w-90"
+                            side="right"
+                            sideOffset={8}
                         >
                             <HappyAgentCalendarEventPopover
                                 data-testid="happy-agent-calendar-popover"
@@ -337,8 +365,8 @@ export function HappyAgentCalendarSurfacePage(props: HappyAgentCalendarSurfacePa
                                 onTitleChange={props.onTitleChange}
                                 timeZones={props.timeZones}
                             />
-                        </div>
-                    </>
+                        </PopoverContent>
+                    </Popover>
                 )}
             </div>
         </div>

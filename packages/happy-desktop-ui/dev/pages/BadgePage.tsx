@@ -1,6 +1,7 @@
 import { Badge, CountBadge, KeyCap, ReactionChip, type BadgeVariant } from "../../src/Badge";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
-import { Menu } from "../../src/Menu";
+import { Button } from "../../src/components/ui/button";
+import { MenuButton } from "../../src/MenuButton";
 import { Sidebar } from "../../src/Sidebar";
 import { SearchField } from "../../src/TitleBar";
 import { Tooltip } from "../../src/Tooltip";
@@ -35,11 +36,11 @@ export function BadgePage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Status pills, unread counts, reaction chips, and shortcut key caps — the small mono-labelled signals that annotate everything else."
+            summary="Status pills, unread counts, reaction chips, and shortcut key caps on shadcn/ui's stock Badge, Toggle, and Kbd — the small signals that annotate everything else."
             title="Badge family"
         >
             <Specimen
-                detail="18px pill · radius 4 · mono 10/700 uppercase · letter-spacing 0.06em"
+                detail="stock Badge · neutral, success, warning and info are secondary · accent is default · danger is destructive"
                 label="Badge — seven variants"
                 number="01"
                 stage="surface"
@@ -54,12 +55,12 @@ export function BadgePage() {
                             />
                         ))}
                     </div>
-                    <DimensionRule label="18 px high · 6 px x-pad" />
+                    <DimensionRule label="20 px high · 8 px x-pad" />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="Optional 12px leading icon, 4px gap"
+                detail="Optional leading Lucide icon, data-icon inline-start"
                 label="Badge — with icon"
                 number="02"
                 stage="surface"
@@ -74,7 +75,7 @@ export function BadgePage() {
             </Specimen>
 
             <Specimen
-                detail="18px round pill · min-width 18 · mono 11/700 lining tabular numerals · ink and neutral tones"
+                detail="stock Badge · default (accent) and secondary (neutral) tones"
                 label="CountBadge"
                 number="03"
                 stage="chrome"
@@ -90,12 +91,11 @@ export function BadgePage() {
                         <CountBadge count={4} tone="neutral" />
                         <CountBadge count={12} tone="neutral" />
                     </div>
-                    <DimensionRule label="18 px min · grows with digits" />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="24px pill · fixed 18px system-emoji slot + mono 11/700 lining/tabular count · active = accent chip"
+                detail="stock outline Toggle at sm · emoji and count · active = pressed"
                 label="ReactionChip"
                 number="04"
                 stage="app"
@@ -109,12 +109,11 @@ export function BadgePage() {
                         <ReactionChip count={12} emoji="👩‍💻" />
                         <ReactionChip count={128} emoji="🇺🇸" />
                     </div>
-                    <DimensionRule label="24 px high · 8 px x-pad" />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="18px cap · system-face modifiers spanning the capitals' band + mono 10.8/500 letters, one shared baseline · 4px x-padding · Ctrl+ spelled out off macOS"
+                detail="stock Kbd holding the whole chord · Ctrl+ spelled out off macOS"
                 label="KeyCap"
                 number="05"
                 stage="chrome"
@@ -158,7 +157,8 @@ export function BadgePage() {
                         sections={[]}
                         style={{ width: 280, height: 140 }}
                     />
-                    <Menu
+                    <MenuButton
+                        icon="more"
                         items={[
                             {
                                 kind: "item",
@@ -174,12 +174,18 @@ export function BadgePage() {
                                 shortcut: commandShortcut("d", { shift: true }).caps,
                             },
                         ]}
-                        width={220}
+                        label="Open menu"
+                        menuWidth={220}
+                        onSelect={() => undefined}
+                        text="Open menu"
+                        variant="secondary"
                     />
                     <SearchField onChange={() => {}} placeholder="Search" value="" />
                     <div style={{ paddingTop: "34px" }}>
                         <Tooltip label="Bold" open shortcut={commandShortcut("b")}>
-                            <button type="button">B</button>
+                            <Button size="icon-sm" variant="outline">
+                                B
+                            </Button>
                         </Tooltip>
                     </div>
                     <div style={row}>
@@ -198,8 +204,8 @@ export function BadgePage() {
                 <div style={{ ...row, gap: "8px" }}>
                     <span
                         style={{
-                            color: "var(--text)",
-                            font: "700 13px var(--happy-font-ui)",
+                            color: "var(--foreground)",
+                            font: "700 13px var(--font-sans)",
                         }}
                     >
                         Codex finished a run

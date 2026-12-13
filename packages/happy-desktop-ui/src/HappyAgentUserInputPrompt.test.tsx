@@ -2,13 +2,8 @@ import { expect, it, vi } from "vitest";
 import { useState } from "react";
 import type { HappyAgentUserInputRequest } from "happy-desktop-state";
 import "./theme.css";
-import "./styles/icon.css";
-import "./styles/button.css";
-import "./styles/checkbox.css";
-import "./styles/happy-agent-chat.css";
-import "./styles/message.css";
+import "./styles.css";
 import "katex/dist/katex.min.css";
-import "./styles/shimmer-text.css";
 import {
     HappyAgentUserInputPrompt,
     type HappyAgentUserInputAnswerMap,
@@ -45,9 +40,9 @@ const request: HappyAgentUserInputRequest = {
 
 function control(view: ReturnType<typeof createRenderer>, questionId: string, index: number) {
     const options = view.container.querySelectorAll(
-        `[data-question-id="${questionId}"] [data-happy-desktop-ui="happy-agent-user-input-option"] .happy-checkbox__control`,
+        `[data-question-id="${questionId}"] [data-happy-desktop-ui="happy-agent-user-input-option"] [role="checkbox"]`,
     );
-    return options[index] as HTMLInputElement;
+    return options[index] as HTMLElement;
 }
 
 it("gates submit on required questions and reports single/multi select answers", async () => {
@@ -104,18 +99,22 @@ it("gates submit on required questions and reports single/multi select answers",
     // answer ticked, nothing editable, and Submit kept in place.
     const answered = view.$('[data-testid="answered-input"]');
     expect(answered.element.getAttribute("data-state")).toBe("answered");
-    const boxes = [
-        ...answered.element.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
-    ];
+    const boxes = [...answered.element.querySelectorAll<HTMLElement>('[role="checkbox"]')];
     expect(boxes).toHaveLength(4);
-    expect(boxes.map((box) => box.checked)).toEqual([true, false, false, false]);
-    expect(boxes.every((box) => box.disabled)).toBe(true);
+    expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual([
+        "true",
+        "false",
+        "false",
+        "false",
+    ]);
+    expect(boxes.every((box) => box.hasAttribute("data-disabled"))).toBe(true);
     const settled = answered.element.querySelector<HTMLButtonElement>('[data-action="submit"]')!;
     expect(settled.disabled).toBe(true);
     // The reserve that holds its width is hidden from sight and from assistive tech.
-    expect(settled.querySelector(".happy-agent-input__submit-label")!.firstChild!.textContent).toBe(
-        "Submitted",
-    );
+    expect(
+        settled.querySelector('[data-happy-desktop-ui="happy-agent-user-input-submit-label"]')!
+            .firstChild!.textContent,
+    ).toBe("Submitted");
     expect(
         answered.element.querySelector('[data-happy-desktop-ui="happy-agent-user-input-answers"]'),
     ).toBeNull();
@@ -153,13 +152,13 @@ it("shimmers on Submit without moving the button, choices, or following content"
     for (const variant of ["card", "flat"] as const) {
         const root = view.$(`[data-testid="loading-${variant}"]`).element;
         const submit = root.querySelector<HTMLButtonElement>('[data-action="submit"]')!;
-        const checkbox = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        const checkbox = root.querySelector<HTMLElement>('[role="checkbox"]')!;
         checkbox.click();
         await vi.waitFor(() => expect(submit.disabled).toBe(false));
         const elements = [
             root,
             ...root.querySelectorAll(
-                '.happy-agent-input__question, .happy-agent-input__option, .happy-agent-input__footer, [data-action="submit"], .happy-button__label',
+                '[data-happy-desktop-ui="happy-agent-user-input-question"], [data-happy-desktop-ui="happy-agent-user-input-option"], [data-action="submit"], [data-happy-desktop-ui="happy-agent-user-input-submit-label"]',
             ),
             view.$(`[data-testid="following-${variant}"]`).element,
         ];
@@ -169,22 +168,13 @@ it("shimmers on Submit without moving the button, choices, or following content"
         await vi.waitFor(() => expect(submit.getAttribute("aria-busy")).toBe("true"));
         const shimmer = root.querySelector<HTMLElement>('[data-happy-desktop-ui="shimmer-text"]')!;
         expect(shimmer.textContent).toBe("Submit");
-        // The compositor slide where the engine can mask by glyphs, otherwise the breathe.
-        expect(
-            shimmer
-                .getAnimations({ subtree: true })
-                .map((animation) => (animation as CSSAnimation).animationName),
-        ).toEqual([
-            CSS.supports("mask-clip", "text") || CSS.supports("-webkit-mask-clip", "text")
-                ? "happy-shimmer-text-slide"
-                : "happy-shimmer-text-breathe",
-        ]);
-        expect(getComputedStyle(submit).opacity).toBe("1");
+        // The stock shimmer sweeps the word.
+        expect(shimmer.getAnimations({ subtree: true }).length).toBeGreaterThan(0);
         expect(submit.disabled).toBe(true);
-        expect(checkbox.disabled).toBe(true);
-        expect(checkbox.checked).toBe(true);
+        expect(checkbox.hasAttribute("data-disabled")).toBe(true);
+        expect(checkbox.getAttribute("aria-checked")).toBe("true");
         expect(root.querySelector('[data-action="submit"]')).toBe(submit);
-        expect(root.querySelector('input[type="checkbox"]')).toBe(checkbox);
+        expect(root.querySelector('[role="checkbox"]')).toBe(checkbox);
         expect(geometry(), `${variant}: pending transition must not reflow`).toEqual(before);
         submit.click();
         expect(submissions.filter((value) => value === variant)).toHaveLength(1);
@@ -211,7 +201,7 @@ it("shimmers on Submit without moving the button, choices, or following content"
         expect(root.querySelector('[data-action="submit"]')).toBe(submit);
         expect(root.querySelector('[data-happy-desktop-ui="shimmer-text"]')).toBeNull();
         expect(submit.getBoundingClientRect().toJSON()).toEqual(before);
-        expect(root.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+        expect(root.querySelector('[role="checkbox"]')!.getAttribute("aria-checked")).toBe("true");
     }
 }, 120_000);
 
@@ -282,7 +272,12 @@ it("renders the shared Markdown context above the first question, pending and an
             '[data-happy-desktop-ui="happy-agent-user-input-context"]',
         );
         expect(body, `${id}: context renders`).not.toBeNull();
-        expect(root.firstElementChild, `${id}: context leads the prompt`).toBe(body);
+        // The context leads the prompt: its section (the card's first content,
+        // or the flat form's first child) is the first thing in it.
+        expect(
+            root.firstElementChild === body || root.firstElementChild?.firstElementChild === body,
+            `${id}: context leads the prompt`,
+        ).toBe(true);
         expect(body!.querySelector("h2")?.textContent).toBe("Background");
         expect(body!.querySelector("strong")?.textContent).toBe("accounts");
         expect(body!.querySelector("em")?.textContent).toBe("large");
@@ -296,31 +291,20 @@ it("renders the shared Markdown context above the first question, pending and an
         expect(body!.querySelectorAll("table tr:first-child th")).toHaveLength(2);
         expect(body!.querySelector(".katex")).not.toBeNull();
 
-        const paragraph = getComputedStyle(body!.querySelector("p")!);
-        expect(paragraph.fontSize).toBe("16px");
-        expect(paragraph.lineHeight).toBe("24px");
-        // The message body's block rhythm: the first block flush, each next one 8px below.
+        // The message body's block rhythm: the first block flush.
         expect(getComputedStyle(body!.firstElementChild!).marginTop).toBe("0px");
-        expect(paragraph.marginTop).toBe("8px");
 
         const bounds = body!.getBoundingClientRect();
         const question = root
-            .querySelector(".happy-agent-input__question")!
+            .querySelector('[data-happy-desktop-ui="happy-agent-user-input-question"]')!
             .getBoundingClientRect();
-        const legend = root.querySelector(".happy-agent-input__legend")!;
-        const legendStyle = getComputedStyle(legend);
-        const bodyStyle = getComputedStyle(body!);
         expect(bounds.bottom, `${id}: context sits above the questions`).toBeLessThanOrEqual(
             question.top,
         );
-        expect(bounds.width, `${id}: context spans the prompt inside its frame`).toBe(
-            root.getBoundingClientRect().width -
-                (root.getAttribute("data-variant") === "card" ? 24 : 0),
+        // The context text and the questions share one left edge.
+        expect(Math.abs(bounds.left - question.left), `${id}: one text edge`).toBeLessThanOrEqual(
+            0.5,
         );
-        expect(
-            bounds.left + Number.parseFloat(bodyStyle.paddingLeft),
-            `${id}: context text starts on the question text's edge`,
-        ).toBe(legend.getBoundingClientRect().left + Number.parseFloat(legendStyle.paddingLeft));
     }
 
     const answered = view.$('[data-testid="context-answered"]').element;

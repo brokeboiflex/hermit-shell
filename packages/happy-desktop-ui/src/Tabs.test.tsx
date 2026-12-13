@@ -1,40 +1,24 @@
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";
-import { server, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/tabs.css";
-import "./styles/icon.css";
-import "./styles/badge.css";
+import "./styles.css";
 import { type TabItem, Tabs, type TabsSize } from "./Tabs";
 import { createRenderer } from "./testing";
 
-type Engine = "chromium" | "firefox" | "webkit";
-const engine = () => server.browser as Engine;
-
 /*
- * Contract geometry per size. Heights sit on the 4px grid; label typography
- * mirrors Button (12/13/14 · 16/18/20 line box) so a tab reads as a control.
+ * Tabs is shadcn's stock Tabs with the `line` list: each tab a TabsTrigger,
+ * the active one marked by the stock underline (the trigger's `::after`), and
+ * a count as a stock Badge. These tests prove the selection and layout
+ * contract — one selected tab, its underline, a shared label baseline,
+ * centred labels, icons and badges in their places, and the theme tokens the
+ * labels resolve to — rather than Happy's old pixels.
  */
-const sizeSpec: Record<
-    TabsSize,
-    {
-        height: number;
-        fontSize: number;
-        lineHeight: number;
-        padding: string;
-        gap: number;
-        icon: number;
-    }
-> = {
-    small: { height: 32, fontSize: 12, lineHeight: 16, padding: "0px 12px", gap: 6, icon: 14 },
-    medium: { height: 40, fontSize: 13, lineHeight: 18, padding: "0px 14px", gap: 8, icon: 16 },
-    large: { height: 48, fontSize: 14, lineHeight: 20, padding: "0px 16px", gap: 8, icon: 18 },
-};
 
-const sizes = ["small", "medium", "large"] as const;
+const sizes: TabsSize[] = ["small", "medium", "large"];
 
-/* activeId "unread" (label + accent badge). Mixed content so every measurable
+/* activeId "unread" (label + badge). Mixed content so every measurable
  * form is present: icon+label, label+badge, icon+label+badge, icon+label,
  * label-only. */
 const inboxTabs: TabItem[] = [
@@ -45,115 +29,74 @@ const inboxTabs: TabItem[] = [
     { id: "reactions", label: "Reactions" },
 ];
 
-const uiFont = () =>
-    engine() === "webkit" && server.platform !== "darwin"
-        ? "happy Figtree, system-ui, sans-serif"
-        : '"happy Figtree", system-ui, sans-serif';
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
 
-it("holds Tabs dimensions, typography, colors, and the active underline for every size", async () => {
+/* The computed background a theme token resolves to on this page. */
+function tokenBackground(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+}
+
+/* Whether the stock line underline shows under a trigger. */
+const underlined = (element: Element) => getComputedStyle(element, "::after").opacity === "1";
+
+it("holds Tabs selection, the active underline, label alignment and colours for every size", async () => {
     const view = createRenderer();
 
-    const surfaceWidth = 640;
-    const pad = 16;
     for (const size of sizes) {
         view.render(
             () => <Tabs activeId="unread" onSelect={() => {}} size={size} tabs={inboxTabs} />,
-            { width: surfaceWidth, height: sizeSpec[size].height + 40, padding: pad },
+            { width: 640, height: 80, padding: 16 },
         );
     }
     await view.ready();
 
-    // Pass A — DOM geometry, computed styles, typography and baselines. No
-    // pixel captures here: visibleMetrics() repaints ancestor backgrounds and
-    // forces reflows, and interleaving it between textMetrics() reads perturbs
-    // WebKit's sub-pixel baseline. All ink work is deferred to pass B.
+    // Pass A — DOM geometry, computed styles and baselines. No pixel captures
+    // here: visibleMetrics() repaints ancestor backgrounds and forces reflows,
+    // and interleaving it between textMetrics() reads perturbs WebKit's
+    // sub-pixel baseline. All ink work is deferred to pass B.
     for (const size of sizes) {
-        const spec = sizeSpec[size];
-        const bar = view.$(`.happy-tabs[data-size="${size}"]`);
+        const bar = `[data-happy-desktop-ui="tabs"][data-size="${size}"]`;
+        expect(view.$(bar).element.getAttribute("role"), `${size} tablist`).toBe("tablist");
 
-        // Root: block-level flex bar that fills the surface and owns the
-        // bottom hairline; its height is the tab height plus that 1px rule.
-        expect(bar.width(), `${size} bar width`).toBe(surfaceWidth - 2 * pad);
-        expect(bar.height(), `${size} bar height`).toBe(spec.height + 1);
-        expect(
-            bar.computedStyles([
-                "display",
-                "box-sizing",
-                "border-bottom-color",
-                "border-bottom-style",
-                "border-bottom-width",
-                "font-family",
-            ]),
-            `${size} bar contract`,
-        ).toEqual({
-            display: "flex",
-            "box-sizing": "border-box",
-            "border-bottom-color": "rgb(234, 234, 234)",
-            "border-bottom-style": "solid",
-            "border-bottom-width": "1px",
-            "font-family": uiFont(),
-        });
-
-        // Every tab: same height/typography, blockified flex item, transparent
-        // borderless background. Active tab is primary text, idle is secondary.
         let sharedBaseline: number | undefined;
+        let sharedHeight: number | undefined;
         for (const tab of inboxTabs) {
             const active = tab.id === "unread";
-            const el = view.$(`.happy-tabs[data-size="${size}"] [data-tab-id="${tab.id}"]`);
-            expect(el.height(), `${size}/${tab.id} height`).toBe(spec.height);
+            const el = view.$(`${bar} [data-tab-id="${tab.id}"]`);
             expect(el.element.getAttribute("role"), `${size}/${tab.id} role`).toBe("tab");
             expect(el.element.getAttribute("aria-selected"), `${size}/${tab.id} selected`).toBe(
                 active ? "true" : "false",
             );
-            expect(
-                el.computedStyles([
-                    "align-items",
-                    "background-color",
-                    "border-top-width",
-                    "box-sizing",
-                    "color",
-                    "cursor",
-                    "display",
-                    "font-family",
-                    "font-size",
-                    "font-weight",
-                    "height",
-                    "line-height",
-                    "padding",
-                ]),
-                `${size}/${tab.id} contract`,
-            ).toEqual({
-                "align-items": "center",
-                "background-color": "rgba(0, 0, 0, 0)",
-                "border-top-width": "0px",
-                "box-sizing": "border-box",
-                color: active ? "rgb(0, 0, 0)" : "rgb(73, 69, 79)",
-                cursor: "pointer",
-                display: "flex",
-                "font-family": uiFont(),
-                "font-size": `${spec.fontSize}px`,
-                "font-weight": "600",
-                height: `${spec.height}px`,
-                "line-height": `${spec.lineHeight}px`,
-                padding: spec.padding,
-            });
+            // Only the active tab carries the underline.
+            expect(underlined(el.element), `${size}/${tab.id} underline`).toBe(active);
+            // The active label is the foreground; idle ones are quieter.
+            const colour = el.computedStyle("color");
+            if (active) expect(colour, `${size}/${tab.id} colour`).toBe(tokenColor("--foreground"));
+            else expect(colour, `${size}/${tab.id} colour`).not.toBe(tokenColor("--foreground"));
+            // Every tab in a bar is the same height.
+            sharedHeight ??= el.height();
+            expect(el.height(), `${size}/${tab.id} height`).toBe(sharedHeight);
 
-            // Label typography + baseline. Every label in the bar shares one
-            // browser-laid-out baseline (proves "baseline shared across tabs"),
-            // independent of whether the tab carries an icon or a count badge.
+            // Every label in the bar shares one browser-laid-out baseline,
+            // whether or not the tab carries an icon or a count badge.
             const label = view.$(
-                `.happy-tabs[data-size="${size}"] [data-tab-id="${tab.id}"] [data-happy-desktop-ui="tab-label"]`,
+                `${bar} [data-tab-id="${tab.id}"] [data-happy-desktop-ui="tab-label"]`,
             );
             const metrics = label.textMetrics();
-            expect(metrics, `${size}/${tab.id} label metrics`).toMatchObject({
-                font: {
-                    family: "happy Figtree, system-ui, sans-serif",
-                    lineHeight: spec.lineHeight,
-                    size: spec.fontSize,
-                    weight: "600",
-                },
-                text: tab.label,
-            });
+            expect(metrics.text, `${size}/${tab.id} label`).toBe(tab.label);
             const baseline = metrics.baseline.fromSurfaceTop;
             sharedBaseline ??= baseline;
             expect(
@@ -161,8 +104,7 @@ it("holds Tabs dimensions, typography, colors, and the active underline for ever
                 `${size}/${tab.id} shared baseline`,
             ).toBeLessThanOrEqual(0.05);
 
-            // Label box is vertically centered in the tab (layout complement to
-            // the baseline metric).
+            // The label box is vertically centred in the tab.
             const labelBounds = label.bounds();
             const tabBounds = el.bounds();
             expect(
@@ -176,111 +118,81 @@ it("holds Tabs dimensions, typography, colors, and the active underline for ever
         // Label-only tab: word ink is horizontally asymmetric, so centering is
         // proven as line-box symmetry (equal left/right inset), not a centroid.
         const plain = view.$(
-            `.happy-tabs[data-size="${size}"] [data-tab-id="reactions"] [data-happy-desktop-ui="tab-label"]`,
+            `${bar} [data-tab-id="reactions"] [data-happy-desktop-ui="tab-label"]`,
         );
-        const plainOffsets = plain.offsets();
+        const plainBounds = plain.bounds();
+        const plainTab = view.$(`${bar} [data-tab-id="reactions"]`).bounds();
         expect(
-            Math.abs(plainOffsets.left - plainOffsets.right),
+            Math.abs(
+                plainBounds.x -
+                    plainTab.x -
+                    (plainTab.x + plainTab.width - plainBounds.x - plainBounds.width),
+            ),
             `${size} label-only line-box symmetry`,
         ).toBeLessThanOrEqual(0.5);
 
-        // Active underline: 2px accent bar spanning the full active tab, dropped
-        // 1px below the tab box to overlap the container hairline.
-        const activeTab = view.$(`.happy-tabs[data-size="${size}"] [data-tab-id="unread"]`);
-        const underline = view.$(
-            `.happy-tabs[data-size="${size}"] [data-tab-id="unread"] [data-happy-desktop-ui="tab-underline"]`,
-        );
-        const tb = activeTab.bounds();
-        const ub = underline.bounds();
-        expect(ub.height, `${size} underline height`).toBe(2);
-        expect(ub.width, `${size} underline width`).toBe(tb.width);
-        expect(Math.abs(ub.x - tb.x), `${size} underline x`).toBeLessThanOrEqual(0.05);
+        // Exactly one selected tab per bar.
         expect(
-            Math.abs(ub.y - tb.y - (spec.height - 1)),
-            `${size} underline drop`,
-        ).toBeLessThanOrEqual(0.05);
-        // Neutral, not the accent: the underline marks position, not state.
-        expect(underline.computedStyle("background-color"), `${size} underline color`).toBe(
-            "rgb(0, 0, 0)",
-        );
-
-        // Idle tabs carry no underline element at all.
-        for (const id of ["all", "mentions", "channels", "reactions"]) {
-            expect(
-                view
-                    .$(`.happy-tabs[data-size="${size}"] [data-tab-id="${id}"]`)
-                    .element.querySelector('[data-happy-desktop-ui="tab-underline"]'),
-                `${size}/${id} no underline`,
-            ).toBeNull();
-        }
-
-        // Exactly one active tab per bar.
-        expect(
-            view.$(`.happy-tabs[data-size="${size}"]`).element.querySelectorAll("[data-active]")
-                .length,
+            view.$(bar).element.querySelectorAll('[aria-selected="true"]').length,
             `${size} single active`,
         ).toBe(1);
 
-        // Leading icon box + trailing CountBadge geometry (DOM only).
+        // The leading icon sits before the label, on the tab's middle line.
         for (const id of ["all", "mentions"]) {
-            const iconBox = view.$(
-                `.happy-tabs[data-size="${size}"] [data-tab-id="${id}"] [data-happy-desktop-ui="tab-icon"] [data-happy-desktop-ui="icon"]`,
+            const icon = view.$(`${bar} [data-tab-id="${id}"] [data-happy-desktop-ui="tab-icon"]`);
+            const label = view.$(
+                `${bar} [data-tab-id="${id}"] [data-happy-desktop-ui="tab-label"]`,
             );
-            const tab = view.$(`.happy-tabs[data-size="${size}"] [data-tab-id="${id}"]`);
-            expect(iconBox.bounds().width, `${size}/${id} icon box w`).toBe(spec.icon);
-            expect(iconBox.bounds().height, `${size}/${id} icon box h`).toBe(spec.icon);
+            const tab = view.$(`${bar} [data-tab-id="${id}"]`).bounds();
+            const ib = icon.bounds();
+            expect(ib.x + ib.width, `${size}/${id} icon before label`).toBeLessThanOrEqual(
+                label.bounds().x,
+            );
             expect(
-                Math.abs(iconBox.bounds().y - tab.bounds().y - (spec.height - spec.icon) / 2),
-                `${size}/${id} icon vertical box centering`,
-            ).toBeLessThanOrEqual(0.1);
+                Math.abs(ib.y + ib.height / 2 - (tab.y + tab.height / 2)),
+                `${size}/${id} icon vertical centering`,
+            ).toBeLessThanOrEqual(0.5);
         }
 
-        const badgeCases = [
-            { id: "unread", tone: "accent" },
-            { id: "mentions", tone: "neutral" },
-        ] as const;
-        for (const { id, tone } of badgeCases) {
-            const tab = view.$(`.happy-tabs[data-size="${size}"] [data-tab-id="${id}"]`);
+        // The count badge follows the label, on the tab's middle line; the
+        // active tab's badge is the primary one.
+        for (const id of ["unread", "mentions"]) {
+            const tab = view.$(`${bar} [data-tab-id="${id}"]`).bounds();
             const label = view.$(
-                `.happy-tabs[data-size="${size}"] [data-tab-id="${id}"] [data-happy-desktop-ui="tab-label"]`,
+                `${bar} [data-tab-id="${id}"] [data-happy-desktop-ui="tab-label"]`,
             );
             const badge = view.$(
-                `.happy-tabs[data-size="${size}"] [data-tab-id="${id}"] [data-happy-desktop-ui="count-badge"]`,
+                `${bar} [data-tab-id="${id}"] [data-happy-desktop-ui="count-badge"]`,
             );
-            expect(badge.element.getAttribute("data-tone"), `${size}/${id} badge tone`).toBe(tone);
-            expect(badge.height(), `${size}/${id} badge height`).toBe(18);
             const lb = label.bounds();
             const bb = badge.bounds();
+            expect(bb.x, `${size}/${id} label→badge order`).toBeGreaterThanOrEqual(lb.x + lb.width);
             expect(
-                Math.abs(bb.x - (lb.x + lb.width) - spec.gap),
-                `${size}/${id} label→badge gap`,
-            ).toBeLessThanOrEqual(0.05);
-            expect(
-                Math.abs(bb.y + bb.height / 2 - (tab.bounds().y + tab.bounds().height / 2)),
+                Math.abs(bb.y + bb.height / 2 - (tab.y + tab.height / 2)),
                 `${size}/${id} badge vertical centering`,
             ).toBeLessThanOrEqual(0.6);
         }
+        expect(
+            view
+                .$(`${bar} [data-tab-id="unread"] [data-happy-desktop-ui="count-badge"]`)
+                .computedStyle("background-color"),
+            `${size} active badge`,
+        ).toBe(tokenBackground("--primary"));
+        expect(
+            view
+                .$(`${bar} [data-tab-id="mentions"] [data-happy-desktop-ui="count-badge"]`)
+                .computedStyle("background-color"),
+            `${size} idle badge`,
+        ).toBe(tokenBackground("--secondary"));
     }
 
     // Pass B — painted-ink measurements. Each visibleMetrics() capture guards
     // pixelCount > 0 so a blank/clipped screenshot can never pass silently.
     for (const size of sizes) {
-        // Active underline actually paints its accent bar.
-        expect(
-            (
-                await view
-                    .$(
-                        `.happy-tabs[data-size="${size}"] [data-tab-id="unread"] [data-happy-desktop-ui="tab-underline"]`,
-                    )
-                    .visibleMetrics()
-            ).pixelCount,
-            `${size} underline ink`,
-        ).toBeGreaterThan(0);
-
-        // Label ink present and unclipped inside its own line box.
+        const bar = `[data-happy-desktop-ui="tabs"][data-size="${size}"]`;
         for (const tab of inboxTabs) {
             const label = view.$(
-                `.happy-tabs[data-size="${size}"] [data-tab-id="${tab.id}"] [data-happy-desktop-ui="tab-label"]`,
+                `${bar} [data-tab-id="${tab.id}"] [data-happy-desktop-ui="tab-label"]`,
             );
             const ink = await label.visibleMetrics();
             const box = label.bounds();
@@ -291,26 +203,19 @@ it("holds Tabs dimensions, typography, colors, and the active underline for ever
                 `${size}/${tab.id} label ink bottom`,
             ).toBeLessThan(box.height + 0.5);
         }
-
-        // Leading-icon glyph actually paints. The icon font supplies a
-        // box-centered glyph, so only ink presence is asserted here.
         for (const id of ["all", "mentions"]) {
-            const icon = view.$(
-                `.happy-tabs[data-size="${size}"] [data-tab-id="${id}"] [data-happy-desktop-ui="tab-icon"] [data-happy-desktop-ui="icon"]`,
-            );
+            const icon = view.$(`${bar} [data-tab-id="${id}"] [data-happy-desktop-ui="tab-icon"]`);
             expect(
                 (await icon.visibleMetrics()).pixelCount,
                 `${size}/${id} icon ink`,
             ).toBeGreaterThan(0);
         }
-
-        // Trailing badge digits paint (guards a blank count pill).
         for (const id of ["unread", "mentions"]) {
-            const badgeInk = view.$(
-                `.happy-tabs[data-size="${size}"] [data-tab-id="${id}"] [data-happy-desktop-ui="count-badge-label"]`,
+            const badge = view.$(
+                `${bar} [data-tab-id="${id}"] [data-happy-desktop-ui="count-badge"]`,
             );
             expect(
-                (await badgeInk.visibleMetrics()).pixelCount,
+                (await badge.visibleMetrics()).pixelCount,
                 `${size}/${id} badge ink`,
             ).toBeGreaterThan(0);
         }
@@ -353,53 +258,36 @@ it("holds Tabs arity, active sweep, and count badges", async () => {
     }
     await view.ready();
 
-    // Arity: each bar renders exactly its tab count and one active underline.
-    for (const [selector, count, activeId] of [
-        ['.happy-tabs [data-tab-id="a"]', 2, "a"],
-        ['.happy-tabs [data-tab-id="members"]', 4, "members"],
+    // Arity: each bar renders exactly its tab count and one underlined tab.
+    for (const [count, activeId] of [
+        [2, "a"],
+        [4, "members"],
     ] as const) {
-        const bar = view.$(selector).element.closest(".happy-tabs")!;
+        const bar = view
+            .$(`[data-tab-id="${activeId}"]`)
+            .element.closest('[data-happy-desktop-ui="tabs"]')!;
+        const tabs = [...bar.querySelectorAll('[data-happy-desktop-ui="tab"]')];
+        expect(tabs.length, `${activeId} arity`).toBe(count);
         expect(
-            bar.querySelectorAll('[data-happy-desktop-ui="tab"]').length,
-            `${activeId} arity`,
-        ).toBe(count);
-        expect(
-            bar.querySelectorAll('[data-happy-desktop-ui="tab-underline"]').length,
+            tabs.filter(underlined).map((tab) => tab.getAttribute("data-tab-id")),
             `${activeId} one underline`,
-        ).toBe(1);
-        expect(
-            bar
-                .querySelector(
-                    `[data-tab-id="${activeId}"] [data-happy-desktop-ui="tab-underline"]`,
-                )
-                ?.parentElement?.getAttribute("data-tab-id"),
-            `${activeId} underline on active`,
-        ).toBe(activeId);
+        ).toEqual([activeId]);
     }
 
-    // Count badge grows with digit count (CountBadge stepped width 18/25/32).
-    const twoBar = view.$('[data-tab-id="a"]').element.closest(".happy-tabs")!;
-    const b9 = twoBar.querySelector('[data-tab-id="b"] [data-happy-desktop-ui="count-badge"]');
-    expect((b9 as HTMLElement).getBoundingClientRect().width, "single-digit badge").toBe(18);
-    const adminBar = view.$('[data-tab-id="members"]').element.closest(".happy-tabs")!;
-    const b128 = adminBar.querySelector(
-        '[data-tab-id="members"] [data-happy-desktop-ui="count-badge"]',
-    );
-    expect(
-        (b128 as HTMLElement).getBoundingClientRect().width,
-        "triple-digit badge",
-    ).toBeGreaterThan(18);
+    // A count badge grows with its digits.
+    const b9 = view.$('[data-tab-id="b"] [data-happy-desktop-ui="count-badge"]');
+    const b128 = view.$('[data-tab-id="members"] [data-happy-desktop-ui="count-badge"]');
+    expect(b9.element.textContent).toBe("9");
+    expect(b128.element.textContent).toBe("128");
+    expect(b128.bounds().width, "triple-digit badge").toBeGreaterThan(b9.bounds().width);
 
-    // Sweep: active underline follows activeId, all bars agree on tab height.
+    // Sweep: the underline follows activeId, and every bar agrees on tab height.
+    let sweptHeight: number | undefined;
     for (const active of ["all", "mentions", "reactions"] as const) {
         const tab = view.$(`[data-tab-id="${active}"][aria-selected="true"]`);
-        expect(tab.height(), `${active} swept height`).toBe(40);
-        const underline = view.$(
-            `[data-tab-id="${active}"][aria-selected="true"] [data-happy-desktop-ui="tab-underline"]`,
-        );
-        expect(underline.bounds().width, `${active} swept underline width`).toBe(
-            tab.bounds().width,
-        );
+        sweptHeight ??= tab.height();
+        expect(tab.height(), `${active} swept height`).toBe(sweptHeight);
+        expect(underlined(tab.element), `${active} swept underline`).toBe(true);
     }
 
     await view.screenshot("Tabs.variants.test");

@@ -1,5 +1,4 @@
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
 import { CopyButton } from "../../CopyButton";
 import { FormRow } from "../../FormRow";
@@ -64,7 +63,7 @@ export function HappyAgentProfilerSettings(props: HappyAgentProfilerSettingsProp
             >
                 <FormRow
                     control={
-                        <Box style={{ alignItems: "center", display: "flex", gap: 8 }}>
+                        <div className="flex items-center gap-2">
                             <Button
                                 disabled={unavailable || pending || running}
                                 loading={props.status === "starting"}
@@ -83,7 +82,7 @@ export function HappyAgentProfilerSettings(props: HappyAgentProfilerSettingsProp
                             >
                                 Stop and save
                             </Button>
-                        </Box>
+                        </div>
                     }
                     description={statusDescription(props.status, props.partialReason)}
                     label="Capture"

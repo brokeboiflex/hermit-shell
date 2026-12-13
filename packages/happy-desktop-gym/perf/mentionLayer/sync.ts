@@ -23,7 +23,7 @@ const only = process.env.SYNC_CASES?.split(",");
 mkdirSync(out, { recursive: true });
 
 const pause = (page: Page, ms: number) => page.waitForTimeout(ms);
-const scrollerOf = `(document.querySelector(".happy-composer__mention-scroller") ?? document.querySelector("textarea"))`;
+const scrollerOf = `(document.querySelector('[data-happy-desktop-ui="composer-input"]') ?? document.querySelector("textarea"))`;
 
 async function caretAt(page: Page, find: string, after = false) {
     await page.locator("textarea").evaluate(
@@ -61,7 +61,7 @@ const control = (px: number): Case => ({
         await pause(page, 100);
         await page.evaluate((shift) => {
             const layer = document.querySelector<HTMLElement>(
-                ".happy-composer__mention-layer-text",
+                '[data-happy-desktop-ui="composer-mention-layer"]',
             )!;
             layer.style.transform = `translateY(${String(shift)}px)`;
         }, px);
@@ -451,7 +451,7 @@ for (const testCase of cases) {
                     state.frames++;
                     const textarea = document.querySelector("textarea")!;
                     const layer = document.querySelector<HTMLElement>(
-                        ".happy-composer__mention-layer-text",
+                        '[data-happy-desktop-ui="composer-mention-layer"]',
                     );
                     if (layer) {
                         const text = [...layer.children]

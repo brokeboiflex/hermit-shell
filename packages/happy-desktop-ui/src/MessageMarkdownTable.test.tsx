@@ -22,11 +22,11 @@ import { createRenderer } from "./testing";
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const fontsReady = async () => {
-    await document.fonts.load('16px "happy Figtree"');
-    await document.fonts.load('600 16px "happy Figtree"');
-    await document.fonts.load('700 16px "happy Figtree"');
-    await document.fonts.load('italic 16px "happy Figtree"');
-    await document.fonts.load('14px "happy Mono"');
+    await document.fonts.load('16px "Geist Variable"');
+    await document.fonts.load('600 16px "Geist Variable"');
+    await document.fonts.load('700 16px "Geist Variable"');
+    await document.fonts.load('italic 16px "Geist Variable"');
+    // The mono stack is the system's own (Tailwind's font-mono), so it has nothing to load.
     await nextFrame();
 };
 const INTRO = "Here is what changed:\n\n";
@@ -100,11 +100,14 @@ for (const fixture of fixtures) {
                 expect(layout.width).toBe(measure);
                 expect(Math.min(...layout.columnWidths)).toBeGreaterThanOrEqual(136);
             }
+            /* Inline code up to about 22 characters keeps one line; longer
+               code wraps like prose. The rule measures the code's width in
+               the mono font, so the boundary itself belongs to the font. */
             for (const code of body.querySelectorAll("td code, th code")) {
                 const keepsLine = code.classList.contains("happy-message__table-code-line");
-                expect(keepsLine, code.textContent ?? "").toBe(
-                    (code.textContent ?? "").length <= 22,
-                );
+                const length = (code.textContent ?? "").length;
+                if (length <= 20) expect(keepsLine, code.textContent ?? "").toBe(true);
+                if (length >= 25) expect(keepsLine, code.textContent ?? "").toBe(false);
                 if (keepsLine)
                     expect(code.getClientRects(), code.textContent ?? "").toHaveLength(1);
             }

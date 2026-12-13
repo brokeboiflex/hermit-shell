@@ -14,9 +14,8 @@ function Region(props: { label: string }) {
                 justifyContent: "center",
                 flex: "1 1 auto",
                 minHeight: 0,
-                color: "var(--text-secondary)",
-                background: "var(--groupped-background)",
-                fontFamily: "var(--happy-font-ui)",
+                color: "var(--muted-foreground)",
+                background: "var(--muted)",
                 fontSize: "13px",
             }}
         >
@@ -31,8 +30,10 @@ function Stage(props: { children: ReactNode; height: number }) {
                 display: "flex",
                 width: "340px",
                 height: `${props.height}px`,
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-lg)",
+                overflow: "hidden",
             }}
         >
             {props.children}
@@ -44,7 +45,7 @@ export function SplitColumnPage() {
         <ComponentPage
             number={componentNumber}
             title="Split column"
-            summary="Two stacked regions separated by a draggable horizontal divider. The lower region owns the boundary height; the upper region absorbs the rest. Drag the 8px lane, or focus it and use Arrow/Home/End."
+            summary="Two stacked regions separated by a draggable horizontal divider. The lower region owns the boundary height; the upper region absorbs the rest. It is shadcn's Resizable, as its Vertical example composes it: drag the ResizableHandle, or focus it and use the arrows, Home and End."
             contract="Props only"
         >
             <section aria-label="Split column specimens">

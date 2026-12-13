@@ -1,7 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-    appearanceStoreCreate,
     experimentsStoreCreate,
     mobilePairingMethodDefault,
     mobilePairingMethodStoreCreate,
@@ -111,7 +111,6 @@ function boundary(
     experiments.featureUpdate("directConnection", true, "experiments");
     const view = render(
         <HappyAgentOnboardingBoundary
-            appearance={appearanceStoreCreate()}
             clock={clock}
             experiments={experiments}
             mobilePairingMethod={methods}
@@ -124,6 +123,7 @@ function boundary(
         >
             {null}
         </HappyAgentOnboardingBoundary>,
+        { wrapper: TestThemeProvider },
     );
     const shown = () =>
         [

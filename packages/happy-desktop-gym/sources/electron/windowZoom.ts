@@ -47,11 +47,17 @@ export interface WindowZoomResult {
 }
 
 const SHELL = '[data-happy-desktop-ui="app-shell"]';
-const TOGGLE = ".happy-desktop-app-shell__sidebar-toggle";
+/** The one sidebar toggle in the title band: it folds the sidebar, then reveals it. */
+const TOGGLE =
+    '[data-happy-desktop-ui="app-shell-sidebar-controls"] :is([data-happy-desktop-ui="app-shell-sidebar-collapse"], [data-happy-desktop-ui="app-shell-reveal-button"])';
 
-/** A control with a chord: a floating hint, a declared shortcut, or a tooltip naming one. */
+/**
+ * A control with a chord that has a tooltip. Every one declares
+ * `aria-keyshortcuts` inside a stock TooltipTrigger; non-visual shortcuts such
+ * as a tab's close button have no tooltip to reveal on hover.
+ */
 const CONTROLS = JSON.stringify(
-    "[data-shortcut-hint], [aria-keyshortcuts], .happy-tooltip:has(.happy-tooltip__shortcut) > :first-child",
+    '[data-slot="tooltip-trigger"] [aria-keyshortcuts], [data-slot="tooltip-trigger"][aria-keyshortcuts]',
 );
 
 /** Sent as source: the TypeScript loader names nested functions with a helper the page lacks. */
@@ -72,7 +78,7 @@ const HINT_READ = (label: string) => `(() => {
         .find((node) => (node.getAttribute("aria-label") || node.getAttribute("data-happy-desktop-ui") || node.className) === ${JSON.stringify(label)});
     if (!control) return null;
     const box = control.getBoundingClientRect();
-    const shown = [...document.querySelectorAll(".happy-shortcut-hint--floating, .happy-tooltip__bubble")]
+    const shown = [...document.querySelectorAll('[data-slot="tooltip-content"]')]
         .filter((node) => {
             const style = getComputedStyle(node);
             return style.visibility !== "hidden" && Number(style.opacity) > 0.9;

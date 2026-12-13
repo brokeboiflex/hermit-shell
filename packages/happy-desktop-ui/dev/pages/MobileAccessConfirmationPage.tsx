@@ -1,40 +1,15 @@
-import type { ReactNode } from "react";
 import { MobileAccessConfirmation } from "../../src/MobileAccessConfirmation";
 import { ComponentPage, Specimen } from "../kit";
+import { DialogTrigger } from "../specimenDialog";
 
 export const componentNumber = "C-285";
-
-/** Gives each fixed overlay a desktop-sized, clipping-safe specimen window. */
-function frame(children: ReactNode, height = 760) {
-    return (
-        <div
-            style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--surface-pressed-overlay)",
-                borderRadius: "8px",
-                height: `${height}px`,
-                overflow: "hidden",
-                position: "relative",
-                transform: "translateZ(0)",
-                width: "760px",
-            }}
-        >
-            {children}
-        </div>
-    );
-}
-
-const handlers = {
-    onCancel: () => undefined,
-    onConfirm: () => undefined,
-};
 
 export function MobileAccessConfirmationPage() {
     return (
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="The destructive confirmation of Mobile Access. It names what changes and what stays in terms of what the operation actually does, and never claims to revoke a phone or delete a computer it cannot name."
+            summary="The destructive confirmation of Mobile Access. It names what changes and what stays in terms of what the operation actually does, and never claims to revoke a phone or delete a computer it cannot name. Each trigger opens one state in the stock dialog, which shadcn draws over the whole window."
             title="MobileAccessConfirmation"
         >
             <Specimen
@@ -43,13 +18,15 @@ export function MobileAccessConfirmationPage() {
                 number="01"
                 stage="app"
             >
-                {frame(
-                    <MobileAccessConfirmation
-                        {...handlers}
-                        confirmation={{ kind: "disconnect", pending: false }}
-                    />,
-                    560,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <MobileAccessConfirmation
+                            confirmation={{ kind: "disconnect", pending: false }}
+                            onCancel={close}
+                            onConfirm={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -58,13 +35,15 @@ export function MobileAccessConfirmationPage() {
                 number="02"
                 stage="app"
             >
-                {frame(
-                    <MobileAccessConfirmation
-                        {...handlers}
-                        confirmation={{ kind: "disconnect", pending: true }}
-                    />,
-                    560,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <MobileAccessConfirmation
+                            confirmation={{ kind: "disconnect", pending: true }}
+                            onCancel={close}
+                            onConfirm={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -73,17 +52,19 @@ export function MobileAccessConfirmationPage() {
                 number="03"
                 stage="app"
             >
-                {frame(
-                    <MobileAccessConfirmation
-                        {...handlers}
-                        confirmation={{
-                            kind: "disconnect",
-                            pending: false,
-                            error: "Hermit Agent did not answer within 10 seconds.",
-                        }}
-                    />,
-                    640,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <MobileAccessConfirmation
+                            confirmation={{
+                                kind: "disconnect",
+                                pending: false,
+                                error: "Hermit Agent did not answer within 10 seconds.",
+                            }}
+                            onCancel={close}
+                            onConfirm={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -92,14 +73,16 @@ export function MobileAccessConfirmationPage() {
                 number="03a"
                 stage="app"
             >
-                {frame(
-                    <MobileAccessConfirmation
-                        {...handlers}
-                        confirmation={{ kind: "disconnect", pending: false }}
-                        removesComputer
-                    />,
-                    680,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <MobileAccessConfirmation
+                            confirmation={{ kind: "disconnect", pending: false }}
+                            removesComputer
+                            onCancel={close}
+                            onConfirm={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -108,14 +91,16 @@ export function MobileAccessConfirmationPage() {
                 number="03b"
                 stage="app"
             >
-                {frame(
-                    <MobileAccessConfirmation
-                        {...handlers}
-                        confirmation={{ kind: "disconnect", pending: true }}
-                        removesComputer
-                    />,
-                    680,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <MobileAccessConfirmation
+                            confirmation={{ kind: "disconnect", pending: true }}
+                            removesComputer
+                            onCancel={close}
+                            onConfirm={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -124,18 +109,20 @@ export function MobileAccessConfirmationPage() {
                 number="03c"
                 stage="app"
             >
-                {frame(
-                    <MobileAccessConfirmation
-                        {...handlers}
-                        confirmation={{
-                            kind: "disconnect",
-                            pending: false,
-                            error: "Hermit Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed.",
-                        }}
-                        removesComputer
-                    />,
-                    760,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <MobileAccessConfirmation
+                            confirmation={{
+                                kind: "disconnect",
+                                pending: false,
+                                error: "Hermit Agent couldn't remove this computer from Happy Mobile. Check your internet connection and try again. This computer stays linked until it is removed.",
+                            }}
+                            removesComputer
+                            onCancel={close}
+                            onConfirm={close}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
         </ComponentPage>
     );

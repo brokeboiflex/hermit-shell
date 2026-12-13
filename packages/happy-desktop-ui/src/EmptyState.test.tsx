@@ -1,20 +1,13 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/icon.css";
-import "./styles/button.css";
-import "./styles/empty-state.css";
+import "./styles.css";
 import { EmptyState } from "./EmptyState";
 import { createRenderer, RenderedElement } from "./testing";
 
 /*
- * EmptyState is a centered composition: an icon medallion plus a title /
- * description / action that are word labels. Per the optical policy, word
- * labels are asserted for line-box symmetry and clean (painting) ink, NOT
- * forced to a vertical centroid target — their painted mass follows the
- * specific glyphs. The medallion glyph comes from the icon font, which centers
- * it inside its own square box, so it is asserted as an exact box inset plus
- * real ink. Geometry, computed-style contract, and colors are asserted exactly
- * in all three engines.
+ * EmptyState is shadcn's stock Empty: a centred column of its icon media, its
+ * title, description, and one action. Word labels are asserted for symmetry
+ * inside the root and for painting ink, never for a forced centroid.
  */
 
 const noop = () => {};
@@ -29,13 +22,18 @@ function symmetry(part: RenderedElement<Element>, root: RenderedElement<Element>
     return Math.abs(left - right);
 }
 
-it("holds panel EmptyState geometry, medallion centering, and typography", async () => {
+it("centres the panel's icon, title, description, and action, and drops what is absent", async () => {
+    const clicks: string[] = [];
     const view = createRenderer();
 
     view.render(
         () => (
             <EmptyState
-                action={{ icon: "compose", label: "Start a conversation", onClick: noop }}
+                action={{
+                    icon: "compose",
+                    label: "Start a conversation",
+                    onClick: () => clicks.push("start"),
+                }}
                 data-testid="es-panel-full"
                 description="Messages you send here will show up in this space."
                 icon="inbox"
@@ -59,199 +57,58 @@ it("holds panel EmptyState geometry, medallion centering, and typography", async
     );
     await view.ready();
 
-    /* ---- Root contract: fills the surface, centered flex column ---------- */
-
     const root = view.$('[data-testid="es-panel-full"]');
-    expect(root.element.tagName).toBe("DIV");
+    expect(root.element.getAttribute("data-slot")).toBe("empty");
     expect(root.element.getAttribute("data-size")).toBe("panel");
-    expect(root.bounds()).toEqual({ x: 0, y: 0, width: 420, height: 360 });
-    expect(
-        root.computedStyles([
-            "align-items",
-            "box-sizing",
-            "color",
-            "display",
-            "flex-direction",
-            "justify-content",
-            "padding",
-            "text-align",
-        ]),
-    ).toEqual({
-        "align-items": "center",
-        "box-sizing": "border-box",
-        color: "rgb(73, 69, 79)",
-        display: "flex",
-        "flex-direction": "column",
-        "justify-content": "center",
-        padding: "40px 32px",
-        "text-align": "center",
-    });
-
-    /* ---- Icon medallion: 48px box, horizontally centered ------------------ */
-
-    const media = view.$(
-        '[data-testid="es-panel-full"] [data-happy-desktop-ui="empty-state-media"]',
-    );
-    expect(media.bounds().width).toBe(48);
-    expect(media.bounds().height).toBe(48);
-    expect(media.bounds().x - root.bounds().x).toBe(186); /* (420 - 64 - 48) / 2 + 32 */
-    expect(symmetry(media, root), "medallion horizontal centering").toBeLessThanOrEqual(0.5);
-    expect(
-        media.computedStyles([
-            "background-color",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-            "color",
-        ]),
-    ).toEqual({
-        "background-color": "rgb(245, 245, 245)",
-        "border-radius": "10px",
-        "border-top-color": "rgb(234, 234, 234)",
-        "border-top-width": "1px",
-        "box-sizing": "border-box",
-        color: "rgb(73, 69, 79)",
-    });
-
-    /* Icon box centered in the medallion by integer inset (48 → 20 → 14). */
-    const icon = view.$(
-        '[data-testid="es-panel-full"] [data-happy-desktop-ui="empty-state-media"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(icon.bounds().width).toBe(20);
-    expect(icon.bounds().height).toBe(20);
-    expect(icon.bounds().x - media.bounds().x, "icon box left inset").toBe(14);
-    expect(icon.bounds().y - media.bounds().y, "icon box top inset").toBe(14);
-    /* The font glyph paints in `currentColor`, inherited from the medallion. */
-    expect(icon.computedStyle("color")).toBe("rgb(73, 69, 79)");
-    expect(
-        (await icon.visibleMetrics()).pixelCount,
-        "panel medallion glyph paints",
-    ).toBeGreaterThan(0);
-
-    /* ---- Title: 15/20 700, bright, centered ------------------------------- */
-
-    const title = view.$(
-        '[data-testid="es-panel-full"] [data-happy-desktop-ui="empty-state-title"]',
-    );
-    expect(title.element.tagName).toBe("H2");
-    expect(title.bounds().y - media.bounds().y - media.bounds().height, "title top rhythm").toBe(
-        16,
-    );
-    expect(title.textMetrics()).toMatchObject({
-        font: {
-            family: "happy Figtree, system-ui, sans-serif",
-            letterSpacing: -0.15,
-            lineHeight: 20,
-            size: 15,
-            weight: "700",
-        },
-        text: "No messages yet",
-    });
-    expect(title.computedStyle("color")).toBe("rgb(0, 0, 0)");
-    expect(symmetry(title, root), "title horizontal centering").toBeLessThanOrEqual(0.5);
-    expect((await title.visibleMetrics()).pixelCount, "title paints").toBeGreaterThan(0);
-
-    /* ---- Description: 13/18 400, muted, centered -------------------------- */
-
-    const description = view.$(
-        '[data-testid="es-panel-full"] [data-happy-desktop-ui="empty-state-description"]',
-    );
-    expect(description.element.tagName).toBe("P");
-    expect(
-        description.bounds().y - title.bounds().y - title.bounds().height,
-        "description top rhythm",
-    ).toBe(6);
-    expect(description.textMetrics()).toMatchObject({
-        font: { lineHeight: 18, size: 13, weight: "400" },
-    });
-    expect(description.computedStyle("color")).toBe("rgb(73, 69, 79)");
-    expect(description.computedStyle("max-width")).toBe("320px");
-    expect(symmetry(description, root), "description horizontal centering").toBeLessThanOrEqual(
-        0.5,
-    );
-    expect((await description.visibleMetrics()).pixelCount, "description paints").toBeGreaterThan(
-        0,
-    );
-
-    /* ---- Action: secondary medium Button, centered, painting -------------- */
-
-    const actions = view.$(
-        '[data-testid="es-panel-full"] [data-happy-desktop-ui="empty-state-actions"]',
+    expect(root.bounds().width).toBe(420);
+    const part = (name: string) =>
+        view.$(`[data-testid="es-panel-full"] [data-happy-desktop-ui="empty-state-${name}"]`);
+    const media = part("media");
+    const title = part("title");
+    const description = part("description");
+    const actions = part("actions");
+    expect(title.element.getAttribute("role")).toBe("heading");
+    expect(title.element.getAttribute("aria-level")).toBe("2");
+    expect(title.element.textContent).toBe("No messages yet");
+    expect(description.element.textContent).toBe(
+        "Messages you send here will show up in this space.",
     );
     expect(
-        actions.bounds().y - description.bounds().y - description.bounds().height,
-        "action top rhythm",
-    ).toBe(20);
-    expect(symmetry(actions, root), "action horizontal centering").toBeLessThanOrEqual(0.5);
-    const button = view.$('[data-testid="es-panel-full"] [data-happy-desktop-ui="button"]');
-    expect(button.element.tagName).toBe("BUTTON");
-    expect(button.height()).toBe(36);
-    expect(button.computedStyles(["background-color", "color"])).toEqual({
-        "background-color": "rgb(248, 248, 248)",
-        color: "rgb(0, 0, 0)",
-    });
-    /* Measure the label part: the button's first text node is now the icon
-       font's glyph character, which sits in a flex box with no baseline. */
-    const buttonLabel = view.$(
-        '[data-testid="es-panel-full"] [data-happy-desktop-ui="button"] [data-happy-desktop-ui="button-label"]',
-    );
-    expect(buttonLabel.textMetrics().text).toBe("Start a conversation");
-    expect((await button.visibleMetrics()).pixelCount, "button paints").toBeGreaterThan(0);
+        media.element.querySelector('[data-happy-desktop-ui="icon"]')?.getAttribute("data-name"),
+    ).toBe("inbox");
+    // Top to bottom, each part centred in the panel and painting.
+    const order = [media, title, description, actions];
+    for (const [index, element] of order.entries()) {
+        expect(symmetry(element, root), `part ${index} centring`).toBeLessThanOrEqual(0.5);
+        expect((await element.visibleMetrics()).pixelCount, `part ${index} ink`).toBeGreaterThan(0);
+        if (index > 0)
+            expect(element.bounds().y, `part ${index} order`).toBeGreaterThanOrEqual(
+                order[index - 1]!.bounds().y + order[index - 1]!.bounds().height,
+            );
+    }
+    // The column sits centred in the Empty's own box.
+    const top = media.bounds().y - root.bounds().y;
+    const bottom =
+        root.bounds().y + root.bounds().height - (actions.bounds().y + actions.bounds().height);
+    expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1);
+    // The action is a button that reports its press.
+    const button = actions.element.querySelector("button")!;
+    expect(button.textContent).toBe("Start a conversation");
+    button.click();
+    expect(clicks).toEqual(["start"]);
 
-    /* ---- Vertical centering: the stack is centered in the panel ----------- */
-
-    const topSpace = media.bounds().y - root.bounds().y;
-    const bottomSpace =
-        root.bounds().y + root.bounds().height - actions.bounds().y - actions.bounds().height;
-    expect(Math.abs(topSpace - bottomSpace), "panel vertical centering").toBeLessThanOrEqual(0.6);
-
-    /* ---- Minimal panel: icon + title only, no description/action --------- */
-
-    const minRoot = view.$('[data-testid="es-panel-min"]');
-    expect(minRoot.bounds()).toEqual({ x: 0, y: 0, width: 420, height: 360 });
-    expect(
-        view.container.querySelector(
-            '[data-testid="es-panel-min"] [data-happy-desktop-ui="empty-state-description"]',
-        ),
-        "minimal has no description",
-    ).toBeNull();
-    expect(
-        view.container.querySelector(
-            '[data-testid="es-panel-min"] [data-happy-desktop-ui="button"]',
-        ),
-        "minimal has no action",
-    ).toBeNull();
-    const minMedia = view.$(
-        '[data-testid="es-panel-min"] [data-happy-desktop-ui="empty-state-media"]',
+    // Minimal panel: icon and title only.
+    const minimal = view.$('[data-testid="es-panel-min"]').element;
+    expect(minimal.querySelector('[data-happy-desktop-ui="empty-state-description"]')).toBeNull();
+    expect(minimal.querySelector('[data-happy-desktop-ui="empty-state-actions"]')).toBeNull();
+    expect(minimal.querySelector('[data-happy-desktop-ui="empty-state-title"]')?.textContent).toBe(
+        "No results found",
     );
-    const minTitle = view.$(
-        '[data-testid="es-panel-min"] [data-happy-desktop-ui="empty-state-title"]',
-    );
-    expect(minMedia.bounds().width).toBe(48);
-    expect(minTitle.bounds().y - minMedia.bounds().y - minMedia.bounds().height).toBe(16);
-    expect(symmetry(minTitle, minRoot), "minimal title centering").toBeLessThanOrEqual(0.5);
-    const minTop = minMedia.bounds().y - minRoot.bounds().y;
-    const minBottom =
-        minRoot.bounds().y +
-        minRoot.bounds().height -
-        minTitle.bounds().y -
-        minTitle.bounds().height;
-    expect(Math.abs(minTop - minBottom), "minimal vertical centering").toBeLessThanOrEqual(0.6);
-    const minIcon = view.$(
-        '[data-testid="es-panel-min"] [data-happy-desktop-ui="empty-state-media"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(minIcon.bounds().x - minMedia.bounds().x, "minimal icon box left inset").toBe(14);
-    expect(minIcon.bounds().y - minMedia.bounds().y, "minimal icon box top inset").toBe(14);
-    expect(
-        (await minIcon.visibleMetrics()).pixelCount,
-        "minimal medallion glyph paints",
-    ).toBeGreaterThan(0);
 
     await view.screenshot("EmptyState.test");
 }, 120_000);
 
-it("holds inline EmptyState sizing, rhythm, and action variants", async () => {
+it("sizes the inline form to its content, with a smaller action than the panel's", async () => {
     const view = createRenderer();
 
     view.render(
@@ -262,13 +119,11 @@ it("holds inline EmptyState sizing, rhythm, and action variants", async () => {
                 description="Create a subchannel to keep it here."
                 icon="branch"
                 size="inline"
-                // Constrained to an even width so the medallion lands on an
-                // integer x and its icon box keeps an exact integer inset.
                 style={{ width: "360px" }}
                 title="No subchannels"
             />
         ),
-        { width: 400, height: 260, padding: 20 },
+        { width: 400, height: 300, padding: 20 },
     );
     view.render(
         () => (
@@ -280,118 +135,44 @@ it("holds inline EmptyState sizing, rhythm, and action variants", async () => {
                 title="No files shared"
             />
         ),
-        { width: 400, height: 220, padding: 20 },
+        { width: 400, height: 260, padding: 20 },
+    );
+    view.render(
+        () => (
+            <EmptyState
+                action={{ icon: "plus", label: "New subchannel", onClick: noop }}
+                data-testid="es-panel-ref"
+                icon="branch"
+                size="panel"
+                title="No subchannels"
+            />
+        ),
+        { width: 400, height: 300, padding: 0 },
     );
     await view.ready();
 
-    /* ---- Inline root: content-height block, 24px padding ------------------ */
-
     const root = view.$('[data-testid="es-inline-full"]');
     expect(root.element.getAttribute("data-size")).toBe("inline");
-    expect(root.bounds().x).toBe(20);
-    expect(root.bounds().y).toBe(20);
     expect(root.bounds().width).toBe(360);
-    expect(root.computedStyles(["display", "flex-direction", "align-items", "padding"])).toEqual({
-        "align-items": "center",
-        display: "flex",
-        "flex-direction": "column",
-        padding: "24px",
-    });
-
-    /* ---- Inline medallion: 40px box, 18px glyph, centered ----------------- */
-
-    const media = view.$(
-        '[data-testid="es-inline-full"] [data-happy-desktop-ui="empty-state-media"]',
-    );
-    expect(media.bounds().width).toBe(40);
-    expect(media.bounds().height).toBe(40);
-    expect(media.bounds().y - root.bounds().y, "medallion top padding").toBe(24);
-    expect(media.bounds().x - root.bounds().x).toBe(160); /* (360 - 48 - 40) / 2 + 24 */
-    expect(media.computedStyle("border-radius")).toBe("10px");
-    const icon = view.$(
-        '[data-testid="es-inline-full"] [data-happy-desktop-ui="empty-state-media"] [data-happy-desktop-ui="icon"]',
-    );
-    expect(icon.bounds().width).toBe(18);
-    expect(icon.bounds().x - media.bounds().x, "icon box left inset").toBe(11); /* (40 - 18) / 2 */
-    expect(icon.bounds().y - media.bounds().y, "icon box top inset").toBe(11);
-    expect(
-        (await icon.visibleMetrics()).pixelCount,
-        "inline medallion glyph paints",
-    ).toBeGreaterThan(0);
-
-    /* ---- Inline typography + rhythm --------------------------------------- */
-
-    const title = view.$(
-        '[data-testid="es-inline-full"] [data-happy-desktop-ui="empty-state-title"]',
-    );
-    expect(title.bounds().y - media.bounds().y - media.bounds().height, "inline title rhythm").toBe(
-        12,
-    );
-    expect(title.textMetrics()).toMatchObject({
-        font: { lineHeight: 18, size: 14, weight: "700" },
-        text: "No subchannels",
-    });
-    expect(title.computedStyle("color")).toBe("rgb(0, 0, 0)");
-    expect(symmetry(title, root), "inline title centering").toBeLessThanOrEqual(0.5);
-
-    const description = view.$(
-        '[data-testid="es-inline-full"] [data-happy-desktop-ui="empty-state-description"]',
-    );
-    expect(
-        description.bounds().y - title.bounds().y - title.bounds().height,
-        "inline description rhythm",
-    ).toBe(4);
-    expect(description.computedStyle("max-width")).toBe("280px");
-    expect(description.textMetrics()).toMatchObject({ font: { lineHeight: 18, size: 13 } });
-    expect(symmetry(description, root), "inline description centering").toBeLessThanOrEqual(0.5);
-    expect(
-        (await description.visibleMetrics()).pixelCount,
-        "inline description paints",
-    ).toBeGreaterThan(0);
-
-    /* ---- Inline action: small (28px) Button ------------------------------- */
-
+    // Content-sized: it ends with its action, not at the surface's foot.
     const actions = view.$(
         '[data-testid="es-inline-full"] [data-happy-desktop-ui="empty-state-actions"]',
     );
+    expect(root.bounds().y + root.bounds().height).toBeLessThan(280);
+    expect(symmetry(actions, root)).toBeLessThanOrEqual(0.5);
+    // Its action is the small button; the panel's is the default one.
+    const inlineButton = actions.element.querySelector("button")!.getBoundingClientRect();
+    const panelButton = view
+        .$('[data-testid="es-panel-ref"] [data-happy-desktop-ui="empty-state-actions"] button')
+        .element.getBoundingClientRect();
+    expect(inlineButton.height).toBeLessThan(panelButton.height);
+
+    // Inline with no action: description present, no button.
+    const plain = view.$('[data-testid="es-inline-plain"]').element;
+    expect(plain.querySelector('[data-happy-desktop-ui="empty-state-actions"]')).toBeNull();
     expect(
-        actions.bounds().y - description.bounds().y - description.bounds().height,
-        "inline action rhythm",
-    ).toBe(16);
-    const button = view.$('[data-testid="es-inline-full"] [data-happy-desktop-ui="button"]');
-    expect(button.height()).toBe(28);
-    expect(button.element.getAttribute("data-variant")).toBe("secondary");
-    expect((await button.visibleMetrics()).pixelCount, "inline button paints").toBeGreaterThan(0);
+        plain.querySelector('[data-happy-desktop-ui="empty-state-description"]')?.textContent,
+    ).toBe("Files shared here will appear in this list.");
 
-    /* ---- Inline, no action: content-sized, description present, no button - */
-
-    const plain = view.$('[data-testid="es-inline-plain"]');
-    expect(plain.element.getAttribute("data-size")).toBe("inline");
-    expect(
-        view.container.querySelector(
-            '[data-testid="es-inline-plain"] [data-happy-desktop-ui="button"]',
-        ),
-        "no-action variant omits the button",
-    ).toBeNull();
-    const plainMedia = view.$(
-        '[data-testid="es-inline-plain"] [data-happy-desktop-ui="empty-state-media"]',
-    );
-    const plainTitle = view.$(
-        '[data-testid="es-inline-plain"] [data-happy-desktop-ui="empty-state-title"]',
-    );
-    const plainDesc = view.$(
-        '[data-testid="es-inline-plain"] [data-happy-desktop-ui="empty-state-description"]',
-    );
-    expect(plainMedia.bounds().width).toBe(40);
-    expect(plainTitle.bounds().y - plainMedia.bounds().y - plainMedia.bounds().height).toBe(12);
-    expect(plainDesc.bounds().y - plainTitle.bounds().y - plainTitle.bounds().height).toBe(4);
-    /* Content-width root still centers the medallion above the text block. */
-    expect(symmetry(plainMedia, plain), "plain medallion centering").toBeLessThanOrEqual(0.5);
-    expect(symmetry(plainTitle, plain), "plain title centering").toBeLessThanOrEqual(0.5);
-    const plainIcon = view.$(
-        '[data-testid="es-inline-plain"] [data-happy-desktop-ui="empty-state-media"] [data-happy-desktop-ui="icon"]',
-    );
-    expect((await plainIcon.visibleMetrics()).pixelCount, "plain glyph paints").toBeGreaterThan(0);
-
-    await view.screenshot("EmptyState.variants.test");
+    await view.screenshot("EmptyState.inline.test");
 }, 120_000);

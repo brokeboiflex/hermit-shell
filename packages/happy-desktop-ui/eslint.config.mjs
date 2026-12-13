@@ -75,6 +75,9 @@ function languageOptions(plugins) {
 
 export default defineConfig(
     globalIgnores(["dist/**", "coverage/**"]),
+    /* Vendored shadcn/ui: written only by the shadcn CLI (components.json), byte
+       for byte, and held to shadcn's rules rather than these. */
+    globalIgnores(["src/components/ui/**", "src/hooks/**", "src/lib/**", "src/shadcn.css"]),
     { ...common, files: ["**/*.ts"], languageOptions: languageOptions(["typescript"]) },
     {
         ...common,

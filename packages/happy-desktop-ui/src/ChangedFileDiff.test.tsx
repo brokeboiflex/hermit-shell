@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 import "./theme.css";
+import "./styles.css";
 import "./styles/scrollbar.css";
-import "./styles/changed-file-diff.css";
-import "./styles/file-workspace.css";
 import { ChangedFileDiff } from "./ChangedFileDiff";
 import { createRenderer } from "./testing";
 
@@ -10,7 +9,7 @@ it("renders HEAD and working-tree text through Pierre Diffs in the active appear
     const view = createRenderer();
     view.render(
         () => (
-            <div className="happy-theme-dark" style={{ height: "360px", width: "640px" }}>
+            <div className="dark" style={{ height: "360px", width: "640px" }}>
                 <ChangedFileDiff
                     appearance="dark"
                     data-testid="diff"
@@ -63,7 +62,7 @@ it("keeps the vertical diff bar in a lane at the pane edge", async () => {
     view.render(
         () => (
             <div
-                className="happy-theme-dark"
+                className="dark"
                 data-scrollbar-visibility="always"
                 style={{ height: "300px", width: "480px" }}
             >

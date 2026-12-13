@@ -145,8 +145,8 @@ export function UnreadSidebarPage() {
                         <div
                             data-unread-variant={appearance}
                             style={{
-                                background: "var(--groupped-background)",
-                                color: "var(--text)",
+                                background: "var(--muted)",
+                                color: "var(--foreground)",
                                 display: "flex",
                                 height: 400,
                                 overflow: "hidden",

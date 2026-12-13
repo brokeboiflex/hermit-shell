@@ -1,6 +1,8 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type ReactNode } from "react";
-import { Icon } from "./Icon";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "./components/ui/input-group";
+import { SearchIcon } from "lucide-react";
+import { cn } from "./lib/utils";
 export type ToolbarSearch = {
     value: string;
     onChange: (value: string) => void;
@@ -28,8 +30,13 @@ export type ToolbarProps = {
  * C-026 Toolbar — panel/section header bar. A default 48px strip that sits at
  * the top of a panel (admin tables, settings sections): a title with an
  * optional subtitle on the left, an optional leading slot, and a right-pinned
- * actions cluster holding an optional inset search well and a trailing slot.
- * Composes on Happy's surface without a visual separator.
+ * actions cluster holding an optional search field and a trailing slot.
+ * Transparent, with no separator of its own, so it composes on whatever
+ * surface it heads. The title reads as the page title in shadcn's site
+ * header; the subtitle as a CardDescription. The search field is shadcn's
+ * InputGroup with the search glyph, as its docs draw one. The heading
+ * truncates through its lane; the actions never shrink. Height is overridable
+ * through `height`, which sets `--happy-toolbar-height`.
  */
 export function Toolbar(props: ToolbarProps) {
     const [local] = partitionComponentProps(props, [
@@ -46,9 +53,16 @@ export function Toolbar(props: ToolbarProps) {
     ]);
     const hasHeading = () => local.title !== undefined || local.subtitle !== undefined;
     const hasActions = () => local.search !== undefined || local.trailing !== undefined;
+    const Title =
+        local.titleLevel === undefined
+            ? ("span" as const)
+            : (`h${String(local.titleLevel)}` as "h1" | "h2" | "h3");
     return (
         <header
-            className={["happy-toolbar", local.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex h-[var(--happy-toolbar-height,48px)] w-full items-center gap-3 px-4",
+                local.className,
+            )}
             data-happy-desktop-ui="toolbar"
             data-testid={local["data-testid"]}
             style={{
@@ -59,68 +73,69 @@ export function Toolbar(props: ToolbarProps) {
             }}
         >
             {local.leading ? (
-                <div className="happy-toolbar__leading" data-happy-desktop-ui="toolbar-leading">
+                <div
+                    className="flex flex-none items-center gap-2"
+                    data-happy-desktop-ui="toolbar-leading"
+                >
                     {local.leading}
                 </div>
             ) : null}
             {hasHeading() ? (
-                <div className="happy-toolbar__heading" data-happy-desktop-ui="toolbar-heading">
-                    {local.title !== undefined
-                        ? ((
-                              Title = local.titleLevel === undefined
-                                  ? ("span" as const)
-                                  : (`h${String(local.titleLevel)}` as "h1" | "h2" | "h3"),
-                          ) => (
-                              <Title
-                                  className="happy-toolbar__title"
-                                  data-happy-desktop-ui="toolbar-title"
-                              >
-                                  <span className="happy-toolbar__title-ink">{local.title}</span>
-                              </Title>
-                          ))()
-                        : null}
+                <div
+                    className="flex min-w-0 flex-auto flex-col justify-center"
+                    data-happy-desktop-ui="toolbar-heading"
+                >
+                    {local.title !== undefined ? (
+                        <Title
+                            className="truncate text-base font-medium"
+                            data-happy-desktop-ui="toolbar-title"
+                        >
+                            {local.title}
+                        </Title>
+                    ) : null}
                     {local.subtitle !== undefined ? (
                         <span
-                            className="happy-toolbar__subtitle"
+                            className="truncate text-sm text-muted-foreground"
                             data-happy-desktop-ui="toolbar-subtitle"
                         >
-                            <span className="happy-toolbar__subtitle-ink">{local.subtitle}</span>
+                            {local.subtitle}
                         </span>
                     ) : null}
                 </div>
             ) : null}
             {hasActions() ? (
-                <div className="happy-toolbar__actions" data-happy-desktop-ui="toolbar-actions">
+                <div
+                    className="ml-auto flex flex-none items-center gap-2"
+                    data-happy-desktop-ui="toolbar-actions"
+                >
                     {local.search
                         ? ((search) => (
-                              <div
-                                  className="happy-toolbar__search"
+                              <InputGroup
+                                  className="w-55 flex-none"
                                   data-happy-desktop-ui="toolbar-search"
                               >
-                                  <span
-                                      aria-hidden="true"
-                                      className="happy-toolbar__search-icon"
-                                      data-happy-desktop-ui="toolbar-search-icon"
-                                  >
-                                      <Icon name="search" size={14} />
-                                  </span>
-                                  <input
+                                  <InputGroupInput
                                       aria-label={search.placeholder ?? "Search"}
-                                      className="happy-toolbar__search-input"
                                       data-happy-desktop-ui="toolbar-search-input"
-                                      onInput={(event) =>
+                                      onChange={(event) =>
                                           search.onChange(event.currentTarget.value)
                                       }
                                       placeholder={search.placeholder ?? "Search"}
                                       type="text"
                                       value={search.value}
                                   />
-                              </div>
+                                  <InputGroupAddon
+                                      aria-hidden="true"
+                                      data-happy-desktop-ui="toolbar-search-icon"
+                                  >
+                                      <SearchIcon />
+                                  </InputGroupAddon>
+                              </InputGroup>
                           ))(local.search)
                         : null}
                     {local.trailing ? (
                         <div
-                            className="happy-toolbar__trailing"
+                            className="flex flex-none items-center gap-2"
                             data-happy-desktop-ui="toolbar-trailing"
                         >
                             {local.trailing}

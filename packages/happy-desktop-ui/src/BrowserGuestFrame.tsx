@@ -10,7 +10,7 @@ export function BrowserGuestFrame(props: {
 }) {
     return (
         <div
-            className="happy-browser-guest-frame"
+            className="happy-browser-guest-frame fixed flex overflow-hidden [&>webview]:flex [&>webview]:min-h-0 [&>webview]:min-w-0 [&>webview]:flex-1"
             hidden={!props.bounds}
             style={
                 props.bounds
@@ -38,5 +38,5 @@ export function BrowserGuestSlot(props: {
         (slot: HTMLDivElement | null) => onSlot(slot, host),
         [onSlot, host],
     );
-    return <div className="happy-browser-guest-slot" ref={slotRef} />;
+    return <div className="happy-browser-guest-slot flex min-h-0 min-w-0 flex-1" ref={slotRef} />;
 }

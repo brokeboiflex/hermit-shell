@@ -1,10 +1,15 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { ComposerMentionSubject, ComposerSnapshot } from "happy-desktop-state";
+import { Trash2Icon } from "lucide-react";
 import { Banner } from "./Banner";
-import { Button } from "./Button";
 import { commandPickerItems } from "./CommandPicker";
+import { Button } from "./components/ui/button";
+import { Card, CardContent } from "./components/ui/card";
+import { Marker, MarkerContent } from "./components/ui/marker";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
 import { Composer, type Mentionable } from "./Composer";
 import type { IconName } from "./Icon";
+import { cn } from "./lib/utils";
 import type { ComposerAttachmentPreview } from "./ComposerAttachmentPreviews";
 import { Lightbox } from "./Lightbox";
 import type { ImageViewerLoadedImage } from "./ImageViewer";
@@ -259,12 +264,12 @@ export function ConversationDock(props: ConversationDockProps) {
                     attachmentRemoveEnabled ? (
                         <Button
                             aria-label={`Remove ${previewAttachment.name} from draft`}
-                            icon="trash"
-                            iconOnly
                             onClick={() => attachmentRemove(previewAttachment.id)}
-                            size="small"
+                            size="icon-sm"
                             variant="ghost"
-                        />
+                        >
+                            <Trash2Icon />
+                        </Button>
                     ) : undefined
                 }
                 alt={previewAttachment.name}
@@ -294,96 +299,122 @@ export function ConversationDock(props: ConversationDockProps) {
     ) : null;
     return (
         <div
-            className={["happy-conversation__dock", props.className].filter(Boolean).join(" ")}
+            className={[
+                // The class is the chat wallpaper's hook; the dock itself paints
+                // nothing, so the conversation's own surface runs on under it.
+                "happy-conversation__dock flex max-h-[calc(100%-48px)] min-h-0 flex-[0_1_auto] flex-col items-center gap-2 *:w-full *:max-w-(--happy-content-measure)",
+                // Without a footer row under the composer, the dock keeps that
+                // row's room below it, so the input sits at the same height.
+                props.composerFooterControl ? "pb-2" : "pb-10",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="conversation-dock"
             data-testid={props["data-testid"]}
             style={props.style}
         >
+            {/* Each part sits in a plain column carrying the dock's inset, so the
+                stock parts inside keep their own padding. */}
             {composer.submission.status === "failed" ? (
-                <Banner
-                    action={
-                        props.disabled || props.submitDisabled
-                            ? undefined
-                            : { label: "Retry", onClick: composerSend }
-                    }
-                    data-testid="conversation-submission-error"
-                    tone="danger"
-                    title="Message not sent"
-                >
-                    {composer.submission.error.message}
-                </Banner>
+                <div className="flex flex-col pr-5 pl-3">
+                    <Banner
+                        action={
+                            props.disabled || props.submitDisabled
+                                ? undefined
+                                : { label: "Retry", onClick: composerSend }
+                        }
+                        data-testid="conversation-submission-error"
+                        tone="danger"
+                        title="Message not sent"
+                    >
+                        {composer.submission.error.message}
+                    </Banner>
+                </div>
             ) : null}
-            <div
-                className="happy-conversation__dock-inner"
-                {...(disabledNote
-                    ? {
-                          "data-disabled-note": "",
-                          onPointerDown: () => setNoteOpen(true),
-                          onPointerLeave: () => setNoteOpen(false),
-                      }
-                    : {})}
-            >
-                {disabledNote && noteOpen ? (
-                    <span
-                        className="happy-conversation__disabled-note"
-                        data-happy-desktop-ui="conversation-dock-disabled-note"
-                        role="status"
-                    >
-                        {disabledNote}
-                    </span>
-                ) : null}
-                {props.composerAboveControl}
-                {props.notice === undefined || props.notice.length === 0 ? null : (
-                    <div
-                        className="happy-conversation__notice"
-                        data-happy-desktop-ui="conversation-dock-notice"
-                        role="status"
-                    >
-                        {props.notice.map((line) => (
-                            <span className="happy-system-notice__text" key={line}>
-                                {line}
-                            </span>
-                        ))}
-                    </div>
-                )}
-                <Composer
-                    attachmentMultiple
-                    attachmentPreviews={attachmentPreviews}
-                    commands={commandItems}
-                    disabled={props.disabled}
-                    focusOnType={props.composerFocusOnType}
-                    {...(props.composerFocusKey === undefined
-                        ? {}
-                        : { focusKey: props.composerFocusKey })}
-                    hint="Enter to send"
-                    {...(composer.capabilities.mentions
-                        ? {
-                              mentions: mentionsOf(composer),
-                              ...(composer.mentionQuery === undefined
-                                  ? {}
-                                  : { mentionQuery: composer.mentionQuery }),
-                          }
-                        : {})}
-                    footerControl={props.composerFooterControl}
-                    modelControl={props.composerControls}
-                    onAttachmentPreviewOpen={(id, loadedImage) => setPreview({ id, loadedImage })}
-                    onAttachmentsSelect={props.onComposerAttachmentsSelect}
-                    onCommandSelect={commandSelect}
-                    onContextRemove={attachmentRemoveEnabled ? attachmentRemove : undefined}
-                    onFocusChange={props.onComposerFocusChange}
-                    onSend={composerSend}
-                    onStop={props.onAbort}
-                    onSubagentsStop={props.onSubagentsAbort}
-                    onValueChange={props.onComposerValueChange}
-                    pending={composer.submission.status === "pending"}
-                    placeholder={props.composerPlaceholder ?? "Message the agent…"}
-                    running={props.running}
-                    subagentsRunning={props.subagentsRunning}
-                    sendEnabled={sendEnabled}
-                    submitDisabled={props.submitDisabled === true}
-                    value={composer.text}
-                />
-            </div>
+            {/* Why a disabled composer takes nothing: a stock Tooltip over its top
+                edge, opened by a press on the composer and closed when the
+                pointer leaves. The trigger is always mounted, so the composer
+                inside it never remounts as it is disabled or enabled. */}
+            <Tooltip open={Boolean(disabledNote) && noteOpen}>
+                <TooltipTrigger
+                    render={
+                        <div
+                            className="flex min-h-0 flex-[1_1_auto] flex-col gap-2 pr-5 pl-3"
+                            data-disabled-note={disabledNote ? "" : undefined}
+                            onPointerDown={() => {
+                                if (disabledNote) setNoteOpen(true);
+                            }}
+                            onPointerLeave={() => setNoteOpen(false)}
+                        />
+                    }
+                >
+                    {props.composerAboveControl}
+                    {props.notice === undefined || props.notice.length === 0 ? null : (
+                        <div
+                            className="flex flex-col px-3"
+                            data-happy-desktop-ui="conversation-dock-notice"
+                            role="status"
+                        >
+                            {props.notice.map((line) => (
+                                <Marker key={line}>
+                                    <MarkerContent>
+                                        <span className="whitespace-pre-wrap wrap-anywhere">
+                                            {line}
+                                        </span>
+                                    </MarkerContent>
+                                </Marker>
+                            ))}
+                        </div>
+                    )}
+                    <Composer
+                        attachmentMultiple
+                        attachmentPreviews={attachmentPreviews}
+                        commands={commandItems}
+                        disabled={props.disabled}
+                        focusOnType={props.composerFocusOnType}
+                        {...(props.composerFocusKey === undefined
+                            ? {}
+                            : { focusKey: props.composerFocusKey })}
+                        hint="Enter to send"
+                        {...(composer.capabilities.mentions
+                            ? {
+                                  mentions: mentionsOf(composer),
+                                  ...(composer.mentionQuery === undefined
+                                      ? {}
+                                      : { mentionQuery: composer.mentionQuery }),
+                              }
+                            : {})}
+                        footerControl={props.composerFooterControl}
+                        modelControl={props.composerControls}
+                        onAttachmentPreviewOpen={(id, loadedImage) =>
+                            setPreview({ id, loadedImage })
+                        }
+                        onAttachmentsSelect={props.onComposerAttachmentsSelect}
+                        onCommandSelect={commandSelect}
+                        onContextRemove={attachmentRemoveEnabled ? attachmentRemove : undefined}
+                        onFocusChange={props.onComposerFocusChange}
+                        onSend={composerSend}
+                        onStop={props.onAbort}
+                        onSubagentsStop={props.onSubagentsAbort}
+                        onValueChange={props.onComposerValueChange}
+                        pending={composer.submission.status === "pending"}
+                        placeholder={props.composerPlaceholder ?? "Message the agent…"}
+                        running={props.running}
+                        subagentsRunning={props.subagentsRunning}
+                        sendEnabled={sendEnabled}
+                        submitDisabled={props.submitDisabled === true}
+                        value={composer.text}
+                    />
+                </TooltipTrigger>
+                <TooltipContent
+                    align="start"
+                    data-happy-desktop-ui="conversation-dock-disabled-note"
+                    role="status"
+                >
+                    {disabledNote}
+                </TooltipContent>
+            </Tooltip>
             {mediaOverlay ? <WindowOverlay>{mediaOverlay}</WindowOverlay> : null}
         </div>
     );
@@ -415,22 +446,35 @@ export type FloatingConversationDockProps = {
 export function FloatingConversationDock(props: FloatingConversationDockProps) {
     return (
         <div
-            className={["happy-floating-dock", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "pointer-events-none flex flex-col justify-end",
+                props.placement === "footer" ? "relative w-full" : "absolute inset-x-0 bottom-0",
+                props.className,
+            )}
             data-happy-desktop-ui="floating-dock"
             data-placement={props.placement === "footer" ? "footer" : undefined}
             data-testid={props["data-testid"]}
             style={props.style}
         >
+            {/* Carries the page colour up behind the dock so text scrolling
+                under it fades out instead of being sliced by a hard edge: an
+                alpha mask over a solid fill, which never greys the fade. */}
             <div
                 aria-hidden="true"
-                className="happy-floating-dock__scrim"
+                className={cn(
+                    "h-18 flex-none bg-background [mask-image:linear-gradient(to_bottom,transparent,black)]",
+                    props.placement === "footer" && "absolute inset-x-0 bottom-full",
+                )}
                 data-happy-desktop-ui="floating-dock-scrim"
             />
-            <div
-                className="happy-floating-dock__measure"
-                data-happy-desktop-ui="floating-dock-measure"
-            >
-                {props.children}
+            <div className="pointer-events-auto flex w-full flex-none justify-center bg-background px-4 pb-3">
+                <Card
+                    className="w-full max-w-(--happy-content-measure)"
+                    data-happy-desktop-ui="floating-dock-measure"
+                    size="sm"
+                >
+                    <CardContent className="px-0">{props.children}</CardContent>
+                </Card>
             </div>
         </div>
     );
@@ -461,16 +505,22 @@ export type ComposerFooterBarProps = {
 export function ComposerFooterBar(props: ComposerFooterBarProps) {
     return (
         <div
-            className={["happy-composer-footer-bar", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-w-0 flex-1 items-center justify-between gap-2 text-sm text-muted-foreground",
+                props.className,
+            )}
             data-happy-desktop-ui="composer-footer-bar"
             data-testid={props["data-testid"]}
+            role="group"
             style={props.style}
         >
-            <div className="happy-composer-footer-bar__group">{props.leading}</div>
-            <div className="happy-composer-footer-bar__group">
+            {/* The session's own controls are a few short words and keep them;
+                when the row is short of room, the destination's name truncates. */}
+            <div className="flex flex-none items-center gap-2">{props.leading}</div>
+            <div className="flex min-w-0 items-center gap-2">
                 {props.note ? (
                     <span
-                        className="happy-composer-footer-bar__note"
+                        className="min-w-0 flex-[0_1_auto] truncate text-sm text-muted-foreground"
                         data-happy-desktop-ui="composer-footer-bar-note"
                     >
                         {props.note}

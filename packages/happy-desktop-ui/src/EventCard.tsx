@@ -1,6 +1,8 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type HTMLAttributes } from "react";
+import { ArrowRightIcon } from "lucide-react";
 import { Badge, type BadgeVariant } from "./Badge";
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "./components/ui/item";
 import { Icon, type IconName } from "./Icon";
 /* `ref` is omitted because the root is a <div> or a <button> depending on `onSelect`. */
 export type EventCardProps = Omit<HTMLAttributes<HTMLElement>, "onSelect" | "ref" | "style"> & {
@@ -18,9 +20,10 @@ export type EventCardProps = Omit<HTMLAttributes<HTMLElement>, "onSelect" | "ref
     to?: string;
 };
 /**
- * Compact 44px status-transition row: icon chip, title (+ inline meta), then a
- * right-aligned `from → to` transition or a status Badge, and a mono time.
- * Renders a real <button> whenever `onSelect` is provided.
+ * Compact status-transition record as a stock outline Item: the kind's glyph
+ * as its media, the title (and its quiet meta) as the content, then the
+ * `from → to` transition or a status Badge and the time as its actions. An
+ * Item that opens something renders as a real button.
  */
 export function EventCard(props: EventCardProps) {
     const [local, rest] = partitionComponentProps(props, [
@@ -35,91 +38,67 @@ export function EventCard(props: EventCardProps) {
         "title",
         "to",
     ]);
-    const rootClass = () => ["happy-event-card", local.className].filter(Boolean).join(" ");
-    const hasSide = () => Boolean((local.from && local.to) || local.badge || local.time);
-    const content = () => (
-        <>
-            {local.icon
-                ? ((name) => (
-                      <span
-                          className="happy-event-card__chip"
-                          data-happy-desktop-ui="event-card-chip"
-                      >
-                          <Icon name={name} size={16} />
-                      </span>
-                  ))(local.icon)
-                : null}
-            <span className="happy-event-card__text" data-happy-desktop-ui="event-card-text">
-                <span className="happy-event-card__title" data-happy-desktop-ui="event-card-title">
-                    {local.title}
-                </span>
-                {local.meta ? (
-                    <span
-                        className="happy-event-card__meta"
-                        data-happy-desktop-ui="event-card-meta"
-                    >
-                        {local.meta}
-                    </span>
-                ) : null}
-            </span>
-            {hasSide() ? (
-                <span className="happy-event-card__side" data-happy-desktop-ui="event-card-side">
-                    {local.from && local.to ? (
+    const transition = local.from && local.to ? { from: local.from, to: local.to } : undefined;
+    const hasSide = Boolean(transition || local.badge || local.time);
+    return (
+        <Item
+            {...rest}
+            className={local.className}
+            data-clickable={local.onSelect ? "" : undefined}
+            data-happy-desktop-ui="event-card"
+            onClick={local.onSelect ? () => local.onSelect?.() : undefined}
+            render={local.onSelect ? <button type="button" /> : undefined}
+            size="sm"
+            style={local.style}
+            variant="outline"
+        >
+            {local.icon ? (
+                <ItemMedia data-happy-desktop-ui="event-card-chip" variant="icon">
+                    <Icon name={local.icon} />
+                </ItemMedia>
+            ) : null}
+            <ItemContent className="min-w-0" data-happy-desktop-ui="event-card-text">
+                <ItemTitle className="max-w-full" data-happy-desktop-ui="event-card-title">
+                    <span className="truncate">{local.title}</span>
+                    {local.meta ? (
                         <span
-                            className="happy-event-card__transition"
+                            className="shrink-0 font-normal text-muted-foreground"
+                            data-happy-desktop-ui="event-card-meta"
+                        >
+                            {local.meta}
+                        </span>
+                    ) : null}
+                </ItemTitle>
+            </ItemContent>
+            {hasSide ? (
+                <ItemActions data-happy-desktop-ui="event-card-side">
+                    {transition ? (
+                        <span
+                            className="flex items-center gap-1.5 text-muted-foreground"
                             data-happy-desktop-ui="event-card-transition"
                         >
+                            <span data-happy-desktop-ui="event-card-from">{transition.from}</span>
+                            <ArrowRightIcon aria-hidden="true" className="size-3" />
                             <span
-                                className="happy-event-card__from"
-                                data-happy-desktop-ui="event-card-from"
-                            >
-                                {local.from}
-                            </span>
-                            <Icon name="arrow-right" size={12} />
-                            <span
-                                className="happy-event-card__to"
+                                className="font-medium text-foreground"
                                 data-happy-desktop-ui="event-card-to"
                             >
-                                {local.to}
+                                {transition.to}
                             </span>
                         </span>
                     ) : local.badge ? (
-                        ((badge) => <Badge label={badge.label} variant={badge.variant} />)(
-                            local.badge,
-                        )
+                        <Badge label={local.badge.label} variant={local.badge.variant} />
                     ) : null}
                     {local.time ? (
                         <span
-                            className="happy-event-card__time"
+                            className="text-xs text-muted-foreground tabular-nums"
                             data-happy-desktop-ui="event-card-time"
                         >
                             {local.time}
                         </span>
                     ) : null}
-                </span>
+                </ItemActions>
             ) : null}
-        </>
-    );
-    return local.onSelect ? (
-        <button
-            {...rest}
-            className={rootClass()}
-            data-clickable=""
-            data-happy-desktop-ui="event-card"
-            onClick={() => local.onSelect?.()}
-            style={local.style}
-            type="button"
-        >
-            {content()}
-        </button>
-    ) : (
-        <div
-            {...rest}
-            className={rootClass()}
-            data-happy-desktop-ui="event-card"
-            style={local.style}
-        >
-            {content()}
-        </div>
+        </Item>
     );
 }

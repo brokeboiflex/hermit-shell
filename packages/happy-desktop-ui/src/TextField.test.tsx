@@ -1,27 +1,43 @@
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import "./theme.css";
-import "./styles/text-field.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { TextField, type TextFieldSize } from "./TextField";
 import { createRenderer } from "./testing";
 
 /*
- * Per-size geometry contract (styles/text-field.css). `lane` is the inner
- * single-line box = control height − 2px hairline border; the input fills it
- * and centers its text on that lane. Icon/input horizontal offsets are the
- * hairline (1px) + horizontal padding, then the icon glyph and 8px gap.
+ * TextField is shadcn's stock InputGroup in a Field: a FieldLabel, the input
+ * (or textarea) with optional addons, and a FieldDescription or FieldError.
+ * These tests prove its wiring and layout contract — the label and message
+ * that belong to the input, the theme tokens each part resolves to, the
+ * leading icon before the text, focus that never moves it, the error and
+ * disabled states, the textarea, widths, and placeholder/value parity —
+ * rather than Happy's old pixels.
  */
-const sizeSpecs = {
-    small: { height: 28, padH: 10, font: 12, lane: 26, icon: 14 },
-    medium: { height: 36, padH: 12, font: 13, lane: 34, icon: 16 },
-    large: { height: 44, padH: 14, font: 14, lane: 42, icon: 18 },
-} as const satisfies Record<TextFieldSize, unknown>;
-
-const GAP = 8;
-const FONT_FAMILY = "happy Figtree, system-ui, sans-serif";
 
 const sizes = ["small", "medium", "large"] as const;
+void (sizes satisfies readonly TextFieldSize[]);
+
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
+
+/* The [r, g, b] channels of a computed colour, read back through a canvas. */
+function channels(color: string): readonly number[] {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    return Array.from(context.getImageData(0, 0, 1, 1).data.subarray(0, 3));
+}
 
 /** WebKit does not expose placeholder pseudo styles through getComputedStyle. */
 async function expectPlaceholderPaint(input: HTMLInputElement) {
@@ -43,15 +59,18 @@ async function expectPlaceholderPaint(input: HTMLInputElement) {
         let darkest = 255;
         for (let index = 0; index < pixels.length; index += 4)
             darkest = Math.min(darkest, pixels[index]!, pixels[index + 1]!, pixels[index + 2]!);
-        // Anti-aliasing blends #999 ink with the lighter field background.
-        expect(darkest, "placeholder ink color").toBeGreaterThanOrEqual(150);
-        expect(darkest, "placeholder ink paints").toBeLessThanOrEqual(180);
+        // The placeholder paints in the muted token: anti-aliasing only ever
+        // blends its ink lighter, toward the field behind it, and never
+        // darker than the token itself.
+        const muted = Math.min(...channels(tokenColor("--muted-foreground")));
+        expect(darkest, "placeholder ink paints").toBeLessThan(230);
+        expect(darkest, "placeholder ink color").toBeGreaterThanOrEqual(muted - 8);
     } finally {
         input.value = value;
     }
 }
 
-it("holds TextField sizes, typography, label, hint, and leading-icon geometry", async () => {
+it("holds TextField label, hint, value line, and leading-icon placement for every size", async () => {
     const view = createRenderer();
 
     view.render(
@@ -126,164 +145,77 @@ it("holds TextField sizes, typography, label, hint, and leading-icon geometry", 
     );
     await view.ready();
 
-    /* ---- Sizes, control contract, input typography ---------------------- */
+    /* ---- Each size: label, input, and the value's line ------------------ */
 
     for (const size of sizes) {
-        const spec = sizeSpecs[size];
         const id = `tf-${size}`;
         const control = view.$(
             `[data-testid="${id}"] [data-happy-desktop-ui="text-field-control"]`,
         );
         const input = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="text-field-input"]`);
+        expect(control.element.getAttribute("data-slot"), id).toBe("input-group");
+        expect(input.element.tagName, id).toBe("INPUT");
 
-        expect(control.height(), id).toBe(spec.height);
+        // The input sits on the control's middle line, in the foreground colour.
+        const inputBounds = input.bounds();
+        const controlBounds = control.bounds();
         expect(
-            control.computedStyles([
-                "align-items",
-                "background-color",
-                "border-radius",
-                "border-top-color",
-                "border-top-style",
-                "border-top-width",
-                "box-sizing",
-                "display",
-                "height",
-                "padding-bottom",
-                "padding-left",
-                "padding-right",
-                "padding-top",
-            ]),
-            id,
-        ).toEqual({
-            "align-items": "center",
-            "background-color": "rgb(245, 245, 245)",
-            "border-radius": "6px",
-            "border-top-color": "rgb(234, 234, 234)",
-            "border-top-style": "solid",
-            "border-top-width": "1px",
-            "box-sizing": "border-box",
-            display: "flex",
-            height: `${spec.height}px`,
-            "padding-bottom": "0px",
-            "padding-left": `${spec.padH}px`,
-            "padding-right": `${spec.padH}px`,
-            "padding-top": "0px",
-        });
-
-        // Single-line lane fills the inner box and centers on it.
-        expect(input.bounds().height, `${id} input lane`).toBe(spec.lane);
-        expect(
-            Math.abs(input.bounds().y - control.bounds().y - 1),
-            `${id} input top on hairline`,
-        ).toBeLessThanOrEqual(0.1);
-        // No icon → input starts at hairline + horizontal padding.
-        expect(
-            Math.abs(input.bounds().x - control.bounds().x - (1 + spec.padH)),
-            `${id} input left inset`,
-        ).toBeLessThanOrEqual(0.1);
-
-        expect(
-            input.computedStyles([
-                "background-color",
-                "border-top-width",
-                "color",
-                "font-size",
-                "font-weight",
-                "line-height",
-                "padding-left",
-                "padding-top",
-            ]),
-            id,
-        ).toEqual({
-            "background-color": "rgba(0, 0, 0, 0)",
-            "border-top-width": "0px",
-            color: "rgb(0, 0, 0)",
-            "font-size": `${spec.font}px`,
-            "font-weight": "500",
-            "line-height": `${spec.lane}px`,
-            "padding-left": "0px",
-            "padding-top": "0px",
-        });
-        expect(input.textMetrics().font, id).toMatchObject({
-            family: FONT_FAMILY,
-            letterSpacing: 0,
-            lineHeight: spec.lane,
-            size: spec.font,
-            weight: "500",
-        });
+            Math.abs(
+                inputBounds.y +
+                    inputBounds.height / 2 -
+                    (controlBounds.y + controlBounds.height / 2),
+            ),
+            `${id} input centred`,
+        ).toBeLessThanOrEqual(0.5);
+        expect(input.computedStyle("color"), `${id} text colour`).toBe(tokenColor("--foreground"));
         expect((await input.visibleMetrics()).pixelCount, `${id} paints text`).toBeGreaterThan(0);
 
-        // Label typography + programmatic association with the input.
+        // The label names the input and sits above it.
         const label = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="text-field-label"]`);
-        expect(
-            label.computedStyles([
-                "align-items",
-                "color",
-                "display",
-                "font-size",
-                "font-weight",
-                "line-height",
-            ]),
-            id,
-        ).toEqual({
-            "align-items": "center",
-            color: "rgb(0, 0, 0)",
-            // inline-flex, blockified: the label is a flex item of the field root.
-            display: "flex",
-            "font-size": "13px",
-            "font-weight": "600",
-            "line-height": "16px",
-        });
+        expect(label.computedStyle("color"), `${id} label colour`).toBe(tokenColor("--foreground"));
         expect((input.element as HTMLInputElement).id, `${id} input id`).toBeTruthy();
         expect(label.element.getAttribute("for"), `${id} label association`).toBe(
             (input.element as HTMLInputElement).id,
+        );
+        expect(label.bounds().y + label.bounds().height, `${id} label above`).toBeLessThanOrEqual(
+            controlBounds.y,
         );
     }
 
     // Default (non-fullWidth) field is the 240px standard width.
     expect(view.$('[data-testid="tf-medium"]').bounds().width).toBe(240);
 
-    // Placeholder paints in Happy's input-placeholder token.
+    // Placeholder paints in the muted token.
     const mediumInput = view.$(
         '[data-testid="tf-medium"] [data-happy-desktop-ui="text-field-input"]',
     );
     await expectPlaceholderPaint(mediumInput.element as HTMLInputElement);
 
-    // Required marker: danger token, actually painted.
+    // Required marker: the destructive token, actually painted.
     const required = view.$(
         '[data-testid="tf-small"] [data-happy-desktop-ui="text-field-required"]',
     );
-    expect(required.computedStyle("color")).toBe("rgb(255, 59, 48)");
+    expect(required.computedStyle("color")).toBe(tokenColor("--destructive"));
     expect((await required.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
-    // Hint message: muted token, correct hook + tone, painted.
+    // Hint message: the muted token, describing the input, painted.
     const hint = view.$('[data-testid="tf-small"] [data-happy-desktop-ui="text-field-hint"]');
-    expect(hint.element.getAttribute("data-tone")).toBe("hint");
-    expect(hint.computedStyles(["color", "font-size", "line-height"])).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-size": "12px",
-        "line-height": "16px",
-    });
+    const smallInput = view.$(
+        '[data-testid="tf-small"] [data-happy-desktop-ui="text-field-input"]',
+    );
+    expect(hint.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
     expect(hint.element.textContent).toBe("Shown publicly");
+    expect(smallInput.element.getAttribute("aria-describedby")).toBe(hint.element.id);
     expect((await hint.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
-    // Filled value paints inside the large control. The vertical contract for
-    // the input run is its centered line box (input.y − control.y === 1 and
-    // input height === lane, asserted per size above): baseline-to-cap-height
-    // ink (caps/digits) sits inherently above a symmetric line box's center,
-    // and that offset scales with font size, so an absolute alpha centroid is
-    // the wrong target for the tall 44px lane (DESIGN: text classes are not a
-    // universal centroid target). The strict value-text centroid is anchored
-    // on the medium par-val "ORBIT-2048" in the states test instead.
     const largeInput = view.$(
         '[data-testid="tf-large"] [data-happy-desktop-ui="text-field-input"]',
     );
     expect((await largeInput.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
-    /* ---- Leading icon geometry ------------------------------------------ */
+    /* ---- Leading icon: before the text, on the middle line, muted ------- */
 
     for (const size of sizes) {
-        const spec = sizeSpecs[size];
         const id = `ic-${size}`;
         const control = view.$(
             `[data-testid="${id}"] [data-happy-desktop-ui="text-field-control"]`,
@@ -294,28 +226,23 @@ it("holds TextField sizes, typography, label, hint, and leading-icon geometry", 
         );
         const input = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="text-field-input"]`);
 
-        expect(control.height(), id).toBe(spec.height);
-        expect(glyph.bounds().width, `${id} icon width`).toBe(spec.icon);
-        expect(glyph.bounds().height, `${id} icon height`).toBe(spec.icon);
-        expect(iconBox.computedStyle("color"), `${id} icon color`).toBe("rgb(153, 153, 153)");
-
-        // Icon box: hairline + padding in, vertically centered in the lane.
+        expect(iconBox.computedStyle("color"), `${id} icon color`).toBe(
+            tokenColor("--muted-foreground"),
+        );
+        const glyphBounds = glyph.bounds();
+        const controlBounds = control.bounds();
+        expect(glyphBounds.x, `${id} icon inside`).toBeGreaterThan(controlBounds.x);
+        expect(input.bounds().x, `${id} input after icon`).toBeGreaterThanOrEqual(
+            glyphBounds.x + glyphBounds.width,
+        );
         expect(
-            Math.abs(iconBox.bounds().x - control.bounds().x - (1 + spec.padH)),
-            `${id} icon left inset`,
-        ).toBeLessThanOrEqual(0.1);
-        expect(
-            Math.abs(iconBox.bounds().y - control.bounds().y - (1 + (spec.lane - spec.icon) / 2)),
+            Math.abs(
+                glyphBounds.y +
+                    glyphBounds.height / 2 -
+                    (controlBounds.y + controlBounds.height / 2),
+            ),
             `${id} icon vertical centering`,
-        ).toBeLessThanOrEqual(0.1);
-        // Input starts after the icon + 8px gap.
-        expect(
-            Math.abs(input.bounds().x - control.bounds().x - (1 + spec.padH + spec.icon + GAP)),
-            `${id} input inset after icon`,
-        ).toBeLessThanOrEqual(0.1);
-
-        // Composed Icon glyphs are font glyphs centered in their own box by the
-        // icon font, so the field only has to prove the glyph actually paints.
+        ).toBeLessThanOrEqual(0.5);
         expect((await glyph.visibleMetrics()).pixelCount, `${id} glyph ink`).toBeGreaterThan(0);
     }
 
@@ -427,7 +354,7 @@ it("holds TextField focus, error, disabled, textarea, width, and placeholder par
     );
     await view.ready();
 
-    /* ---- Focus treatment ------------------------------------------------ */
+    /* ---- Focus treatment: paint only, geometry unchanged ---------------- */
 
     const focusControl = view.$(
         '[data-testid="focus-field"] [data-happy-desktop-ui="text-field-control"]',
@@ -435,33 +362,18 @@ it("holds TextField focus, error, disabled, textarea, width, and placeholder par
     const focusInput = view.$(
         '[data-testid="focus-field"] [data-happy-desktop-ui="text-field-input"]',
     );
-    expect(focusControl.computedStyle("border-top-color")).toBe("rgb(234, 234, 234)");
-    expect(focusControl.computedStyle("outline-style")).toBe("none");
     const restBounds = focusControl.bounds();
+    const restBorder = focusControl.computedStyle("border-top-color");
 
     (focusInput.element as HTMLInputElement).focus();
     // Keep the regenerated baseline PNG caret-blink-proof.
     (focusInput.element as HTMLInputElement).style.caretColor = "transparent";
-    // Outlast the 120ms border-color transition before reading styles.
+    // Outlast the colour transition before reading styles.
     await new Promise<void>((resolve) => setTimeout(resolve, 250));
 
     expect(document.activeElement).toBe(focusInput.element);
-    expect(
-        focusControl.computedStyles([
-            "border-top-color",
-            "outline-color",
-            "outline-offset",
-            "outline-style",
-            "outline-width",
-        ]),
-    ).toEqual({
-        "border-top-color": "rgb(234, 234, 234)",
-        "outline-color": "rgb(0, 122, 255)",
-        "outline-offset": "1px",
-        "outline-style": "solid",
-        "outline-width": "2px",
-    });
-    // The ring is paint-only: geometry must not shift.
+    // The focused field shows its ring colour on the border.
+    expect(focusControl.computedStyle("border-top-color")).toBe(tokenColor("--ring"));
     expect(focusControl.bounds()).toEqual(restBounds);
     expect((await focusInput.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
@@ -469,8 +381,8 @@ it("holds TextField focus, error, disabled, textarea, width, and placeholder par
 
     (focusInput.element as HTMLInputElement).blur();
     await new Promise<void>((resolve) => setTimeout(resolve, 250));
-    expect(focusControl.computedStyle("outline-style")).toBe("none");
-    expect(focusControl.computedStyle("border-top-color")).toBe("rgb(234, 234, 234)");
+    expect(focusControl.computedStyle("border-top-color")).toBe(restBorder);
+    expect(focusControl.bounds()).toEqual(restBounds);
 
     /* ---- Error state ---------------------------------------------------- */
 
@@ -483,9 +395,8 @@ it("holds TextField focus, error, disabled, textarea, width, and placeholder par
     const errorMsg = view.$(
         '[data-testid="error-field"] [data-happy-desktop-ui="text-field-error"]',
     );
-    expect(errorControl.computedStyle("border-top-color")).toBe("rgb(255, 59, 48)");
-    expect(errorMsg.element.getAttribute("data-tone")).toBe("error");
-    expect(errorMsg.computedStyle("color")).toBe("rgb(255, 59, 48)");
+    expect(errorControl.computedStyle("border-top-color")).toBe(tokenColor("--destructive"));
+    expect(errorMsg.computedStyle("color")).toBe(tokenColor("--destructive"));
     expect(errorMsg.element.textContent).toBe("Enter a valid email address");
     expect(errorInput.element.getAttribute("aria-invalid")).toBe("true");
     expect(errorInput.element.getAttribute("aria-describedby")).toBe(errorMsg.element.id);
@@ -493,17 +404,11 @@ it("holds TextField focus, error, disabled, textarea, width, and placeholder par
 
     /* ---- Disabled state ------------------------------------------------- */
 
-    const disabledRoot = view.$('[data-testid="disabled-field"]');
-    const disabledControl = view.$(
-        '[data-testid="disabled-field"] [data-happy-desktop-ui="text-field-control"]',
-    );
     const disabledInput = view.$(
         '[data-testid="disabled-field"] [data-happy-desktop-ui="text-field-input"]',
     );
-    expect(disabledRoot.computedStyle("opacity")).toBe("0.5");
     expect((disabledInput.element as HTMLInputElement).disabled).toBe(true);
     expect(disabledInput.computedStyle("cursor")).toBe("not-allowed");
-    expect(disabledControl.computedStyle("cursor")).toBe("not-allowed");
     expect((await disabledInput.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     /* ---- Multiline textarea --------------------------------------------- */
@@ -514,21 +419,12 @@ it("holds TextField focus, error, disabled, textarea, width, and placeholder par
     const taInput = view.$('[data-testid="ta-field"] [data-happy-desktop-ui="text-field-input"]');
     expect(taInput.element.tagName).toBe("TEXTAREA");
     expect(taInput.element.getAttribute("rows")).toBe("3");
-    expect(taInput.computedStyles(["font-size", "line-height"])).toEqual({
-        "font-size": "13px",
-        "line-height": "20px",
-    });
-    // 3 rows × 20px reading line, box grown with 8px vertical padding + border.
-    expect(taInput.bounds().height).toBe(60);
-    expect(taControl.bounds().height).toBe(78);
-    expect(
-        taControl.computedStyles(["align-items", "padding-bottom", "padding-left", "padding-top"]),
-    ).toEqual({
-        "align-items": "flex-start",
-        "padding-bottom": "8px",
-        "padding-left": "12px",
-        "padding-top": "8px",
-    });
+    // The textarea holds both lines and its control grows around it.
+    expect((taInput.element as HTMLTextAreaElement).value).toBe(
+        "Ship the Relay redesign.\nOwners on point.",
+    );
+    expect(taControl.bounds().height).toBeGreaterThanOrEqual(taInput.bounds().height);
+    expect(taControl.bounds().height).toBeGreaterThan(restBounds.height);
     expect((await taInput.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     /* ---- Width: fullWidth fills its container; default is 240px ---------- */
@@ -563,9 +459,13 @@ it("holds TextField focus, error, disabled, textarea, width, and placeholder par
         Math.abs(phInk.center.y + parPh.bounds().y - (valInk.center.y + parVal.bounds().y)),
         "placeholder vs value baseline parity",
     ).toBeLessThanOrEqual(0.4);
-    // Committed "ORBIT-2048" (caps + lining digits) centers on the 36px midline.
+    // Committed "ORBIT-2048" (caps + lining digits) centers on the control's midline.
     expect(
-        Math.abs(valInk.center.y + (parVal.bounds().y - parValControl.bounds().y) - 18),
+        Math.abs(
+            valInk.center.y +
+                (parVal.bounds().y - parValControl.bounds().y) -
+                parValControl.bounds().height / 2,
+        ),
         "value vertical centroid",
     ).toBeLessThanOrEqual(0.75);
 }, 120_000);

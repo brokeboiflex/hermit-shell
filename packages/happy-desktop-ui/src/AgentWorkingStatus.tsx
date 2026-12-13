@@ -1,9 +1,10 @@
 import { type CSSProperties } from "react";
+import { CircleQuestionMarkIcon, ClockIcon } from "lucide-react";
+import { Spinner } from "./components/ui/spinner";
 import { partitionComponentProps } from "./componentProps";
 import { elapsedTimeFormat } from "./elapsedTimeFormat";
-import { Icon } from "./Icon";
+import { cn } from "./lib/utils";
 import { ShimmerText } from "./ShimmerText";
-import { Spinner } from "./Spinner";
 import { TypedText } from "./TypedText";
 import { WaitRing, waitFinishDateLabel, waitRemainingLabel } from "./WaitRing";
 
@@ -107,26 +108,32 @@ export function AgentWorkingStatus(props: AgentWorkingStatusProps) {
         <div
             aria-hidden={local.active === false ? "true" : undefined}
             aria-live={local.active === false ? undefined : "polite"}
-            className={["happy-agent-working-status", local.className].filter(Boolean).join(" ")}
+            // The running footer reads at the transcript's 16px/24px body
+            // measure in its quiet ink. It keeps its slot and DOM identity while
+            // inactive, collapsed and hidden.
+            className={cn(
+                "happy-agent-working-status pointer-events-none invisible relative flex h-0 w-full flex-none items-center overflow-hidden text-base whitespace-nowrap text-muted-foreground opacity-0 data-active:visible data-active:h-8 data-active:opacity-100",
+                local.className,
+            )}
             data-active={local.active === false ? undefined : ""}
             data-awaiting-input={local.awaitingInput ? "" : undefined}
             data-happy-desktop-ui="agent-working-status"
             data-testid={local["data-testid"]}
             style={local.style}
         >
+            {/* One typographic run after the loader: clock, separator, and
+                phase share one family, size, line box and baseline. The glyph
+                takes the 16px column every activity row's TraceIcon takes, and
+                the text starts the same 8px past it. */}
             <span
-                className="happy-agent-working-status__state"
+                className="flex min-w-0 flex-[0_1_auto] items-baseline gap-2"
                 data-happy-desktop-ui="agent-working-status-state"
             >
                 {local.awaitingInput ? (
                     <>
-                        <Icon
-                            className="happy-agent-working-status__icon happy-agent-working-status__icon--question"
-                            name="question"
-                            size={14}
-                        />
+                        <CircleQuestionMarkIcon className="size-4 shrink-0 self-center text-destructive" />
                         <span
-                            className="happy-agent-working-status__phase"
+                            className="min-w-0 truncate"
                             data-happy-desktop-ui="agent-working-status-phase"
                         >
                             Waiting for answer
@@ -139,38 +146,28 @@ export function AgentWorkingStatus(props: AgentWorkingStatusProps) {
                             of the same glyph. */}
                         {local.wait ? (
                             <WaitRing
-                                className="happy-agent-working-status__ring"
+                                className="shrink-0 self-center"
                                 finishAt={local.wait.dueAt}
                                 now={local.wait.now}
-                                size={14}
+                                size={16}
                                 startedAt={local.wait.startedAt}
                             />
                         ) : local.waiting ? (
-                            <Icon
-                                className="happy-agent-working-status__icon"
-                                name="clock"
-                                size={14}
-                            />
+                            <ClockIcon className="size-4 shrink-0 self-center" />
                         ) : (
-                            <Spinner
-                                className="happy-agent-working-status__spinner"
-                                label={label}
-                                size={14}
-                                tone="muted"
-                                variant="braille-2"
-                            />
+                            <Spinner aria-label={label} className="shrink-0 self-center" />
                         )}
                         {local.elapsedMs === undefined ? null : (
                             <>
                                 <span
-                                    className="happy-agent-working-status__timer"
+                                    className="shrink-0 tabular-nums"
                                     data-happy-desktop-ui="agent-working-status-timer"
                                 >
                                     {elapsedTimeFormat(local.elapsedMs)}
                                 </span>
                                 <span
                                     aria-hidden="true"
-                                    className="happy-agent-working-status__separator"
+                                    className="shrink-0 text-muted-foreground/60"
                                 >
                                     ·
                                 </span>
@@ -178,7 +175,7 @@ export function AgentWorkingStatus(props: AgentWorkingStatusProps) {
                         )}
                         {local.wait ? (
                             <span
-                                className="happy-agent-working-status__phase"
+                                className="min-w-0 truncate tabular-nums"
                                 data-happy-desktop-ui="agent-working-status-phase"
                                 title={`Until ${waitFinishDateLabel(local.wait.dueAt)}`}
                             >
@@ -186,14 +183,17 @@ export function AgentWorkingStatus(props: AgentWorkingStatusProps) {
                             </span>
                         ) : local.waiting ? (
                             <span
-                                className="happy-agent-working-status__phase"
+                                className="min-w-0 truncate"
                                 data-happy-desktop-ui="agent-working-status-phase"
                             >
                                 Waiting
                             </span>
                         ) : (
+                            /* The typed label clips its overflow, which moves an
+                               inline-block's baseline to its bottom edge; top
+                               aligned, it shares the clock's baseline. */
                             <span
-                                className="happy-agent-working-status__phase"
+                                className="min-w-0 truncate [&_.happy-typed-text]:min-w-0 [&_.happy-typed-text]:align-top [&_.happy-typed-text]:font-sans"
                                 data-happy-desktop-ui="agent-working-status-phase-slot"
                             >
                                 {local.motion === "calm" ? (

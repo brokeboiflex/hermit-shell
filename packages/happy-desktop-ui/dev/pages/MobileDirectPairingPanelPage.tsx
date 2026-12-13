@@ -6,7 +6,10 @@ import {
     type MobileDirectConnectorState,
     type MobileDirectPairingPanelProps,
 } from "../../src/MobileDirectConnection";
-import { ComponentPage, Specimen } from "../kit";
+import { Card, CardContent } from "../../src/components/ui/card";
+import { ItemGroup } from "../../src/components/ui/item";
+import { ComponentPage, DimensionRule, Specimen } from "../kit";
+import { DialogScreen } from "../specimenDialog";
 import { devices, direct, now } from "./mobilePairingFixtures";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
@@ -16,22 +19,15 @@ const noop = () => undefined;
 
 const handlers = { onConfirm: noop, onReject: noop, onStart: noop, onErrorAssist: noop };
 
-/** A slot-sized surface, the width each method gets beside the other in Settings. */
+/** A slot-sized stock Card, the width each method gets beside the other in Settings. */
 function slot(children: ReactNode, width = 320) {
     return (
-        <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "8px",
-                boxSizing: "border-box",
-                display: "flex",
-                justifyContent: "center",
-                padding: "16px",
-                width: `${String(width)}px`,
-            }}
-        >
-            {children}
+        <div style={{ width: `${String(width)}px` }}>
+            <Card>
+                <CardContent>
+                    <div className="flex justify-center">{children}</div>
+                </CardContent>
+            </Card>
         </div>
     );
 }
@@ -54,11 +50,22 @@ function panel(
 }
 
 /** Settings' content column, for the section and its rows. */
+/** The section's rows in the Mobile access card's own list, as Settings shows them. */
+function listed(children: ReactNode) {
+    return (
+        <Card>
+            <CardContent>
+                <ItemGroup>{children}</ItemGroup>
+            </CardContent>
+        </Card>
+    );
+}
+
 function column(children: ReactNode, height?: number) {
     return (
         <div
             style={{
-                background: "var(--surface)",
+                background: "var(--background)",
                 boxSizing: "border-box",
                 height: height === undefined ? undefined : `${String(height)}px`,
                 overflow: "hidden",
@@ -236,36 +243,58 @@ export function MobileDirectPairingPanelPage() {
                 stage="surface"
             >
                 {column(
-                    <MobileDirectConnectionSection
-                        {...sectionHandlers}
-                        connector={direct.paired}
-                        now={now}
-                    />,
+                    listed(
+                        <MobileDirectConnectionSection
+                            separated={false}
+                            {...sectionHandlers}
+                            connector={direct.paired}
+                            now={now}
+                        />,
+                    ),
                 )}
             </Specimen>
             {(
                 [
-                    ["21", "Section · not in use", direct.closed],
-                    ["22", "Section · opening", direct.starting],
-                    ["23", "Section · disabled", direct.disabled],
-                    ["24", "Section · failed", direct.socketFailed],
-                    ["25", "Section · older Hermit Agent", direct.unsupported],
-                    ["26", "Section · read failed", direct.readFailed],
+                    ["21", "Section · not in use", direct.closed, false],
+                    ["22", "Section · opening", direct.starting, false],
+                    ["23", "Section · disabled", direct.disabled, false],
+                    ["24", "Section · failed", direct.socketFailed, true],
+                    ["25", "Section · older Hermit Agent", direct.unsupported, true],
+                    ["26", "Section · read failed", direct.readFailed, true],
                 ] as const
-            ).map(([id, label, connector]) => (
+            ).map(([id, label, connector, draws]) => (
                 <Specimen
-                    detail="The socket status explained in place"
+                    detail={
+                        draws
+                            ? "The socket status explained in place"
+                            : "Nothing to explain and no phones: the section draws no rows"
+                    }
                     key={id}
                     label={label}
                     number={id}
                     stage="surface"
                 >
-                    {column(
-                        <MobileDirectConnectionSection
-                            {...sectionHandlers}
-                            connector={connector}
-                            now={now}
-                        />,
+                    {draws ? (
+                        column(
+                            listed(
+                                <MobileDirectConnectionSection
+                                    separated={false}
+                                    {...sectionHandlers}
+                                    connector={connector}
+                                    now={now}
+                                />,
+                            ),
+                        )
+                    ) : (
+                        <>
+                            <MobileDirectConnectionSection
+                                separated={false}
+                                {...sectionHandlers}
+                                connector={connector}
+                                now={now}
+                            />
+                            <DimensionRule label="no rows · the Mobile access card keeps only its own" />
+                        </>
                     )}
                 </Specimen>
             ))}
@@ -275,15 +304,30 @@ export function MobileDirectPairingPanelPage() {
                 number="27"
                 stage="surface"
             >
-                {column(
-                    <MobileDirectConnectionSection
-                        {...sectionHandlers}
-                        connector={direct.paired}
-                        now={now}
-                        removal={{ deviceId: devices[0]?.id ?? "", pending: false }}
-                    />,
-                    420,
-                )}
+                <DialogScreen label="Remove a phone" window={{ width: 672, height: 420 }}>
+                    {(open, close) =>
+                        column(
+                            listed(
+                                <MobileDirectConnectionSection
+                                    separated={false}
+                                    {...sectionHandlers}
+                                    connector={direct.paired}
+                                    now={now}
+                                    onDeviceRemoveCancel={close}
+                                    {...(open
+                                        ? {
+                                              removal: {
+                                                  deviceId: devices[0]?.id ?? "",
+                                                  pending: false,
+                                              },
+                                          }
+                                        : {})}
+                                />,
+                            ),
+                            420,
+                        )
+                    }
+                </DialogScreen>
             </Specimen>
             <Specimen
                 detail="404 not_found: the dialog stays open with the reason"
@@ -291,19 +335,31 @@ export function MobileDirectPairingPanelPage() {
                 number="28"
                 stage="surface"
             >
-                {column(
-                    <MobileDirectConnectionSection
-                        {...sectionHandlers}
-                        connector={direct.paired}
-                        now={now}
-                        removal={{
-                            deviceId: devices[1]?.id ?? "",
-                            pending: false,
-                            error: "This phone is no longer paired with this Hermit Agent.",
-                        }}
-                    />,
-                    480,
-                )}
+                <DialogScreen label="Remove a phone" window={{ width: 672, height: 480 }}>
+                    {(open, close) =>
+                        column(
+                            listed(
+                                <MobileDirectConnectionSection
+                                    separated={false}
+                                    {...sectionHandlers}
+                                    connector={direct.paired}
+                                    now={now}
+                                    onDeviceRemoveCancel={close}
+                                    {...(open
+                                        ? {
+                                              removal: {
+                                                  deviceId: devices[1]?.id ?? "",
+                                                  pending: false,
+                                                  error: "This phone is no longer paired with this Hermit Agent.",
+                                              },
+                                          }
+                                        : {})}
+                                />,
+                            ),
+                            480,
+                        )
+                    }
+                </DialogScreen>
             </Specimen>
         </ComponentPage>
     );

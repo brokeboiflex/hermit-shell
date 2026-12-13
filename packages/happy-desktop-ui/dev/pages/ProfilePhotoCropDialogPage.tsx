@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
     PROFILE_PHOTO_CROP_FRAME,
     PROFILE_PHOTO_CROP_STAGE,
@@ -6,28 +5,9 @@ import {
     type ProfilePhotoCropSource,
 } from "../../src/ProfilePhotoCropDialog";
 import { ComponentPage, Specimen } from "../kit";
+import { DialogTrigger } from "../specimenDialog";
 
 export const componentNumber = "C-290";
-
-/** Gives each fixed overlay a desktop-sized, clipping-safe specimen window. */
-function frame(children: ReactNode, height = 600) {
-    return (
-        <div
-            style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--surface-pressed-overlay)",
-                borderRadius: "8px",
-                height: `${height}px`,
-                overflow: "hidden",
-                position: "relative",
-                transform: "translateZ(0)",
-                width: "760px",
-            }}
-        >
-            {children}
-        </div>
-    );
-}
 
 const landscape: ProfilePhotoCropSource = {
     imageUrl: new URL("../assets/crop-landscape.webp", import.meta.url).href,
@@ -45,11 +25,6 @@ const tiny: ProfilePhotoCropSource = {
     height: 40,
 };
 
-const handlers = {
-    onCancel: () => undefined,
-    onConfirm: () => undefined,
-};
-
 const geometry = `${PROFILE_PHOTO_CROP_STAGE}px stage · ${PROFILE_PHOTO_CROP_FRAME}px crop square and circle`;
 
 export function ProfilePhotoCropDialogPage() {
@@ -57,7 +32,7 @@ export function ProfilePhotoCropDialogPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="Choosing the square of a picked picture that becomes the profile photo, seen through the avatar's circle. Drag or arrow keys move it, the slider, wheel, pinch, or +/− zoom it, and it can never leave the square uncovered."
+            summary="Choosing the square of a picked picture that becomes the profile photo, seen through the avatar's circle. Drag or arrow keys move it, the slider, wheel, pinch, or +/− zoom it, and it can never leave the square uncovered. Each trigger opens one state in the stock dialog, which shadcn draws over the whole window."
             title="ProfilePhotoCropDialog"
         >
             <Specimen
@@ -66,7 +41,15 @@ export function ProfilePhotoCropDialogPage() {
                 number="01"
                 stage="app"
             >
-                {frame(<ProfilePhotoCropDialog {...handlers} source={landscape} />)}
+                <DialogTrigger>
+                    {(close) => (
+                        <ProfilePhotoCropDialog
+                            onCancel={close}
+                            onConfirm={close}
+                            source={landscape}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -75,7 +58,15 @@ export function ProfilePhotoCropDialogPage() {
                 number="02"
                 stage="app"
             >
-                {frame(<ProfilePhotoCropDialog {...handlers} source={portrait} />)}
+                <DialogTrigger>
+                    {(close) => (
+                        <ProfilePhotoCropDialog
+                            onCancel={close}
+                            onConfirm={close}
+                            source={portrait}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -84,7 +75,11 @@ export function ProfilePhotoCropDialogPage() {
                 number="03"
                 stage="app"
             >
-                {frame(<ProfilePhotoCropDialog {...handlers} source={tiny} />)}
+                <DialogTrigger>
+                    {(close) => (
+                        <ProfilePhotoCropDialog onCancel={close} onConfirm={close} source={tiny} />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -93,7 +88,16 @@ export function ProfilePhotoCropDialogPage() {
                 number="04"
                 stage="app"
             >
-                {frame(<ProfilePhotoCropDialog {...handlers} saving source={portrait} />)}
+                <DialogTrigger>
+                    {(close) => (
+                        <ProfilePhotoCropDialog
+                            onCancel={close}
+                            onConfirm={close}
+                            saving
+                            source={portrait}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
 
             <Specimen
@@ -102,14 +106,16 @@ export function ProfilePhotoCropDialogPage() {
                 number="05"
                 stage="app"
             >
-                {frame(
-                    <ProfilePhotoCropDialog
-                        {...handlers}
-                        error="Hermit Agent could not read this image. Try a different PNG, JPEG, or WebP file."
-                        source={landscape}
-                    />,
-                    700,
-                )}
+                <DialogTrigger>
+                    {(close) => (
+                        <ProfilePhotoCropDialog
+                            onCancel={close}
+                            onConfirm={close}
+                            error="Hermit Agent could not read this image. Try a different PNG, JPEG, or WebP file."
+                            source={landscape}
+                        />
+                    )}
+                </DialogTrigger>
             </Specimen>
         </ComponentPage>
     );

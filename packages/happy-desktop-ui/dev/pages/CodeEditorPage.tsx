@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Button } from "../../src/Button";
 import { CodeEditor } from "../../src/CodeEditor";
+import { Button } from "../../src/components/ui/button";
+import { ThemeScope } from "../../src/ThemeScope";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 
 /** Long enough to scroll, so what a save does to the scroll can be seen. */
@@ -44,15 +45,8 @@ class Session:
 function frame(children: ReactNode, height = 280, width = 720) {
     return (
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                display: "flex",
-                height: `${height}px`,
-                overflow: "hidden",
-                width: `${width}px`,
-            }}
+            className="flex overflow-hidden rounded-[10px] border bg-background"
+            style={{ height: `${String(height)}px`, width: `${String(width)}px` }}
         >
             {children}
         </div>
@@ -73,8 +67,8 @@ function SavedEditor() {
                 <Button
                     data-testid="code-editor-save"
                     onClick={() => versionSet(version + 1)}
-                    size="small"
-                    variant="secondary"
+                    size="sm"
+                    variant="outline"
                 >
                     {`Save (identity ${String(version)})`}
                 </Button>
@@ -103,8 +97,8 @@ function RevealedEditor() {
                 <Button
                     data-testid="code-editor-reveal"
                     onClick={() => requestIdSet(requestId + 1)}
-                    size="small"
-                    variant="secondary"
+                    size="sm"
+                    variant="outline"
                 >
                     Show lines 84–88
                 </Button>
@@ -180,9 +174,9 @@ export function CodeEditorPage() {
                 number="04"
                 stage="surface"
             >
-                <div className="happy-theme-dark" style={{ display: "flex" }}>
+                <ThemeScope mode="dark">
                     {frame(<CodeEditor name="Editor.tsx" value={typescript} />)}
-                </div>
+                </ThemeScope>
             </Specimen>
         </ComponentPage>
     );

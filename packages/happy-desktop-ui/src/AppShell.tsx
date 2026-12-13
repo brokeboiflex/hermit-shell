@@ -9,17 +9,29 @@ import {
     type HTMLAttributes,
     type ReactNode,
 } from "react";
-import { KeyCap } from "./Badge";
-import { Icon } from "./Icon";
+import { PanelLeftIcon, PanelRightIcon, SquarePenIcon } from "lucide-react";
+import {
+    useGroupRef,
+    usePanelRef,
+    type GroupImperativeHandle,
+    type Layout,
+} from "react-resizable-panels";
+import { Button } from "./components/ui/button";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./components/ui/resizable";
+import { Sidebar as StockSidebar, SidebarInset, SidebarProvider } from "./components/ui/sidebar";
 import { LinkContextMenu } from "./LinkContextMenu";
+import { cn } from "./lib/utils";
+import { ShortcutTooltip } from "./ShortcutTooltip";
 import {
     commandShortcut,
     commandShortcutMatches,
     windowShortcutBlocked,
     type KeyboardShortcut,
 } from "./keyboardShortcut";
+import { SidebarRegionContext } from "./sidebarRegion";
 import { Tooltip } from "./Tooltip";
 import { WindowOverlayHostContext } from "./WindowOverlay";
+
 export type AppShellProps = Omit<HTMLAttributes<HTMLDivElement>, "style"> & {
     children: ReactNode;
     /**
@@ -73,7 +85,7 @@ export type AppShellProps = Omit<HTMLAttributes<HTMLDivElement>, "style"> & {
     connectionRail?: boolean;
     /**
      * Enables the left sidebar show/hide toggle and pointer/keyboard resize. When
-     * omitted the sidebar keeps its fixed `clamp(250px, 30vw, 360px)` contract and
+     * omitted the sidebar keeps its fixed `clamp(250px, 30%, 360px)` contract and
      * renders no interaction chrome, so existing callers are unaffected.
      */
     sidebarCollapsible?: boolean;
@@ -121,11 +133,10 @@ export type AppShellProps = Omit<HTMLAttributes<HTMLDivElement>, "style"> & {
      *
      * Supplying `panelWidth` alongside `panelResizable` hands the width to the
      * caller: the shell stops tracking it and only reports intent here. That is
-     * what lets a
-     * host keep a width per checkout, because a width the shell owned could only
-     * ever be seeded once and would then follow the reader from project to
-     * project. Without `panelWidth` the shell keeps owning it and this is simply
-     * a notification.
+     * what lets a host keep a width per checkout, because a width the shell
+     * owned could only ever be seeded once and would then follow the reader
+     * from project to project. Without `panelWidth` the shell keeps owning it
+     * and this is simply a notification.
      */
     onPanelWidthChange?: (width: number) => void;
     panelMinWidth?: number;
@@ -149,7 +160,9 @@ export type AppShellProps = Omit<HTMLAttributes<HTMLDivElement>, "style"> & {
     /** Reports pointer or DOM-focus ownership for this exact shell instance. */
     onFocusedPaneChange?: (pane: AppShellFocusedPane) => void;
 };
+
 export type AppShellFocusedPane = "workspace" | "panel";
+
 const SIDEBAR_DEFAULT_WIDTH = 288;
 export const APP_SHELL_SIDEBAR_DEFAULT_WIDTH = SIDEBAR_DEFAULT_WIDTH;
 const SIDEBAR_MIN_WIDTH = 220;
@@ -162,56 +175,16 @@ const PANEL_DEFAULT_WIDTH = 340;
  */
 export const APP_SHELL_PANEL_DEFAULT_WIDTH = PANEL_DEFAULT_WIDTH;
 const PANEL_MIN_WIDTH = 280;
-/**
- * How much of the window the panel may take, and the cap where the window's
- * width cannot be read.
- *
- * The panel holds a terminal, a file, and a composer, so on a wide display it
- * is often the side being worked in — a fixed few hundred pixels made that
- * impossible. A fraction rather than a number keeps the workspace column a real
- * column at every size: the remaining 30% is what stops a panel dragged to the
- * end from swallowing the transcript beside it.
- *
- * It is read at render, and a drag re-renders on every step, so the bound
- * follows a window being resized without this component watching for it.
- */
 const PANEL_MAX_FRACTION = 0.7;
 const PANEL_MAX_WIDTH = 560;
-function panelShareOf(): number {
-    const viewport = typeof window === "undefined" ? 0 : window.innerWidth;
-    if (!(viewport > 0)) return PANEL_MAX_WIDTH;
-    return Math.max(PANEL_MIN_WIDTH, Math.round(viewport * PANEL_MAX_FRACTION));
-}
 const FIXED_SIDEBAR_MIN_WIDTH = 250;
+const FIXED_LANE_MAX_WIDTH = 360;
 const REVEAL_WIDTH = 48;
-const RAIL_WIDTH = 64;
-/**
- * The workspace remaining at Happy's 720px desktop minimum after the 64px rail
- * and two 250px side lanes. The same number app-shell.css states.
- */
+/** The workspace remaining at Happy's 720px desktop minimum after the 64px rail and two 250px side lanes. */
 const WORKSPACE_MIN_WIDTH = 140;
-/**
- * How wide one side lane may grow: never past the room left once the rail, the
- * lane opposite, and the workspace's own floor have taken theirs.
- *
- * Without this bound a lane's cap answered only to the window — the panel's was
- * a share of the viewport — and two lanes could each be within their own cap
- * while together asking for more than the window had. Flex then took the
- * difference out of whichever region would yield, and since the content region
- * clips, the far lane was simply cut off by the window edge instead of the
- * middle refusing to shrink. A lane cannot be sized against the window alone;
- * it has to be sized against what is left of it.
- */
-function laneMaxWidthOf(
-    cap: number,
-    min: number,
-    occupied: number,
-    workspaceMin = WORKSPACE_MIN_WIDTH,
-): number {
-    const viewport = typeof window === "undefined" ? 0 : window.innerWidth;
-    if (!(viewport > 0)) return cap;
-    return Math.max(min, Math.min(cap, viewport - occupied - workspaceMin));
-}
+/** Stock TabsList (`h-8` = 32px) plus its 1px bottom border. */
+const TAB_BAND_HEIGHT = 33;
+
 const SIDEBAR_SHORTCUT = commandShortcut("s");
 /**
  * The chord this shell folds its sidebar on. Exported so a surface that offers
@@ -220,129 +193,37 @@ const SIDEBAR_SHORTCUT = commandShortcut("s");
  */
 export const APP_SHELL_SIDEBAR_SHORTCUT = SIDEBAR_SHORTCUT;
 export const APP_SHELL_RESIZE_LAYOUT_EVENT = "happy-app-shell-resize-layout";
+
 function clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
 }
-/**
- * A vertical drag divider. It is the ARIA `separator` that owns the adjacent
- * region's width: pointer drags use pointer capture (no window listeners), and
- * Arrow/Home/End keys nudge the boundary. `edge` names which side of the region
- * the handle sits on, so the same math grows the sidebar (handle on its right)
- * and the panel (handle on its left). All resize state is local UI state; the
- * caller receives only clamped width values through `onResize`.
- */
-function ResizeHandle(props: {
-    edge: "left" | "right";
-    label: string;
-    max: number;
-    min: number;
-    onResize: (next: number) => void;
-    onResizeEnd?: (next: number) => void;
-    step?: number;
-    value: number;
-}) {
-    const drag = useRef<{ latestWidth: number; pointerX: number; width: number } | null>(null);
-    const sign = props.edge === "right" ? 1 : -1;
-    const step = props.step ?? 16;
-    function nextWidth(width: number) {
-        return clamp(Math.round(width), props.min, props.max);
+
+function groupLayoutRead(group: GroupImperativeHandle | null): Layout | undefined {
+    if (!group) return undefined;
+    try {
+        return group.getLayout();
+    } catch {
+        return undefined;
     }
-    function apply(width: number, settled: boolean) {
-        const next = nextWidth(width);
-        props.onResize(next);
-        if (settled) props.onResizeEnd?.(next);
-    }
-    function finishDrag() {
-        const current = drag.current;
-        if (!current) return;
-        drag.current = null;
-        props.onResizeEnd?.(current.latestWidth);
-    }
-    return (
-        <div
-            aria-label={props.label}
-            aria-orientation="vertical"
-            aria-valuemax={props.max}
-            aria-valuemin={props.min}
-            aria-valuenow={Math.round(props.value)}
-            className="happy-desktop-app-shell__resize-handle"
-            data-edge={props.edge}
-            data-happy-desktop-ui="app-shell-resize-handle"
-            onKeyDown={(event) => {
-                const keyDelta =
-                    event.key === "ArrowRight"
-                        ? step
-                        : event.key === "ArrowLeft"
-                          ? -step
-                          : undefined;
-                if (keyDelta !== undefined) {
-                    event.preventDefault();
-                    apply(props.value + sign * keyDelta, true);
-                } else if (event.key === "Home") {
-                    event.preventDefault();
-                    apply(props.edge === "right" ? props.min : props.max, true);
-                } else if (event.key === "End") {
-                    event.preventDefault();
-                    apply(props.edge === "right" ? props.max : props.min, true);
-                }
-            }}
-            onLostPointerCapture={() => {
-                finishDrag();
-            }}
-            onPointerCancel={() => {
-                finishDrag();
-            }}
-            onPointerDown={(event) => {
-                event.preventDefault();
-                drag.current = {
-                    latestWidth: props.value,
-                    pointerX: event.clientX,
-                    width: props.value,
-                };
-                try {
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                } catch {
-                    // Synthetic or already-released pointers cannot be captured; the
-                    // move handler still works when events target this element.
-                }
-            }}
-            onPointerMove={(event) => {
-                const start = drag.current;
-                if (!start) return;
-                const next = nextWidth(start.width + sign * (event.clientX - start.pointerX));
-                start.latestWidth = next;
-                props.onResize(next);
-            }}
-            onPointerUp={(event) => {
-                finishDrag();
-                try {
-                    event.currentTarget.releasePointerCapture(event.pointerId);
-                } catch {
-                    // Capture may already be lost; clearing drag state above is enough.
-                }
-            }}
-            role="separator"
-            // A focusable window splitter is an intentionally interactive separator
-            // (WAI-ARIA window-splitter pattern): it must take keyboard focus so the
-            // Arrow/Home/End resize keys above are reachable without a pointer.
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable resize separator
-            tabIndex={0}
-        >
-            <span
-                className="happy-desktop-app-shell__resize-line"
-                data-happy-desktop-ui="app-shell-resize-line"
-            />
-        </div>
-    );
 }
+
+function panelShareCap(): number {
+    const viewport = typeof window === "undefined" ? 0 : window.innerWidth;
+    if (!(viewport > 0)) return PANEL_MAX_WIDTH;
+    return Math.max(PANEL_MIN_WIDTH, Math.round(viewport * PANEL_MAX_FRACTION));
+}
+
 /*
- * Window composition for the Happy desktop app. An optional title bar row,
- * then rail | navigation | workspace and an optional right inspector. Every
- * region meets on a hairline so the desktop feels like one native surface.
+ * Window composition for the Happy desktop app, built from stock shadcn
+ * ResizablePanelGroup / ResizablePanel / ResizableHandle alongside stock
+ * SidebarProvider / Sidebar / SidebarInset. An optional title bar row sits
+ * above the body, which pairs an optional feature rail with the three-pane
+ * resizable group (sidebar | workspace | inspector).
  *
- * The sidebar collapse/resize and the panel resize are narrowly scoped local UI
- * interactions owned here so application code stays props-only. Every region
- * stays mounted across them so focus, scroll, and any in-flight content survive.
+ * Sidebar collapse and panel resize are narrowly scoped local UI interactions
+ * owned here so application code stays props-only. Every region keeps stable
+ * identity across collapse and resize so focus, scroll, and in-flight content
+ * survive.
  */
 export function AppShell(props: AppShellProps) {
     const shell = useRef<HTMLDivElement>(null);
@@ -401,7 +282,8 @@ export function AppShell(props: AppShellProps) {
         "panelResizeLabel",
         "onFocusedPaneChange",
     ]);
-    const onFocusedPaneChange = local.onFocusedPaneChange;
+
+    const onFocusedPaneChange = props.onFocusedPaneChange;
     const workspaceReadableWidth = local.workspaceReadableWidth;
     // Ref identity is a measured lifetime contract: a changed callback ref is
     // cleared on every render, while this reset must mean the panel itself left.
@@ -412,10 +294,10 @@ export function AppShell(props: AppShellProps) {
         },
         [onFocusedPaneChange],
     );
+
     const [contentWidth, setContentWidth] = useState(0);
-    // The region the workspace and panel share, measured so the panel can tell
-    // when the two no longer fit side by side. React Compiler keeps this
-    // callback's identity, so the observer lives as long as the node.
+    // The region the panels share, measured so takeover knows when the
+    // workspace and panel no longer fit side by side.
     const contentRef = (node: HTMLDivElement | null) => {
         if (node === null) return;
         const observer = new ResizeObserver(([entry]) => {
@@ -424,13 +306,12 @@ export function AppShell(props: AppShellProps) {
         observer.observe(node);
         return () => observer.disconnect();
     };
+
     const sidebarMin = local.sidebarMinWidth ?? SIDEBAR_MIN_WIDTH;
-    const workspaceMin = workspaceReadableWidth ?? WORKSPACE_MIN_WIDTH;
-    const panelMin = local.panelMinWidth ?? PANEL_MIN_WIDTH;
-    // The caps a lane answers to on its own. What is actually left for it is
-    // worked out below, once the lane opposite has a width to be measured by.
     const sidebarCap = local.sidebarMaxWidth ?? SIDEBAR_MAX_WIDTH;
-    const panelCap = local.panelMaxWidth ?? panelShareOf();
+    const panelMin = local.panelMinWidth ?? PANEL_MIN_WIDTH;
+    const panelCap = local.panelMaxWidth ?? panelShareCap();
+
     const [sidebarCollapsedLocal, setSidebarCollapsedLocal] = useState(
         local.sidebarDefaultCollapsed ?? false,
     );
@@ -441,45 +322,43 @@ export function AppShell(props: AppShellProps) {
         if (!sidebarCollapsedControlled) setSidebarCollapsedLocal(collapsed);
         onSidebarCollapsedChange?.(collapsed);
     };
-    const [sidebarWidth, setSidebarWidth] = useState(() =>
-        clamp(local.sidebarDefaultWidth ?? SIDEBAR_DEFAULT_WIDTH, sidebarMin, sidebarCap),
-    );
-    const [panelWidthState, setPanelWidthState] = useState(() =>
-        clamp(
-            local.panelDefaultWidth ?? local.panelWidth ?? PANEL_DEFAULT_WIDTH,
-            panelMin,
-            panelCap,
-        ),
-    );
-    const [panelDragWidth, setPanelDragWidth] = useState<number>();
-    /*
-     * What each lane may grow to, given the other. A lane's own cap is only half
-     * the answer: the two share one window with the rail and the workspace, so
-     * each is measured against the room the rest of them leave.
-     *
-     * A caller who named a maximum meant it and keeps it. A collapsed sidebar
-     * occupies its reveal lane rather than its width, and an absent lane
-     * occupies nothing, so folding one away really does hand its room to the
-     * other instead of merely appearing to.
-     */
-    const railFootprint = local.rail ? RAIL_WIDTH : 0;
-    const sidebarOccupied = !local.sidebar
-        ? 0
-        : local.sidebarCollapsible === true && sidebarCollapsed
-          ? local.sidebarCollapsedLayout === "overlay"
-              ? 0
-              : REVEAL_WIDTH
-          : sidebarWidth;
-    const panelOccupied = local.panel === undefined || local.panel === null ? 0 : panelWidthState;
-    const sidebarMax =
-        local.sidebarMaxWidth ??
-        laneMaxWidthOf(sidebarCap, sidebarMin, railFootprint + panelOccupied);
-    const panelMax =
-        local.panelMaxWidth ??
-        laneMaxWidthOf(panelCap, panelMin, railFootprint + sidebarOccupied, workspaceMin);
+
     const sidebarInteractive = local.sidebarCollapsible === true;
     const sidebarSized = sidebarInteractive || local.sidebarDefaultWidth !== undefined;
+    const sidebarHidden = sidebarInteractive && sidebarCollapsed;
     const sidebarShortcut = local.sidebarShortcut === true && sidebarInteractive;
+
+    const initialSidebarWidth = clamp(
+        local.sidebarDefaultWidth ?? SIDEBAR_DEFAULT_WIDTH,
+        sidebarMin,
+        sidebarCap,
+    );
+    // Keep interactive `defaultSize` stable across drags so reporting width back
+    // to a controlled caller does not re-register the panel and rebuild the group.
+    const [sidebarMountWidth] = useState(initialSidebarWidth);
+    const [sidebarWidth, setSidebarWidth] = useState(initialSidebarWidth);
+    const lastSidebarWidthRef = useRef(initialSidebarWidth);
+    const sidebarElementRef = useRef<HTMLDivElement>(null);
+    const sidebarRef = (node: HTMLDivElement | null) => {
+        sidebarElementRef.current = node;
+        if (node === null) return;
+        const sync = () => {
+            if (sidebarHidden) return;
+            const exact = node.getBoundingClientRect().width;
+            if (exact > 0) {
+                lastSidebarWidthRef.current = exact;
+                setSidebarWidth((current) => (current === exact ? current : exact));
+            }
+        };
+        sync();
+        const observer = new ResizeObserver(sync);
+        observer.observe(node);
+        return () => observer.disconnect();
+    };
+    const groupRef = useGroupRef();
+    const sidebarPanelRef = usePanelRef();
+    const panelPanelRef = usePanelRef();
+
     // eslint-disable-next-line happy-react/no-layout-effect -- the window-wide sidebar chord works regardless of which descendant control owns focus
     useLayoutEffect(() => {
         if (!sidebarShortcut) return;
@@ -492,20 +371,74 @@ export function AppShell(props: AppShellProps) {
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
     }, [onSidebarCollapsedChange, sidebarShortcut, sidebarCollapsed, sidebarCollapsedControlled]);
+
     const panelResizable = local.panelResizable === true;
-    // Controlled when a resizable panel is given a width; otherwise AppShell owns it.
-    const panelWidthControlled = panelResizable && local.panelWidth !== undefined;
-    const panelWidthBase = panelWidthControlled
-        ? clamp(local.panelWidth!, panelMin, panelMax)
-        : panelWidthState;
-    const panelWidth = panelWidthControlled ? (panelDragWidth ?? panelWidthBase) : panelWidthState;
     const panelPresent = local.panel !== undefined && local.panel !== null;
+    const panelWidthControlled = panelResizable && local.panelWidth !== undefined;
+    const initialPanelWidth = clamp(
+        local.panelDefaultWidth ?? local.panelWidth ?? PANEL_DEFAULT_WIDTH,
+        panelMin,
+        panelCap,
+    );
+    const [panelMountWidth] = useState(initialPanelWidth);
+
+    const sidebarOccupied = !local.sidebar
+        ? 0
+        : sidebarHidden
+          ? local.sidebarCollapsedLayout === "overlay" ||
+            (local.windowControls === true && local.navigationChrome !== "integrated")
+              ? 0
+              : REVEAL_WIDTH
+          : sidebarWidth;
+
     // Nothing in the shell animates: a panel is there or it is not.
     const panelTakeover =
         panelPresent &&
         workspaceReadableWidth !== undefined &&
         contentWidth > 0 &&
         contentWidth < sidebarOccupied + panelMin + workspaceReadableWidth;
+
+    // Sync sidebar collapse/expand to the stock ResizablePanel imperative handle
+    // once the group has registered the sidebar panel in its layout.
+    // eslint-disable-next-line happy-react/no-layout-effect -- imperative panel collapse/expand must commit before paint so no frame flashes the wrong width
+    useLayoutEffect(() => {
+        const panel = sidebarPanelRef.current;
+        if (!panel || !sidebarInteractive) return;
+        const layout = groupLayoutRead(groupRef.current);
+        if (!layout || !("sidebar" in layout)) return;
+        if (sidebarHidden) {
+            if (!panel.isCollapsed()) panel.collapse();
+        } else if (panel.isCollapsed()) {
+            panel.expand();
+            panel.resize(lastSidebarWidthRef.current);
+        }
+    }, [groupRef, sidebarHidden, sidebarInteractive, sidebarPanelRef]);
+
+    // Sync controlled panelWidth changes (e.g., switching checkouts) to the
+    // ResizablePanel once the group has registered it in its layout. When the
+    // panel mounts or re-mounts dynamically, the group registers it in its own
+    // follow-up render and `onLayoutChanged` applies the controlled width there.
+    // eslint-disable-next-line happy-react/no-layout-effect -- controlled panel width updates must apply before paint
+    useLayoutEffect(() => {
+        if (!panelWidthControlled || !panelPresent || panelTakeover) return;
+        const panel = panelPanelRef.current;
+        if (!panel) return;
+        const layout = groupLayoutRead(groupRef.current);
+        if (!layout || !("panel" in layout)) return;
+        const target = clamp(local.panelWidth!, panelMin, panelCap);
+        const current = Math.round(panel.getSize().inPixels);
+        if (Math.abs(current - target) > 1) panel.resize(target);
+    }, [
+        groupRef,
+        local.panelWidth,
+        panelCap,
+        panelMin,
+        panelPanelRef,
+        panelPresent,
+        panelTakeover,
+        panelWidthControlled,
+    ]);
+
     // eslint-disable-next-line happy-react/no-layout-effect -- takeover changes real browser focus after inert commits; the prior focused node is recorded by focus events before that commit so the mounted draft and selection can be restored
     useLayoutEffect(() => {
         if (panelTakeover) {
@@ -525,10 +458,12 @@ export function AppShell(props: AppShellProps) {
         if (restore?.isConnected && !restore.closest("[inert]"))
             restore.focus({ preventScroll: true });
     }, [panelTakeover, panelNode]);
+
     const focusedPane: AppShellFocusedPane =
         panelPresent && panelNode !== null && focusedPaneOwner === panelNode
             ? "panel"
             : "workspace";
+
     const paneFocusRead = (current: HTMLElement, target: EventTarget | null): void => {
         if (!(target instanceof Element)) return;
         // Resizing the boundary changes geometry, not keyboard ownership.
@@ -543,141 +478,133 @@ export function AppShell(props: AppShellProps) {
             onFocusedPaneChange?.("workspace");
         }
     };
+
+    const emitResizeLayout = useCallback(() => {
+        shell.current?.dispatchEvent(new Event(APP_SHELL_RESIZE_LAYOUT_EVENT, { bubbles: true }));
+    }, []);
+
     // eslint-disable-next-line happy-react/no-layout-effect -- live splitter geometry commits before paint; descendants use this scoped event to keep their own visual anchors in the same frame
     useLayoutEffect(() => {
-        shell.current?.dispatchEvent(new Event(APP_SHELL_RESIZE_LAYOUT_EVENT, { bubbles: true }));
-    }, [panelPresent, panelWidth, sidebarCollapsed, sidebarWidth]);
-    function previewPanelWidth(next: number) {
-        if (panelWidthControlled) setPanelDragWidth(next);
-        else setPanelWidthState(next);
-    }
-    function settlePanelWidth(next: number) {
-        local.onPanelWidthChange?.(next);
-        setPanelDragWidth(undefined);
-    }
-    const showSidebarHandle = sidebarInteractive && !sidebarCollapsed;
-    // A travelling fold closes the sidebar to nothing rather than taking it
-    // out of layout, so its width can carry the toggle along.
-    const sidebarFolded =
-        local.navigationChrome === "integrated" &&
-        local.sidebarCollapsedLayout === "overlay" &&
-        sidebarInteractive &&
-        sidebarCollapsed;
-    const sidebarStyle: CSSProperties | undefined = sidebarFolded
-        ? { width: "0px", minWidth: "0px", maxWidth: `${sidebarMax}px` }
-        : sidebarSized
-          ? {
-                width: `${sidebarWidth}px`,
-                minWidth: `${sidebarMin}px`,
-                maxWidth: `${sidebarMax}px`,
-            }
-          : undefined;
-    const panelMinCss = `calc(${String(panelMin)}px + var(--happy-desktop-app-shell-caption-inset, 0px))`;
-    const panelStyle: CSSProperties | undefined = panelResizable
-        ? {
-              width: `${panelWidth}px`,
-              // Native caption buttons drawn over the panel's top-right corner
-              // (a Windows title-bar overlay; zero elsewhere) widen its floor
-              // rather than eat its tab strip, so its tabs keep their room.
-              minWidth: panelMinCss,
-              // Where the bound is this component's own it is also stated in
-              // viewport units, which the browser keeps current: a window
-              // shrunk between renders narrows the panel with it rather than
-              // waiting for the next one. Both halves of the bound are here —
-              // the panel's share of the window, and the room left once the
-              // rail, the sidebar, and the workspace's floor have theirs — so
-              // a live resize cannot cross the second one either. A caller
-              // that named a width means that width.
-              maxWidth:
-                  local.panelMaxWidth === undefined
-                      ? `min(${panelMax}px, ${String(PANEL_MAX_FRACTION * 100)}vw, calc(100vw - ${String(railFootprint + sidebarOccupied + workspaceMin)}px))`
-                      : `${panelMax}px`,
-          }
-        : local.panelWidth === undefined
-          ? undefined
-          : { width: `${local.panelWidth}px` };
-    // The width the panel's box resolves to, which its contents hold while
-    // the box opens or closes around them.
-    const panelEdge = panelResizable
-        ? `clamp(${panelMinCss}, ${String(panelWidth)}px, ${String(panelStyle?.maxWidth ?? `${String(panelMax)}px`)})`
-        : `${String(local.panelWidth ?? PANEL_DEFAULT_WIDTH)}px`;
-    const sidebarHidden = sidebarInteractive && sidebarCollapsed;
-    // The integrated header owns its controls across both sidebar states.
+        emitResizeLayout();
+    }, [emitResizeLayout, panelPresent, sidebarCollapsed, sidebarWidth]);
+
+    const hasTrafficLights =
+        local.windowControls === true &&
+        !local.windowFullScreen &&
+        local.windowTrafficLights !== false;
+
     const sidebarTravel =
         local.navigationChrome === "integrated" &&
         sidebarInteractive &&
         local.sidebarCollapsedLayout === "overlay";
+
     // Under native window controls a collapsed sidebar leaves no lane behind: the
     // reveal control floats beside the traffic lights, exactly where the collapse
     // control sat, and the workspace takes the whole width.
     const revealFloating =
         sidebarHidden && local.windowControls === true && local.navigationChrome !== "integrated";
-    const sidebarLayoutMin = !local.sidebar
-        ? 0
-        : revealFloating || (sidebarHidden && local.sidebarCollapsedLayout === "overlay")
-          ? 0
-          : sidebarHidden
-            ? REVEAL_WIDTH
-            : sidebarSized
-              ? sidebarMin
-              : FIXED_SIDEBAR_MIN_WIDTH;
+
+    const integratedLeadingInset =
+        hasTrafficLights && local.connectionRail
+            ? "max(var(--happy-panel-inset), calc(var(--happy-window-controls-width) - var(--happy-connections-rail-width, 56px)))"
+            : hasTrafficLights
+              ? "var(--happy-window-controls-width)"
+              : local.windowControls
+                ? "12px"
+                : "var(--happy-panel-inset)";
+
+    const chromeInset =
+        hasTrafficLights && local.connectionRail
+            ? "calc(var(--happy-window-controls-width) - var(--happy-connections-rail-width, 56px))"
+            : hasTrafficLights
+              ? "var(--happy-window-controls-width)"
+              : "12px";
+
+    const sidebarHeaderLeadingInset =
+        hasTrafficLights && local.connectionRail
+            ? "calc(var(--happy-window-controls-width) - var(--happy-connections-rail-width, 56px))"
+            : hasTrafficLights
+              ? "var(--happy-window-controls-width)"
+              : "16px";
+
+    const reachesOverRail =
+        local.navigationChrome === "integrated" &&
+        local.windowControls === true &&
+        !hasTrafficLights &&
+        local.connectionRail === true;
+
     const revealButton = sidebarHidden ? (
-        <button
-            aria-label={local.sidebarExpandLabel ?? "Show sidebar"}
-            aria-keyshortcuts={sidebarShortcut ? SIDEBAR_SHORTCUT.aria : undefined}
-            className="happy-desktop-app-shell__reveal-button"
-            data-floating={revealFloating ? "" : undefined}
-            data-happy-desktop-ui="app-shell-reveal-button"
-            data-shortcut-hint={sidebarShortcut ? "" : undefined}
-            onClick={() => setSidebarCollapsed(false)}
-            type="button"
-        >
-            {/* 16, not the 14 of a bare affordance: this glyph answers the
-                sidebar's own 16px row icons across the divider, and an outline
-                fills only 14 of its 16 box, so a 14 box would set 12.25px of
-                ink beside 14px of ink. */}
-            <Icon name="sidebar-expand" size={16} />
-            {sidebarShortcut ? (
-                <KeyCap
-                    className="happy-shortcut-hint--floating"
-                    decorative
-                    keys={SIDEBAR_SHORTCUT.caps}
-                />
-            ) : null}
-        </button>
+        <ShortcutTooltip keys={sidebarShortcut ? SIDEBAR_SHORTCUT.caps : undefined}>
+            <Button
+                aria-label={local.sidebarExpandLabel ?? "Show sidebar"}
+                aria-keyshortcuts={sidebarShortcut ? SIDEBAR_SHORTCUT.aria : undefined}
+                data-floating={revealFloating ? "" : undefined}
+                data-happy-desktop-ui="app-shell-reveal-button"
+                onClick={() => setSidebarCollapsed(false)}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+            >
+                <PanelLeftIcon />
+            </Button>
+        </ShortcutTooltip>
     ) : null;
-    // Floating, the control is the bare button rather than a lane wrapping it:
-    // a wrapper around a control docked over native window chrome is what stops
-    // the pointer reaching it, so the collapsed toggle is structurally the same
-    // element as the expanded one and only its position differs.
+
     const reveal = revealFloating ? (
-        revealButton
+        <span
+            className="absolute top-1.5 z-4 flex [-webkit-app-region:no-drag] [app-region:no-drag]"
+            style={{ left: chromeInset }}
+        >
+            {revealButton}
+        </span>
     ) : sidebarHidden ? (
         <div
-            className="happy-desktop-app-shell__reveal"
+            className={cn(
+                "box-border flex min-h-0 flex-none items-start justify-center border-r border-border bg-sidebar",
+                local.navigationChrome === "integrated" ? "items-stretch p-0" : "w-12 pt-3.5",
+                local.navigationChrome === "integrated" &&
+                    local.sidebarCollapsedLayout === "overlay" &&
+                    "absolute top-0 left-0 z-4 border-r-0 bg-background",
+                local.windowControls && "[-webkit-app-region:drag] [app-region:drag]",
+            )}
             data-happy-desktop-ui="app-shell-reveal"
             data-window-controls={local.windowControls ? "" : undefined}
+            style={
+                local.navigationChrome === "integrated"
+                    ? {
+                          height: `${String(TAB_BAND_HEIGHT)}px`,
+                          width: `calc(${integratedLeadingInset} + 64px + var(--happy-panel-inset))`,
+                      }
+                    : undefined
+            }
         >
             {local.navigationChrome === "integrated" ? (
-                <div className="happy-desktop-app-shell__reveal-controls">
+                <div
+                    className="flex items-center self-start gap-1"
+                    style={{
+                        height: `${String(TAB_BAND_HEIGHT)}px`,
+                        paddingLeft: integratedLeadingInset,
+                    }}
+                >
                     {revealButton}
-                    {local.navigationChrome === "integrated" && local.sidebarCollapsedAction ? (
+                    {local.sidebarCollapsedAction ? (
                         <Tooltip
                             align="start"
                             label={local.sidebarCollapsedAction.label}
                             placement="bottom"
                             shortcut={local.sidebarCollapsedAction.shortcut}
                         >
-                            <button
+                            <Button
                                 aria-label={local.sidebarCollapsedAction.label}
                                 aria-keyshortcuts={local.sidebarCollapsedAction.shortcut?.aria}
-                                className="happy-desktop-app-shell__reveal-button"
                                 data-happy-desktop-ui="app-shell-collapsed-action"
                                 onClick={local.sidebarCollapsedAction.onClick}
+                                size="icon-sm"
                                 type="button"
+                                variant="ghost"
                             >
-                                <Icon name="compose" size={16} />
-                            </button>
+                                <SquarePenIcon />
+                            </Button>
                         </Tooltip>
                     ) : null}
                 </div>
@@ -686,36 +613,53 @@ export function AppShell(props: AppShellProps) {
             )}
         </div>
     ) : null;
+
     const sidebarToggleLabel = sidebarHidden
         ? (local.sidebarExpandLabel ?? "Show sidebar")
         : (local.sidebarCollapseLabel ?? "Hide sidebar");
+
+    const sidebarEdge = sidebarHidden ? 0 : clamp(sidebarWidth, sidebarMin, sidebarCap);
+
     const sidebarControls = sidebarTravel ? (
         <div
-            className="happy-desktop-app-shell__sidebar-controls"
+            className={cn(
+                "pointer-events-none z-4 top-0 box-border flex items-center gap-1 [&>*]:pointer-events-auto",
+                reachesOverRail ? "fixed" : "absolute",
+                sidebarHidden ? "border-b border-border bg-background" : "bg-sidebar",
+            )}
             data-collapsed={sidebarHidden ? "" : undefined}
             data-happy-desktop-ui="app-shell-sidebar-controls"
+            style={{
+                height: `${String(TAB_BAND_HEIGHT)}px`,
+                left: reachesOverRail ? "calc(-1 * var(--happy-connections-rail-width, 56px))" : 0,
+                paddingLeft: integratedLeadingInset,
+                width: sidebarHidden
+                    ? `calc(${integratedLeadingInset} + 116px)`
+                    : reachesOverRail
+                      ? `calc(${String(sidebarEdge)}px + var(--happy-connections-rail-width, 56px))`
+                      : `${String(sidebarEdge)}px`,
+            }}
         >
-            {/* Keep the tooltip anchored to the toggle itself. */}
             <Tooltip
                 align="start"
-                className="happy-desktop-app-shell__sidebar-tip"
                 label={sidebarToggleLabel}
                 placement="bottom"
                 shortcut={sidebarShortcut ? SIDEBAR_SHORTCUT : undefined}
             >
-                <button
+                <Button
                     aria-label={sidebarToggleLabel}
                     aria-keyshortcuts={sidebarShortcut ? SIDEBAR_SHORTCUT.aria : undefined}
                     aria-pressed={!sidebarHidden}
-                    className="happy-desktop-app-shell__sidebar-toggle"
                     data-happy-desktop-ui={
                         sidebarHidden ? "app-shell-reveal-button" : "app-shell-sidebar-collapse"
                     }
                     onClick={() => setSidebarCollapsed(!sidebarHidden)}
+                    size="icon-sm"
                     type="button"
+                    variant="ghost"
                 >
-                    <Icon name={sidebarHidden ? "sidebar-expand" : "sidebar-collapse"} size={16} />
-                </button>
+                    <PanelLeftIcon />
+                </Button>
             </Tooltip>
             {local.sidebarCollapsedAction && (sidebarHidden || !local.sidebarOwnsCreate) ? (
                 <Tooltip
@@ -724,52 +668,146 @@ export function AppShell(props: AppShellProps) {
                     placement="bottom"
                     shortcut={local.sidebarCollapsedAction.shortcut}
                 >
-                    <button
+                    <Button
                         aria-label={local.sidebarCollapsedAction.label}
                         aria-keyshortcuts={local.sidebarCollapsedAction.shortcut?.aria}
-                        className="happy-desktop-app-shell__new-work"
                         data-happy-desktop-ui="app-shell-collapsed-action"
                         onClick={local.sidebarCollapsedAction.onClick}
+                        size="icon-sm"
                         type="button"
+                        variant="ghost"
                     >
-                        <Icon name="compose" size={16} />
-                    </button>
+                        <SquarePenIcon />
+                    </Button>
                 </Tooltip>
             ) : null}
-            <span aria-hidden="true" className="happy-desktop-app-shell__sidebar-controls-rule" />
+            <span
+                aria-hidden="true"
+                className="absolute w-px bg-border"
+                data-happy-desktop-ui="app-shell-sidebar-controls-rule"
+                style={
+                    sidebarHidden
+                        ? {
+                              height: `${String(TAB_BAND_HEIGHT * 0.6)}px`,
+                              left: `calc(${integratedLeadingInset} + 116px)`,
+                              top: `${String(TAB_BAND_HEIGHT * 0.2)}px`,
+                          }
+                        : {
+                              height: `${String(TAB_BAND_HEIGHT)}px`,
+                              left: reachesOverRail
+                                  ? `calc(${String(sidebarEdge)}px + var(--happy-connections-rail-width, 56px))`
+                                  : `${String(sidebarEdge)}px`,
+                              top: 0,
+                          }
+                }
+            />
         </div>
     ) : null;
-    const sidebarEdge = sidebarHidden ? 0 : clamp(sidebarWidth, sidebarMin, sidebarMax);
-    const mainStyle: CSSProperties = {
-        minWidth: `${sidebarLayoutMin + WORKSPACE_MIN_WIDTH}px`,
-        ...(sidebarTravel
-            ? ({
-                  "--happy-app-shell-sidebar-edge": `${String(sidebarEdge)}px`,
-                  "--happy-app-shell-sidebar-width": `${String(clamp(sidebarWidth, sidebarMin, sidebarMax))}px`,
-              } as CSSProperties)
+
+    const sidebarProviderStyle = {
+        "--sidebar-width":
+            sidebarTravel && sidebarHidden
+                ? `${String(clamp(sidebarWidth, sidebarMin, sidebarCap))}px`
+                : "100%",
+    } as CSSProperties;
+
+    const shellCssVars = {
+        ...(local.windowControls
+            ? {
+                  "--happy-desktop-app-shell-caption-inset": "var(--happy-window-caption-right)",
+                  "--happy-desktop-app-shell-chrome-inset": chromeInset,
+                  "--happy-desktop-app-shell-sidebar-header-inset": sidebarHeaderLeadingInset,
+              }
             : {}),
-    };
+        ...(local.navigationChrome === "integrated"
+            ? {
+                  "--happy-integrated-leading-inset": integratedLeadingInset,
+              }
+            : {}),
+        ...local.style,
+    } as CSSProperties;
+
+    const panelContentEl = (
+        <aside
+            className={cn(
+                "relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-background text-foreground",
+                !panelResizable && !panelTakeover && "border-l border-border",
+                panelTakeover && "absolute inset-y-0 right-0 z-2 w-auto border-l border-border",
+                // Panel toggle leading hairline when panel is open:
+                local.panelToggleAction &&
+                    panelPresent &&
+                    "before:absolute before:top-0 before:left-0 before:z-3 before:h-[33px] before:w-px before:bg-border before:content-['']",
+                // Trailing inset for panel toggle action or native Windows caption buttons:
+                local.panelToggleAction &&
+                    "[&_[data-happy-desktop-ui=tabbed-pane-bar]]:pr-[calc(44px+var(--happy-desktop-app-shell-caption-inset,0px))]",
+                local.windowControls &&
+                    "[&_[data-happy-desktop-ui=app-shell-panel-content]>[data-happy-desktop-ui=panel-header]:first-child]:pr-[calc(16px+var(--happy-window-caption-right,0px))] [&_[data-happy-desktop-ui=app-shell-panel-content]>[data-happy-desktop-ui=panel-header][data-edge-control]:first-child]:pr-[calc(12px+var(--happy-window-caption-right,0px))]",
+            )}
+            data-app-shell-pane="panel"
+            data-happy-desktop-ui="app-shell-panel"
+            data-resizable={panelResizable ? "" : undefined}
+            ref={panelRef}
+            style={panelTakeover ? { left: `${String(sidebarOccupied)}px` } : undefined}
+            tabIndex={-1}
+        >
+            <div
+                className={cn(
+                    "flex min-h-0 flex-1 flex-col",
+                    !local.panelFooter && "[--happy-scrollbar-end-inset:16px]",
+                )}
+                data-happy-desktop-ui="app-shell-panel-content"
+            >
+                {local.panel}
+            </div>
+            {local.panelFooter ? (
+                <div
+                    className={cn(
+                        "flex min-h-0 flex-none flex-col",
+                        local.panelFooterFloating && "absolute inset-x-0 bottom-0 z-2",
+                    )}
+                    data-floating={local.panelFooterFloating ? "" : undefined}
+                    data-happy-desktop-ui="app-shell-panel-footer"
+                >
+                    {local.panelFooter}
+                </div>
+            ) : null}
+        </aside>
+    );
+
+    const workspaceMin =
+        panelPresent && !panelTakeover && workspaceReadableWidth !== undefined
+            ? Math.max(WORKSPACE_MIN_WIDTH, workspaceReadableWidth)
+            : WORKSPACE_MIN_WIDTH;
+
     return (
         <WindowOverlayHostContext.Provider value={local.embedded ? outerOverlayHost : overlayHost}>
             <div
                 {...rest}
-                className={["happy-desktop-app-shell", local.className].filter(Boolean).join(" ")}
+                className={cn(
+                    "relative isolate box-border flex size-full flex-col overflow-hidden bg-sidebar text-sidebar-foreground",
+                    local.embedded
+                        ? "min-h-0 min-w-0"
+                        : local.navigationChrome === "integrated"
+                          ? "min-h-[min(640px,100%)] min-w-[min(720px,100%)]"
+                          : "min-h-[640px] min-w-[720px]",
+                    // Electron native window drag regions and interactive opt-outs:
+                    local.windowControls &&
+                        "[&_[data-happy-desktop-ui=sidebar-header]]:[-webkit-app-region:drag] [&_[data-happy-desktop-ui=sidebar-header]]:[app-region:drag] [&_[data-happy-desktop-ui=channel-header]]:[-webkit-app-region:drag] [&_[data-happy-desktop-ui=channel-header]]:[app-region:drag] [&_[data-happy-desktop-ui=panel-header]]:[-webkit-app-region:drag] [&_[data-happy-desktop-ui=panel-header]]:[app-region:drag] [&_[data-happy-desktop-ui=channel-header]]:h-(--happy-window-controls-height) [&_[data-happy-desktop-ui=panel-header]]:h-(--happy-window-controls-height) [&_[data-happy-desktop-ui=app-shell-workspace]>[data-happy-desktop-ui=tabbed-pane]:not(:is([data-happy-desktop-ui=channel-header],[data-happy-desktop-ui=panel-header])~*)>[data-happy-desktop-ui=tabbed-pane-bar]]:[-webkit-app-region:drag] [&_[data-happy-desktop-ui=app-shell-workspace]>[data-happy-desktop-ui=tabbed-pane]:not(:is([data-happy-desktop-ui=channel-header],[data-happy-desktop-ui=panel-header])~*)>[data-happy-desktop-ui=tabbed-pane-bar]]:[app-region:drag] [&_[data-happy-desktop-ui=app-shell-panel-content]>[data-happy-desktop-ui=tabbed-pane]>[data-happy-desktop-ui=tabbed-pane-bar]]:[-webkit-app-region:drag] [&_[data-happy-desktop-ui=app-shell-panel-content]>[data-happy-desktop-ui=tabbed-pane]>[data-happy-desktop-ui=tabbed-pane-bar]]:[app-region:drag] [&_[data-happy-desktop-ui=app-shell-panel-content]>.happy-transfer-zone>[data-happy-desktop-ui=tabbed-pane]>[data-happy-desktop-ui=tabbed-pane-bar]]:[-webkit-app-region:drag] [&_[data-happy-desktop-ui=app-shell-panel-content]>.happy-transfer-zone>[data-happy-desktop-ui=tabbed-pane]>[data-happy-desktop-ui=tabbed-pane-bar]]:[app-region:drag] [&_button]:[-webkit-app-region:no-drag] [&_button]:[app-region:no-drag] [&_a]:[-webkit-app-region:no-drag] [&_a]:[app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_input]:[app-region:no-drag] [&_select]:[-webkit-app-region:no-drag] [&_select]:[app-region:no-drag] [&_textarea]:[-webkit-app-region:no-drag] [&_textarea]:[app-region:no-drag] [&_[contenteditable='true']]:[-webkit-app-region:no-drag] [&_[contenteditable='true']]:[app-region:no-drag] [&_[data-happy-desktop-ui=tabbed-pane-actions]]:[-webkit-app-region:no-drag] [&_[data-happy-desktop-ui=tabbed-pane-actions]]:[app-region:no-drag]",
+                    local.className,
+                )}
+                data-connection-rail={local.connectionRail ? "" : undefined}
                 data-embedded={local.embedded ? "" : undefined}
                 data-focused-pane={focusedPane}
                 data-happy-desktop-ui="app-shell"
+                data-navigation-chrome={local.navigationChrome}
+                data-panel-open={panelPresent ? "" : undefined}
+                data-panel-toggle={local.panelToggleAction ? "" : undefined}
                 data-sidebar-collapsed={sidebarHidden ? "" : undefined}
                 data-sidebar-collapsed-layout={local.sidebarCollapsedLayout}
                 data-sidebar-travel={sidebarTravel ? "" : undefined}
                 data-window-controls={local.windowControls ? "" : undefined}
                 data-window-full-screen={local.windowFullScreen ? "" : undefined}
-                data-window-traffic-lights={
-                    local.windowControls &&
-                    !local.windowFullScreen &&
-                    local.windowTrafficLights !== false
-                        ? ""
-                        : undefined
-                }
-                data-connection-rail={local.connectionRail ? "" : undefined}
+                data-window-traffic-lights={hasTrafficLights ? "" : undefined}
                 onContextMenu={(event) => {
                     rest.onContextMenu?.(event);
                     if (event.defaultPrevented || !(event.target instanceof Element)) return;
@@ -782,9 +820,6 @@ export function AppShell(props: AppShellProps) {
                     // file against the renderer URL would invent a different target.
                     setLinkMenu({ x: event.clientX, y: event.clientY, href });
                 }}
-                data-navigation-chrome={local.navigationChrome}
-                data-panel-toggle={local.panelToggleAction ? "" : undefined}
-                data-panel-open={panelPresent ? "" : undefined}
                 onFocusCapture={(event) => {
                     if (!panelTakeover && event.target instanceof HTMLElement)
                         lastFocus.current = event.target;
@@ -796,16 +831,16 @@ export function AppShell(props: AppShellProps) {
                     paneFocusRead(event.currentTarget, event.target);
                 }}
                 ref={shell}
-                style={local.style}
+                style={shellCssVars}
             >
                 {local.windowControls ? (
                     <div
                         aria-hidden="true"
-                        className="happy-desktop-app-shell__window-controls"
+                        className="pointer-events-none absolute top-0 left-0 z-3 h-(--happy-window-controls-height) w-(--happy-window-controls-width)"
                         data-happy-desktop-ui="app-shell-window-controls"
                     >
                         <span
-                            className="happy-desktop-app-shell__traffic-light-reservation"
+                            className="block h-(--happy-window-controls-height) w-(--happy-window-controls-width)"
                             data-happy-desktop-ui="title-bar-controls"
                         />
                     </div>
@@ -813,158 +848,317 @@ export function AppShell(props: AppShellProps) {
                 {local.windowControls && !local.sidebar && !local.titleBar ? (
                     <div
                         aria-hidden="true"
-                        className="happy-desktop-app-shell__standalone-title-bar"
+                        className="block h-14 w-full flex-none [-webkit-app-region:drag] [app-region:drag]"
                         data-happy-desktop-ui="app-shell-standalone-title-bar"
                     />
                 ) : null}
                 {local.titleBar ? (
-                    <div
-                        className="happy-desktop-app-shell__title-bar"
-                        data-happy-desktop-ui="app-shell-title-bar"
-                    >
+                    <div className="min-w-0 flex-none" data-happy-desktop-ui="app-shell-title-bar">
                         {local.titleBar}
                     </div>
                 ) : null}
                 <div
-                    className="happy-desktop-app-shell__body"
+                    className="relative flex min-h-0 flex-1"
                     data-happy-desktop-ui="app-shell-body"
                 >
                     {local.rail ? (
                         <div
-                            className="happy-desktop-app-shell__rail"
+                            className="flex min-h-0 flex-none items-stretch"
                             data-happy-desktop-ui="app-shell-rail"
                         >
                             {local.rail}
                         </div>
                     ) : null}
+                    {revealFloating || sidebarTravel ? null : reveal}
                     <div
-                        className="happy-desktop-app-shell__content"
+                        className="relative flex min-h-0 min-w-0 flex-1"
                         data-happy-desktop-ui="app-shell-content"
                         data-panel-takeover={panelTakeover ? "" : undefined}
                         ref={contentRef}
                     >
-                        <main
-                            className="happy-desktop-app-shell__main"
-                            data-happy-desktop-ui="app-shell-main"
-                            style={mainStyle}
-                        >
-                            {revealFloating || sidebarTravel ? null : reveal}
-                            {local.sidebar ? (
-                                <div
-                                    className="happy-desktop-app-shell__sidebar"
-                                    data-collapsed={
-                                        sidebarInteractive && sidebarCollapsed ? "" : undefined
+                        <ResizablePanelGroup
+                            className="min-w-0 flex-1"
+                            groupRef={groupRef}
+                            onLayoutChange={() => {
+                                emitResizeLayout();
+                            }}
+                            onLayoutChanged={(layout, meta) => {
+                                emitResizeLayout();
+                                if (!meta.isUserInteraction) {
+                                    if (sidebarInteractive && "sidebar" in layout) {
+                                        const sidebarPanel = sidebarPanelRef.current;
+                                        if (sidebarPanel) {
+                                            if (sidebarHidden) {
+                                                if (!sidebarPanel.isCollapsed())
+                                                    sidebarPanel.collapse();
+                                            } else if (sidebarPanel.isCollapsed()) {
+                                                sidebarPanel.expand();
+                                                sidebarPanel.resize(lastSidebarWidthRef.current);
+                                            }
+                                        }
                                     }
-                                    data-happy-desktop-ui="app-shell-sidebar"
-                                    data-resizable={sidebarInteractive ? "" : undefined}
-                                    data-travel={sidebarTravel ? "" : undefined}
-                                    style={sidebarStyle}
-                                >
-                                    {local.sidebar}
-                                    {sidebarInteractive && !sidebarTravel ? (
-                                        <button
-                                            aria-label={
-                                                local.sidebarCollapseLabel ?? "Hide sidebar"
-                                            }
-                                            aria-keyshortcuts={
-                                                sidebarShortcut ? SIDEBAR_SHORTCUT.aria : undefined
-                                            }
-                                            className="happy-desktop-app-shell__sidebar-collapse"
-                                            data-happy-desktop-ui="app-shell-sidebar-collapse"
-                                            data-shortcut-hint={sidebarShortcut ? "" : undefined}
-                                            onClick={() => setSidebarCollapsed(true)}
-                                            type="button"
-                                        >
-                                            {/* Matches the reveal control above; see
-                                            the note there for why 16. */}
-                                            <Icon name="sidebar-collapse" size={16} />
-                                            {sidebarShortcut ? (
-                                                <KeyCap
-                                                    className="happy-shortcut-hint--floating"
-                                                    decorative
-                                                    keys={SIDEBAR_SHORTCUT.caps}
-                                                />
-                                            ) : null}
-                                        </button>
-                                    ) : null}
-                                    {showSidebarHandle ? (
-                                        <ResizeHandle
-                                            edge="right"
-                                            label={local.sidebarResizeLabel ?? "Resize sidebar"}
-                                            max={sidebarMax}
-                                            min={sidebarMin}
-                                            onResize={(width) => {
-                                                setSidebarWidth(width);
-                                                local.onSidebarWidthChange?.(width);
-                                            }}
-                                            value={sidebarWidth}
-                                        />
-                                    ) : null}
-                                </div>
-                            ) : null}
-                            <div
-                                className="happy-desktop-app-shell__workspace"
-                                data-app-shell-pane="workspace"
-                                data-happy-desktop-ui="app-shell-workspace"
-                                inert={panelTakeover}
-                            >
-                                {local.children}
-                            </div>
-                            {/* After the workspace: its tab band is a drag lane,
-                                and a later rectangle wins. */}
-                            {sidebarControls}
-                        </main>
-                        {local.panel ? (
-                            <aside
-                                className="happy-desktop-app-shell__panel"
-                                data-app-shell-pane="panel"
-                                data-happy-desktop-ui="app-shell-panel"
-                                data-resizable={panelResizable ? "" : undefined}
-                                ref={panelRef}
-                                tabIndex={-1}
-                                style={
-                                    panelTakeover
-                                        ? { left: `${String(sidebarOccupied)}px` }
-                                        : ({
-                                              ...panelStyle,
-                                              "--happy-app-shell-panel-width": panelEdge,
-                                          } as CSSProperties)
+                                    if (
+                                        panelWidthControlled &&
+                                        panelPresent &&
+                                        !panelTakeover &&
+                                        "panel" in layout
+                                    ) {
+                                        const panel = panelPanelRef.current;
+                                        if (panel) {
+                                            const target = clamp(
+                                                local.panelWidth!,
+                                                panelMin,
+                                                panelCap,
+                                            );
+                                            const current = Math.round(panel.getSize().inPixels);
+                                            if (Math.abs(current - target) > 1)
+                                                panel.resize(target);
+                                        }
+                                    }
+                                    return;
                                 }
-                            >
-                                {panelResizable ? (
-                                    <ResizeHandle
-                                        edge="left"
-                                        label={local.panelResizeLabel ?? "Resize panel"}
-                                        max={panelMax}
-                                        min={panelMin}
-                                        onResize={previewPanelWidth}
-                                        onResizeEnd={settlePanelWidth}
-                                        value={panelWidth}
-                                    />
-                                ) : null}
-                                <div
-                                    className="happy-desktop-app-shell__panel-content"
-                                    data-happy-desktop-ui="app-shell-panel-content"
+                                if (sidebarInteractive && !sidebarHidden && "sidebar" in layout) {
+                                    const px = sidebarPanelRef.current?.getSize().inPixels;
+                                    if (px !== undefined && px > 0) {
+                                        const rounded = Math.round(px);
+                                        lastSidebarWidthRef.current = rounded;
+                                        setSidebarWidth(rounded);
+                                        local.onSidebarWidthChange?.(rounded);
+                                    }
+                                }
+                                if (
+                                    panelResizable &&
+                                    panelPresent &&
+                                    !panelTakeover &&
+                                    "panel" in layout
+                                ) {
+                                    const px = panelPanelRef.current?.getSize().inPixels;
+                                    if (px !== undefined && px > 0) {
+                                        local.onPanelWidthChange?.(Math.round(px));
+                                    }
+                                }
+                            }}
+                            orientation="horizontal"
+                        >
+                            {local.sidebar ? (
+                                <ResizablePanel
+                                    collapsedSize={0}
+                                    collapsible={sidebarHidden}
+                                    defaultSize={
+                                        sidebarHidden
+                                            ? 0
+                                            : sidebarSized
+                                              ? sidebarInteractive
+                                                  ? sidebarMountWidth
+                                                  : initialSidebarWidth
+                                              : "30%"
+                                    }
+                                    disabled={!sidebarInteractive || sidebarHidden}
+                                    groupResizeBehavior="preserve-pixel-size"
+                                    id="sidebar"
+                                    key="sidebar"
+                                    maxSize={
+                                        sidebarHidden
+                                            ? 0
+                                            : sidebarSized
+                                              ? sidebarCap
+                                              : FIXED_LANE_MAX_WIDTH
+                                    }
+                                    minSize={
+                                        sidebarHidden
+                                            ? 0
+                                            : sidebarSized
+                                              ? sidebarMin
+                                              : FIXED_SIDEBAR_MIN_WIDTH
+                                    }
+                                    onResize={(size) => {
+                                        if (sidebarHidden || !(size.inPixels > 0)) return;
+                                        const exact =
+                                            sidebarElementRef.current?.getBoundingClientRect()
+                                                .width ?? size.inPixels;
+                                        lastSidebarWidthRef.current = exact;
+                                        if (exact !== sidebarWidth) setSidebarWidth(exact);
+                                    }}
+                                    panelRef={sidebarPanelRef}
                                 >
-                                    {local.panel}
-                                </div>
-                                {local.panelFooter ? (
                                     <div
-                                        className="happy-desktop-app-shell__panel-footer"
-                                        data-floating={local.panelFooterFloating ? "" : undefined}
-                                        data-happy-desktop-ui="app-shell-panel-footer"
+                                        className={cn(
+                                            "relative flex h-full min-h-0 w-full flex-col",
+                                            !sidebarInteractive && "border-r border-border",
+                                            sidebarHidden &&
+                                                (sidebarTravel
+                                                    ? "invisible overflow-hidden"
+                                                    : "hidden"),
+                                            local.navigationChrome === "integrated" &&
+                                                "[&_[data-happy-desktop-ui=sidebar-header]]:h-[33px]",
+                                            local.windowControls &&
+                                                "[&_[data-happy-desktop-ui=sidebar-header]]:h-(--happy-window-controls-height) [&_[data-happy-desktop-ui=sidebar-header]]:pl-(--happy-desktop-app-shell-sidebar-header-inset)",
+                                            sidebarInteractive &&
+                                                !sidebarTravel &&
+                                                "[&_[data-happy-desktop-ui=sidebar-header]]:pr-14",
+                                        )}
+                                        data-collapsed={sidebarHidden ? "" : undefined}
+                                        data-happy-desktop-ui="app-shell-sidebar"
+                                        data-resizable={sidebarInteractive ? "" : undefined}
+                                        data-travel={sidebarTravel ? "" : undefined}
+                                        ref={sidebarRef}
                                     >
-                                        {local.panelFooter}
+                                        <div className="absolute inset-0 overflow-hidden">
+                                            <SidebarProvider
+                                                open={!sidebarHidden}
+                                                style={sidebarProviderStyle}
+                                            >
+                                                <StockSidebar
+                                                    className="absolute inset-y-0 left-0"
+                                                    collapsible="none"
+                                                    data-happy-desktop-ui="app-shell-stock-sidebar"
+                                                >
+                                                    <SidebarRegionContext value>
+                                                        {local.sidebar}
+                                                    </SidebarRegionContext>
+                                                </StockSidebar>
+                                            </SidebarProvider>
+                                        </div>
+                                        {sidebarInteractive && !sidebarTravel ? (
+                                            <span
+                                                className={cn(
+                                                    "absolute right-2 z-2 flex",
+                                                    local.windowControls ? "top-1.5" : "top-3.5",
+                                                )}
+                                            >
+                                                <ShortcutTooltip
+                                                    keys={
+                                                        sidebarShortcut
+                                                            ? SIDEBAR_SHORTCUT.caps
+                                                            : undefined
+                                                    }
+                                                >
+                                                    <Button
+                                                        aria-label={
+                                                            local.sidebarCollapseLabel ??
+                                                            "Hide sidebar"
+                                                        }
+                                                        aria-keyshortcuts={
+                                                            sidebarShortcut
+                                                                ? SIDEBAR_SHORTCUT.aria
+                                                                : undefined
+                                                        }
+                                                        data-happy-desktop-ui="app-shell-sidebar-collapse"
+                                                        onClick={() => setSidebarCollapsed(true)}
+                                                        size="icon-sm"
+                                                        type="button"
+                                                        variant="ghost"
+                                                    >
+                                                        <PanelLeftIcon />
+                                                    </Button>
+                                                </ShortcutTooltip>
+                                            </span>
+                                        ) : null}
                                     </div>
-                                ) : null}
-                            </aside>
-                        ) : null}
+                                </ResizablePanel>
+                            ) : null}
+                            {local.sidebar && sidebarInteractive && !sidebarHidden ? (
+                                <ResizableHandle
+                                    aria-label={local.sidebarResizeLabel ?? "Resize sidebar"}
+                                    data-edge="right"
+                                    data-happy-desktop-ui="app-shell-resize-handle"
+                                />
+                            ) : null}
+                            <ResizablePanel
+                                id="workspace"
+                                key="workspace"
+                                minSize={panelTakeover ? 0 : workspaceMin}
+                            >
+                                <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                                    <SidebarInset
+                                        className="absolute inset-0 min-w-0"
+                                        data-happy-desktop-ui="app-shell-main"
+                                    >
+                                        <div
+                                            className={cn(
+                                                "relative flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground",
+                                                panelTakeover && "isolate",
+                                                // Window-controls leading inset when sidebar is hidden (floating reveal):
+                                                local.windowControls &&
+                                                    sidebarHidden &&
+                                                    !sidebarTravel &&
+                                                    "[&_[data-happy-desktop-ui=channel-header]]:pl-[calc(var(--happy-desktop-app-shell-chrome-inset)+44px)] [&>[data-happy-desktop-ui=tabbed-pane]:first-child_[data-happy-desktop-ui=tabbed-pane-bar]]:pl-[calc(var(--happy-desktop-app-shell-chrome-inset)+44px)] [&_.happy-agent-artifacts__header]:pl-[max(calc(var(--happy-desktop-app-shell-chrome-inset)+44px),var(--happy-content-inline))] [&_.happy-agent-plugins__header]:pl-[max(calc(var(--happy-desktop-app-shell-chrome-inset)+44px),var(--happy-content-inline))] [&_.happy-agent-feed__header]:pl-[max(calc(var(--happy-desktop-app-shell-chrome-inset)+44px),var(--happy-content-inline))] [&_.happy-agent-surface-header]:pl-[max(calc(var(--happy-desktop-app-shell-chrome-inset)+44px),var(--happy-agent-surface-header-inline))] [&_.happy-panel-header.happy-agent-artifact-viewer__header]:pl-[max(calc(var(--happy-desktop-app-shell-chrome-inset)+44px),16px)] [&_.happy-panel-header.happy-agent-artifact-viewer__header[data-edge-control]]:pl-[max(calc(var(--happy-desktop-app-shell-chrome-inset)+44px),12px)]",
+                                                // Integrated travel collapsed leading inset (including inside an embedded shell):
+                                                ((sidebarTravel && sidebarHidden) ||
+                                                    local.embedded) &&
+                                                    "in-data-[sidebar-travel]:in-data-[sidebar-collapsed]:[&>[data-happy-desktop-ui=tabbed-pane]>[data-happy-desktop-ui=tabbed-pane-bar]]:pl-[calc(var(--happy-integrated-leading-inset)+116px)]",
+                                                // Right panel-toggle / caption inset when panel is closed:
+                                                !panelPresent &&
+                                                    local.panelToggleAction &&
+                                                    "[&>[data-happy-desktop-ui=tabbed-pane]>[data-happy-desktop-ui=tabbed-pane-bar]]:pr-[calc(44px+var(--happy-desktop-app-shell-caption-inset,0px))]",
+                                                !panelPresent &&
+                                                    local.windowControls &&
+                                                    !local.panelToggleAction &&
+                                                    "[&>[data-happy-desktop-ui=tabbed-pane]:first-child>[data-happy-desktop-ui=tabbed-pane-bar]]:pr-(--happy-desktop-app-shell-caption-inset,0px) [&>[data-happy-desktop-ui=channel-header]:first-child]:pr-[calc(16px+var(--happy-desktop-app-shell-caption-inset,0px))]",
+                                            )}
+                                            data-app-shell-pane="workspace"
+                                            data-happy-desktop-ui="app-shell-workspace"
+                                            inert={panelTakeover}
+                                        >
+                                            {local.children}
+                                        </div>
+                                    </SidebarInset>
+                                </div>
+                            </ResizablePanel>
+                            {panelPresent && !panelTakeover && panelResizable ? (
+                                <ResizableHandle
+                                    aria-label={local.panelResizeLabel ?? "Resize panel"}
+                                    data-edge="left"
+                                    data-happy-desktop-ui="app-shell-resize-handle"
+                                />
+                            ) : null}
+                            {panelPresent && !panelTakeover ? (
+                                <ResizablePanel
+                                    defaultSize={
+                                        panelResizable
+                                            ? panelMountWidth
+                                            : (local.panelWidth ?? "30%")
+                                    }
+                                    disabled={!panelResizable}
+                                    groupResizeBehavior="preserve-pixel-size"
+                                    id="panel"
+                                    key="panel"
+                                    maxSize={
+                                        panelResizable
+                                            ? (local.panelMaxWidth ??
+                                              `${String(PANEL_MAX_FRACTION * 100)}%`)
+                                            : (local.panelWidth ?? FIXED_LANE_MAX_WIDTH)
+                                    }
+                                    minSize={
+                                        panelResizable
+                                            ? panelMin
+                                            : (local.panelWidth ?? FIXED_SIDEBAR_MIN_WIDTH)
+                                    }
+                                    panelRef={panelPanelRef}
+                                >
+                                    {panelContentEl}
+                                </ResizablePanel>
+                            ) : null}
+                        </ResizablePanelGroup>
+                        {panelPresent && panelTakeover ? panelContentEl : null}
+                        {/* After the workspace: its tab band is a drag lane,
+                            and a later rectangle wins. */}
+                        {sidebarControls}
                     </div>
                 </div>
                 {local.panelToggleAction ? (
                     <div
-                        className="happy-desktop-app-shell__panel-controls"
+                        className={cn(
+                            "absolute top-0 z-5 box-border flex w-11 items-center justify-center border-b border-border bg-background",
+                            !panelPresent &&
+                                "before:absolute before:top-[calc(33px*0.2)] before:left-0 before:z-3 before:h-[calc(33px*0.6)] before:w-px before:bg-border before:content-['']",
+                            local.windowControls && "[-webkit-app-region:drag] [app-region:drag]",
+                        )}
                         data-happy-desktop-ui="app-shell-panel-controls"
+                        style={{
+                            height: `${String(TAB_BAND_HEIGHT)}px`,
+                            right: "var(--happy-desktop-app-shell-caption-inset, 0px)",
+                        }}
                     >
                         <Tooltip
                             align="end"
@@ -976,43 +1170,33 @@ export function AppShell(props: AppShellProps) {
                             placement="bottom"
                             shortcut={local.panelToggleAction.shortcut}
                         >
-                            <button
+                            <Button
                                 aria-label={
                                     local.panelToggleAction.open
                                         ? "Hide secondary pane"
                                         : "Show secondary pane"
                                 }
-                                aria-pressed={local.panelToggleAction.open}
                                 aria-keyshortcuts={local.panelToggleAction.shortcut?.aria}
-                                className="happy-desktop-app-shell__panel-toggle"
+                                aria-pressed={local.panelToggleAction.open}
+                                data-happy-desktop-ui="app-shell-panel-toggle"
                                 onClick={local.panelToggleAction.onClick}
+                                size="icon-sm"
                                 type="button"
+                                variant="ghost"
                             >
-                                <Icon
-                                    name={
-                                        local.panelToggleAction.open
-                                            ? "panel-collapse"
-                                            : "panel-expand"
-                                    }
-                                    size={16}
-                                />
-                            </button>
+                                <PanelRightIcon />
+                            </Button>
                         </Tooltip>
                     </div>
                 ) : null}
                 {/* Last, after every drag surface in the body. Native draggable
-                regions are collected in tree order and later rectangles win, so
-                a control that punches a hole in one has to come after it — the
-                same order the sidebar's own toggle already sits in. */}
+                    regions are collected in tree order and later rectangles win. */}
                 {revealFloating ? reveal : null}
-                {/* The window's overlay lane. A modal-class surface written
-                deep in the product hangs here instead, so its z-index is
-                resolved against the window rather than against whatever
-                positioned layer it happened to be opened from — see
-                `WindowOverlay`. The node draws nothing and takes no room. */}
+                {/* The window's overlay lane: a place in the shell's own stacking
+                    context for a surface that covers the window. */}
                 {local.embedded ? null : (
                     <div
-                        className="happy-desktop-app-shell__overlays"
+                        className="contents"
                         data-happy-desktop-ui="app-shell-overlays"
                         ref={setOverlayHost}
                     />

@@ -78,7 +78,14 @@ function remarkEmptyListLines() {
                                 paragraph && (node.spread || item.spread) ? paragraph : item;
                             target.data = {
                                 ...target.data,
-                                hProperties: { className: ["happy-message__empty-list-line"] },
+                                hProperties: {
+                                    // A real line baseline as well as its height,
+                                    // so the marker cannot rise into the item above.
+                                    className: [
+                                        "happy-message__empty-list-line",
+                                        String.raw`before:content-['\00a0']`,
+                                    ],
+                                },
                             };
                         }
                         walk(item.children);

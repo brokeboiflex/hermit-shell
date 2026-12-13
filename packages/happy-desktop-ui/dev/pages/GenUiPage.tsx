@@ -1,4 +1,4 @@
-import { Suspense, use, useState } from "react";
+import { Suspense, use, useId, useState } from "react";
 import type { GenUiAction } from "../../src/genUi/genUiRender";
 import { GenUiRenderView } from "../../src/genUi/GenUiRenderView";
 import {
@@ -8,6 +8,8 @@ import {
     genUiFixtures,
     type GenUiFixture,
 } from "../genUiFixtures";
+import { Field, FieldDescription, FieldLabel } from "../../src/components/ui/field";
+import { Input } from "../../src/components/ui/input";
 import { ComponentPage, Specimen } from "../kit";
 
 export const componentNumber = "C-342";
@@ -54,6 +56,7 @@ function Fixtures(props: { picked: readonly GenUiFixture[]; onAction: Reported }
 export function GenUiPage() {
     const [picked, setPicked] = useState<readonly GenUiFixture[]>([]);
     const [reported, setReported] = useState("No action yet");
+    const pickerId = useId();
     return (
         <ComponentPage
             number={componentNumber}
@@ -61,10 +64,13 @@ export function GenUiPage() {
             summary="A Gen UI render document, as the daemon compiles it, drawn from its primitives as part of a reply. Actions are reported, not run: the last one shows above the documents. Shows the built-in reference documents, or any documents named with ?documents=<directory URL> (listed by its index.json) or ?document=<URL>, or picked below."
             width={GEN_UI_SCREEN_WIDTH + 96}
         >
-            <label style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <span>Render local documents</span>
-                <input
+            {/* The input docs' File example: a Field with its label, the stock
+                Input as a file picker, and what it does under it. */}
+            <Field className="mt-8 max-w-sm">
+                <FieldLabel htmlFor={pickerId}>Render local documents</FieldLabel>
+                <Input
                     accept=".json,application/json"
+                    id={pickerId}
                     multiple
                     onChange={(event) => {
                         const files = [...(event.currentTarget.files ?? [])].sort((left, right) =>
@@ -81,8 +87,8 @@ export function GenUiPage() {
                     }}
                     type="file"
                 />
-            </label>
-            <p>{`Last action: ${reported}`}</p>
+                <FieldDescription>{`Last action: ${reported}`}</FieldDescription>
+            </Field>
             <Suspense fallback={<p>Loading documents…</p>}>
                 <Fixtures
                     onAction={(elementKey, action) =>

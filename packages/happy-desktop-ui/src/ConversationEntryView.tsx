@@ -41,6 +41,8 @@ import { DelegatedAgentActivity } from "./DelegatedAgentActivity";
 import { TurnSummary } from "./TurnSummary";
 import { AgentTraceRow } from "./AgentTraceRow";
 import { DayDivider, Message, SystemNotice, type MessageImage } from "./Message";
+import { MessageGroup } from "./components/ui/message";
+import { cn } from "./lib/utils";
 import {
     ConversationRequestView,
     type ConversationRequestDecision,
@@ -271,13 +273,11 @@ export function ConversationEntryView(props: ConversationEntryViewProps) {
             </Message>
         ) : (
             <div
-                className={[
-                    "happy-delegated-agent-entry",
-                    traceRow ? "happy-delegated-agent-entry--trace" : undefined,
+                className={cn(
+                    "flex w-full min-w-0 gap-2 text-sm",
+                    traceRow && "happy-delegated-agent-entry--trace items-center pr-5",
                     props.className,
-                ]
-                    .filter(Boolean)
-                    .join(" ")}
+                )}
                 style={props.style}
             >
                 {activity}
@@ -348,9 +348,9 @@ export function ConversationEntryView(props: ConversationEntryViewProps) {
                 {activity}
             </Message>
         ) : (
-            <div className={props.className} style={props.style}>
+            <MessageGroup className={props.className} style={props.style}>
                 {activity}
-            </div>
+            </MessageGroup>
         );
     }
     if (entry.kind === "turnStatus") {
@@ -358,8 +358,11 @@ export function ConversationEntryView(props: ConversationEntryViewProps) {
             <TurnSummary
                 className={
                     props.activityAuthor
-                        ? "happy-conversation-turn-status"
-                        : ["happy-conversation-turn-status", props.className]
+                        ? "happy-conversation-turn-status mt-0 p-0"
+                        : [
+                              "happy-conversation-turn-status mt-0 pr-5 pl-[30px] in-[.happy-message--activity-lead]:mt-0 in-[.happy-message--activity-lead]:p-0",
+                              props.className,
+                          ]
                               .filter(Boolean)
                               .join(" ")
                 }
@@ -549,19 +552,19 @@ export function ConversationEntryView(props: ConversationEntryViewProps) {
     if (entry.kind === "summary")
         return (
             <div
-                className={["happy-conversation-summary-entry", props.className]
-                    .filter(Boolean)
-                    .join(" ")}
+                className={cn("pr-5 pl-[22px]", props.className)}
                 data-testid={props["data-testid"]}
                 style={props.style}
             >
-                <ConversationSummaryRow
-                    details={entry.details}
-                    expanded={props.rowExpanded ?? false}
-                    kind="batch"
-                    label={entry.label}
-                    onExpandedChange={props.onRowExpandedChange}
-                />
+                <MessageGroup>
+                    <ConversationSummaryRow
+                        details={entry.details}
+                        expanded={props.rowExpanded ?? false}
+                        kind="batch"
+                        label={entry.label}
+                        onExpandedChange={props.onRowExpandedChange}
+                    />
+                </MessageGroup>
             </div>
         );
     const message = entry.message;

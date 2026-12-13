@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode } from "react";
+import { cn } from "./lib/utils";
 export type FadeProps = {
     className?: string;
     "data-testid"?: string;
@@ -16,7 +17,8 @@ export type FadeProps = {
     durationMs?: number;
 };
 /**
- * Fade — mounts one keyed screen and lets CSS fade the new screen in. Keeping a
+ * Fade — mounts one keyed screen and fades the new screen in with the same
+ * `animate-in fade-in-0` utilities the stock overlays use. Keeping a
  * single live layer avoids duplicate interactive controls and accessibility
  * content during auth and route transitions.
  */
@@ -27,13 +29,13 @@ export function Fade(props: FadeProps) {
             : ({ "--happy-fade-duration": `${props.durationMs}ms` } as CSSProperties);
     return (
         <div
-            className={["happy-fade", props.className].filter(Boolean).join(" ")}
+            className={cn("relative isolate size-full", props.className)}
             data-happy-desktop-ui="fade"
             data-testid={props["data-testid"]}
         >
             <div
                 key={props.active}
-                className="happy-fade__layer"
+                className="absolute inset-0 animate-in duration-(--happy-fade-duration,360ms) fade-in-0 motion-reduce:duration-1"
                 data-happy-desktop-ui="fade-layer"
                 style={layerStyle()}
             >

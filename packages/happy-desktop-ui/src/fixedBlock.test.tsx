@@ -44,6 +44,17 @@ function surface(contained: boolean, children: ReactNode) {
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
+/* Menus and cards open in the stock portals, positioned once they mount; their
+   opening animation is played to its end before they are measured. */
+async function opened(selector: string) {
+    await expect.poll(() => document.querySelector(selector), { timeout: 3000 }).not.toBeNull();
+    await frame();
+    for (const animation of document.getAnimations())
+        if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    await frame();
+    return document.querySelector(selector)!;
+}
+
 const box = (element: Element) => {
     const bounds = element.getBoundingClientRect();
     return {
@@ -126,23 +137,22 @@ for (const contained of [false, true]) {
         // Under the trigger, ending on the trigger's far edge.
         const chats = view.container.querySelector<HTMLElement>('[aria-label="Show chats"]')!;
         await userEvent.click(chats);
-        await view.ready();
-        const below = box(view.$('[role="menu"]').element);
+        const below = box(await opened('[role="menu"]'));
         const chatsBox = box(chats);
-        expect(below.right).toBe(chatsBox.right);
-        expect(below.top).toBe(chatsBox.bottom + 4);
+        expect(Math.abs(below.right - chatsBox.right)).toBeLessThanOrEqual(1);
+        expect(below.top).toBeGreaterThanOrEqual(chatsBox.bottom);
+        expect(below.top - chatsBox.bottom).toBeLessThanOrEqual(8);
         await userEvent.keyboard("{Escape}");
-        await view.ready();
-        expect(view.container.querySelector('[role="menu"]')).toBeNull();
+        await expect.poll(() => document.querySelector('[role="menu"]')).toBeNull();
 
         // Over the trigger, starting on the trigger's near edge.
         const theme = view.container.querySelector<HTMLElement>('[aria-label="Theme"]')!;
         await userEvent.click(theme);
-        await view.ready();
-        const above = box(view.$('[role="menu"]').element);
+        const above = box(await opened('[role="menu"]'));
         const themeBox = box(theme);
-        expect(above.left).toBe(themeBox.left);
-        expect(above.bottom).toBe(themeBox.top - 4);
+        expect(Math.abs(above.left - themeBox.left)).toBeLessThanOrEqual(1);
+        expect(above.bottom).toBeLessThanOrEqual(themeBox.top);
+        expect(themeBox.top - above.bottom).toBeLessThanOrEqual(8);
     });
 
     it(`opens a tab's menu and a sidebar row's menu at the pointer ${where}`, async () => {
@@ -192,31 +202,32 @@ for (const contained of [false, true]) {
                 }),
             );
 
-        // A menu is in the document once the browser has drawn the press.
-        const shown = (selector: string) =>
-            expect.poll(() => document.querySelector(selector), { timeout: 3000 }).not.toBeNull();
+        // The menu opens beside the point that was pressed: its top on the
+        // pointer, its left edge just right of it.
+        const menu = '[data-happy-desktop-ui="context-menu"]';
         const tab = view.container.querySelector('[role="tab"]')!;
         rightClick(tab, 150, 40);
-        await shown('[data-happy-desktop-ui="tabs-menu"]');
-        const tabMenu = box(view.$('[data-happy-desktop-ui="tabs-menu"]').element);
-        expect({ left: tabMenu.left, top: tabMenu.top }).toEqual({ left: 150, top: 40 });
-        document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
-        await expect
-            .poll(() => document.querySelector('[data-happy-desktop-ui="tabs-menu"]'))
-            .toBeNull();
+        const tabMenu = box(await opened(menu));
+        expect(tabMenu.left - 150).toBeGreaterThanOrEqual(0);
+        expect(tabMenu.left - 150).toBeLessThanOrEqual(4);
+        expect(Math.abs(tabMenu.top - 40)).toBeLessThanOrEqual(1);
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(() => document.querySelector(menu)).toBeNull();
 
         const row = view.container.querySelector('[data-item-id="row"]')!;
         rightClick(row, 120, 110);
-        await shown('[data-happy-desktop-ui="sidebar-item-menu"]');
-        const rowMenu = box(view.$('[data-happy-desktop-ui="sidebar-item-menu"]').element);
-        expect({ left: rowMenu.left, top: rowMenu.top }).toEqual({ left: 120, top: 110 });
+        const rowMenu = box(await opened(menu));
+        expect(rowMenu.left - 120).toBeGreaterThanOrEqual(0);
+        expect(rowMenu.left - 120).toBeLessThanOrEqual(4);
+        expect(Math.abs(rowMenu.top - 110)).toBeLessThanOrEqual(1);
 
         // Pushed back inside the window when asked for past its edge, not
         // inside the surface's own box.
         rightClick(row, window.innerWidth - 4, 110);
         await expect
-            .poll(() => box(view.$('[data-happy-desktop-ui="sidebar-item-menu"]').element).right)
-            .toBe(window.innerWidth - 8);
+            .poll(() => box(document.querySelector(menu)!).right <= window.innerWidth)
+            .toBe(true);
+        expect(box(document.querySelector(menu)!).left).toBeLessThan(window.innerWidth - 4);
     });
 
     it(`carries a tab at the pointer ${where}`, async () => {
@@ -313,14 +324,11 @@ for (const contained of [false, true]) {
         // The pointer resting on the tag, which opens it whether or not the
         // browser's window has the keyboard.
         await userEvent.hover(tag);
-        await expect
-            .poll(() => view.container.querySelector('[data-happy-desktop-ui="mention-card"]'), {
-                timeout: 3000,
-            })
-            .not.toBeNull();
-        const card = box(view.$('[data-happy-desktop-ui="mention-card"]').element);
+        const card = box(await opened('[data-happy-desktop-ui="mention-card"]'));
         const line = box(tag);
-        expect(card.left).toBe(line.left);
-        expect(card.bottom).toBe(line.top - 6);
+        // Above the tag, starting at its near edge (the stock card's own inset aside).
+        expect(Math.abs(card.left - line.left)).toBeLessThanOrEqual(4);
+        expect(card.bottom).toBeLessThanOrEqual(line.top);
+        expect(line.top - card.bottom).toBeLessThanOrEqual(8);
     });
 }

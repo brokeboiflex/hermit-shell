@@ -19,8 +19,8 @@ const columns: Record<string, string> = {
     display: "flex",
     width: "820px",
     height: "260px",
-    border: "1px solid var(--divider)",
-    background: "var(--surface)",
+    border: "1px solid var(--border)",
+    background: "var(--background)",
 };
 
 const workspace: Record<string, string> = {
@@ -34,7 +34,7 @@ const panel: Record<string, string> = {
     display: "flex",
     flexDirection: "column",
     width: "300px",
-    borderLeft: "1px solid var(--divider)",
+    borderLeft: "1px solid var(--border)",
 };
 
 const body: Record<string, string> = {
@@ -42,7 +42,7 @@ const body: Record<string, string> = {
     flex: "1",
     alignItems: "center",
     justifyContent: "center",
-    color: "var(--text-secondary)",
+    color: "var(--muted-foreground)",
     fontSize: "12px",
 };
 
@@ -60,7 +60,7 @@ export function PanelHeaderPage() {
                 stage="app"
             >
                 <div style={column}>
-                    <div style={{ width: "300px", border: "1px solid var(--divider)" }}>
+                    <div style={{ width: "300px", border: "1px solid var(--border)" }}>
                         <PanelHeader />
                     </div>
                     <DimensionRule label="56 px high · 16 px x-pad · transparent" />
@@ -117,7 +117,7 @@ export function PanelHeaderPage() {
                 stage="app"
             >
                 <div style={column}>
-                    <div style={{ width: "300px", border: "1px solid var(--divider)" }}>
+                    <div style={{ width: "300px", border: "1px solid var(--border)" }}>
                         <PanelHeader>
                             <span style={{ fontSize: "15px", fontWeight: "600" }}>Tools</span>
                         </PanelHeader>
@@ -132,7 +132,7 @@ export function PanelHeaderPage() {
                 stage="app"
             >
                 <div style={column}>
-                    <div style={{ width: "300px", border: "1px solid var(--divider)" }}>
+                    <div style={{ width: "300px", border: "1px solid var(--border)" }}>
                         <PanelHeader edgeControl>
                             <Button
                                 aria-label="Hide panel"

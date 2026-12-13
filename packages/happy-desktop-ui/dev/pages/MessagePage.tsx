@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import type { ConversationAuthor } from "happy-desktop-state";
+import { ConversationEmptyGreeting } from "../../src/ConversationEmptyGreeting";
 import { ConversationEntryView } from "../../src/ConversationEntryView";
 import { DiffSnippet } from "../../src/DiffSnippet";
 import { FileAttachment } from "../../src/FileAttachment";
@@ -60,8 +61,8 @@ function channelFrame(children: ReactNode, height?: string) {
     return (
         <div
             style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 borderRadius: "10px",
                 display: "flex",
                 flexDirection: "column",
@@ -82,7 +83,7 @@ export function MessagePage() {
             title="Message · MessageList · DayDivider · SystemNotice"
         >
             <Specimen
-                detail="Own (outgoing) → dark bubble, right, no avatar · incoming human → neutral bubble, left · agent → no bubble, on surface"
+                detail="Own (outgoing) → the default primary Bubble, right, no avatar · incoming human → the muted Bubble, left · agent → the ghost Bubble, on the page"
                 label="Message — bubble variants"
                 number="00"
                 stage="app"
@@ -114,12 +115,12 @@ export function MessagePage() {
                             <Message author="Steve" body="Done ✅" grouped own time="10:54" />
                         </>,
                     )}
-                    <DimensionRule label="10px radius bubbles · own accent right · human neutral left · agent unbubbled" />
+                    <DimensionRule label="stock Bubble · default right · muted left · ghost for agents" />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="6px 20px row · 36px avatar + 12px gap · author 14/700 · time 11 mono · body 15/22"
+                detail="stock MessageHeader (12/16 muted) · 24px Avatar hung in the gutter · body 16/24 on the muted Bubble"
                 label="Message — rich body segments"
                 number="01"
                 stage="app"
@@ -151,7 +152,7 @@ export function MessagePage() {
             </Specimen>
 
             <Specimen
-                detail="Accent AGENT badge · agent avatar (rounded square) · existing reactions"
+                detail="Agent author · stock Avatar · existing reactions"
                 label="Message — agent author with reactions"
                 number="02"
                 stage="app"
@@ -174,7 +175,7 @@ export function MessagePage() {
             </Specimen>
 
             <Specimen
-                detail="children slot renders full-width below the body, 8px top margin"
+                detail="children slot renders below the body, MessageContent's 10px gap above it"
                 label="Message — attachment card"
                 number="03"
                 stage="app"
@@ -403,7 +404,7 @@ export function MessagePage() {
             </Specimen>
 
             <Specimen
-                detail="grouped: no avatar/author row — the 11px mono time hides until hover (shown here), right-aligned in the 36px gutter with a 12px gap to the body"
+                detail="grouped: no avatar or header — the 11px mono time rides the last line and shows on hover"
                 label="Message — grouped follow-ups"
                 number="05"
                 stage="app"
@@ -418,12 +419,14 @@ export function MessagePage() {
                             tone="ember"
                         />
                         <Message
+                            agent
                             grouped
                             author="Claude"
                             body="Handing the fix to Codex and I'll draft release notes in parallel."
                             time="10:44"
                         />
                         <Message
+                            agent
                             grouped
                             author="Claude"
                             body={[
@@ -562,7 +565,7 @@ export function MessagePage() {
             </Specimen>
 
             <Specimen
-                detail="11/700 mono uppercase pill (inset bg, radius 999) between hairline segments"
+                detail="the stock separator Marker: a muted label between hairlines"
                 label="DayDivider"
                 number="10"
                 stage="app"
@@ -575,12 +578,12 @@ export function MessagePage() {
                             <DayDivider label="Monday, June 30" />
                         </>,
                     )}
-                    <DimensionRule label="20 px pill · 12 px gap to hairlines" />
+                    <DimensionRule label="20 px line · 20 px of air around it" />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="Centered service line · 14px leading glyph + 8px gap · 13/20 muted text · @user / #channel refs color-lifted (no pill)"
+                detail="Centred service line: the stock Marker · MarkerIcon + MarkerContent · 14/20 muted text · @user / #channel refs at medium weight"
                 label="SystemNotice — membership announcements"
                 number="13"
                 stage="app"
@@ -593,7 +596,7 @@ export function MessagePage() {
                             <SystemNotice text="@caroline-ng was added to #announcements by @ada" />
                         </>,
                     )}
-                    <DimensionRule label="680 px frame · icon faint · refs at text-secondary weight 500" />
+                    <DimensionRule label="680 px frame · muted icon and text · refs weight 500" />
                 </div>
             </Specimen>
 
@@ -616,7 +619,7 @@ export function MessagePage() {
                             />
                         </>,
                     )}
-                    <DimensionRule label="line at 13/20 · quote capped at 560 px, centered" />
+                    <DimensionRule label="line at 14/20 · quote capped at 560 px, centred" />
                 </div>
             </Specimen>
 
@@ -738,6 +741,7 @@ export function MessagePage() {
                             tone="mint"
                         />
                         <Message
+                            agent
                             grouped
                             author="Codex"
                             body="Grouped follow-ups stay non-interactive — no repeated identity to click."
@@ -819,7 +823,7 @@ export function MessagePage() {
                         tone="mint"
                     />,
                 )}
-                <DimensionRule label="italic · secondary text · 64% opacity" />
+                <DimensionRule label="italic · muted text · 64% opacity" />
             </Specimen>
 
             <Specimen
@@ -842,7 +846,7 @@ export function MessagePage() {
                         />
                     </>,
                 )}
-                <DimensionRule label="mark 12 · the identity gutter, same slot as an initials avatar" />
+                <DimensionRule label="mark 24 · the identity gutter, same slot as an initials avatar" />
             </Specimen>
 
             <Specimen
@@ -876,7 +880,7 @@ export function MessagePage() {
                         />
                     </>,
                 )}
-                <DimensionRule label="12/16 secondary line · shares the author line's 12 px inset" />
+                <DimensionRule label="12/16 muted line · shares the header's 12 px inset" />
             </Specimen>
             <Specimen
                 detail="User ID and minimal profile travel with the message · API ThumbHash avatar, initials-only, and deleted identity"
@@ -907,6 +911,14 @@ export function MessagePage() {
                         />
                     )),
                 )}
+            </Specimen>
+            <Specimen
+                detail="An empty conversation's resting face: the stock Empty with the logo as its media and one greeting as its title"
+                label="ConversationEmptyGreeting"
+                number="19"
+                stage="app"
+            >
+                {channelFrame(<ConversationEmptyGreeting />, "320px")}
             </Specimen>
         </ComponentPage>
     );

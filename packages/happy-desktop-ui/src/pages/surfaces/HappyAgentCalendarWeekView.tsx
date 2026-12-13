@@ -9,7 +9,11 @@ import {
     type HappyAgentCalendarEventId,
     type HappyAgentCalendarTiming,
 } from "happy-desktop-state";
-import { Icon } from "../../Icon";
+import { RepeatIcon } from "lucide-react";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { Separator } from "../../components/ui/separator";
+import { cn } from "../../lib/utils";
 import { ScrollArea } from "../../Scrollbar";
 import { CalendarSeriesNote } from "./CalendarSeriesNote";
 import {
@@ -36,8 +40,11 @@ const CLICK_MINUTES = 60;
 const DRAG_SLOP = 4;
 /** The all-day row shows this many lanes before it gives the last to "+N". */
 const ALL_DAY_LANES = 3;
-const LINE_HEIGHT = 20;
+/** An all-day bar is an extra-small stock Button, 24px tall. */
+const LINE_HEIGHT = 24;
 const LINE_GAP = 2;
+/** The hour labels' column beside the grid. */
+const GUTTER = "w-14";
 /** The hour the grid opens scrolled to. */
 const OPEN_HOUR = 7;
 
@@ -398,36 +405,48 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
 
     return (
         <div
-            className="happy-calendar-week"
+            className="relative flex min-h-0 flex-1 flex-col select-none data-[gesture=move]:cursor-grabbing"
             data-gesture={changingKey === undefined ? undefined : "move"}
             data-happy-desktop-ui="calendar-week"
             ref={setRoot}
         >
-            <div className="happy-calendar-week__head">
-                <span className="happy-calendar-week__gutter" />
-                <div className="happy-calendar-week__dates">
-                    {days.map((date) => (
-                        <div
-                            className="happy-calendar-week__date"
-                            data-today={date === props.today ? "" : undefined}
-                            key={date}
-                        >
-                            <span className="happy-calendar-week__weekday">
-                                {calendarDateLabel(date, { weekday: "short" })}
-                            </span>
-                            <span className="happy-calendar-week__day">
-                                {String(Number(date.slice(8)))}
-                            </span>
-                        </div>
-                    ))}
+            {/* The time grid's scrollport keeps the bar's lane at its edge, so these rows keep it clear too. */}
+            <div className="flex flex-none pr-(--happy-scrollbar-track)">
+                <span className={cn("flex flex-none", GUTTER)} />
+                <div className="flex flex-1">
+                    {days.map((date) => {
+                        const today = date === props.today;
+                        return (
+                            <div
+                                className="flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5"
+                                data-today={today ? "" : undefined}
+                                key={date}
+                            >
+                                <span className="text-xs leading-normal text-muted-foreground">
+                                    {calendarDateLabel(date, { weekday: "short" })}
+                                </span>
+                                <Badge variant={today ? "default" : "ghost"}>
+                                    <span className="tabular-nums">
+                                        {String(Number(date.slice(8)))}
+                                    </span>
+                                </Badge>
+                            </div>
+                        );
+                    })}
                 </div>
             </div>
-            <div className="happy-calendar-week__all-day">
-                <span className="happy-calendar-week__gutter happy-calendar-week__gutter-label">
-                    All day
-                </span>
+            <div className="flex flex-none pr-(--happy-scrollbar-track)">
                 <div
-                    className="happy-calendar-week__all-day-lanes"
+                    className={cn(
+                        "flex flex-none items-start justify-end px-2 py-1.5 text-xs leading-normal text-muted-foreground",
+                        GUTTER,
+                    )}
+                >
+                    All day
+                </div>
+                <Separator orientation="vertical" />
+                <div
+                    className="relative flex min-h-7 flex-1"
                     onPointerCancel={pointerCancel}
                     onPointerDown={allDayPress}
                     onPointerMove={pointerMove}
@@ -439,7 +458,7 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
                 >
                     {days.map((date, column) => (
                         <span
-                            className="happy-calendar-week__all-day-cell"
+                            className="flex-1 border-r border-border last:border-r-0 data-selected:bg-primary/10"
                             data-selected={
                                 daySelection !== undefined &&
                                 column >= daySelection.first &&
@@ -462,6 +481,12 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
                                     segment.item.occurrence.index,
                                 ) === changingKey
                             }
+                            onOpen={() =>
+                                props.onOccurrenceOpen(
+                                    segment.item.occurrence.eventId,
+                                    segment.item.occurrence.index,
+                                )
+                            }
                             onPointerCancel={pointerCancel}
                             onPointerDown={(event) => barPress(event, segment.item)}
                             onPointerMove={pointerMove}
@@ -477,33 +502,36 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
                     ))}
                     {barsFit.hidden.map((count, column) =>
                         count > 0 ? (
-                            <span
-                                className="happy-calendar-week__all-day-more"
+                            // Absolute: the count stands in the row's last lane, under the day it counts for.
+                            <div
+                                className="absolute flex items-center"
                                 key={days[column]}
                                 style={{
                                     left: `calc(${String((column / 7) * 100)}% + 4px)`,
                                     top: `${String((ALL_DAY_LANES - 1) * (LINE_HEIGHT + LINE_GAP) + 3)}px`,
                                 }}
                             >
-                                +{String(count)}
-                            </span>
+                                <Badge variant="secondary">+{String(count)}</Badge>
+                            </div>
                         ) : null,
                     )}
                 </div>
             </div>
+            <Separator />
             <ScrollArea
-                className="happy-calendar-week__scroll"
-                viewportClassName="happy-calendar-week__scroll-viewport"
+                className="min-h-0 w-full flex-1"
+                viewportClassName="flex flex-col overflow-y-auto"
                 viewportRef={scrollToMorning}
             >
                 <div
-                    className="happy-calendar-week__grid"
+                    className="box-border flex flex-none"
                     style={{ height: `${String(24 * CALENDAR_HOUR_HEIGHT)}px` }}
                 >
-                    <div className="happy-calendar-week__hours" aria-hidden="true">
+                    <div className={cn("relative flex-none", GUTTER)} aria-hidden="true">
                         {Array.from({ length: 24 }, (_, hour) => (
+                            // Absolute: each hour's label stands on its hour line, half above it.
                             <span
-                                className="happy-calendar-week__hour"
+                                className="absolute right-2 -translate-y-1.5 text-xs/3 text-muted-foreground tabular-nums"
                                 key={hour}
                                 style={{ top: `${String(hour * CALENDAR_HOUR_HEIGHT)}px` }}
                             >
@@ -511,24 +539,43 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
                             </span>
                         ))}
                     </div>
+                    <Separator orientation="vertical" />
                     <div
-                        className="happy-calendar-week__columns"
+                        className="relative flex flex-1"
                         onPointerCancel={pointerCancel}
                         onPointerDown={gridPress}
                         onPointerMove={pointerMove}
                         onPointerUp={pointerUp}
                         ref={setColumns}
                     >
+                        {/* A hairline on every hour, and a fainter one on every half hour. */}
+                        {Array.from({ length: 24 }, (_, hour) => (
+                            <span aria-hidden="true" key={hour}>
+                                <span
+                                    className="pointer-events-none absolute inset-x-0"
+                                    style={{ top: `${String(hour * CALENDAR_HOUR_HEIGHT)}px` }}
+                                >
+                                    <Separator />
+                                </span>
+                                <span
+                                    className="pointer-events-none absolute inset-x-0 border-t border-border/50"
+                                    style={{
+                                        top: `${String(hour * CALENDAR_HOUR_HEIGHT + CALENDAR_HOUR_HEIGHT / 2)}px`,
+                                    }}
+                                />
+                            </span>
+                        ))}
                         {days.map((date) => (
                             <div
-                                className="happy-calendar-week__column"
+                                className="flex-1 border-r border-border last:border-r-0 data-today:bg-muted/50"
                                 data-today={date === props.today ? "" : undefined}
                                 key={date}
                             />
                         ))}
                         {selection === undefined ? null : (
-                            <span
-                                className="happy-calendar-week__selection"
+                            // Absolute: the time being dragged over, at its own offset and length in the day's column.
+                            <div
+                                className="pointer-events-none absolute z-1 flex items-start overflow-hidden rounded-lg border border-transparent bg-muted/50 px-1.5 py-0.5 text-xs font-medium text-foreground"
                                 style={{
                                     left: `calc(${String((selection.column / 7) * 100)}% + 2px)`,
                                     width: `calc(${String(100 / 7)}% - 4px)`,
@@ -536,9 +583,11 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
                                     height: `${String((selection.end - selection.start) * MINUTE_HEIGHT)}px`,
                                 }}
                             >
-                                {calendarMinutesLabel(selection.start)} –{" "}
-                                {calendarMinutesLabel(selection.end % 1_440)}
-                            </span>
+                                <span className="truncate tabular-nums">
+                                    {calendarMinutesLabel(selection.start)} –{" "}
+                                    {calendarMinutesLabel(selection.end % 1_440)}
+                                </span>
+                            </div>
                         )}
                         {timed.map((segment) => {
                             const key = calendarItemKey(
@@ -550,6 +599,12 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
                                     key={`${key}:${String(segment.column)}`}
                                     moving={key === changingKey}
                                     onMovePress={(event) => timedPress(event, segment.item, "move")}
+                                    onOpen={() =>
+                                        props.onOccurrenceOpen(
+                                            segment.item.occurrence.eventId,
+                                            segment.item.occurrence.index,
+                                        )
+                                    }
                                     onPointerCancel={pointerCancel}
                                     onPointerMove={pointerMove}
                                     onPointerUp={pointerUp}
@@ -563,9 +618,10 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
                             );
                         })}
                         {nowMinutes === undefined ? null : (
+                            // Absolute: the current time is a line across today's column, with a dot where it begins.
                             <span
                                 aria-hidden="true"
-                                className="happy-calendar-week__now"
+                                className="pointer-events-none absolute z-2 -mt-px h-0.5 bg-destructive before:absolute before:-top-1 before:-left-1.25 before:size-2.5 before:rounded-full before:bg-destructive"
                                 data-happy-desktop-ui="calendar-now"
                                 style={{
                                     left: `${String((todayColumn / 7) * 100)}%`,
@@ -587,10 +643,17 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
     );
 }
 
+/**
+ * One all-day occurrence in the week's all-day row: a stock Button, secondary
+ * or (while its popover is open) primary, in a slot placed by its days and
+ * its lane. Absolute: a bar spans whole day columns at a lane shared across
+ * the row.
+ */
 function WeekBar(props: {
     segment: CalendarBarSegment;
     selected: boolean;
     moving: boolean;
+    onOpen: () => void;
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
     onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
     onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -600,44 +663,69 @@ function WeekBar(props: {
     const event = segment.item.event;
     const title = calendarTitleOf(event.title);
     return (
-        <button
-            aria-label={[title, "all day", event.recurrence ? "repeats" : undefined]
-                .filter(Boolean)
-                .join(", ")}
-            className="happy-calendar-line"
-            data-bar=""
-            data-calendar-item={calendarItemKey(
-                segment.item.occurrence.eventId,
-                segment.item.occurrence.index,
-            )}
-            data-continues-after={segment.continuesAfter ? "" : undefined}
-            data-continues-before={segment.continuesBefore ? "" : undefined}
-            data-happy-desktop-ui="calendar-line"
+        <div
+            className="absolute z-1 flex touch-none data-moving:z-2 data-moving:drop-shadow-md"
             data-moving={props.moving ? "" : undefined}
-            data-selected={props.selected ? "" : undefined}
-            data-untitled={event.title.trim().length === 0 ? "" : undefined}
-            onPointerCancel={props.onPointerCancel}
-            onPointerDown={props.onPointerDown}
-            onPointerMove={props.onPointerMove}
-            onPointerUp={props.onPointerUp}
             style={{
                 left: `calc(${String((segment.startColumn / 7) * 100)}% + 4px)`,
                 width: `calc(${String(((segment.endColumn - segment.startColumn) / 7) * 100)}% - 8px)`,
                 top: `${String(segment.lane * (LINE_HEIGHT + LINE_GAP) + 3)}px`,
             }}
-            title={title}
-            type="button"
         >
-            <span className="happy-calendar-line__title">{title}</span>
-        </button>
+            <Button
+                aria-label={[title, "all day", event.recurrence ? "repeats" : undefined]
+                    .filter(Boolean)
+                    .join(", ")}
+                className="w-full min-w-0"
+                data-bar=""
+                data-calendar-item={calendarItemKey(
+                    segment.item.occurrence.eventId,
+                    segment.item.occurrence.index,
+                )}
+                data-continues-after={segment.continuesAfter ? "" : undefined}
+                data-continues-before={segment.continuesBefore ? "" : undefined}
+                data-happy-desktop-ui="calendar-line"
+                data-moving={props.moving ? "" : undefined}
+                data-selected={props.selected ? "" : undefined}
+                data-untitled={event.title.trim().length === 0 ? "" : undefined}
+                onClick={(click) => {
+                    // A pointer's press opens it on release, unless it became a drag.
+                    if (click.detail === 0) props.onOpen();
+                }}
+                onPointerCancel={props.onPointerCancel}
+                onPointerDown={props.onPointerDown}
+                onPointerMove={props.onPointerMove}
+                onPointerUp={props.onPointerUp}
+                size="xs"
+                title={title}
+                variant={props.selected ? "default" : "secondary"}
+            >
+                <span
+                    className={cn(
+                        "w-full min-w-0 truncate text-left",
+                        event.title.trim().length === 0 && "italic",
+                    )}
+                >
+                    {title}
+                </span>
+            </Button>
+        </div>
     );
 }
 
+/**
+ * One timed occurrence in a day's column: a stock Button, secondary or (while
+ * its popover is open) primary, filling a slot placed at its start time with
+ * its length, beside the events it overlaps (absolute: the time grid is the
+ * data). Its title, time, and place read from the top; a short one keeps to
+ * one line. Its bottom edge is dragged to change when it ends.
+ */
 function WeekEvent(props: {
     segment: CalendarTimedSegment;
     timeZone: string;
     selected: boolean;
     moving: boolean;
+    onOpen: () => void;
     onMovePress: (event: ReactPointerEvent<HTMLElement>) => void;
     onResizePress: (event: ReactPointerEvent<HTMLElement>) => void;
     onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -654,44 +742,70 @@ function WeekEvent(props: {
             ? `${calendarMinutesLabel(calendarMinutesOf(timing.start, props.timeZone))} – ${calendarMinutesLabel(calendarMinutesOf(timing.end, props.timeZone))}`
             : "";
     const width = 100 / 7 / segment.lanes;
+    const compact = height < 40;
     return (
         <div
-            aria-label={[title, time, event.recurrence ? "repeats" : undefined]
-                .filter(Boolean)
-                .join(", ")}
-            className="happy-calendar-event"
-            data-calendar-item={calendarItemKey(occurrence.eventId, occurrence.index)}
-            data-compact={height < 40 ? "" : undefined}
-            data-happy-desktop-ui="calendar-event"
+            className="absolute z-1 flex touch-none flex-col overflow-hidden data-moving:z-2 data-moving:drop-shadow-md"
             data-moving={props.moving ? "" : undefined}
-            data-selected={props.selected ? "" : undefined}
-            data-untitled={event.title.trim().length === 0 ? "" : undefined}
-            onPointerCancel={props.onPointerCancel}
-            onPointerDown={props.onMovePress}
-            onPointerMove={props.onPointerMove}
-            onPointerUp={props.onPointerUp}
-            role="button"
             style={{
                 left: `calc(${String((segment.column / 7) * 100 + segment.lane * width)}% + 2px)`,
                 width: `calc(${String(width)}% - 4px)`,
                 top: `${String(segment.startMinutes * MINUTE_HEIGHT)}px`,
                 height: `${String(height - 2)}px`,
             }}
-            tabIndex={0}
-            title={`${title}\n${time}`}
         >
-            <span className="happy-calendar-event__title">
-                {event.recurrence ? <Icon name="repeat" size={12} /> : null}
-                <span className="happy-calendar-event__label">{title}</span>
-            </span>
-            <span className="happy-calendar-event__time">{time}</span>
-            {event.location ? (
-                <span className="happy-calendar-event__location">{event.location}</span>
-            ) : null}
+            <Button
+                aria-label={[title, time, event.recurrence ? "repeats" : undefined]
+                    .filter(Boolean)
+                    .join(", ")}
+                className="w-full min-w-0 flex-1"
+                data-calendar-item={calendarItemKey(occurrence.eventId, occurrence.index)}
+                data-compact={compact ? "" : undefined}
+                data-happy-desktop-ui="calendar-event"
+                data-moving={props.moving ? "" : undefined}
+                data-selected={props.selected ? "" : undefined}
+                data-untitled={event.title.trim().length === 0 ? "" : undefined}
+                onClick={(click) => {
+                    // A pointer's press opens it on release, unless it became a drag.
+                    if (click.detail === 0) props.onOpen();
+                }}
+                onPointerCancel={props.onPointerCancel}
+                onPointerDown={props.onMovePress}
+                onPointerMove={props.onPointerMove}
+                onPointerUp={props.onPointerUp}
+                size="xs"
+                title={`${title}\n${time}`}
+                variant={props.selected ? "default" : "secondary"}
+            >
+                <span
+                    className={cn(
+                        "flex w-full min-w-0 self-start py-0.5 text-left",
+                        compact ? "items-center gap-1.5" : "flex-col",
+                    )}
+                >
+                    <span
+                        className={cn(
+                            "flex min-w-0 flex-none items-center gap-0.5 font-semibold",
+                            compact && "max-w-full",
+                            event.title.trim().length === 0 && "italic",
+                        )}
+                    >
+                        {event.recurrence ? <RepeatIcon className="flex-none" /> : null}
+                        <span className="min-w-0 truncate">{title}</span>
+                    </span>
+                    <span className="min-w-0 shrink-[1000] truncate font-normal tabular-nums">
+                        {time}
+                    </span>
+                    {event.location && !compact ? (
+                        <span className="min-w-0 truncate font-normal">{event.location}</span>
+                    ) : null}
+                </span>
+            </Button>
             {segment.continuesAfter ? null : (
+                // Absolute: the resize handle is the event's bottom edge, over its content.
                 <span
                     aria-hidden="true"
-                    className="happy-calendar-event__resize"
+                    className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
                     onPointerCancel={props.onPointerCancel}
                     onPointerDown={props.onResizePress}
                     onPointerMove={props.onPointerMove}

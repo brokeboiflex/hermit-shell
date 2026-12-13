@@ -24,11 +24,11 @@ export function RailPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="The 76px feature rail: happy otter brand, icon+label destinations with unread badges, a replaceable brand slot, and a footer avatar with equal side/bottom clearance."
+            summary="The 64px feature rail, composed as sidebar-09's icon sidebar: a stock Sidebar (collapsible none) with the brand in its SidebarHeader, one SidebarMenu of icon SidebarMenuButtons named by their tooltips, counts as SidebarMenuBadge, and the create action and profile in its SidebarFooter."
             title="Rail"
         >
             <Specimen
-                detail="76px wide · transparent chrome · 10px top / 20px bottom padding"
+                detail="64px stock Sidebar · SidebarHeader, SidebarContent, SidebarFooter"
                 label="Rail — full geometry"
                 number="01"
                 stage="chrome"
@@ -53,18 +53,17 @@ export function RailPage() {
                             paddingTop: "8px",
                         }}
                     >
-                        <DimensionRule label="76 px wide" />
-                        <DimensionRule label="otter brand 34 × 34" />
-                        <DimensionRule label="items 60 × 52 · radius 8" />
-                        <DimensionRule label="icon 20 px + label 10/700" />
-                        <DimensionRule label="primary + disc 40 × 40 · ink badge" />
-                        <DimensionRule label="footer avatar · 20 px left / right / bottom" />
+                        <DimensionRule label="64 px wide" />
+                        <DimensionRule label="brand 32 × 32 in the SidebarHeader" />
+                        <DimensionRule label="SidebarMenuButton · label in its tooltip" />
+                        <DimensionRule label="count as SidebarMenuBadge beside the icon" />
+                        <DimensionRule label="create action and profile in the SidebarFooter" />
                     </div>
                 </div>
             </Specimen>
 
             <Specimen
-                detail="Active and inactive unread destinations carry an 8px red top-right dot · explicit counts use CountBadge"
+                detail="isActive marks the open destination · counts and unread marks are SidebarMenuBadges"
                 label="Item states"
                 number="02"
                 stage="chrome"
@@ -93,13 +92,13 @@ export function RailPage() {
                         }}
                     >
                         <DimensionRule label="active = selected fill · aria-current" />
-                        <DimensionRule label="badge 18 px pill · +13/-7 overlap" />
+                        <DimensionRule label="badge = SidebarMenuBadge beside the icon" />
                     </div>
                 </div>
             </Specimen>
 
             <Specimen
-                detail="custom brand content replaces the default otter · footer slot holds the profile avatar"
+                detail="custom brand content replaces the default mark · footer slot holds the profile avatar"
                 label="Slots"
                 number="03"
                 stage="chrome"
@@ -125,7 +124,7 @@ export function RailPage() {
             </Specimen>
 
             <Specimen
-                detail="28px moon/sun action · keyboard-visible focus ring · switches the shared token scope"
+                detail="moon/sun SidebarMenuButton in the footer · switches the shared token scope"
                 label="Appearance override"
                 number="04"
                 stage="chrome"

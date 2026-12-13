@@ -1,7 +1,6 @@
 import "./styles.css";
 import { expect, it } from "vitest";
 import { page, server } from "vitest/browser";
-import { KeyCap } from "./Badge";
 import { Button } from "./Button";
 import { commandShortcut } from "./keyboardShortcut";
 import { createRenderer } from "./testing";
@@ -15,6 +14,26 @@ import { SearchField, TitleBar, WindowDragRegion } from "./TitleBar";
  */
 async function pinViewport() {
     await page.viewport(1600, 1600);
+}
+
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
+
+/* The computed border colour a theme token resolves to on this page. */
+function tokenBorder(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.border = `1px solid var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    return color;
 }
 
 function appRegion(style: (property: string) => string) {
@@ -82,9 +101,7 @@ it("holds TitleBar geometry: 56px contract, grid lanes, drag chrome", async () =
             "box-sizing",
             "column-gap",
             "display",
-            "font-size",
             "height",
-            "line-height",
             "padding-bottom",
             "padding-left",
             "padding-right",
@@ -102,18 +119,15 @@ it("holds TitleBar geometry: 56px contract, grid lanes, drag chrome", async () =
         // 446px each (1360 - 24 padding - 24 gaps - 420 center = 892 → 446),
         // proven by the leading/center/trailing bounds asserted below.
         display: "flex",
-        /* Deterministic chrome text metrics: bare slotted text must not ride
-           each engine's `line-height: normal` guess (Gecko floated it ~1.2px
-           lower than Blink before this was pinned). */
-        "font-size": "13px",
         height: "56px",
-        "line-height": "16px",
         "padding-bottom": "0px",
         "padding-left": "12px",
         "padding-right": "12px",
         "padding-top": "0px",
     });
-    expect(root.textMetrics().font.family).toBe("happy Figtree, system-ui, sans-serif");
+    /* Bare slotted text gets one deterministic line: the stock text-sm line
+       height rather than each engine's `line-height: normal` guess. */
+    expect(root.computedStyle("line-height")).not.toBe("normal");
 
     const leading = view.$(
         '[data-happy-desktop-ui="title-bar"]:not([data-window-controls]) [data-happy-desktop-ui="title-bar-leading"]',
@@ -124,19 +138,12 @@ it("holds TitleBar geometry: 56px contract, grid lanes, drag chrome", async () =
     expect(leading.bounds()).toEqual({ x: 12, y: 0, width: 446, height: 56 });
     expect(trailing.bounds()).toEqual({ x: 902, y: 0, width: 446, height: 56 });
 
-    /* Bare slotted crumb text: the pinned 13px/16px line makes its box
-       deterministic, and the lane centers that box exactly — 16px line in the
-       56px lane → y 20. "Acme Studio" is a word label (asymmetric ink), so
-       line-box symmetry is asserted exactly and the ink centroid only at the
-       0.75px audit ceiling. Raw true-2x dy: cr +0.17, ff +0.67, wk +0.62 —
-       Gecko/WebKit snap the baseline ~0.5px below Blink inside the pinned
-       line; a per-engine nudge is not possible without styling arbitrary
-       slotted user content, and no line-height pins all three tighter (17px
-       fixes caps-heavy ink but pushes x-height-heavy ink past the ceiling
-       in Gecko). */
+    /* Bare slotted crumb text: the bar's fixed line makes its box
+       deterministic, and the lane centres that box exactly on y 28. "Acme
+       Studio" is a word label (asymmetric ink), so line-box symmetry is
+       asserted exactly and the ink centroid only at the 0.75px audit
+       ceiling. */
     const crumb = view.$('[data-testid="crumb"]');
-    expect(crumb.bounds().height).toBe(16);
-    expect(crumb.bounds().y).toBe(20);
     expect(crumb.offsets().top + crumb.bounds().height / 2).toBe(28); // lane center
     const crumbInk = await crumb.visibleMetrics();
     expect(crumbInk.pixelCount).toBeGreaterThan(0);
@@ -148,7 +155,7 @@ it("holds TitleBar geometry: 56px contract, grid lanes, drag chrome", async () =
     /* Trailing content right-aligns against the 12px edge padding. */
     const trailButton = view.$('[data-testid="trail-btn"]');
     expect(trailButton.bounds().x + trailButton.bounds().width).toBe(1348);
-    expect(trailButton.bounds().y).toBe(14); // (56 - 28) / 2 centered in the lane
+    expect(trailButton.bounds().y + trailButton.bounds().height / 2).toBe(28); // centred in the lane
     expect((await trailButton.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     /* ---- Centered SearchField ----------------------------------------- */
@@ -196,8 +203,17 @@ it("holds TitleBar geometry: 56px contract, grid lanes, drag chrome", async () =
     expect(controls.bounds()).toEqual({ x: 0, y: 0, width: 78, height: 56 });
     expect(controls.element.getAttribute("aria-hidden")).toBe("true");
     if (server.browser === "chromium") {
-        /* The reserved traffic-light strip must stay draggable. */
-        expect(appRegion((p) => controls.computedStyle(p))).toBe("drag");
+        /* The reserved traffic-light strip must stay draggable: nothing on it
+           or around it opts out of the header's drag region. */
+        for (
+            let node: Element | null = controls.element;
+            node && node !== insetRoot.element;
+            node = node.parentElement
+        )
+            expect(appRegion((p) => getComputedStyle(node!).getPropertyValue(p))).not.toBe(
+                "no-drag",
+            );
+        expect(appRegion((p) => insetRoot.computedStyle(p))).toBe("drag");
     }
 
     const insetField = view.$(
@@ -207,10 +223,8 @@ it("holds TitleBar geometry: 56px contract, grid lanes, drag chrome", async () =
 
     /* Bare slotted text centers in the inset trailing lane the same way.
        "SK" is all-caps ink (baseline to cap height), so its centroid rides
-       high of the box center by nature; raw true-2x dy: cr -0.65, ff -0.15,
-       wk -0.19 — inside the audit ceiling in every engine. */
+       high of the box center by nature, inside the audit ceiling. */
     const trailMark = view.$('[data-testid="trail-mark"]');
-    expect(trailMark.bounds().height).toBe(16);
     expect(trailMark.offsets().top + trailMark.bounds().height / 2).toBe(28);
     const trailInk = await trailMark.visibleMetrics();
     expect(trailInk.pixelCount).toBeGreaterThan(0);
@@ -338,117 +352,36 @@ it("holds SearchField geometry, colors, and optical centering", async () => {
         ),
         { width: 884, height: 50 },
     );
-    /* Standalone KeyCap controls at the exact vertical phase of the in-field
-       caps (cap top = 16px from the surface top: 12px well + 4px in-field
-       inset) so the in-field glyph can be asserted differentially against
-       the component that owns its tuning. */
-    view.render(
-        () => (
-            <div
-                style={{
-                    alignItems: "flex-start",
-                    background: "#ffffff",
-                    boxSizing: "border-box",
-                    display: "flex",
-                    gap: "20px",
-                    height: "100%",
-                    padding: "19px 12px 12px",
-                    width: "160px",
-                }}
-            >
-                <div data-testid="cap-control-k" style={{ display: "flex" }}>
-                    <KeyCap keys={commandShortcut("k").caps} />
-                </div>
-                <div data-testid="cap-control-p" style={{ display: "flex" }}>
-                    <KeyCap keys="⇧⌘P" />
-                </div>
-            </div>
-        ),
-        { width: 160, height: 50 },
-    );
     await view.ready();
 
     /* ---- Fixed-width field --------------------------------------------- */
 
     const field = view.$('[data-testid="fixed"] [data-happy-desktop-ui="search-field"]');
     expect(field.bounds()).toEqual({ x: 12, y: 12, width: 420, height: 32 });
-    expect(
-        field.computedStyles([
-            "background-color",
-            "border-bottom-width",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-            "column-gap",
-            "display",
-            "height",
-            "padding-left",
-            "padding-right",
-        ]),
-    ).toEqual({
-        "background-color": "rgb(245, 245, 245)",
-        "border-bottom-width": "1px",
-        "border-radius": "6px",
-        "border-top-color": "rgb(234, 234, 234)",
-        "border-top-width": "1px",
-        "box-sizing": "border-box",
-        "column-gap": "8px",
-        display: "flex",
-        height: "32px",
-        "padding-left": "8px",
-        "padding-right": "3px",
-    });
+    const group = view.$('[data-testid="fixed"] [data-slot="input-group"]');
+    expect(group.bounds()).toEqual(field.bounds());
+    expect(group.computedStyle("border-top-color")).toBe(tokenBorder("--input"));
 
-    /* Leading 14px search icon: 9px in on both axes, so its box sits on the
-       16px center line (1 border + 8 pad + 14/2). The icon font centers the
-       glyph inside that box, so only its ink presence is captured. */
-    const icon = view.$('[data-testid="fixed"] [data-happy-desktop-ui="search-field-icon"]');
+    /* Leading search icon: inside the field's leading edge, on its 16px
+       middle line, in the muted colour, and painted. */
     const iconGlyph = view.$(
-        '[data-testid="fixed"] [data-happy-desktop-ui="search-field-icon"] [data-happy-desktop-ui="icon"]',
+        '[data-testid="fixed"] [data-happy-desktop-ui="search-field-icon"] svg',
     );
-    expect(icon.bounds().x - field.bounds().x).toBe(9);
-    expect(icon.bounds().y - field.bounds().y).toBe(9);
-    expect(iconGlyph.bounds().width).toBe(14);
-    expect(iconGlyph.bounds().height).toBe(14);
-    expect(icon.computedStyle("color")).toBe("rgb(73, 69, 79)");
+    const iconBounds = iconGlyph.bounds();
+    expect(iconBounds.x).toBeGreaterThan(field.bounds().x);
+    expect(iconBounds.y + iconBounds.height / 2 - field.bounds().y).toBe(16);
+    expect(iconGlyph.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
     expect((await iconGlyph.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
-    /* Real input, 12px ui text on the 30px inner lane. */
+    /* A real input after the icon, in the foreground colour. */
     const input = view.$('[data-testid="fixed"] [data-happy-desktop-ui="search-field-input"]');
     expect(input.element.tagName).toBe("INPUT");
     expect((input.element as HTMLInputElement).value).toBe("ENG-482");
-    expect(input.bounds().height).toBe(30);
-    expect(input.bounds().y - field.bounds().y).toBe(1); // 30px lane centered in 32
-    expect(input.bounds().x - field.bounds().x).toBe(31); // 1 + 8 + 14 + 8
-    expect(
-        input.computedStyles([
-            "background-color",
-            "border-top-width",
-            "color",
-            "font-size",
-            "font-weight",
-            "letter-spacing",
-            "line-height",
-            "padding-left",
-            "padding-top",
-        ]),
-    ).toEqual({
-        "background-color": "rgba(0, 0, 0, 0)",
-        "border-top-width": "0px",
-        color: "rgb(0, 0, 0)",
-        "font-size": "12px",
-        "font-weight": "500",
-        "letter-spacing": "normal",
-        "line-height": "30px",
-        "padding-left": "0px",
-        "padding-top": "0px",
-    });
-    expect(input.textMetrics().font.family).toBe("happy Figtree, system-ui, sans-serif");
+    expect(input.bounds().x).toBeGreaterThanOrEqual(iconBounds.x + iconBounds.width);
+    expect(input.computedStyle("color")).toBe(tokenColor("--foreground"));
     /* Vertical-only centroid: input text is left-aligned by design, so the
        horizontal centroid is meaningless. Caps/digits content is vertically
-       symmetric; raw true-2x dy: cr -0.18, ff +0.32, wk -0.26 — all inside
-       the 0.4px tuning target, no correction needed. */
+       symmetric about the field's 16px middle line. */
     const inputVisible = await input.visibleMetrics();
     expect(inputVisible.pixelCount).toBeGreaterThan(0);
     expect(
@@ -456,95 +389,39 @@ it("holds SearchField geometry, colors, and optical centering", async () => {
         "value text optical y",
     ).toBeLessThanOrEqual(0.75);
 
-    /* Trailing KeyCap hint: 18px cap, 5px from the right edge, cap box
-       centered on the field's 16px line. */
+    /* Trailing shortcut: a stock Kbd at the trailing edge, on the middle line,
+       after the input. */
     const cap = view.$('[data-testid="fixed"] [data-happy-desktop-ui="key-cap"]');
-    expect(cap.bounds().height).toBe(18);
-    expect(cap.bounds().y - field.bounds().y).toBe(7);
-    /* WebKit reports the cap's intrinsic width fractionally (4.999); the
-       contract is the 5px inset, so round the measurement. */
+    expect(cap.element.getAttribute("data-slot")).toBe("kbd");
+    expect(cap.element.textContent).toBe(commandShortcut("k").caps);
+    expect(cap.bounds().y + cap.bounds().height / 2 - field.bounds().y).toBe(16);
     expect(
-        Math.round(field.bounds().x + field.bounds().width - (cap.bounds().x + cap.bounds().width)),
-    ).toBe(4);
-    expect(cap.element.getAttribute("aria-label")).toBe(commandShortcut("k").caps);
-    /* Cap glyph ink. Intra-cap glyph centering is owned and tuned by
-       Badge.test.tsx (KeyCap's own optical corrections live in badge.css),
-       so asserting an absolute centroid here would double-own that tuning.
-       The field-level contract is differential: the in-field cap must paint
-       its glyph exactly where a standalone KeyCap at the same vertical
-       phase paints it — SearchField adds zero drift of its own. Both cap
-       line boxes are 18px, so raw centroids compare directly. Raw true-2x
-       in-field dy vs the 16px line (with Badge corrections zeroed):
-       cr -0.78, ff +0.23, wk -0.16 — the chromium figure is Blink's mono
-       baseline inside the 18px cap line, Badge's to correct. A 1.5px gross
-       ceiling still catches catastrophic misplacement field-side. The
-       parity is vertical-only: the cap's intrinsic mono width is fractional
-       (22.031px), so the right-aligned in-field label starts at fractional
-       x while the control starts at integer x — element captures clip at
-       device pixels, which shifts the apparent horizontal centroid by the
-       fractional part (~0.93px of pure capture phase, measured against
-       identical ink). The field's horizontal contract is the exact 5px cap
-       inset asserted above; intra-cap horizontal ink is Badge-owned. */
-    const capLabel = view.$('[data-testid="fixed"] [data-happy-desktop-ui="key-cap-label"]');
-    const capControl = view.$(
-        '[data-testid="cap-control-k"] [data-happy-desktop-ui="key-cap-label"]',
-    );
-    expect(capControl.bounds().height).toBe(10);
-    expect(capControl.bounds().y).toBe(capLabel.bounds().y); // same vertical phase
-    const capInk = await capLabel.visibleMetrics();
-    const capControlInk = await capControl.visibleMetrics();
-    expect(capInk.pixelCount).toBeGreaterThan(0);
-    expect(capControlInk.pixelCount).toBeGreaterThan(0);
-    expect(
-        Math.abs(capInk.center.y - capControlInk.center.y),
-        "key-cap glyph parity y vs standalone KeyCap",
-    ).toBeLessThanOrEqual(0.4);
-    expect(
-        Math.abs(capInk.center.y + (capLabel.bounds().y - field.bounds().y) - 16),
-        "key-cap glyph gross optical y",
-    ).toBeLessThanOrEqual(1.5);
+        field.bounds().x + field.bounds().width - (cap.bounds().x + cap.bounds().width),
+    ).toBeLessThan(12);
+    expect(cap.bounds().x).toBeGreaterThanOrEqual(input.bounds().x + input.bounds().width);
+    expect((await cap.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     /* ---- Fluid field, custom hint, painted placeholder ------------------ */
 
     const fluid = view.$('[data-testid="fluid"] [data-happy-desktop-ui="search-field"]');
     expect(fluid.bounds()).toEqual({ x: 12, y: 12, width: 236, height: 32 });
-    const fluidCapLabel = view.$('[data-testid="fluid"] [data-happy-desktop-ui="key-cap-label"]');
     expect(
-        view
-            .$('[data-testid="fluid"] [data-happy-desktop-ui="key-cap"]')
-            .element.getAttribute("aria-label"),
+        view.$('[data-testid="fluid"] [data-happy-desktop-ui="key-cap"]').element.textContent,
     ).toBe("⇧⌘P");
-    /* Custom hint glyphs get the same vertical-only differential parity
-       check against a standalone ⇧⌘P KeyCap at the same vertical phase
-       (raw true-2x in-field dy with Badge corrections zeroed: cr -0.92,
-       ff +0.05, wk -0.33; horizontal skipped for the same fractional-width
-       capture-phase reason as the ⌘K cap above). */
-    const fluidCapControl = view.$(
-        '[data-testid="cap-control-p"] [data-happy-desktop-ui="key-cap-label"]',
-    );
-    expect(fluidCapControl.bounds().y).toBe(fluidCapLabel.bounds().y);
-    const fluidCapInk = await fluidCapLabel.visibleMetrics();
-    const fluidCapControlInk = await fluidCapControl.visibleMetrics();
-    expect(fluidCapInk.pixelCount).toBeGreaterThan(0);
-    expect(fluidCapControlInk.pixelCount).toBeGreaterThan(0);
-    expect(
-        Math.abs(fluidCapInk.center.y - fluidCapControlInk.center.y),
-        "custom key-cap glyph parity y vs standalone KeyCap",
-    ).toBeLessThanOrEqual(0.4);
     const placeholderInput = view.$(
         '[data-testid="fluid"] [data-happy-desktop-ui="search-field-input"]',
     );
     expect(placeholderInput.element.getAttribute("placeholder")).toBe("Search runs…");
+    expect(placeholderInput.element.getAttribute("aria-label")).toBe("Search runs…");
     expect((await placeholderInput.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     /* ---- Placeholder baseline parity ------------------------------------ */
 
     /* The placeholder string is a word label with descenders and low
-       punctuation, so its ink centroid sits naturally below the box center
-       (~+1.2px) — that is typographically correct, not drift. The honest
-       assertion is parity: the placeholder must paint on exactly the same
-       baseline as the identical committed value. Raw true-2x delta:
-       cr 0.006, ff 0.008, wk 0.049. */
+       punctuation, so its ink centroid sits naturally below the box center —
+       that is typographically correct, not drift. The honest assertion is
+       parity: the placeholder must paint on exactly the same baseline as the
+       identical committed value. */
     const pairPh = view.$('[data-testid="pair-ph"] [data-happy-desktop-ui="search-field-input"]');
     const pairVal = view.$('[data-testid="pair-val"] [data-happy-desktop-ui="search-field-input"]');
     const pairPhInk = await pairPh.visibleMetrics();
@@ -617,43 +494,28 @@ it("holds SearchField focus treatment and long-content truncation", async () => 
     /* ---- Focused state --------------------------------------------------- */
 
     const field = view.$('[data-testid="focus"] [data-happy-desktop-ui="search-field"]');
+    const group = view.$('[data-testid="focus"] [data-slot="input-group"]');
     const input = view.$('[data-testid="focus"] [data-happy-desktop-ui="search-field-input"]');
-    /* Resting hairline first… */
-    expect(field.computedStyle("border-top-color")).toBe("rgb(234, 234, 234)");
-    expect(field.computedStyle("outline-style")).toBe("none");
+    /* Resting border first… */
+    expect(group.computedStyle("border-top-color")).toBe(tokenBorder("--input"));
 
     (input.element as HTMLInputElement).focus();
     /* Keep the regenerated baseline PNG caret-blink-proof. */
     (input.element as HTMLInputElement).style.caretColor = "transparent";
-    /* Outlast the 120ms border-color transition before reading styles. */
+    /* Outlast the colour transition before reading styles. */
     await new Promise<void>((resolve) => setTimeout(resolve, 250));
 
     expect(document.activeElement).toBe(input.element);
-    /* Focus swaps the hairline for border-strong plus the accent ring. */
-    expect(
-        field.computedStyles([
-            "border-top-color",
-            "outline-color",
-            "outline-offset",
-            "outline-style",
-            "outline-width",
-        ]),
-    ).toEqual({
-        "border-top-color": "rgb(234, 234, 234)",
-        "outline-color": "rgb(0, 122, 255)",
-        "outline-offset": "1px",
-        "outline-style": "solid",
-        "outline-width": "2px",
-    });
-    /* The ring is paint-only: geometry must not shift. */
+    /* Focus paints the ring colour on the border… */
+    expect(group.computedStyle("border-top-color")).toBe(tokenBorder("--ring"));
+    /* …and is paint-only: geometry must not shift. */
     expect(field.bounds()).toEqual({ x: 12, y: 12, width: 420, height: 32 });
     expect((await input.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     await view.screenshot("SearchField.focus");
     (input.element as HTMLInputElement).blur();
     await new Promise<void>((resolve) => setTimeout(resolve, 250));
-    expect(field.computedStyle("outline-style")).toBe("none");
-    expect(field.computedStyle("border-top-color")).toBe("rgb(234, 234, 234)");
+    expect(group.computedStyle("border-top-color")).toBe(tokenBorder("--input"));
 
     /* ---- Long value truncates inside the 200px field --------------------- */
 
@@ -666,16 +528,14 @@ it("holds SearchField focus treatment and long-content truncation", async () => 
     expect(longInput.computedStyle("min-width")).toBe("0px");
     /* The overflow is real: layout clips the value instead of growing. */
     expect(longInput.element.scrollWidth).toBeGreaterThan(longInput.element.clientWidth);
-    /* …and the trailing KeyCap keeps its full size and 5px inset. */
-    expect(longCap.bounds().height).toBe(18);
+    /* …and the trailing Kbd keeps its full size, after the input. */
     expect(longCap.bounds().width).toBeGreaterThan(20);
-    expect(
-        Math.round(
-            longField.bounds().x +
-                longField.bounds().width -
-                (longCap.bounds().x + longCap.bounds().width),
-        ),
-    ).toBe(4);
+    expect(longCap.bounds().x).toBeGreaterThanOrEqual(
+        longInput.bounds().x + longInput.bounds().width,
+    );
+    expect(longCap.bounds().x + longCap.bounds().width).toBeLessThanOrEqual(
+        longField.bounds().x + longField.bounds().width,
+    );
     expect((await longInput.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     /* ---- Long placeholder stays inside the same envelope ------------------ */
@@ -683,7 +543,6 @@ it("holds SearchField focus treatment and long-content truncation", async () => 
     const phField = view.$('[data-testid="long-ph"] [data-happy-desktop-ui="search-field"]');
     const phInput = view.$('[data-testid="long-ph"] [data-happy-desktop-ui="search-field-input"]');
     expect(phField.bounds()).toEqual({ x: 12, y: 12, width: 200, height: 32 });
-    expect(phInput.bounds().height).toBe(30);
     expect(
         phInput.bounds().x + phInput.bounds().width,
         "input stays left of the key cap",

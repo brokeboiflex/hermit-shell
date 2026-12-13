@@ -5,6 +5,8 @@ import {
     type CSSProperties,
     type ReactNode,
 } from "react";
+import { Skeleton } from "./components/ui/skeleton";
+import { cn } from "./lib/utils";
 
 export type DeferredPaneCurrent = {
     readonly id: string;
@@ -35,8 +37,8 @@ export type DeferredPaneProps = {
     pending?: DeferredPanePending;
     /** Content that must stay mounted across swaps, such as browser guests. */
     persistent?: ReactNode;
-    /** The patient loading face, shown only after the quiet delay. */
-    fallback: ReactNode;
+    /** The patient loading face, shown only after the quiet delay. Defaults to a stock Skeleton layout. */
+    fallback?: ReactNode;
     /** Commits a pending body after it is ready and the fallback minimum elapsed. */
     onReveal: (id: string) => void;
     /** Quiet period before the fallback appears. Default: 800ms. */
@@ -50,13 +52,23 @@ const DEFAULT_MINIMUM_SLOW_MS = 500;
 
 type DeferredPaneLayerProps = {
     content?: ReactNode;
-    fallback: ReactNode;
+    fallback?: ReactNode;
     id: string;
     minimumSlowMs: number;
     onReveal: (id: string) => void;
     pending?: DeferredPanePending;
     slowDelayMs: number;
 };
+
+function DeferredPaneSkeleton() {
+    return (
+        <div aria-label="Loading" className="flex flex-1 flex-col gap-3 p-6" role="status">
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-4 w-full max-w-md" />
+            <Skeleton className="h-4 w-full max-w-sm" />
+        </div>
+    );
+}
 
 type DeferredPaneGateSnapshot = "pending" | "slow";
 
@@ -152,12 +164,21 @@ function DeferredPaneLayer(props: DeferredPaneLayerProps) {
     );
     return (
         <div
-            className="happy-deferred-pane__layer"
+            className={cn(
+                "absolute inset-0 flex min-h-0 min-w-0",
+                isPending ? "z-2" : "z-1 bg-background",
+                isPending && !slow && "pointer-events-none",
+            )}
             data-state={isPending ? (slow ? "slow" : "pending") : "current"}
         >
+            {/* A layer still preparing is laid out and running, but unseen and
+                out of the pointer's way until it is revealed. */}
             <div
                 aria-hidden={isPending ? "true" : undefined}
-                className="happy-deferred-pane__content"
+                className={cn(
+                    "flex min-h-0 min-w-0 flex-1 basis-0 flex-col",
+                    isPending && "pointer-events-none invisible",
+                )}
                 ref={contentRef}
             >
                 {pending ? pending.render(gate.ready) : props.content}
@@ -165,10 +186,10 @@ function DeferredPaneLayer(props: DeferredPaneLayerProps) {
             {isPending && slow ? (
                 <div
                     aria-live="polite"
-                    className="happy-deferred-pane__fallback"
+                    className="absolute inset-0 z-1 flex flex-col bg-background"
                     data-happy-desktop-ui="deferred-pane-fallback"
                 >
-                    {props.fallback}
+                    {props.fallback ?? <DeferredPaneSkeleton />}
                 </div>
             ) : null}
         </div>
@@ -195,7 +216,7 @@ export function DeferredPane(props: DeferredPaneProps) {
         layers.push({ id: props.pending.id, pending: props.pending });
     return (
         <div
-            className={["happy-deferred-pane", props.className].filter(Boolean).join(" ")}
+            className={cn("relative flex min-h-0 min-w-0 flex-1 basis-0 flex-col", props.className)}
             data-happy-desktop-ui="deferred-pane"
             data-pending={props.pending === undefined ? undefined : ""}
             data-testid={props["data-testid"]}

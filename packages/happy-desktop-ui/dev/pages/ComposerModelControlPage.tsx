@@ -444,14 +444,24 @@ function Picker(props: {
     );
 }
 
-/** Pins the pill to the bottom-right corner, where the composer puts it, with room for its lists. */
-function Anchor(props: { children: ReactNode; height?: number; width?: number | string }) {
+/**
+ * Pins the pill to the bottom-right corner, where the composer puts it, with room for its lists.
+ * `below` keeps room under the pill for a list that opens level with a menu row and runs down
+ * past it, so the list stays on its own specimen instead of covering the next one.
+ */
+function Anchor(props: {
+    children: ReactNode;
+    height?: number;
+    width?: number | string;
+    below?: number;
+}) {
     return (
         <div
             style={{
                 display: "flex",
                 width: props.width ?? 880,
                 height: props.height ?? 480,
+                paddingBottom: props.below,
                 alignItems: "flex-end",
                 justifyContent: "flex-end",
             }}
@@ -470,9 +480,10 @@ function Open(props: {
     usageWatch?: ComposerModelUsageWatch;
     height?: number;
     width?: number | string;
+    below?: number;
 }) {
     return (
-        <Anchor height={props.height} width={props.width}>
+        <Anchor below={props.below} height={props.height} width={props.width}>
             <Picker
                 accountNotice={props.accountNotice}
                 preview={{ panel: "model", ...props.preview }}
@@ -561,6 +572,23 @@ function Pill(props: {
     );
 }
 
+/**
+ * The workbench scrolls its own shell, never the document. Every seeded menu on
+ * this page opens with it, and the stock menu moves focus into itself as it
+ * opens; the last of them sits far down the document, so that focus would
+ * scroll the whole document past the workbench and leave the window blank. While
+ * the page is mounted the document stays at its top.
+ */
+function documentScrollPinned(node: HTMLElement | null) {
+    if (!node) return;
+    const pin = () => {
+        if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    window.addEventListener("scroll", pin);
+    pin();
+    return () => window.removeEventListener("scroll", pin);
+}
+
 export function ComposerModelControlPage() {
     const [configured, configuredSet] = useState(false);
     const [selection, selectionSet] = useState(ASTRA);
@@ -568,8 +596,9 @@ export function ComposerModelControlPage() {
         <ComponentPage
             number={componentNumber}
             title="Composer model control"
-            summary="The pill opens a menu of two rows, Model and Effort, each naming its current choice. Model opens the catalog beside the menu, where each service header names its account and opens the accounts; Effort opens the chosen model's efforts."
+            summary="A stock shadcn DropdownMenu. The outline Button names the model and effort; its menu holds two submenus, Model and Effort, each naming its current choice. Model lists the catalog by service, each service's header a submenu that names and switches its account; Effort lists the chosen model's efforts. Every list is a radio group."
         >
+            <span hidden ref={documentScrollPinned} />
             <Specimen
                 number="01"
                 label="Closed"
@@ -591,7 +620,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="02"
                 label="Menu"
-                detail="Two rows: Model and Effort, each with its current choice and a chevron to its list."
+                detail="Two submenu rows, Model and Effort, each with its current choice before the stock chevron."
                 stage="surface"
             >
                 <Open preview={{ panel: "main" }} height={200} />
@@ -599,7 +628,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="03"
                 label="Model list"
-                detail="Model opens the catalog beside the menu, bottom edges level. Astra is chosen: its check follows its name. Each header reads its service and account, such as Codex (Current CLI), with a chevron centred on the text."
+                detail="Model opens the catalog beside the menu. Astra is chosen: the radio item's check marks it. Each service's header reads its service and account, such as Codex Current CLI, and opens that service's accounts."
                 stage="surface"
             >
                 <Open />
@@ -607,53 +636,37 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="04"
                 label="Effort list"
-                detail="Effort opens the chosen model's efforts beside the menu, the check after the current one. Picking one applies it and closes the menu; horizontal scroll over the Effort row steps it in place."
+                detail="Effort opens the chosen model's efforts beside the menu, the current one checked. Picking one applies it and closes the menu; horizontal scroll over the Effort row steps it in place."
                 stage="surface"
             >
-                <Open preview={{ panel: "effort" }} height={320} />
-            </Specimen>
-            <Specimen
-                number="05"
-                label="Hovered row"
-                detail="Sol, hovered below the selected Astra. The two highlights keep a gap."
-                stage="surface"
-            >
-                <Open preview={{ activeModel: { service: "codex", model: "gpt-6-sol" } }} />
-            </Specimen>
-            <Specimen
-                number="06"
-                label="Header hovered"
-                detail="The whole header is one button: pointing anywhere on it, a usage ring included, highlights the line the way a hovered model row is highlighted."
-                stage="surface"
-            >
-                <Open preview={{ accountButtonHover: "claude" }} />
+                <Open below={64} preview={{ panel: "effort" }} height={320} />
             </Specimen>
             <Specimen
                 number="07"
                 label="Account panel"
-                detail="Clicking Claude's header opens its accounts beside the model list, away from the menu and level with the header."
+                detail="Claude's header opens its accounts beside the model list, away from the menu, top edges level with the header. Under the accounts, the usage of the one the pointer is on."
                 stage="surface"
             >
-                <Open preview={{ accounts: "claude", accountHover: "claude" }} width={1140} />
+                <Open preview={{ accounts: "claude", accountHover: "claude" }} width="100%" />
             </Specimen>
             <Specimen
                 number="08"
-                label="Account panel inside a pane"
-                detail="The pane the menu is painted in clips at the sidebar beside it and has no room for the account panel on the left of the model list, so the panel stays inside the pane, over the menu."
+                label="Account panel beside a clipping pane"
+                detail="The pane the pill sits in clips at the sidebar beside it. The lists are portalled to the document, so the pane does not cut them; Base UI keeps them inside the window."
                 stage="surface"
             >
-                <div style={{ display: "flex", width: 900, height: 480 }}>
-                    <div style={{ display: "flex", flex: "0 0 640px", overflow: "hidden" }}>
+                <div style={{ display: "flex", width: "100%", height: 480 }}>
+                    <div style={{ display: "flex", flex: "0 0 820px", overflow: "hidden" }}>
                         <Open
                             preview={{ accounts: "claude", accountHover: "claude" }}
-                            width={620}
+                            width={800}
                         />
                     </div>
                     <div
                         style={{
                             flex: "1 1 auto",
-                            borderLeft: "1px solid var(--divider)",
-                            background: "var(--surface-high)",
+                            borderLeft: "1px solid var(--border)",
+                            background: "var(--card)",
                         }}
                     />
                 </div>
@@ -661,7 +674,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="09"
                 label="Default account and a named one"
-                detail="Codex runs on Current CLI. Claude runs on work@example.com, the configured account's friendly name. A header shows a ring only while its account runs low: Codex has room, so it shows none; work@example.com's week has room but only 7% of its session is left, so Claude's header shows that one window, in red. The rest of the usage lives in the account panel."
+                detail="Codex runs on Current CLI. Claude runs on work@example.com, the configured account's friendly name. A header shows a badge only while its account runs low: Codex has room, so it shows none; work@example.com's week has room but only 7% of its session is left, so Claude's header shows that one window as a destructive badge. The rest of the usage lives in the account list."
                 stage="surface"
             >
                 <Open selection={OPUS_EXTRA} />
@@ -669,7 +682,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="09b"
                 label="Long account name"
-                detail="Claude runs on claude_kirill_for_sms_gmail, which has no reading: its header shows no rings and saves no room for them. The account ends in an ellipsis well before the chevron, which stays on the right edge, so the list keeps its width. The full name is in the account panel."
+                detail="Claude runs on claude_kirill_for_sms_gmail, which has no reading: its header shows no badge and saves no room for one. The model list stops at its widest and the account ends in an ellipsis before the chevron. The full name is in the account list."
                 stage="surface"
             >
                 <Open selection={OPUS_LONG_ACCOUNT} services={LONG_ACCOUNT_SERVICES} />
@@ -677,7 +690,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="09d"
                 label="Header usage running low"
-                detail="Claude runs on a long address with 18% of its week left and 5% of its session. Both are low, but the week wins: one yellow ring for the week, never two. The address ends in an ellipsis; the ring and the chevron keep the right edge, level with every line's. Pointing at the ring names its window, what is left, and when it starts over. Grok has no reading, so its header has no ring."
+                detail="Claude runs on a long address with 18% of its week left and 5% of its session. Both are low, but the week wins: one solid badge for the week, never two. The address ends in an ellipsis; the badge and the chevron keep the right edge. Grok has no reading, so its header has no badge."
                 stage="surface"
             >
                 <Open
@@ -689,35 +702,35 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="09c"
                 label="Long account name, account panel"
-                detail="The same account in the panel beside the list. It has no reading, so nothing sits beside it and the name keeps the whole row before it ends in an ellipsis."
+                detail="The same account in the account list. It has no reading, so nothing sits beside it and the name keeps the whole row before it ends in an ellipsis."
                 stage="surface"
             >
                 <Open
                     preview={{ accounts: "claude", accountHover: LONG_ACCOUNT }}
                     selection={OPUS_LONG_ACCOUNT}
                     services={LONG_ACCOUNT_SERVICES}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
                 number="10"
                 label="Session running low"
-                detail="claude_extra runs on a setup token, its windows read from rate-limit headers. Its week has plenty left, but only 7% of its session is: that ring and number turn red."
+                detail="claude_extra runs on a setup token, its windows read from rate-limit headers. Its week has plenty left, but only 7% of its session is: its header badge is destructive, and the session bar is nearly empty."
                 stage="surface"
             >
                 <Open
                     preview={{ accounts: "claude", accountHover: "claude_extra" }}
                     selection={OPUS_EXTRA}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
                 number="11"
                 label="API-key account without usage"
-                detail="grok_api is an API key, and the Grok API has no usage endpoint: its row shows no ring, and its usage reads unknown, never 0% left. The grok CLI account has no reading either."
+                detail="grok_api is an API key, and the Grok API has no usage endpoint: its row shows no badge, and its usage reads unknown, never 0% left. The grok CLI account has no reading either."
                 stage="surface"
             >
-                <Open preview={{ accounts: "grok", accountHover: "grok_api" }} width={1140} />
+                <Open preview={{ accounts: "grok", accountHover: "grok_api" }} width="100%" />
             </Specimen>
             <Specimen
                 number="12"
@@ -734,25 +747,24 @@ export function ComposerModelControlPage() {
                         effort: "medium",
                     }}
                     services={PARTIAL_SERVICES}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
                 number="13"
                 label="Long catalog"
-                detail="The model list stops at 480 px and scrolls vertically. Its scrollbar stays visible whenever the list overflows, even in Automatic mode, showing where you are in the catalog. Manage accounts stays in view."
+                detail="The model list stops at the room the window has above and below it and scrolls vertically; Manage accounts is its last item."
                 stage="surface"
             >
-                <Open height={560} services={LONG_SERVICES} />
+                <Open height={760} services={LONG_SERVICES} />
             </Specimen>
             <Specimen
                 number="14"
-                label="Header focus above a hovered row"
-                detail="Keyboard focus on Codex's header above a hovered, selected GPT-6 Astra, in the composer. Nothing touches."
+                label="In the composer"
+                detail="The model list opened from the pill at the composer's trailing edge, beside the send button."
                 stage="surface"
             >
                 <div
-                    className="happy-theme-dark"
                     style={{
                         display: "flex",
                         flexDirection: "column",
@@ -760,20 +772,11 @@ export function ComposerModelControlPage() {
                         width: 800,
                         height: 520,
                         padding: 16,
-                        background: "var(--surface-high)",
                     }}
                 >
                     <Composer
                         mentions={[]}
-                        modelControl={
-                            <Picker
-                                preview={{
-                                    panel: "model",
-                                    activeModel: { service: "codex", model: "gpt-6-astra" },
-                                    accountFocus: "codex",
-                                }}
-                            />
-                        }
+                        modelControl={<Picker preview={{ panel: "model" }} />}
                         onAttachmentsSelect={() => undefined}
                         onSend={() => undefined}
                         onValueChange={() => undefined}
@@ -798,7 +801,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="16"
                 label="Swipe account"
-                detail="Horizontal scroll over a header steps its account and moves the selected model onto it, or onto the account's top model when it lacks this one."
+                detail="Horizontal scroll over a service's header steps its account and moves the selected model onto it, or onto the account's top model when it lacks this one."
                 stage="surface"
             >
                 <Open selection={OPUS_MEDIUM} />
@@ -853,7 +856,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="19"
                 label="Hidden account selected"
-                detail="The conversation runs on claude_extra, which is hidden from the pickers. It stays selected and keeps working; a quiet grey triangle beside the pill explains it on hover. The account list does not offer it."
+                detail="The conversation runs on claude_extra, which is hidden from the pickers. It stays selected and keeps working; a muted triangle beside the pill explains it in a tooltip. The account list does not offer it."
                 stage="surface"
             >
                 <Anchor height={120}>
@@ -869,10 +872,10 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="20"
                 label="Unavailable account selected"
-                detail="The conversation is set to grok_api, which is switched off. The triangle is red; clicking it explains what happened, shows the exact request, and offers to put it in the Chief of Staff's draft. Nothing is sent."
+                detail="The conversation is set to grok_api, which is switched off. The triangle is a destructive icon button; its popover explains what happened, shows the exact request, read-only, and offers to put it in the Chief of Staff's draft. Nothing is sent."
                 stage="surface"
             >
-                <Anchor height={400}>
+                <Anchor height={520}>
                     <Picker
                         accountNotice={UNAVAILABLE_NOTICE}
                         preview={{ accountNoticeOpen: true }}
@@ -885,7 +888,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="21"
                 label="Manage accounts"
-                detail="The model list's footer offers Manage accounts. It adds a Manage connected accounts request to the Chief of Staff's draft and opens that conversation."
+                detail="The model list ends with Manage accounts. It adds a Manage connected accounts request to the Chief of Staff's draft and opens that conversation."
                 stage="surface"
             >
                 <Open
@@ -898,13 +901,13 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="22"
                 label="Usage freshness"
-                detail="Each account's row shows how much of its week is left beside a small ring. Under the list, the hovered account's week and session, each with its local reset time, then a quiet line saying how long ago the account was read. It counts on while the menu stays open; opening the menu asks for a fresh reading of every account it lists."
+                detail="Each account's row shows how much of its week is left in a badge. Under the list, the pointed-at account's week and session as progress bars, each with its local reset time, then a quiet line saying how long ago the account was read. It counts on while the menu stays open; opening the menu asks for a fresh reading of every account it lists."
                 stage="surface"
             >
                 <Open
                     preview={{ accounts: "claude", accountHover: "claude" }}
                     selection={OPUS_MEDIUM}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
@@ -917,7 +920,7 @@ export function ComposerModelControlPage() {
                     preview={{ accounts: "claude", accountHover: "claude" }}
                     selection={OPUS_MEDIUM}
                     usageWatch={claudeUpdating}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
@@ -930,7 +933,7 @@ export function ComposerModelControlPage() {
                     preview={{ accounts: "claude", accountHover: "claude" }}
                     selection={OPUS_MEDIUM}
                     usageWatch={claudeRefreshFailed}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
@@ -943,26 +946,26 @@ export function ComposerModelControlPage() {
                     preview={{ accounts: "claude", accountHover: "claude" }}
                     selection={OPUS_MEDIUM}
                     usageWatch={claudeWeeklyBehind}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
                 number="26"
                 label="Spent account"
-                detail="claude_extra has used its whole week: its ring is empty and red, in the list and below it. The red line says when the limit lifts; once the daemon reads the account again after that, it goes without anyone asking."
+                detail="claude_extra has used its whole week: its badge is destructive and its week bar empty. A destructive badge says when the limit lifts; once the daemon reads the account again after that, it goes without anyone asking."
                 stage="surface"
             >
                 <Open
                     preview={{ accounts: "claude", accountHover: "claude_extra" }}
                     selection={OPUS_EXTRA}
                     usageWatch={claudeExtraSpent}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
                 number="27"
                 label="Several accounts"
-                detail="Every account's week at a glance: plenty left in grey, little left in yellow, a spent week in red. The long address takes all the room up to its number before it ends in an ellipsis; the API key has no reading, so nothing sits beside it."
+                detail="Every account's week at a glance: plenty left in a secondary badge, little left in the solid badge, a spent week in a destructive one. The long address takes all the room up to its badge before it ends in an ellipsis; the API key has no reading, so nothing sits beside it."
                 stage="surface"
             >
                 <Open
@@ -970,26 +973,26 @@ export function ComposerModelControlPage() {
                     selection={OPUS_MEDIUM}
                     services={MANY_ACCOUNT_SERVICES}
                     usageWatch={manyAccountsUsage}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
                 number="28"
                 label="Never read"
-                detail="The account has no reading yet and is being read for the first time: no ring in its row, usage unknown below, and Updating… until the first numbers arrive."
+                detail="The account has no reading yet and is being read for the first time: no badge in its row, usage unknown below, and Updating… until the first numbers arrive."
                 stage="surface"
             >
                 <Open
                     preview={{ accounts: "claude", accountHover: "claude" }}
                     selection={OPUS_MEDIUM}
                     usageWatch={claudeNeverRead}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
                 number="29"
                 label="Pill with room left"
-                detail="The selected account has plenty of its week and session left, so the closed pill shows no ring and keeps no room for one."
+                detail="The selected account has plenty of its week and session left, so the closed pill shows no badge and keeps no room for one."
                 stage="surface"
             >
                 <Pill />
@@ -997,7 +1000,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="30"
                 label="Pill, week running low"
-                detail="12% of the week is left: a yellow ring before the model name. The week wins over the session whenever it is low."
+                detail="12% of the week is left: a solid badge before the model name. The week wins over the session whenever it is low."
                 stage="surface"
             >
                 <Pill usageWatch={claudeWeekLow} />
@@ -1005,7 +1008,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="31"
                 label="Pill, session running low"
-                detail="Only the session is low, 15% left, so the ring reads the session."
+                detail="Only the session is low, 15% left, so the badge reads the session."
                 stage="surface"
             >
                 <Pill usageWatch={claudeSessionLow} />
@@ -1013,7 +1016,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="32"
                 label="Pill, week spent"
-                detail="The week is spent and holds the account back: an empty red ring until it resets."
+                detail="The week is spent and holds the account back: a destructive 0% badge until it resets."
                 stage="surface"
             >
                 <Pill usageWatch={claudeWeekSpent} />
@@ -1029,7 +1032,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="34"
                 label="Pill, week and session both low"
-                detail="12% of the week and 8% of the session are left. The week wins: one yellow ring for the week, and the red session waits in the menu."
+                detail="12% of the week and 8% of the session are left. The week wins: one solid badge for the week, and the session waits in the menu."
                 stage="surface"
             >
                 <Pill usageWatch={claudeBothLow} />
@@ -1037,7 +1040,7 @@ export function ComposerModelControlPage() {
             <Specimen
                 number="35"
                 label="Pool and its accounts"
-                detail="Pool takes turns between two Codex accounts, which hang under it like children in the sidebar. They are not choices: the hidden one is reachable only through Pool, and Current CLI is also its own row. Current CLI has signed out, so both of its rows say Signed out in place of a gauge, and the second account carries the pool."
+                detail="Pool takes turns between two Codex accounts, inset under it. They are not choices: the hidden one is reachable only through Pool, and Current CLI is also its own row. Current CLI has signed out, so both of its rows say Signed out in a destructive badge, and the second account carries the pool."
                 stage="surface"
             >
                 <Open
@@ -1045,13 +1048,13 @@ export function ComposerModelControlPage() {
                     selection={ON_POOL}
                     services={POOL_SERVICES}
                     usageWatch={poolSignedOut}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
             <Specimen
                 number="36"
                 label="Pool account pointed at"
-                detail="Pointing at a pool's account shows its own week and session below the list, and when it was last read. The pool's Current CLI is highlighted, not the Current CLI row of its own, although both are the same account."
+                detail="Pointing at a pool's account shows its own week and session below the list, and when it was last read."
                 stage="surface"
             >
                 <Open
@@ -1062,7 +1065,7 @@ export function ComposerModelControlPage() {
                     selection={ON_POOL}
                     services={POOL_SERVICES}
                     usageWatch={poolSignedOut}
-                    width={1140}
+                    width="100%"
                 />
             </Specimen>
         </ComponentPage>

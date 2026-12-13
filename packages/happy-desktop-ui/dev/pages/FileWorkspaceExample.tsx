@@ -44,7 +44,7 @@ export function FileWorkspaceExample(props: { empty?: boolean }) {
         { opened, closed: new Set(), defaultDepth: query ? Number.POSITIVE_INFINITY : 0 },
     );
     return (
-        <div className="flex h-[560px] w-[900px] max-w-full flex-col overflow-hidden rounded-lg border border-[var(--divider)]">
+        <div className="flex h-140 w-225 max-w-full flex-col overflow-hidden rounded-lg border bg-background">
             <FileRevealContext.Provider
                 value={{
                     label: "Show in folder",
@@ -66,7 +66,6 @@ export function FileWorkspaceExample(props: { empty?: boolean }) {
             >
                 <TabbedPane
                     activeId="file"
-                    className="happy-file-workspace-tabs"
                     onSelect={() => undefined}
                     tabs={[{ id: "file", label: selected ?? "Open file", icon: "doc" }]}
                 >
@@ -146,7 +145,7 @@ export function FileWorkspaceExample(props: { empty?: boolean }) {
                     </FileWorkspace>
                 </TabbedPane>
             </FileRevealContext.Provider>
-            <div className="h-7 shrink-0 px-3 text-xs text-[var(--text-secondary)]" role="status">
+            <div className="h-7 shrink-0 px-3 text-xs text-muted-foreground" role="status">
                 {action}
             </div>
         </div>

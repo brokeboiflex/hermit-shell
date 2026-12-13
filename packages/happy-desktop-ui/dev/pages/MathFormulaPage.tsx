@@ -142,7 +142,7 @@ function TranscriptWindow(props: {
         <ThemeScope mode={props.mode}>
             <div
                 style={{
-                    background: "var(--surface)",
+                    background: "var(--background)",
                     display: "flex",
                     height: "100%",
                     width: "100%",
@@ -175,8 +175,8 @@ function frame(width: number, children: ReactNode) {
     return (
         <div
             style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 borderRadius: "10px",
                 display: "flex",
                 flexDirection: "column",
@@ -246,7 +246,10 @@ export function MathFormulaPage() {
                 stage="surface"
             >
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                    <MathFormula display={false} source={String.raw`\frac{1}{n`} />
+                    {/* An inline formula sits in a line of text, not stretched across the column. */}
+                    <p>
+                        <MathFormula display={false} source={String.raw`\frac{1}{n`} />
+                    </p>
                     <MathFormula display source={String.raw`\begin{pmatrix} a & b \end{bmatrix}`} />
                 </div>
             </Specimen>

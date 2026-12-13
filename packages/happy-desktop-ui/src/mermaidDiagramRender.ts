@@ -5,7 +5,7 @@ const MAX_SOURCE_BYTES = 131_072;
 const MAX_SVG_BYTES = 4_194_304;
 const MAX_DIMENSION = 100_000;
 
-export const MERMAID_DIAGRAM_BORDER = 2;
+export const MERMAID_DIAGRAM_BORDER = 0;
 
 export type MermaidDiagramDimensions = {
     readonly height: number;
@@ -17,7 +17,7 @@ export type MermaidDiagramRender = MermaidDiagramDimensions & {
 };
 
 const renderOptions = {
-    font: "happy Figtree",
+    font: "Geist Variable",
     layerSpacing: 40,
     nodeSpacing: 24,
     padding: 24,

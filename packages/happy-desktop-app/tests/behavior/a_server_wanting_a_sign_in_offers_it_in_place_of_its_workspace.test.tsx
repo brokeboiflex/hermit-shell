@@ -1,4 +1,5 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { RouterProvider } from "@tanstack/react-router";
 import { expect, it, onTestFinished } from "vitest";
 import {
@@ -45,7 +46,7 @@ async function serverOpen(signIn: AppHappyAgentSignIn) {
     const router = happyAgentRouterCreate(happyAgentMemoryHistoryCreate("/"));
     onTestFinished(() => router.history.destroy());
     const context: HappyAgentRouterContext = {
-        appearance: appearanceStoreCreate({ mode: "light" }),
+        appearance: appearanceStoreCreate(),
         connectionOnboarding: true,
         happyAgents: {
             get: () => snapshot,
@@ -59,7 +60,9 @@ async function serverOpen(signIn: AppHappyAgentSignIn) {
     };
     router.update({ context });
     await router.load();
-    const view = render(<RouterProvider context={context} router={router} />);
+    const view = render(<RouterProvider context={context} router={router} />, {
+        wrapper: TestThemeProvider,
+    });
     onTestFinished(() => view.unmount());
     await waitFor(() => expect(view.getByTestId("happy-agent-sign-in")).toBeTruthy());
     return { view, signedIn, cancelled };

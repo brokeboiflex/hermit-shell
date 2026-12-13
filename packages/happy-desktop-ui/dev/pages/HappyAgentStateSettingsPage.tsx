@@ -60,23 +60,23 @@ export function HappyAgentStateSettingsPage() {
             title="Raw state"
         >
             <Specimen
-                detail="three stores · 40px header carrying the store name, its one-line description, and a copy control · 320px bounded scrollport in the mono face"
+                detail="two stores behind one Copy: each store's own serialization, verbatim, under its name"
                 label="Several stores"
                 number="01"
                 stage="surface"
             >
-                <div style={{ display: "flex", width: "720px" }}>
+                <div style={{ width: "720px" }}>
                     <HappyAgentStateSettings documents={documents} />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="one store · the value keeps its own indentation and scrolls sideways instead of re-flowing"
+                detail="one store · the copied text keeps the store's own indentation"
                 label="One store"
                 number="02"
                 stage="surface"
             >
-                <div style={{ display: "flex", width: "560px" }}>
+                <div style={{ width: "560px" }}>
                     <HappyAgentStateSettings documents={documents.slice(0, 1)} />
                 </div>
             </Specimen>

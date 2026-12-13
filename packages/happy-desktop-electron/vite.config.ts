@@ -5,11 +5,13 @@ import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
-import { lottieLocalWasmPlugin } from "happy-desktop-ui/vite";
+import { happyThemePlugin, lottieLocalWasmPlugin } from "happy-desktop-ui/vite";
 import { browserLocalHappyAgentPlugin } from "./sources/main/browserDevServer";
 
 const require = createRequire(import.meta.url);
 const packageJson = require("./package.json") as { readonly version: string };
+/** happy-desktop-ui's source, which its vendored shadcn files import through `@/`, as the CLI writes them. */
+const happyUiSource = fileURLToPath(new URL("../happy-desktop-ui/src", import.meta.url));
 const unavailableReactDevtoolsCore = fileURLToPath(
     new URL("./sources/renderer/reactDevtoolsCoreUnavailable.ts", import.meta.url),
 );
@@ -117,6 +119,7 @@ export default defineConfig({
         tailwindcss(),
         react(),
         babel({ presets: [reactCompilerPreset()] }),
+        happyThemePlugin(),
         profilerEntryPlugin(profileBuild),
         sourceAgentPlugin(),
         // Happy-ui's empty-state marks are drawn by a WASM Lottie renderer that
@@ -128,6 +131,7 @@ export default defineConfig({
     ],
     resolve: {
         alias: [
+            { find: "@", replacement: happyUiSource },
             ...(profileBuild
                 ? [
                       // React's profiling renderer is a production-shaped build with

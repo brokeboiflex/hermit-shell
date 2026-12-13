@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import { CodeBlock, codeBlockLanguage } from "../../src/CodeBlock";
+import { ThemeScope } from "../../src/ThemeScope";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
@@ -25,8 +26,8 @@ function frame(children: ReactNode, width = 720) {
     return (
         <div
             style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 borderRadius: "10px",
                 overflow: "hidden",
                 padding: "12px",
@@ -81,9 +82,11 @@ export function CodeBlockPage() {
                 number="04"
                 stage="surface"
             >
-                <div className="happy-theme-dark" style={{ borderRadius: "10px" }}>
+                {/* Pinned dark: the stock `dark` class gives the frame its
+                    tokens and the scope's scheme gives the renderer its face. */}
+                <ThemeScope mode="dark">
                     {frame(<CodeBlock lineNumbers name="Snippet.tsx" text={typescript} />)}
-                </div>
+                </ThemeScope>
             </Specimen>
         </ComponentPage>
     );

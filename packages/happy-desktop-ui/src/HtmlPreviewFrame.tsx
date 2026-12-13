@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { partitionComponentProps } from "./componentProps";
+import { cn } from "./lib/utils";
 import { EmptyState } from "./EmptyState";
 import { HtmlPreviewError } from "./HtmlPreviewError";
 import type { HtmlPreviewFailure, HtmlPreviewRenderer } from "./htmlPreview";
@@ -75,10 +76,21 @@ export function HtmlPreviewFrame(props: HtmlPreviewFrameProps) {
         "escapePressed",
         "closeRequested",
     ]);
+    /* The paper goes under a page only. While the region waits for an address
+       it says so on the app's own surface, in the foreground that surface pairs
+       with; on paper that text would be the app's foreground on white. */
+    const waiting =
+        !local.failure &&
+        local.children === undefined &&
+        local.renderContent !== undefined &&
+        local.source === undefined;
     return (
         <div
-            className={["happy-html-preview", local.className].filter(Boolean).join(" ")}
-            data-canvas={local.canvas ?? "paper"}
+            className={cn(
+                "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-[canvas=paper]:bg-(--page-canvas) [&>iframe]:flex [&>iframe]:min-h-0 [&>iframe]:w-full [&>iframe]:min-w-0 [&>iframe]:flex-1 [&>iframe]:border-0 [&>webview]:flex [&>webview]:min-h-0 [&>webview]:w-full [&>webview]:min-w-0 [&>webview]:flex-1 [&>webview]:border-0",
+                local.className,
+            )}
+            data-canvas={waiting ? "none" : (local.canvas ?? "paper")}
             data-happy-desktop-ui="html-preview"
             data-testid={local["data-testid"]}
             style={local.style}

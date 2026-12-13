@@ -6,7 +6,8 @@ import {
     type HappyAgentBibleNoteView,
     type HappyAgentBiblePageState,
 } from "../../src";
-import { ComponentPage, FullScreenSpecimen } from "../kit";
+import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
+import { DialogScreen } from "../specimenDialog";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
 export const componentNumber = "C-356";
@@ -350,7 +351,51 @@ export function HappyAgentBibleBlueprintPage() {
                     .filter((screen) => !window.narrow || screen.narrow)
                     .map((screen, index) => {
                         const number = String(index + 1).padStart(2, "0");
-                        return (
+                        /* A new note is asked for in a stock dialog, which covers the
+                           whole window: it opens from a trigger over the screen. */
+                        const bible = (open: boolean, close: () => void) => (
+                            <HappyAgentBiblePage
+                                additions={screen.additions ?? []}
+                                bible={screen.bible}
+                                nodes={screen.nodes ?? []}
+                                now={NOW}
+                                onAdditionDismiss={noop}
+                                onDirectoryMoreLoad={noop}
+                                onDirectoryToggle={noop}
+                                onFileClose={noop}
+                                onFileOpen={noop}
+                                onFileRevert={noop}
+                                onFileSave={noop}
+                                onFileTextChange={noop}
+                                onFilesAdd={noop}
+                                onNoteClose={close}
+                                onNoteOpen={noop}
+                                onNoteSubmit={close}
+                                onNoteTitleChange={noop}
+                                onSettingsOpen={noop}
+                                {...(screen.mergeOpen ? { onMergeTaskOpen: noop } : {})}
+                                {...(screen.treeLoading ? { treeLoading: true } : {})}
+                                {...(screen.treeError ? { treeError: screen.treeError } : {})}
+                                {...(screen.file ? { file: screen.file } : {})}
+                                {...(screen.note && open ? { note: screen.note } : {})}
+                                {...(screen.unavailable ? { unavailable: screen.unavailable } : {})}
+                            />
+                        );
+                        return screen.note ? (
+                            <Specimen
+                                detail={screen.detail}
+                                key={`${screen.name}-${window.width}`}
+                                label={`${screen.label} ${window.width} × ${window.height}`}
+                                number={number}
+                                stage="app"
+                            >
+                                <DialogScreen
+                                    window={{ width: window.width, height: window.height }}
+                                >
+                                    {bible}
+                                </DialogScreen>
+                            </Specimen>
+                        ) : (
                             <FullScreenSpecimen
                                 detail={screen.detail}
                                 key={`${screen.name}-${window.width}`}
@@ -359,44 +404,8 @@ export function HappyAgentBibleBlueprintPage() {
                                 screen={`${number}-${screen.name}-${window.width}x${window.height}`}
                                 window={{ width: window.width, height: window.height }}
                             >
-                                {/* The transform makes a dialog's fixed dim cover this viewport, not the page. */}
-                                <div
-                                    style={{
-                                        display: "flex",
-                                        height: "100%",
-                                        transform: "translateZ(0)",
-                                    }}
-                                >
-                                    <HappyAgentBiblePage
-                                        additions={screen.additions ?? []}
-                                        bible={screen.bible}
-                                        nodes={screen.nodes ?? []}
-                                        now={NOW}
-                                        onAdditionDismiss={noop}
-                                        onDirectoryMoreLoad={noop}
-                                        onDirectoryToggle={noop}
-                                        onFileClose={noop}
-                                        onFileOpen={noop}
-                                        onFileRevert={noop}
-                                        onFileSave={noop}
-                                        onFileTextChange={noop}
-                                        onFilesAdd={noop}
-                                        onNoteClose={noop}
-                                        onNoteOpen={noop}
-                                        onNoteSubmit={noop}
-                                        onNoteTitleChange={noop}
-                                        onSettingsOpen={noop}
-                                        {...(screen.mergeOpen ? { onMergeTaskOpen: noop } : {})}
-                                        {...(screen.treeLoading ? { treeLoading: true } : {})}
-                                        {...(screen.treeError
-                                            ? { treeError: screen.treeError }
-                                            : {})}
-                                        {...(screen.file ? { file: screen.file } : {})}
-                                        {...(screen.note ? { note: screen.note } : {})}
-                                        {...(screen.unavailable
-                                            ? { unavailable: screen.unavailable }
-                                            : {})}
-                                    />
+                                <div style={{ display: "flex", height: "100%" }}>
+                                    {bible(false, noop)}
                                 </div>
                             </FullScreenSpecimen>
                         );

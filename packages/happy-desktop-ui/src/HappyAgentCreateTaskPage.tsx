@@ -1,5 +1,14 @@
+import { CircleAlertIcon } from "lucide-react";
 import type { CSSProperties } from "react";
-import { Banner } from "./Banner";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
 import { LottieScene } from "./LottieScene";
 import magicWandStill from "./assets/animations/stills/magic-wand.webp?inline";
 
@@ -56,20 +65,14 @@ const PURPOSES = {
 export function HappyAgentCreateTaskPage(props: HappyAgentCreateTaskPageProps) {
     const purpose = PURPOSES[props.purpose ?? "task"];
     return (
-        <div
-            className={["happy-agent-create-task", props.className].filter(Boolean).join(" ")}
+        <Empty
+            className={props.className}
             data-happy-desktop-ui="happy-agent-create-task"
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            <header
-                className="happy-agent-create-task__header"
-                data-happy-desktop-ui="happy-agent-create-task-header"
-            >
-                <span
-                    className="happy-agent-create-task__stage"
-                    data-happy-desktop-ui="happy-agent-create-task-stage"
-                >
+            <EmptyHeader data-happy-desktop-ui="happy-agent-create-task-header">
+                <EmptyMedia data-happy-desktop-ui="happy-agent-create-task-stage">
                     {/* The magic wand is still on its first frame until a
                         pointer enters it: one whole play each time, then back
                         to that frame. The crow plays once as the bug report
@@ -80,36 +83,32 @@ export function HappyAgentCreateTaskPage(props: HappyAgentCreateTaskPageProps) {
                         replayLabel={purpose.replayLabel}
                         size={80}
                     />
-                </span>
-                <h1
-                    className="happy-agent-create-task__title"
-                    data-happy-desktop-ui="happy-agent-create-task-title"
-                >
-                    {purpose.title}
-                </h1>
-                <p
-                    className="happy-agent-create-task__lede"
-                    data-happy-desktop-ui="happy-agent-create-task-lede"
-                >
+                </EmptyMedia>
+                <EmptyTitle data-happy-desktop-ui="happy-agent-create-task-title">
+                    <h1>{purpose.title}</h1>
+                </EmptyTitle>
+                <EmptyDescription data-happy-desktop-ui="happy-agent-create-task-lede">
                     {purpose.lede}
-                </p>
-            </header>
+                </EmptyDescription>
+            </EmptyHeader>
             {props.submitDisabledReason || props.error ? (
-                <div
-                    className="happy-agent-create-task__status"
-                    data-happy-desktop-ui="happy-agent-create-task-status"
-                >
+                <EmptyContent data-happy-desktop-ui="happy-agent-create-task-status">
                     {props.submitDisabledReason ? (
                         <p
-                            className="happy-agent-create-task__reason"
+                            className="text-muted-foreground"
                             data-happy-desktop-ui="happy-agent-create-task-reason"
                         >
                             {props.submitDisabledReason}
                         </p>
                     ) : null}
-                    {props.error ? <Banner tone="danger">{props.error}</Banner> : null}
-                </div>
+                    {props.error ? (
+                        <Alert variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertDescription>{props.error}</AlertDescription>
+                        </Alert>
+                    ) : null}
+                </EmptyContent>
             ) : null}
-        </div>
+        </Empty>
     );
 }

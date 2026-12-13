@@ -1,6 +1,16 @@
+import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { type CSSProperties } from "react";
-import { Button } from "./Button";
-import { Spinner } from "./Spinner";
+import { Button } from "./components/ui/button";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
+import { Spinner } from "./components/ui/spinner";
+import { cn } from "./lib/utils";
 import { WindowDragRegion } from "./TitleBar";
 
 export type HappyAgentConnectionState = "connecting" | "connected" | "disconnected";
@@ -67,63 +77,70 @@ function statusModel(props: HappyAgentConnectionStatusProps): StatusModel {
 
 /**
  * C-147 HappyAgentConnectionStatus — the desktop status surface for the HTTP connection
- * to a local Happy Agent daemon. One centered, muted ASCII loader and two neutral lines
- * report connection reachability and daemon progress without presenting startup
- * as an onboarding or warning flow. A quiet retry action appears only when the
- * owner can intervene. Props-only and desktop-only.
+ * to a local Happy Agent daemon: a stock Empty centred in the window, its media a
+ * Spinner while something is still happening (a check or an alert mark once it has
+ * settled), the status as its title and the progress as its description. A quiet
+ * Retry appears only when the owner can intervene. Props-only and desktop-only.
  */
 export function HappyAgentConnectionStatus(props: HappyAgentConnectionStatusProps) {
     const model = statusModel(props);
     const canRetry =
         props.connection === "disconnected" ||
         (props.connection === "connected" && props.daemon === "error");
+    const failed = props.connection === "connected" && props.daemon === "error";
     return (
         <>
             <WindowDragRegion />
             <section
-                className={["happy-agent-connection-status", props.className]
-                    .filter(Boolean)
-                    .join(" ")}
+                className={cn(
+                    "flex size-full min-h-0 min-w-0 items-center justify-center bg-background p-6 text-foreground",
+                    props.className,
+                )}
                 data-testid={props["data-testid"] ?? "happy-agent-connection-status"}
                 data-happy-desktop-ui="happy-agent-connection-status"
                 data-state={props.connection === "connected" ? props.daemon : props.connection}
                 style={props.style}
             >
-                <div
+                <Empty
                     aria-live="polite"
-                    className="happy-agent-connection-status__content"
                     data-happy-desktop-ui="happy-agent-connection-status-body"
                 >
-                    <span
-                        className="happy-agent-connection-status__loader"
-                        data-happy-desktop-ui="happy-agent-connection-status-loader"
-                    >
-                        {model.loading ? (
-                            <Spinner label={model.status} size={20} tone="muted" variant="line" />
-                        ) : (
-                            <span aria-hidden className="happy-agent-connection-status__marker">
-                                ·
-                            </span>
-                        )}
-                    </span>
-                    <strong
-                        className="happy-agent-connection-status__status"
-                        data-happy-desktop-ui="happy-agent-connection-status-label"
-                    >
-                        {model.status}
-                    </strong>
-                    <span
-                        className="happy-agent-connection-status__progress"
-                        data-happy-desktop-ui="happy-agent-connection-status-progress"
-                    >
-                        {model.progress}
-                    </span>
+                    <EmptyHeader>
+                        <EmptyMedia
+                            data-happy-desktop-ui="happy-agent-connection-status-loader"
+                            variant="icon"
+                        >
+                            {model.loading ? (
+                                <Spinner
+                                    aria-label={model.status}
+                                    data-happy-desktop-ui="spinner"
+                                />
+                            ) : failed ? (
+                                <CircleAlertIcon aria-hidden="true" />
+                            ) : (
+                                <CircleCheckIcon aria-hidden="true" />
+                            )}
+                        </EmptyMedia>
+                        <EmptyTitle data-happy-desktop-ui="happy-agent-connection-status-label">
+                            {model.status}
+                        </EmptyTitle>
+                        <EmptyDescription data-happy-desktop-ui="happy-agent-connection-status-progress">
+                            {model.progress}
+                        </EmptyDescription>
+                    </EmptyHeader>
                     {canRetry ? (
-                        <Button onClick={props.onRetry} size="small" type="button" variant="ghost">
-                            Retry now
-                        </Button>
+                        <EmptyContent>
+                            <Button
+                                onClick={props.onRetry}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                            >
+                                Retry now
+                            </Button>
+                        </EmptyContent>
                     ) : null}
-                </div>
+                </Empty>
             </section>
         </>
     );

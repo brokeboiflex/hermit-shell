@@ -200,7 +200,7 @@ const RetainedViewFrame = memo(
         );
         return (
             <div
-                className="happy-retained-views__view"
+                className="flex min-h-0 min-w-0 flex-1 basis-0 flex-col"
                 data-happy-desktop-ui="retained-view"
                 data-view-id={id}
                 inert={props.inert}

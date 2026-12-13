@@ -40,14 +40,9 @@ function TranscriptWindow(props: {
 }) {
     return (
         <ThemeScope mode={props.mode}>
-            <div
-                style={{
-                    background: "var(--surface)",
-                    display: "flex",
-                    height: "100%",
-                    width: "100%",
-                }}
-            >
+            {/* The pinned scheme's surface and ink: text inherited from the
+                document would keep the page's scheme. */}
+            <div className="flex size-full bg-background text-foreground">
                 <ConversationView
                     agentAuthor={agentAuthor}
                     dock={

@@ -1,19 +1,39 @@
-import { useState } from "react";
+import { GlobeIcon, PlusIcon } from "lucide-react";
+import { Fragment, useId, useState } from "react";
 import type { BadgeVariant } from "../../Badge";
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
-import { TextField } from "../../TextField";
+import { Badge } from "../../components/ui/badge";
+import { Card, CardContent } from "../../components/ui/card";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+} from "../../components/ui/field";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemFooter,
+    ItemGroup,
+    ItemMedia,
+    ItemSeparator,
+    ItemTitle,
+} from "../../components/ui/item";
+import { Spinner } from "../../components/ui/spinner";
+import { Switch } from "../../components/ui/switch";
 import { EmptyState } from "../../EmptyState";
-import { Icon } from "../../Icon";
-import { IconTile } from "../../IconTile";
-import { Spinner } from "../../Spinner";
-import { Switch } from "../../Switch";
+import { TextField } from "../../TextField";
 import {
     HAPPY_AGENT_CUSTOM_PROVIDER_PROTOCOL_LABELS,
     happyAgentCustomProviderProtocolOffered,
     type HappyAgentCustomProviderProtocolId,
 } from "./HappyAgentCustomProviderDialog";
+import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
 import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { HappyAgentSettingsStatus } from "./HappyAgentSettingsStatus";
 
@@ -136,13 +156,7 @@ export function HappyAgentProviderSettings(props: HappyAgentProviderSettingsProp
                 {props.error}
             </Banner>
         );
-    if (props.loading)
-        return (
-            <Box className="happy-agent-settings__pending">
-                <Spinner size={16} />
-                <span>Reading the model catalog…</span>
-            </Box>
-        );
+    if (props.loading) return <HappyAgentSettingsPending label="Reading the model catalog…" />;
     if (props.providers.length === 0)
         return (
             <EmptyState
@@ -165,152 +179,177 @@ export function HappyAgentProviderSettings(props: HappyAgentProviderSettingsProp
             ) : null}
             <HappyAgentSettingsSection
                 description="Off for a provider stops every agent here using it. Off for a model only hides it from this window’s pickers."
+                rows="cards"
                 title="Model providers"
             >
-                {props.providers.map((provider) => (
-                    <article
-                        className="happy-agent-provider"
-                        data-happy-desktop-ui="happy-agent-provider"
-                        data-status={provider.status}
-                        key={provider.id}
-                    >
-                        <header className="happy-agent-provider__header">
-                            <Box className="happy-agent-provider__identity">
-                                <IconTile icon="globe" tone="indigo" />
-                                <Box className="happy-agent-provider__naming">
-                                    <span
-                                        className="happy-agent-provider__name"
-                                        data-happy-desktop-ui="happy-agent-provider-name"
-                                    >
-                                        {provider.typeName
-                                            ? `${provider.typeName} · ${provider.name}`
-                                            : provider.name}
-                                    </span>
-                                    <span
-                                        className="happy-agent-provider__meta"
-                                        data-happy-desktop-ui="happy-agent-provider-meta"
-                                    >
-                                        {providerMeta(provider)}
-                                    </span>
-                                </Box>
-                            </Box>
-                            <HappyAgentSettingsStatus
-                                label={STATUS_LABELS[provider.status]}
-                                variant={STATUS_VARIANTS[provider.status]}
-                            />
-                            {provider.saving ? <Spinner size={16} /> : null}
-                            {provider.custom && props.onCustomProviderEdit ? (
-                                <Button
-                                    aria-label={`Edit ${provider.name}`}
-                                    disabled={props.unavailable !== undefined}
-                                    icon="edit"
-                                    onClick={() => props.onCustomProviderEdit?.(provider.id)}
-                                    size="small"
-                                    variant="ghost"
-                                />
-                            ) : null}
-                            <Switch
-                                aria-label={`${provider.typeName ? `${provider.typeName} · ` : ""}${provider.name} enabled`}
-                                checked={provider.enabled}
-                                disabled={props.unavailable !== undefined || provider.saving}
-                                onChange={(enabled) =>
-                                    props.onProviderEnabledChange(provider.id, enabled)
-                                }
-                            />
-                        </header>
-                        <Box className="happy-agent-provider__models">
-                            {provider.models.map((model) => (
-                                <Box
-                                    className="happy-agent-provider__model"
-                                    data-happy-desktop-ui="happy-agent-provider-model"
-                                    key={model.id}
-                                >
-                                    <Box className="happy-agent-provider__model-text">
-                                        <Box className="happy-agent-provider__model-title">
-                                            <span
-                                                className="happy-agent-provider__model-name"
-                                                data-happy-desktop-ui="happy-agent-provider-model-name"
-                                            >
-                                                {model.name}
-                                            </span>
-                                            {model.isDefault ? (
-                                                <span className="happy-agent-provider__model-default">
-                                                    Default
-                                                </span>
-                                            ) : null}
-                                        </Box>
-                                        <span
-                                            className="happy-agent-provider__model-meta"
-                                            data-happy-desktop-ui="happy-agent-provider-model-meta"
-                                        >
-                                            {modelMeta(model)}
-                                        </span>
-                                    </Box>
-                                    <Switch
-                                        aria-label={`${model.name} enabled`}
-                                        checked={model.enabled}
-                                        disabled={
-                                            props.unavailable !== undefined ||
-                                            model.isDefault ||
-                                            provider.status !== "ready"
-                                        }
-                                        onChange={(enabled) =>
-                                            props.onModelEnabledChange(model.id, enabled)
-                                        }
-                                    />
-                                </Box>
+                <Card>
+                    <CardContent>
+                        <ItemGroup aria-label="Model providers">
+                            {props.providers.map((provider, index) => (
+                                <Fragment key={provider.id}>
+                                    {index > 0 ? <ItemSeparator /> : null}
+                                    <ProviderRow {...props} provider={provider} />
+                                </Fragment>
                             ))}
-                            {provider.models.length === 0 ? (
-                                <span
-                                    className="happy-agent-provider__models-empty"
-                                    data-happy-desktop-ui="happy-agent-provider-models-empty"
-                                >
-                                    This provider offers no models right now.
-                                </span>
+                            {props.onCustomProviderCreate ? (
+                                <>
+                                    <ItemSeparator />
+                                    <Item role="listitem">
+                                        <ItemMedia variant="icon">
+                                            <PlusIcon />
+                                        </ItemMedia>
+                                        <ItemContent className="min-w-56">
+                                            <ItemTitle>Add a provider</ItemTitle>
+                                            <ItemDescription>
+                                                Any endpoint that speaks the OpenAI Responses API,
+                                                such as vLLM or a gateway.
+                                            </ItemDescription>
+                                        </ItemContent>
+                                        <ItemActions>
+                                            <Button
+                                                disabled={props.unavailable !== undefined}
+                                                icon="plus"
+                                                onClick={props.onCustomProviderCreate}
+                                                size="small"
+                                                variant="secondary"
+                                            >
+                                                Add a provider
+                                            </Button>
+                                        </ItemActions>
+                                    </Item>
+                                </>
                             ) : null}
-                        </Box>
-                        {provider.keys ? (
-                            <HappyAgentProviderKeyList
-                                keys={provider.keys}
-                                providerId={provider.id}
-                                providerName={provider.name}
-                                unavailable={props.unavailable !== undefined}
-                                {...(props.onKeyAdd ? { onKeyAdd: props.onKeyAdd } : {})}
-                                {...(props.onKeyEnabledChange
-                                    ? { onKeyEnabledChange: props.onKeyEnabledChange }
-                                    : {})}
-                                {...(props.onKeyRemove ? { onKeyRemove: props.onKeyRemove } : {})}
-                            />
-                        ) : null}
-                        {providerHint(provider) ? (
-                            <p
-                                className="happy-agent-provider__hint"
-                                data-happy-desktop-ui="happy-agent-provider-hint"
-                            >
-                                {providerHint(provider)}
-                            </p>
-                        ) : null}
-                    </article>
-                ))}
-                {props.onCustomProviderCreate ? (
-                    <Box className="happy-agent-provider__add">
-                        <Button
-                            disabled={props.unavailable !== undefined}
-                            icon="plus"
-                            onClick={props.onCustomProviderCreate}
-                            size="small"
-                            variant="secondary"
-                        >
-                            Add a provider
-                        </Button>
-                        <span className="happy-agent-provider__add-note">
-                            Any endpoint that speaks the OpenAI Responses API, such as vLLM or a
-                            gateway.
-                        </span>
-                    </Box>
-                ) : null}
+                        </ItemGroup>
+                    </CardContent>
+                </Card>
             </HappyAgentSettingsSection>
         </>
+    );
+}
+
+/**
+ * One provider: an Item with its name, what it offers and its state, its own
+ * switch at the trailing edge, and under it its models (and team keys) as
+ * stock horizontal Fields, each with its switch. A provider that cannot be
+ * used yet still lists its models, muted, so they read as unavailable rather
+ * than as switched off by the reader.
+ */
+function ProviderRow(
+    props: HappyAgentProviderSettingsProps & { readonly provider: HappyAgentProviderRow },
+) {
+    const { provider } = props;
+    const idBase = useId();
+    const hint = providerHint(provider);
+    return (
+        <Item
+            data-happy-desktop-ui="happy-agent-provider"
+            data-status={provider.status}
+            role="listitem"
+        >
+            <ItemMedia variant="icon">
+                <GlobeIcon />
+            </ItemMedia>
+            <ItemContent className="min-w-56">
+                <ItemTitle data-happy-desktop-ui="happy-agent-provider-name">
+                    {provider.typeName ? `${provider.typeName} · ${provider.name}` : provider.name}
+                </ItemTitle>
+                <ItemDescription data-happy-desktop-ui="happy-agent-provider-meta">
+                    {providerMeta(provider)}
+                </ItemDescription>
+                {hint ? (
+                    <ItemDescription data-happy-desktop-ui="happy-agent-provider-hint">
+                        {hint}
+                    </ItemDescription>
+                ) : null}
+            </ItemContent>
+            <ItemActions>
+                <HappyAgentSettingsStatus
+                    label={STATUS_LABELS[provider.status]}
+                    variant={STATUS_VARIANTS[provider.status]}
+                />
+                {provider.saving ? <Spinner /> : null}
+                {provider.custom && props.onCustomProviderEdit ? (
+                    <Button
+                        aria-label={`Edit ${provider.name}`}
+                        disabled={props.unavailable !== undefined}
+                        icon="edit"
+                        iconOnly
+                        onClick={() => props.onCustomProviderEdit?.(provider.id)}
+                        size="small"
+                        variant="ghost"
+                    />
+                ) : null}
+                <Switch
+                    aria-label={`${provider.typeName ? `${provider.typeName} · ` : ""}${provider.name} enabled`}
+                    checked={provider.enabled}
+                    disabled={props.unavailable !== undefined || provider.saving}
+                    onCheckedChange={(enabled) =>
+                        props.onProviderEnabledChange(provider.id, enabled)
+                    }
+                />
+            </ItemActions>
+            <ItemFooter>
+                <FieldGroup>
+                    {provider.models.map((model, index) => {
+                        const id = `${idBase}-model-${String(index)}`;
+                        return (
+                            <Field
+                                data-disabled={provider.status === "ready" ? undefined : "true"}
+                                data-happy-desktop-ui="happy-agent-provider-model"
+                                key={model.id}
+                                orientation="horizontal"
+                            >
+                                <FieldContent className="min-w-0">
+                                    <FieldLabel
+                                        data-happy-desktop-ui="happy-agent-provider-model-name"
+                                        htmlFor={id}
+                                    >
+                                        {model.name}
+                                        {model.isDefault ? (
+                                            <Badge variant="secondary">Default</Badge>
+                                        ) : null}
+                                    </FieldLabel>
+                                    <FieldDescription data-happy-desktop-ui="happy-agent-provider-model-meta">
+                                        <span className="font-mono">{modelMeta(model)}</span>
+                                    </FieldDescription>
+                                </FieldContent>
+                                <Switch
+                                    aria-label={`${model.name} enabled`}
+                                    checked={model.enabled}
+                                    disabled={
+                                        props.unavailable !== undefined ||
+                                        model.isDefault ||
+                                        provider.status !== "ready"
+                                    }
+                                    id={id}
+                                    onCheckedChange={(enabled) =>
+                                        props.onModelEnabledChange(model.id, enabled)
+                                    }
+                                />
+                            </Field>
+                        );
+                    })}
+                    {provider.models.length === 0 ? (
+                        <FieldDescription data-happy-desktop-ui="happy-agent-provider-models-empty">
+                            This provider offers no models right now.
+                        </FieldDescription>
+                    ) : null}
+                    {provider.keys ? (
+                        <HappyAgentProviderKeyList
+                            keys={provider.keys}
+                            providerId={provider.id}
+                            providerName={provider.name}
+                            unavailable={props.unavailable !== undefined}
+                            {...(props.onKeyAdd ? { onKeyAdd: props.onKeyAdd } : {})}
+                            {...(props.onKeyEnabledChange
+                                ? { onKeyEnabledChange: props.onKeyEnabledChange }
+                                : {})}
+                            {...(props.onKeyRemove ? { onKeyRemove: props.onKeyRemove } : {})}
+                        />
+                    ) : null}
+                </FieldGroup>
+            </ItemFooter>
+        </Item>
     );
 }
 
@@ -390,37 +429,36 @@ function HappyAgentProviderKeyList(props: {
         );
     };
     return (
-        <Box
-            className="happy-agent-provider__keys"
-            data-happy-desktop-ui="happy-agent-provider-keys"
-        >
+        <>
             {props.keys.source === "operator" && props.keys.list.length === 0 ? (
-                <span className="happy-agent-provider__keys-note">
+                <FieldDescription data-happy-desktop-ui="happy-agent-provider-keys">
                     This server provides this one. Add a team key to use your own account.
-                </span>
+                </FieldDescription>
             ) : null}
             {props.keys.list.map((key) => (
-                <Box
-                    className="happy-agent-provider__key"
+                <Field
                     data-happy-desktop-ui="happy-agent-provider-key"
                     data-state={key.state}
                     key={key.id}
+                    orientation="horizontal"
                 >
-                    <Icon name="lock" size={14} />
-                    <Box className="happy-agent-provider__model-text">
-                        <span className="happy-agent-provider__model-name">{key.label}</span>
-                        <span className="happy-agent-provider__key-meta">{keyMeta(key)}</span>
-                    </Box>
+                    <FieldContent className="min-w-0">
+                        <FieldLabel htmlFor={`${props.providerId}-key-${key.id}`}>
+                            {key.label}
+                        </FieldLabel>
+                        <FieldDescription>{keyMeta(key)}</FieldDescription>
+                    </FieldContent>
                     <HappyAgentSettingsStatus
                         label={KEY_STATE_LABELS[key.state]}
                         variant={KEY_STATE_VARIANTS[key.state]}
                     />
-                    {key.saving ? <Spinner size={16} /> : null}
+                    {key.saving ? <Spinner /> : null}
                     <Switch
                         aria-label={`${key.label} enabled`}
                         checked={key.enabled}
                         disabled={props.unavailable || key.saving || !props.onKeyEnabledChange}
-                        onChange={(enabled) =>
+                        id={`${props.providerId}-key-${key.id}`}
+                        onCheckedChange={(enabled) =>
                             props.onKeyEnabledChange?.(props.providerId, key.id, enabled)
                         }
                     />
@@ -433,14 +471,11 @@ function HappyAgentProviderKeyList(props: {
                         size="small"
                         variant="ghost"
                     />
-                </Box>
+                </Field>
             ))}
             {props.keys.addable && props.onKeyAdd ? (
                 draft ? (
-                    <Box
-                        className="happy-agent-provider__key-form"
-                        data-happy-desktop-ui="happy-agent-provider-key-form"
-                    >
+                    <FieldGroup data-happy-desktop-ui="happy-agent-provider-key-form">
                         <TextField
                             autoFocus
                             disabled={draft.busy}
@@ -461,18 +496,14 @@ function HappyAgentProviderKeyList(props: {
                             type="password"
                             value={draft.apiKey}
                         />
-
                         {draft.error ? (
-                            <span
-                                className="happy-agent-provider__key-error"
-                                data-happy-desktop-ui="happy-agent-provider-key-error"
-                                role="alert"
-                            >
+                            <FieldError data-happy-desktop-ui="happy-agent-provider-key-error">
                                 {draft.error}
-                            </span>
+                            </FieldError>
                         ) : null}
-                        <Box className="happy-agent-provider__key-actions">
+                        <Field orientation="horizontal">
                             <Button
+                                className="ml-auto"
                                 disabled={draft.busy}
                                 onClick={() => setDraft(undefined)}
                                 size="small"
@@ -488,10 +519,10 @@ function HappyAgentProviderKeyList(props: {
                             >
                                 Add key
                             </Button>
-                        </Box>
-                    </Box>
+                        </Field>
+                    </FieldGroup>
                 ) : (
-                    <Box className="happy-agent-provider__key-add">
+                    <div>
                         <Button
                             aria-label={`Add an API key for ${props.providerName}`}
                             disabled={props.unavailable}
@@ -502,10 +533,10 @@ function HappyAgentProviderKeyList(props: {
                         >
                             Add API key
                         </Button>
-                    </Box>
+                    </div>
                 )
             ) : null}
-        </Box>
+        </>
     );
 }
 

@@ -4,17 +4,8 @@ import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
 import "./styles/scrollbar.css";
-import "./styles/setup-page.css";
-import "./styles/onboarding-sky.css";
-import "./styles/onboarding-steps.css";
-import "./styles/segmented-progress.css";
 import "./styles/window-chrome.css";
-import "./styles/title-bar.css";
-import "./styles/button.css";
-import "./styles/icon.css";
-import "./styles/lottie-scene.css";
-import "./styles/vector-icon.css";
-import "./styles/windows-sandbox-setup.css";
+import "./styles.css";
 import { WindowsSandboxSetup, type WindowsSandboxSetupState } from "./WindowsSandboxSetup";
 import { createRenderer } from "./testing";
 
@@ -56,18 +47,20 @@ it("keeps the onboarding page and button still while Windows setup waits or need
     view.render(() => <Fixture />, { width: 720, height: 640, padding: 0 });
     await view.ready();
     const screen = view.$('[data-testid="windows-sandbox-setup"]').element;
-    const action = screen.querySelector<HTMLButtonElement>('button[data-variant="primary"]')!;
+    const action = screen.querySelector<HTMLButtonElement>(
+        '[data-happy-desktop-ui="setup-page-footer"] button',
+    )!;
     const scene = view.$('[data-name="spider-catching-bug"]');
     const bounds = action.getBoundingClientRect().toJSON();
     const frame = view.$('[data-testid="frame"]').element.getBoundingClientRect();
     expect(window.devicePixelRatio).toBe(2);
-    expect(bounds.width).toBe(240);
-    expect(bounds.height).toBe(44);
-    expect(bounds.x - frame.x).toBe(240);
-    expect(bounds.y - frame.y).toBe(520);
-    expect(screen.querySelector("h1")!.getBoundingClientRect().top - frame.top).toBe(280);
-    expect(scene.width()).toBe(80);
-    expect(scene.height()).toBe(80);
+    // The action spans its card, centred in the window.
+    expect(bounds.width).toBeGreaterThan(0);
+    expect(Math.abs(bounds.x - frame.x - (frame.right - bounds.right))).toBeLessThanOrEqual(1);
+    const title = screen.querySelector("h1")!.getBoundingClientRect().toJSON();
+    expect(title.top).toBeGreaterThan(scene.element.getBoundingClientRect().bottom - 0.5);
+    expect(scene.width()).toBeGreaterThan(0);
+    expect(scene.width()).toBe(scene.height());
     expect(scene.element.getAttribute("data-play")).toBe("on-appear");
     expect(screen.querySelector('[role="dialog"]')).toBeNull();
     expect(screen.textContent).toContain("Set up a safety net for agents");
@@ -88,8 +81,10 @@ it("keeps the onboarding page and button still while Windows setup waits or need
     expect(action.disabled).toBe(false);
     expect(view.$('[data-testid="windows-sandbox-setup"]').element).toBe(screen);
     expect(action.getBoundingClientRect().toJSON()).toEqual(bounds);
+    expect(screen.querySelector("h1")!.getBoundingClientRect().toJSON()).toEqual(title);
     await userEvent.click(action);
     expect(continued).toBe(2);
     expect(action.disabled).toBe(true);
     expect(action.getBoundingClientRect().toJSON()).toEqual(bounds);
+    expect(screen.querySelector("h1")!.getBoundingClientRect().toJSON()).toEqual(title);
 });

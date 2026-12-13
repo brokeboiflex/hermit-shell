@@ -114,7 +114,7 @@ export function MediaVideoTilePage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="A recording played where it was presented, the way the system's inline player draws one: at its own shape, with a translucent play button and a timeline showing its length whenever it is not playing, the corners on hover, and only a thin progress line while it plays unwatched."
+            summary="A recording played where it was presented, the way the system's inline player draws one: at its own shape, with a centred secondary play Button and a stock Slider timeline showing its length whenever it is not playing, the corners on hover, and only a thin progress line while it plays unwatched."
             title="MediaVideoTile"
         >
             <Specimen
@@ -131,7 +131,7 @@ export function MediaVideoTilePage() {
                     url={mediaPhoneInbox.url}
                     width={222}
                 />
-                <DimensionRule label="222 × 480 · 8px corners · 48px play · 28px corners and timeline, 8px in" />
+                <DimensionRule label="222 × 480 · 8px corners · 36px play · 28px corners and timeline, 8px in" />
             </Specimen>
             {specimens.map((specimen, index) => (
                 <Specimen

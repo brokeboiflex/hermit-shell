@@ -96,18 +96,18 @@ export function DataTablePage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Columns + rows admin table — alignment, selection, row actions, dense mode, and an empty slot."
+            summary="Columns + rows admin table on shadcn's Table, framed as its data table example frames it — alignment, Checkbox selection, row actions, and an empty slot. Table has one density, so dense draws the same rows."
             title="Data table"
         >
             <div className="specimen-grid">
                 <Specimen
-                    detail="header 40 · rows 48 · numeric column right-aligned"
+                    detail="stock TableHead and TableCell · numeric column right-aligned"
                     label="Basic"
                     number="DT-01"
                     stage="surface"
                 >
                     <div style={{ display: "grid", gap: "8px", width: "760px", padding: "24px" }}>
-                        <DimensionRule label="header 40 · row 48" />
+                        <DimensionRule label="stock Table" />
                         <DataTable columns={columns} rows={rows()} />
                     </div>
                 </Specimen>
@@ -162,9 +162,14 @@ export function DataTablePage() {
             </div>
 
             <div className="specimen-grid">
-                <Specimen detail="dense — 36px rows" label="Dense" number="DT-04" stage="surface">
+                <Specimen
+                    detail="dense — the same stock rows"
+                    label="Dense"
+                    number="DT-04"
+                    stage="surface"
+                >
                     <div style={{ display: "grid", gap: "8px", width: "760px", padding: "24px" }}>
-                        <DimensionRule label="header 36 · row 36" />
+                        <DimensionRule label="stock Table" />
                         <DataTable columns={columns} dense rows={rows()} />
                     </div>
                 </Specimen>
@@ -172,8 +177,8 @@ export function DataTablePage() {
 
             <div className="specimen-grid">
                 <Specimen
-                    detail="long text truncates with an ellipsis inside its column"
-                    label="Truncation"
+                    detail="long text stays on one line; the table container scrolls sideways"
+                    label="Long text"
                     number="DT-05"
                     stage="surface"
                 >
@@ -210,16 +215,7 @@ export function DataTablePage() {
                                 { id: "name", header: "Name", width: 260 },
                                 { id: "role", header: "Role", width: 120 },
                             ]}
-                            empty={
-                                <span
-                                    style={{
-                                        color: "var(--text-secondary)",
-                                        fontSize: "13px",
-                                    }}
-                                >
-                                    No members match this filter.
-                                </span>
-                            }
+                            empty="No members match this filter."
                             rows={[]}
                         />
                     </div>

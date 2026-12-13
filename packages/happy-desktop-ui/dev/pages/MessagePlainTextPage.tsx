@@ -126,7 +126,7 @@ function TranscriptWindow(props: {
         <ThemeScope mode={props.mode}>
             <div
                 style={{
-                    background: "var(--surface)",
+                    background: "var(--background)",
                     display: "flex",
                     height: "100%",
                     width: "100%",
@@ -159,8 +159,8 @@ function frame(width: number, children: ReactNode) {
     return (
         <div
             style={{
-                background: "var(--groupped-background)",
-                border: "1px solid var(--divider)",
+                background: "var(--background)",
+                border: "1px solid var(--border)",
                 borderRadius: "10px",
                 display: "flex",
                 flexDirection: "column",

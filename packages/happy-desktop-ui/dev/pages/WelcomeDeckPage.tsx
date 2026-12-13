@@ -1,3 +1,4 @@
+import { Card, CardHeader } from "../../src/components/ui/card";
 import { OnboardingSky } from "../../src/OnboardingSky";
 import { ThemeScope } from "../../src/ThemeScope";
 import { WelcomeDeck, type WelcomeSlide } from "../../src/WelcomeDeck";
@@ -144,11 +145,15 @@ export function WelcomeDeckPage() {
             >
                 <ThemeScope mode="dark">
                     <SkyFrame>
-                        <WelcomeDeck
-                            label="Welcome slides"
-                            slides={[agents, build, clear]}
-                            tint="sky"
-                        />
+                        <Card className="mx-auto w-full max-w-sm">
+                            <CardHeader>
+                                <WelcomeDeck
+                                    label="Welcome slides"
+                                    slides={[agents, build, clear]}
+                                    tint="sky"
+                                />
+                            </CardHeader>
+                        </Card>
                     </SkyFrame>
                 </ThemeScope>
             </Specimen>

@@ -1,4 +1,5 @@
-import { Button } from "./Button";
+import { Button } from "./components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "./components/ui/card";
 
 export type WorkCoordinationSummaryProps = {
     title: string;
@@ -6,28 +7,29 @@ export type WorkCoordinationSummaryProps = {
     links: readonly { id: string; label: string; onOpen: () => void }[];
 };
 
-/** The useful outcome of agent coordination, with links to the work it affects. */
+/**
+ * The useful outcome of agent coordination, with links to the work it affects:
+ * a stock Card whose header names the outcome, whose content states it, and
+ * whose footer holds one outline Button per piece of affected work.
+ */
 export function WorkCoordinationSummary(props: WorkCoordinationSummaryProps) {
     return (
-        <section className="happy-work-coordination" data-happy-desktop-ui="work-coordination">
-            <div className="happy-work-coordination__heading">
-                <h3>{props.title}</h3>
-            </div>
-            <p>{props.text}</p>
+        <Card className="w-full max-w-xl self-start" data-happy-desktop-ui="work-coordination">
+            <CardHeader>
+                <CardTitle>{props.title}</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <p>{props.text}</p>
+            </CardContent>
             {props.links.length ? (
-                <div className="happy-work-coordination__links">
+                <CardFooter className="gap-2">
                     {props.links.map((link) => (
-                        <Button
-                            key={link.id}
-                            onClick={link.onOpen}
-                            size="small"
-                            variant="secondary"
-                        >
+                        <Button key={link.id} onClick={link.onOpen} size="sm" variant="outline">
                             {link.label}
                         </Button>
                     ))}
-                </div>
+                </CardFooter>
             ) : null}
-        </section>
+        </Card>
     );
 }

@@ -10,7 +10,8 @@ import {
     localShortDate,
     type LocalTimeZone,
 } from "../../../localTime";
-import { Ionicon, type IoniconName } from "../../../vectorIcons/VectorIcon";
+import { FolderIcon, GlobeIcon, SparklesIcon, type LucideIcon } from "lucide-react";
+import { cn } from "../../../lib/utils";
 
 /** The drag payload of an entry carried within the vault: its ID. */
 export const VAULT_ENTRY_DRAG_TYPE = "application/x-happy-vault-entry";
@@ -70,14 +71,14 @@ export function vaultItemFamily(entry: HappyAgentVaultItem): FileTreeFamily {
  * It is one item however many files it holds, and its name is shown without
  * the `.artifact` that would otherwise have said what it is.
  */
-export const VAULT_APP_GLYPH: IoniconName = "globe-outline";
+export const VAULT_APP_GLYPH: LucideIcon = GlobeIcon;
 
 /**
  * A Skills folder's glyph: what it holds teaches agents, so it does not wear
  * the plain folder's. Its row also carries a "Skills" badge and, open, a line
  * saying what goes in it.
  */
-export const VAULT_SKILLS_GLYPH: IoniconName = "sparkles-sharp";
+export const VAULT_SKILLS_GLYPH: LucideIcon = SparklesIcon;
 
 /** What a Skills folder is for, said once over its listing. */
 export const VAULT_SKILLS_NOTE =
@@ -120,35 +121,52 @@ export function vaultItemTint(entry: HappyAgentVaultItem): VaultTileTint {
     }
 }
 
+/** Each hue's tile: the glyph in the hue on the same hue very light, from the phone's --happy-tile-* roles. */
+const TILE_INK: Record<VaultTileTint, string> = {
+    blue: "bg-(--happy-tile-blue-fill) text-(--happy-tile-blue)",
+    teal: "bg-(--happy-tile-teal-fill) text-(--happy-tile-teal)",
+    purple: "bg-(--happy-tile-purple-fill) text-(--happy-tile-purple)",
+    red: "bg-(--happy-tile-red-fill) text-(--happy-tile-red)",
+    orange: "bg-(--happy-tile-orange-fill) text-(--happy-tile-orange)",
+    indigo: "bg-(--happy-tile-indigo-fill) text-(--happy-tile-indigo)",
+    green: "bg-(--happy-tile-green-fill) text-(--happy-tile-green)",
+    neutral: "bg-muted text-muted-foreground",
+};
+
 /**
  * An item's mark in a card row: its glyph on a softly tinted 36px tile, or a
  * picture's own thumbnail filling the tile.
  */
 export function VaultItemTile(props: { item: HappyAgentVaultItem; thumbnail?: string }) {
     const family = vaultItemFamily(props.item);
+    const tint = vaultItemTint(props.item);
     return (
         <span
             aria-hidden="true"
-            className="happy-vault-tile"
+            className={cn(
+                "flex size-9 flex-none items-center justify-center overflow-hidden rounded-lg",
+                TILE_INK[tint],
+            )}
             data-happy-desktop-ui="vault-tile"
             data-thumbnail={props.thumbnail ? "" : undefined}
-            data-tint={vaultItemTint(props.item)}
+            data-tint={tint}
         >
             {props.thumbnail ? (
                 <img
                     alt=""
-                    className="happy-vault-tile__thumbnail"
+                    className="size-full object-cover"
                     draggable={false}
                     loading="lazy"
                     src={props.thumbnail}
                 />
             ) : props.item.kind === "folder" ? (
-                <Ionicon
-                    name={props.item.role === "skills" ? VAULT_SKILLS_GLYPH : "folder-sharp"}
-                    size={20}
-                />
+                props.item.role === "skills" ? (
+                    <VAULT_SKILLS_GLYPH className="size-5" />
+                ) : (
+                    <FolderIcon className="size-5" />
+                )
             ) : props.item.kind === "artifact" ? (
-                <Ionicon name={VAULT_APP_GLYPH} size={20} />
+                <VAULT_APP_GLYPH className="size-5" />
             ) : (
                 <FileTreeFamilyIcon family={family} size={20} />
             )}

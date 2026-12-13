@@ -25,11 +25,11 @@ export function ToolbarPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Panel/section header bar — a 48px strip with a title, optional subtitle, an optional leading slot, and a right-pinned actions cluster holding an inset search well and a trailing slot."
+            summary="Panel/section header bar — a 48px strip with a title, optional subtitle, an optional leading slot, and a right-pinned actions cluster holding a search field (stock shadcn InputGroup with the search glyph) and a trailing slot."
             title="Toolbar"
         >
             <Specimen
-                detail="48px high · 16px x-pad · bottom hairline · title 15/700 + subtitle 12/500"
+                detail="48px high · 16px x-pad · title text-base medium + muted text-sm subtitle"
                 label="Full panel toolbar"
                 number="01"
                 stage="surface"
@@ -78,7 +78,7 @@ export function ToolbarPage() {
             </Specimen>
 
             <Specimen
-                detail="220px inset search well · 14px search glyph · 13px input · hairline border"
+                detail="220px stock InputGroup · InputGroupAddon search glyph · InputGroupInput"
                 label="Search slot"
                 number="04"
                 stage="surface"
@@ -91,7 +91,7 @@ export function ToolbarPage() {
                             title="Members"
                         />
                     </Frame>
-                    <DimensionRule label="search well 220 × 28 · radius 6" />
+                    <DimensionRule label="search 220 wide · stock InputGroup" />
                 </div>
             </Specimen>
 

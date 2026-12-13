@@ -1,4 +1,11 @@
-import { partitionComponentProps } from "./componentProps";
+import {
+    CheckIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    CircleAlertIcon,
+    CopyIcon,
+    DownloadIcon,
+} from "lucide-react";
 import {
     type CSSProperties,
     type KeyboardEvent as ReactKeyboardEvent,
@@ -7,28 +14,42 @@ import {
     useRef,
     useState,
 } from "react";
-import { Button } from "./Button";
+import { partitionComponentProps } from "./componentProps";
+import { Button } from "./components/ui/button";
+import { ButtonGroup, ButtonGroupText } from "./components/ui/button-group";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "./components/ui/dialog";
+import { Spinner } from "./components/ui/spinner";
 import { ContextMenu } from "./ContextMenu";
 import { ImageViewer, type ImageViewerProps } from "./ImageViewer";
-import { commandShortcut, commandShortcutMatches } from "./keyboardShortcut";
+import { CLOSE_SHORTCUT, commandShortcut, commandShortcutMatches } from "./keyboardShortcut";
 import type { MenuItem } from "./Menu";
+import { modalOpenChange, popupFinalFocus, useModalOverlayHost } from "./ModalOverlay";
 import { VideoViewer } from "./VideoViewer";
 import { thumbhashDataUrl } from "./thumbhashDataUrl";
-import { Ionicon } from "./vectorIcons/VectorIcon";
+import { Tooltip } from "./Tooltip";
 
 type LightboxSharedProps = {
+    /** Placement only (margins, self-alignment); the dialog keeps shadcn's look. */
     className?: string;
     "data-testid"?: string;
+    /** Placement only, like `className`. */
     style?: CSSProperties;
     alt?: string;
-    /** Primary label above the viewer — usually the file name. */
+    /** The dialog title — usually the file name. Defaults to `alt`. */
     caption?: string;
-    /** Secondary meta above the frame — usually size / dimensions. */
+    /** The dialog description — usually size / dimensions. */
     detail?: string;
-    /** Trailing controls in the header, after the copy and download actions. */
+    /** Trailing controls on the footer, after the copy and download actions. */
     actions?: ReactNode;
     /**
-     * Puts the picture on the clipboard. Given for an image, the header offers
+     * Puts the picture on the clipboard. Given for an image, the footer offers
      * it and Command-C does the same; the promise settles the button's
      * copied or failed state.
      */
@@ -37,7 +58,7 @@ type LightboxSharedProps = {
     onDownload?: () => Promise<void>;
     /**
      * Where this media sits in the set it was opened from, counted from zero.
-     * Given together with `onPrevious`/`onNext`, it is stated in the header so
+     * Given together with `onPrevious`/`onNext`, it is stated in the footer so
      * the reader knows how much of the set is behind and ahead of them.
      */
     position?: { readonly index: number; readonly total: number };
@@ -52,12 +73,13 @@ type LightboxSharedProps = {
         /** Pixels per point, for a high-density picture; absent is 1×. */
         readonly scale?: number;
     };
-    /** Wire both to step through a set; the header then carries its controls. */
+    /** Wire both to step through a set; the footer then carries its controls. */
     onPrevious?: () => void;
     onNext?: () => void;
     /** Singular noun used by the previous/next controls. Defaults to "image". */
     navigationLabel?: string;
     onClose?: () => void;
+    /** Not shown: the stock close button reads "Close". */
     closeLabel?: string;
 };
 
@@ -87,29 +109,24 @@ type LightboxActionStates = {
 export type LightboxProps = LightboxSharedProps &
     ({ imageUrl: string; videoUrl?: never } | { imageUrl?: never; videoUrl: string });
 /**
- * C-046 Lightbox — full image or video preview shown inside a web modal (never
- * a new browser tab). It is not a card on a dim: hosted on `ModalOverlay`'s
- * `fill` placement it takes the whole app window and paints one flat surface over
- * it, so looking at media is a mode the window enters rather than a panel that
- * floats above a half-legible copy of the app. The root `.happy-lightbox`
- * still declares no scrim and no fixed position of its own, so it renders as a
- * screenshot-safe specimen in whatever box it is given; the measured surface
- * is the inner `data-happy-desktop-ui="lightbox-dialog"`: an optional
- * caption/detail + actions header above the shared viewer.
- *
- * The surface, caption, controls, and viewer inherit the surrounding app's
- * resolved appearance. Theme tokens keep them current when the app or system
- * changes between light and dark while a picture is open.
+ * C-046 Lightbox — full image or video preview shown in a stock shadcn Dialog
+ * (never a new browser tab): the caption as the dialog title over the detail
+ * as its description, the shared viewer at most of the window's height, and
+ * the controls for the media on the dialog footer.
  *
  * The media inside uses the same image and video viewers as file preview and
- * the separate preview window. Images keep the `immersive` tone because the
- * room is already this one; videos keep their own floating transport.
+ * the separate preview window. Images keep the `immersive` tone so the viewer
+ * paints no surface of its own on the dialog's; videos keep their own floating
+ * transport.
  *
  * A picture opened from a set is one of several: wire `onPrevious`/`onNext` and
- * the header carries controls for the set, its place in it, and the left and
+ * the footer carries controls for the set, its place in it, and the left and
  * right arrow keys. Those keys reach the viewer inside first, which keeps them
  * only while it has somewhere to pan — so an arrow moves within a magnified
  * picture and between pictures once the whole of one is on screen.
+ *
+ * Inside a ModalOverlay, the overlay says what a press outside and Escape do;
+ * on its own, both close it as `onClose` does.
  */
 export function Lightbox(props: LightboxProps) {
     const [local, rest] = partitionComponentProps(props, [
@@ -133,6 +150,12 @@ export function Lightbox(props: LightboxProps) {
         "onClose",
         "closeLabel",
     ]);
+    const overlay = useModalOverlayHost();
+    // The control that had focus when the media opened, to hand focus back to.
+    const [invoker] = useState(() =>
+        document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    );
+    const escape = overlay ? overlay.escape : local.onClose;
     const stepping = Boolean(local.onPrevious && local.onNext);
     const navigationLabel = local.navigationLabel ?? "image";
     const thumbnailUrl =
@@ -178,7 +201,7 @@ export function Lightbox(props: LightboxProps) {
         setMenuAt(undefined);
     };
     /**
-     * A right-click on the picture offers what the header offers for it, in
+     * A right-click on the picture offers what the footer offers for it, in
      * place of the browser's own menu. The room around the picture keeps the
      * browser's behaviour; only the picture is the thing being acted on.
      */
@@ -212,31 +235,14 @@ export function Lightbox(props: LightboxProps) {
             () => settle("failed"),
         );
     };
-    const hasHeader = () =>
-        Boolean(
-            local.caption ||
-            local.detail ||
-            local.actions ||
-            canCopy ||
-            local.onDownload ||
-            local.onClose ||
-            stepping,
-        );
-    /**
-     * The space around the picture is the way out, as it is in every viewer that
-     * takes the window: with the overlay's gutter gone, this surface is what a
-     * click outside the card used to land on. Only the viewer's own frame counts
-     * — the picture, the caption, and the controls are not "outside" — and only
-     * while it has nothing to pan, because then the same press is a grip on a
-     * magnified picture rather than a click on the room around it.
-     */
-    const click = (event: ReactMouseEvent<HTMLDivElement>): void => {
-        if (!(event.target instanceof HTMLElement)) return;
-        if (event.target.dataset.happyDesktopUi !== "image-viewer-frame") return;
-        if (event.target.hasAttribute("data-pannable")) return;
-        local.onClose?.();
-    };
     const keyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+        // The close chord closes the media as Escape does, so the window
+        // behind never sees that press.
+        if (escape && commandShortcutMatches(event.nativeEvent, CLOSE_SHORTCUT)) {
+            event.preventDefault();
+            escape();
+            return;
+        }
         // Command-C (Ctrl-C off the Mac) copies the picture unless the reader
         // selected text to copy.
         if (canCopy && commandShortcutMatches(event.nativeEvent, COPY_SHORTCUT)) {
@@ -254,145 +260,49 @@ export function Lightbox(props: LightboxProps) {
         else return;
         event.preventDefault();
     };
+    const copyLabel =
+        copyStatus === "done"
+            ? "Copied"
+            : copyStatus === "failed"
+              ? "Couldn't copy image"
+              : "Copy image";
+    const downloadLabel =
+        downloadStatus === "failed" ? `Couldn't download ${mediaNoun}` : `Download ${mediaNoun}`;
+    const hasFooter = stepping || canCopy || Boolean(local.onDownload) || Boolean(local.actions);
     return (
-        <div
-            {...rest}
-            className={["happy-lightbox", local.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="lightbox"
-            style={local.style}
+        <Dialog
+            onOpenChange={modalOpenChange({
+                close: local.onClose,
+                // A press outside dismisses only where the host says so.
+                dismiss: overlay ? overlay.dismiss : local.onClose,
+                escape,
+            })}
+            open={overlay?.open ?? true}
         >
-            <div
-                aria-label={local.caption ?? local.alt ?? `${mediaName} preview`}
-                aria-modal="true"
-                className="happy-lightbox__dialog"
-                data-happy-desktop-ui="lightbox-dialog"
-                onClick={click}
+            <DialogContent
+                {...rest}
+                className={
+                    local.className
+                        ? `sm:max-w-[calc(100%-2rem)] ${local.className}`
+                        : "sm:max-w-[calc(100%-2rem)]"
+                }
+                data-happy-desktop-ui="lightbox"
+                // Focus the host has already put somewhere stays there; focus
+                // left with nowhere to be goes back to what opened the media.
+                finalFocus={() => popupFinalFocus(invoker)}
                 onKeyDown={keyDown}
-                role="dialog"
+                showCloseButton={local.onClose !== undefined}
+                style={local.style}
             >
-                {hasHeader() ? (
-                    <header
-                        className="happy-lightbox__header"
-                        data-happy-desktop-ui="lightbox-header"
-                    >
-                        <div
-                            className="happy-lightbox__caption"
-                            data-happy-desktop-ui="lightbox-caption"
-                        >
-                            {local.caption ? (
-                                <span
-                                    className="happy-lightbox__caption-title"
-                                    data-happy-desktop-ui="lightbox-caption-title"
-                                >
-                                    {local.caption}
-                                </span>
-                            ) : null}
-                            {local.detail ? (
-                                <span
-                                    className="happy-lightbox__caption-detail"
-                                    data-happy-desktop-ui="lightbox-caption-detail"
-                                >
-                                    {local.detail}
-                                </span>
-                            ) : null}
-                        </div>
-                        <div
-                            className="happy-lightbox__tools"
-                            data-happy-desktop-ui="lightbox-tools"
-                        >
-                            {stepping ? (
-                                <Button
-                                    aria-label={`Previous ${navigationLabel}`}
-                                    iconOnly
-                                    onClick={() => local.onPrevious?.()}
-                                    size="small"
-                                    variant="ghost"
-                                >
-                                    <Ionicon name="chevron-back-outline" size={14} />
-                                </Button>
-                            ) : null}
-                            {stepping && local.position ? (
-                                <span
-                                    className="happy-lightbox__position"
-                                    data-happy-desktop-ui="lightbox-position"
-                                >
-                                    {`${String(local.position.index + 1)} of ${String(local.position.total)}`}
-                                </span>
-                            ) : null}
-                            {stepping ? (
-                                <Button
-                                    aria-label={`Next ${navigationLabel}`}
-                                    iconOnly
-                                    onClick={() => local.onNext?.()}
-                                    size="small"
-                                    variant="ghost"
-                                >
-                                    <Ionicon name="chevron-forward-outline" size={14} />
-                                </Button>
-                            ) : null}
-                            {canCopy ? (
-                                <Button
-                                    aria-label={
-                                        copyStatus === "done"
-                                            ? "Copied"
-                                            : copyStatus === "failed"
-                                              ? "Couldn't copy image"
-                                              : "Copy image"
-                                    }
-                                    data-testid="lightbox-copy"
-                                    icon={
-                                        copyStatus === "done"
-                                            ? "check"
-                                            : copyStatus === "failed"
-                                              ? "alert"
-                                              : "copy"
-                                    }
-                                    iconOnly
-                                    loading={copyStatus === "pending"}
-                                    onClick={() => run("copy", local.onCopy)}
-                                    shortcut={COPY_SHORTCUT}
-                                    size="small"
-                                    variant="ghost"
-                                />
-                            ) : null}
-                            {local.onDownload ? (
-                                <Button
-                                    aria-label={
-                                        downloadStatus === "failed"
-                                            ? `Couldn't download ${mediaNoun}`
-                                            : `Download ${mediaNoun}`
-                                    }
-                                    data-testid="lightbox-download"
-                                    iconOnly
-                                    loading={downloadStatus === "pending"}
-                                    onClick={() => run("download", local.onDownload)}
-                                    size="small"
-                                    title={`Download ${mediaNoun}`}
-                                    variant="ghost"
-                                >
-                                    {downloadStatus === "failed" ? (
-                                        <Ionicon name="alert-circle-outline" size={14} />
-                                    ) : (
-                                        <Ionicon name="download-outline" size={14} />
-                                    )}
-                                </Button>
-                            ) : null}
-                            {local.actions}
-                            {local.onClose ? (
-                                <Button
-                                    aria-label={local.closeLabel ?? "Close"}
-                                    icon="close"
-                                    iconOnly
-                                    onClick={() => local.onClose?.()}
-                                    size="small"
-                                    variant="ghost"
-                                />
-                            ) : null}
-                        </div>
-                    </header>
-                ) : null}
+                <DialogHeader>
+                    <DialogTitle>{local.caption ?? mediaName}</DialogTitle>
+                    {local.detail ? <DialogDescription>{local.detail}</DialogDescription> : null}
+                </DialogHeader>
+                {/* The full picture owns focus for pan/zoom and set navigation;
+                    in the immersive tone its frame draws no focus ring of its
+                    own, so an arrow key outlines nothing. */}
                 <div
-                    className="happy-lightbox__frame"
+                    className="flex h-[70vh] min-h-0 min-w-0"
                     data-happy-desktop-ui="lightbox-frame"
                     onContextMenu={contextMenu}
                 >
@@ -426,21 +336,100 @@ export function Lightbox(props: LightboxProps) {
                         />
                     ) : null}
                 </div>
-            </div>
-            {menuAt !== undefined && menuItems.length > 0 ? (
-                <ContextMenu
-                    data-testid="lightbox-image-menu"
-                    items={menuItems}
-                    onClose={menuClose}
-                    onSelect={(id) => {
-                        menuClose();
-                        if (id === "copy") run("copy", local.onCopy);
-                        else if (id === "download") run("download", local.onDownload);
-                    }}
-                    x={menuAt.x}
-                    y={menuAt.y}
-                />
-            ) : null}
-        </div>
+                {hasFooter ? (
+                    <DialogFooter>
+                        {stepping ? (
+                            <ButtonGroup
+                                aria-label={`Step through the ${navigationLabel}s`}
+                                className="mr-auto"
+                            >
+                                <Button
+                                    aria-label={`Previous ${navigationLabel}`}
+                                    onClick={() => local.onPrevious?.()}
+                                    size="icon-sm"
+                                    variant="outline"
+                                >
+                                    <ChevronLeftIcon />
+                                </Button>
+                                {local.position ? (
+                                    <ButtonGroupText data-happy-desktop-ui="lightbox-position">
+                                        <span className="tabular-nums">
+                                            {`${String(local.position.index + 1)} of ${String(local.position.total)}`}
+                                        </span>
+                                    </ButtonGroupText>
+                                ) : null}
+                                <Button
+                                    aria-label={`Next ${navigationLabel}`}
+                                    onClick={() => local.onNext?.()}
+                                    size="icon-sm"
+                                    variant="outline"
+                                >
+                                    <ChevronRightIcon />
+                                </Button>
+                            </ButtonGroup>
+                        ) : null}
+                        {canCopy ? (
+                            <Tooltip label={copyLabel} shortcut={COPY_SHORTCUT}>
+                                <Button
+                                    aria-keyshortcuts={COPY_SHORTCUT.aria}
+                                    aria-label={copyLabel}
+                                    data-testid="lightbox-copy"
+                                    disabled={copyStatus === "pending"}
+                                    onClick={() => run("copy", local.onCopy)}
+                                    size="icon-sm"
+                                    variant="ghost"
+                                >
+                                    {copyStatus === "pending" ? (
+                                        <Spinner aria-label="Copying" />
+                                    ) : copyStatus === "done" ? (
+                                        <CheckIcon />
+                                    ) : copyStatus === "failed" ? (
+                                        <CircleAlertIcon />
+                                    ) : (
+                                        <CopyIcon />
+                                    )}
+                                </Button>
+                            </Tooltip>
+                        ) : null}
+                        {local.onDownload ? (
+                            <Tooltip label={downloadLabel}>
+                                <Button
+                                    aria-label={downloadLabel}
+                                    data-testid="lightbox-download"
+                                    disabled={downloadStatus === "pending"}
+                                    onClick={() => run("download", local.onDownload)}
+                                    size="icon-sm"
+                                    variant="ghost"
+                                >
+                                    {downloadStatus === "pending" ? (
+                                        <Spinner aria-label="Downloading" />
+                                    ) : downloadStatus === "failed" ? (
+                                        <CircleAlertIcon />
+                                    ) : (
+                                        <DownloadIcon />
+                                    )}
+                                </Button>
+                            </Tooltip>
+                        ) : null}
+                        {local.actions}
+                    </DialogFooter>
+                ) : null}
+                {menuAt !== undefined && menuItems.length > 0 ? (
+                    <ContextMenu
+                        data-testid="lightbox-image-menu"
+                        items={menuItems}
+                        onClose={menuClose}
+                        onSelect={(id) => {
+                            menuClose();
+                            if (id === "copy") run("copy", local.onCopy);
+                            else if (id === "download") run("download", local.onDownload);
+                        }}
+                        x={menuAt.x}
+                        y={menuAt.y}
+                    />
+                ) : null}
+                {overlay?.exit}
+            </DialogContent>
+        </Dialog>
     );
 }

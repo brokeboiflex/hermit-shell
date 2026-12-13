@@ -1,13 +1,23 @@
+import { CircleAlertIcon, CopyIcon, HistoryIcon } from "lucide-react";
 import { useId } from "react";
-import { Banner } from "./Banner";
-import { Button } from "./Button";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+} from "./components/ui/card";
+import { Field, FieldLabel } from "./components/ui/field";
+import { Spinner } from "./components/ui/spinner";
+import { Textarea } from "./components/ui/textarea";
 import { ComposerModelControl, type ComposerModelControlProps } from "./ComposerModelControl";
 import { FormRow } from "./FormRow";
-import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
-import { TextField } from "./TextField";
 import { HappyAgentSettingsSection } from "./pages/settings/HappyAgentSettingsShell";
-import { HappyAgentSettingsStatus } from "./pages/settings/HappyAgentSettingsStatus";
 
 export interface GptLiveVoiceSettingsProps {
     /** Set until the machine has answered, so nothing is shown that it did not say. */
@@ -51,11 +61,12 @@ export interface GptLiveVoiceSettingsProps {
  */
 export function GptLiveVoiceSettings(props: GptLiveVoiceSettingsProps) {
     const fastModeId = useId();
+    const promptId = useId();
     if (props.loading)
         return (
             <HappyAgentSettingsSection rows="cards" title="Voice controller">
-                <div className="happy-agent-settings__pending">
-                    <Spinner size={16} />
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Spinner />
                     <span>Reading voice settings…</span>
                 </div>
             </HappyAgentSettingsSection>
@@ -63,16 +74,15 @@ export function GptLiveVoiceSettings(props: GptLiveVoiceSettingsProps) {
     if (props.unavailable)
         return (
             <HappyAgentSettingsSection rows="cards" title="Voice controller">
-                <Banner tone="warning" title="Voice settings unavailable">
-                    {props.unavailable}
-                </Banner>
+                <Alert role="status">
+                    <CircleAlertIcon />
+                    <AlertTitle>Voice settings unavailable</AlertTitle>
+                    <AlertDescription>{props.unavailable}</AlertDescription>
+                </Alert>
             </HappyAgentSettingsSection>
         );
     return (
-        <div
-            className="happy-gpt-live-voice-settings"
-            data-happy-desktop-ui="gpt-live-voice-settings"
-        >
+        <div className="flex w-full flex-col gap-8" data-happy-desktop-ui="gpt-live-voice-settings">
             <HappyAgentSettingsSection
                 description="Changes apply from the next call."
                 title="Voice controller"
@@ -108,86 +118,107 @@ export function GptLiveVoiceSettings(props: GptLiveVoiceSettingsProps) {
                 rows="cards"
                 title="Voice prompt"
             >
-                <div className="happy-gpt-live-voice-settings__prompt">
-                    <div className="happy-gpt-live-voice-settings__prompt-head">
-                        <HappyAgentSettingsStatus
-                            label={props.promptCustom ? "Custom" : "Default"}
-                            variant={props.promptCustom ? "accent" : "neutral"}
-                        />
-                        <div className="happy-gpt-live-voice-settings__prompt-tools">
-                            <Button
-                                icon="copy"
-                                onClick={props.onPromptDefaultCopy}
-                                size="small"
-                                variant="ghost"
+                <Card data-happy-desktop-ui="gpt-live-voice-prompt">
+                    <CardHeader>
+                        <CardTitle>
+                            <Badge
+                                data-happy-desktop-ui="gpt-live-voice-prompt-status"
+                                variant={props.promptCustom ? "default" : "secondary"}
                             >
+                                {props.promptCustom ? "Custom" : "Default"}
+                            </Badge>
+                        </CardTitle>
+                        <CardAction>
+                            <Button onClick={props.onPromptDefaultCopy} size="sm" variant="ghost">
+                                <CopyIcon data-icon="inline-start" />
                                 Copy default
                             </Button>
                             <Button
                                 disabled={!props.promptCustom || props.saving}
-                                icon="history"
                                 onClick={props.onPromptReset}
-                                size="small"
+                                size="sm"
                                 variant="ghost"
                             >
+                                <HistoryIcon data-icon="inline-start" />
                                 Reset saved prompt
                             </Button>
+                        </CardAction>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="flex flex-col gap-2">
+                            <Field>
+                                <FieldLabel className="sr-only" htmlFor={promptId}>
+                                    Voice prompt
+                                </FieldLabel>
+                                <Textarea
+                                    id={promptId}
+                                    onChange={(event) =>
+                                        props.onPromptChange(event.currentTarget.value)
+                                    }
+                                    rows={14}
+                                    value={props.prompt}
+                                />
+                            </Field>
+                            {props.saveError ? (
+                                <Alert variant="destructive">
+                                    <CircleAlertIcon />
+                                    <AlertTitle>Not saved</AlertTitle>
+                                    <AlertDescription>{props.saveError}</AlertDescription>
+                                </Alert>
+                            ) : null}
+                            {props.promptRestartError ? (
+                                <Alert variant="destructive">
+                                    <CircleAlertIcon />
+                                    <AlertTitle>Call not restarted</AlertTitle>
+                                    <AlertDescription>{props.promptRestartError}</AlertDescription>
+                                </Alert>
+                            ) : null}
                         </div>
-                    </div>
-                    <TextField
-                        aria-label="Voice prompt"
-                        fullWidth
-                        multiline
-                        onValueChange={props.onPromptChange}
-                        rows={14}
-                        value={props.prompt}
-                    />
-                    {props.saveError ? (
-                        <Banner tone="danger" title="Not saved">
-                            {props.saveError}
-                        </Banner>
+                    </CardContent>
+                    {props.promptRestart || props.promptEditing ? (
+                        <CardFooter className="justify-end gap-2">
+                            {props.promptRestart ? (
+                                <Button
+                                    disabled={
+                                        props.saving ||
+                                        props.saveError !== undefined ||
+                                        props.promptRestart === "restarting"
+                                    }
+                                    onClick={props.onPromptRestart}
+                                    size="sm"
+                                    variant="outline"
+                                >
+                                    {props.promptRestart === "restarting" ? (
+                                        <Spinner data-icon="inline-start" />
+                                    ) : null}
+                                    {props.promptRestart === "restarting"
+                                        ? "Restarting call…"
+                                        : "Restart call to apply changes"}
+                                </Button>
+                            ) : null}
+                            {props.promptEditing ? (
+                                <>
+                                    <Button
+                                        disabled={props.saving}
+                                        onClick={props.onPromptCancel}
+                                        size="sm"
+                                        variant="outline"
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        disabled={props.saving}
+                                        onClick={props.onPromptSave}
+                                        size="sm"
+                                    >
+                                        {props.saving ? <Spinner data-icon="inline-start" /> : null}
+                                        Save
+                                    </Button>
+                                </>
+                            ) : null}
+                        </CardFooter>
                     ) : null}
-                    {props.promptRestartError ? (
-                        <Banner tone="danger" title="Call not restarted">
-                            {props.promptRestartError}
-                        </Banner>
-                    ) : null}
-                    {props.promptRestart ? (
-                        <div className="happy-gpt-live-voice-settings__prompt-actions">
-                            <Button
-                                disabled={props.saving || props.saveError !== undefined}
-                                loading={props.promptRestart === "restarting"}
-                                onClick={props.onPromptRestart}
-                                size="small"
-                                variant="secondary"
-                            >
-                                {props.promptRestart === "restarting"
-                                    ? "Restarting call…"
-                                    : "Restart call to apply changes"}
-                            </Button>
-                        </div>
-                    ) : null}
-                    {props.promptEditing ? (
-                        <div className="happy-gpt-live-voice-settings__prompt-actions">
-                            <Button
-                                disabled={props.saving}
-                                onClick={props.onPromptCancel}
-                                size="small"
-                                variant="secondary"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                loading={props.saving}
-                                onClick={props.onPromptSave}
-                                size="small"
-                                variant="primary"
-                            >
-                                Save
-                            </Button>
-                        </div>
-                    ) : null}
-                </div>
+                </Card>
             </HappyAgentSettingsSection>
         </div>
     );

@@ -6,10 +6,7 @@ import type {
     HappyAgentProviderUsageSnapshot,
 } from "happy-desktop-state";
 import "./theme.css";
-import "./styles/button.css";
-import "./styles/composer-model-control.css";
-import "./styles/icon.css";
-import "./styles/tooltip.css";
+import "./styles.css";
 import {
     ComposerModelControl,
     type ComposerModelAccountUsage,
@@ -241,6 +238,18 @@ function Fixture(props: { usageWatch: ComposerModelUsageWatch }) {
     );
 }
 
+/* The menu and its submenus open in the stock DropdownMenu's portal. */
+async function portalOpen(name: string) {
+    const find = () =>
+        document.querySelector<HTMLElement>(
+            `[data-happy-desktop-ui="composer-model-control-${name}"]`,
+        );
+    await expect.poll(find).not.toBeNull();
+    for (const animation of document.getAnimations())
+        if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    return find()!;
+}
+
 it("asks for fresh usage on opening and on switching account, and dates what it shows", async () => {
     const reading = { session: { label: "Session", usedPercent: 42 } };
     const fake = watchCreate(
@@ -258,20 +267,21 @@ it("asks for fresh usage on opening and on switching account, and dates what it 
     const trigger = view.$('[data-happy-desktop-ui="composer-model-control-trigger"]');
 
     await userEvent.click(trigger.element);
-    expect(fake.refresh).toHaveBeenCalledTimes(1);
+    // The menu opens (and asks for usage) once the engine delivers the press.
+    await expect.poll(() => fake.refresh.mock.calls.length).toBe(1);
     expect([...fake.refresh.mock.calls[0]![0]].sort()).toEqual(["claude", "claude_extra", "codex"]);
 
+    await userEvent.click(await portalOpen("model-setting"));
     await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-model-setting"]').element,
+        (await portalOpen("models")).querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="composer-model-control-account-label"]',
+        )!,
     );
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-account-label"]').element,
-    );
+    const accounts = await portalOpen("accounts");
     const freshness = () =>
-        view.container.querySelector(
-            '[data-happy-desktop-ui="composer-model-control-usage-freshness"]',
-        )?.textContent;
-    expect(freshness()).toBe("Updated 3 min ago");
+        accounts.querySelector('[data-happy-desktop-ui="composer-model-control-usage-freshness"]')
+            ?.textContent;
+    await expect.poll(freshness).toBe("Updated 3 min ago");
 
     // The age keeps counting while the menu stays open.
     fake.emit({
@@ -281,13 +291,13 @@ it("asks for fresh usage on opening and on switching account, and dates what it 
     await vi.waitFor(() => expect(freshness()).toBe("Updated 8 min ago"));
 
     const extra = Array.from(
-        view.container.querySelectorAll<HTMLElement>(
+        accounts.querySelectorAll<HTMLElement>(
             '[data-happy-desktop-ui="composer-model-control-account"]',
         ),
     ).find((account) => account.textContent?.includes("claude_extra"));
     await userEvent.click(extra!);
+    await expect.poll(() => fake.refresh.mock.calls.length).toBe(2);
     expect(fake.refresh).toHaveBeenLastCalledWith(["claude_extra"]);
-    expect(fake.refresh).toHaveBeenCalledTimes(2);
 }, 60000);
 
 /* The closed pill and its service's header warn of the same one window: the
@@ -303,9 +313,8 @@ it("warns of at most one window, week first, on the pill and the header alike", 
     await view.ready();
     const trigger = view.$('[data-happy-desktop-ui="composer-model-control-trigger"]');
     await userEvent.click(trigger.element);
-    await userEvent.click(
-        view.$('[data-happy-desktop-ui="composer-model-control-model-setting"]').element,
-    );
+    await userEvent.click(await portalOpen("model-setting"));
+    const models = await portalOpen("models");
 
     const week = (usedPercent: number) => ({
         label: "Week",
@@ -352,21 +361,21 @@ it("warns of at most one window, week first, on the pill and the header alike", 
     for (const { name, usage, shown } of cases) {
         fake.emit({ accounts: new Map([["claude", usage]]), now: NOW });
         await vi.waitFor(() => {
-            const pillRings = view.container.querySelectorAll(
-                '[data-happy-desktop-ui="composer-model-control-trigger"] [data-happy-desktop-ui="usage-ring"]',
+            const pillWarnings = trigger.element.querySelectorAll(
+                '[data-happy-desktop-ui="composer-model-control-warning"]',
             );
-            const headers = view.container.querySelectorAll<HTMLElement>(
+            const headers = models.querySelectorAll<HTMLElement>(
                 '[data-happy-desktop-ui="composer-model-control-header-usage"]',
             );
             const pillLabel = trigger.element.getAttribute("aria-label") ?? "";
             const claudeHeader = Array.from(
-                view.container.querySelectorAll(
+                models.querySelectorAll(
                     '[data-happy-desktop-ui="composer-model-control-account-label"]',
                 ),
             ).find((header) => header.textContent?.includes("Claude"));
             const headerLabel = claudeHeader?.getAttribute("aria-label") ?? "";
             if (shown === undefined) {
-                expect(pillRings, name).toHaveLength(0);
+                expect(pillWarnings, name).toHaveLength(0);
                 expect(headers, name).toHaveLength(0);
                 expect(pillLabel, name).not.toContain("limit");
                 expect(headerLabel, name).toBe("Claude account: default account");
@@ -376,20 +385,15 @@ it("warns of at most one window, week first, on the pill and the header alike", 
                 shown.window === "week"
                     ? `Weekly limit · ${String(shown.left)}% left · resets Thu 6:00 PM`
                     : `Session limit · ${String(shown.left)}% left · resets 4:10 PM`;
-            expect(pillRings, name).toHaveLength(1);
-            expect(pillRings[0]?.getAttribute("data-tone"), name).toBe(shown.tone);
-            expect(pillRings[0]?.getAttribute("data-left"), name).toBe(String(shown.left));
+            expect(pillWarnings, name).toHaveLength(1);
+            expect(pillWarnings[0]?.getAttribute("data-tone"), name).toBe(shown.tone);
+            expect(pillWarnings[0]?.textContent, name).toBe(`${String(shown.left)}%`);
             expect(pillLabel, name).toContain(label);
             // Only Claude's account has a reading, and its header shows one window.
             expect(headers, name).toHaveLength(1);
             expect(headers[0]?.dataset.window, name).toBe(shown.window);
-            const gauges = headers[0]!.querySelectorAll(
-                '[data-happy-desktop-ui="composer-model-control-usage-gauge"]',
-            );
-            expect(gauges, name).toHaveLength(1);
-            expect(gauges[0]?.getAttribute("data-tone"), name).toBe(shown.tone);
-            expect(gauges[0]?.textContent, name).toBe(`${String(shown.left)}%`);
-            expect(headers[0]?.textContent, name).toContain(label);
+            expect(headers[0]?.textContent, name).toBe(`${String(shown.left)}%`);
+            expect(headers[0]?.getAttribute("title"), name).toBe(label);
             expect(headerLabel, name).toBe(`Claude account: default account, ${label}`);
         });
     }

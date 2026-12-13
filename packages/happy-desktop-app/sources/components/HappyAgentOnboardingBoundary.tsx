@@ -1,8 +1,8 @@
 import { useSyncExternalStore, type ReactNode } from "react";
+import { useTheme } from "shadcn-theme-provider";
 import {
     experimentsStoreNoop,
     happyAgentMobileConnectorStoreUnfollowed,
-    type AppearanceStore,
     type ExperimentsStore,
     type HappyAgentClockStore,
     type HappyAgentOnboardingStore,
@@ -22,7 +22,6 @@ import { appMobileRelayFromOnboarding, useAppMobilePairingOptions } from "./AppM
 export function HappyAgentOnboardingBoundary(props: {
     readonly store: HappyAgentOnboardingStore;
     readonly welcome: WelcomeStore;
-    readonly appearance: AppearanceStore;
     readonly profile: HappyAgentProfileStore;
     readonly clock: HappyAgentClockStore;
     readonly online: boolean;
@@ -44,11 +43,8 @@ export function HappyAgentOnboardingBoundary(props: {
         props.welcome.get,
         props.welcome.get,
     );
-    const appearance = useSyncExternalStore(
-        props.appearance.subscribe,
-        props.appearance.get,
-        props.appearance.get,
-    );
+    // The window's mode, which the welcome's corner button cycles.
+    const theme = useTheme();
     const profile = useSyncExternalStore(
         props.profile.subscribe,
         props.profile.get,
@@ -104,13 +100,13 @@ export function HappyAgentOnboardingBoundary(props: {
     if (!welcome.welcomeAcknowledged)
         return (
             <WelcomeScreen
-                appearance={appearance.mode}
+                appearance={theme.mode}
                 backdrop={{ kind: "sky" }}
                 onAction={() => {
                     props.welcome.welcomeAcknowledge();
                     props.store.onboardingBegin();
                 }}
-                onAppearanceChange={props.appearance.appearanceSelect}
+                onAppearanceChange={theme.setMode}
                 slides={happyAgentWelcomeSlides}
             />
         );
@@ -119,7 +115,7 @@ export function HappyAgentOnboardingBoundary(props: {
     if (!snapshot.state.steps.profile.done) {
         return (
             <ProfileSetupScreen
-                appearance={appearance.mode}
+                appearance={theme.mode}
                 // The button waits only on the profile itself; a save that
                 // can't reach the server says so under the field.
                 busy={profile.saving}
@@ -164,7 +160,7 @@ export function HappyAgentOnboardingBoundary(props: {
     })();
     return (
         <LocalOnboardingScreen
-            appearance={appearance.mode}
+            appearance={theme.mode}
             view={view}
             onExternalOpen={props.onExternalOpen}
             onAssistantsContinue={() => undefined}

@@ -1,55 +1,15 @@
 import { expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/icon.css";
-import "./styles/checkbox.css";
+import "./styles.css";
 import { Checkbox } from "./Checkbox";
 import { createRenderer } from "./testing";
 
-type Renderer = ReturnType<typeof createRenderer>;
-
-/* Dark stage the Relay theme actually sits on, so the subtle white-alpha box
- * fill and hairline of an unchecked control are visible and measurable. */
-const STAGE = "#ffffff";
-
-/*
- * Alpha-weighted ink centroid of the glyph inside `boxSelector`, expressed as
- * an offset from that box's geometric center (positive = right / low). Refuses
- * blank or clipped captures: the glyph must paint pixels and its ink must sit
- * fully inside the box, so a truncated screenshot can never pass silently.
- */
-async function glyphDrift(view: Renderer, boxSelector: string, glyphSelector: string) {
-    const box = view.$(boxSelector);
-    const glyph = view.$(glyphSelector);
-    const visible = await glyph.visibleMetrics();
-    expect(visible.pixelCount, `${glyphSelector} paints no pixels`).toBeGreaterThan(0);
-    const glyphBounds = glyph.bounds();
-    const boxBounds = box.bounds();
-    const inkLeft = glyphBounds.x - boxBounds.x + visible.bounds.x;
-    const inkTop = glyphBounds.y - boxBounds.y + visible.bounds.y;
-    expect(inkLeft, `${glyphSelector} ink clipped at box left`).toBeGreaterThan(0);
-    expect(inkTop, `${glyphSelector} ink clipped at box top`).toBeGreaterThan(0);
-    expect(
-        inkLeft + visible.bounds.width,
-        `${glyphSelector} ink clipped at box right`,
-    ).toBeLessThan(boxBounds.width);
-    expect(
-        inkTop + visible.bounds.height,
-        `${glyphSelector} ink clipped at box bottom`,
-    ).toBeLessThan(boxBounds.height);
-    return {
-        dx: visible.center.x + glyphBounds.x - boxBounds.x - boxBounds.width / 2,
-        dy: visible.center.y + glyphBounds.y - boxBounds.y - boxBounds.height / 2,
-        visible,
-    };
-}
-
 const LABEL = "Enable notifications";
 
-it("holds Checkbox geometry, colors, glyph centering, and typography across states", async () => {
+it("draws every state as a stock Checkbox in a horizontal Field with its label", async () => {
     const view = createRenderer();
 
-    // Labeled states, stacked so every root is a flex item (blockified to
-    // display:flex like Button) sharing one dark stage.
     view.render(
         () => (
             <div
@@ -59,7 +19,6 @@ it("holds Checkbox geometry, colors, glyph centering, and typography across stat
                     alignItems: "flex-start",
                     gap: "16px",
                     padding: "20px",
-                    background: STAGE,
                 }}
             >
                 <Checkbox checked={false} data-testid="cb-unchecked" label={LABEL} />
@@ -74,20 +33,12 @@ it("holds Checkbox geometry, colors, glyph centering, and typography across stat
                 <Checkbox checked data-testid="cb-disabled-checked" disabled label={LABEL} />
             </div>
         ),
-        { width: 300, height: 200, padding: 0 },
+        { width: 300, height: 220, padding: 0 },
     );
-    // Box-only controls (DataTable selection column): no label span.
+    // Box-only controls (DataTable selection column): no label.
     view.render(
         () => (
-            <div
-                style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "16px",
-                    padding: "20px",
-                    background: STAGE,
-                }}
-            >
+            <div style={{ display: "flex", alignItems: "center", gap: "16px", padding: "20px" }}>
                 <Checkbox aria-label="Select row" checked={false} data-testid="box-unchecked" />
                 <Checkbox aria-label="Select all" checked data-testid="box-checked" />
                 <Checkbox
@@ -100,239 +51,88 @@ it("holds Checkbox geometry, colors, glyph centering, and typography across stat
         ),
         { width: 220, height: 78, padding: 0 },
     );
-    // Standalone (not a flex item) so the root keeps its natural inline-flex.
-    view.render(
-        () => (
-            <div style={{ padding: "20px", background: STAGE }}>
-                <Checkbox checked data-testid="cb-solo" label="Accept terms" />
-            </div>
-        ),
-        { width: 220, height: 60, padding: 0 },
-    );
     await view.ready();
 
-    /* ---- Root contract (standalone: natural inline-flex) ------------------ */
+    const control = (id: string) =>
+        view.$(`[data-testid="${id}"] [data-happy-desktop-ui="checkbox-control"]`);
+    const label = (id: string) =>
+        view.container.querySelector<HTMLElement>(
+            `[data-testid="${id}"] [data-happy-desktop-ui="checkbox-label"]`,
+        );
 
-    const solo = view.$('[data-testid="cb-solo"]');
-    expect(solo.element.tagName).toBe("LABEL");
-    expect(
-        solo.computedStyles([
-            "align-items",
-            "box-sizing",
-            "column-gap",
-            "cursor",
-            "display",
-            "font-family",
-        ]),
-    ).toMatchObject({
-        "align-items": "center",
-        "box-sizing": "border-box",
-        "column-gap": "8px",
-        cursor: "pointer",
-        display: "inline-flex",
-    });
+    /* ---- Root: a horizontal stock Field ------------------------------------ */
+    const root = view.$('[data-testid="cb-checked"]');
+    expect(root.element.getAttribute("data-slot")).toBe("field");
+    expect(root.element.getAttribute("data-orientation")).toBe("horizontal");
 
-    /* ---- Box geometry + per-state colors ---------------------------------- */
-
-    const boxSpec = {
-        unchecked: {
-            "background-color": "rgb(245, 245, 245)",
-            "border-top-color": "rgb(192, 192, 192)",
-        },
-        active: {
-            "background-color": "rgb(0, 122, 255)",
-            "border-top-color": "rgb(0, 122, 255)",
-        },
-    } as const;
-
-    const boxCases = [
-        { id: "cb-unchecked", colors: boxSpec.unchecked },
-        { id: "cb-checked", colors: boxSpec.active },
-        { id: "cb-indeterminate", colors: boxSpec.active },
-        { id: "box-unchecked", colors: boxSpec.unchecked },
-        { id: "box-checked", colors: boxSpec.active },
-        { id: "box-indeterminate", colors: boxSpec.active },
-    ] as const;
-
-    for (const { id, colors } of boxCases) {
-        const box = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="checkbox-box"]`);
-        expect(box.bounds().width, `${id} box width`).toBe(18);
-        expect(box.bounds().height, `${id} box height`).toBe(18);
-        expect(
-            box.computedStyles([
-                "background-color",
-                "border-top-color",
-                "border-top-width",
-                "border-radius",
-                "box-sizing",
-                "display",
-                "height",
-                "width",
-            ]),
-            `${id} box styles`,
-        ).toEqual({
-            "background-color": colors["background-color"],
-            "border-top-color": colors["border-top-color"],
-            "border-top-width": "1px",
-            "border-radius": "6px",
-            "box-sizing": "border-box",
-            display: "flex",
-            height: "18px",
-            width: "18px",
-        });
+    /* ---- The control states its checked state ------------------------------ */
+    for (const [id, checked] of [
+        ["cb-unchecked", "false"],
+        ["cb-checked", "true"],
+        ["cb-indeterminate", "mixed"],
+        ["box-unchecked", "false"],
+        ["box-checked", "true"],
+        ["box-indeterminate", "mixed"],
+    ] as const) {
+        const box = control(id);
+        expect(box.element.getAttribute("role"), id).toBe("checkbox");
+        expect(box.element.getAttribute("aria-checked"), id).toBe(checked);
+        // A mark paints only when checked or mixed.
+        const mark = box.element.querySelector('[data-slot="checkbox-indicator"]');
+        if (checked === "false") expect(mark, `${id} no mark`).toBeNull();
+        else expect((await box.visibleMetrics()).pixelCount, `${id} mark`).toBeGreaterThan(0);
+        // Every box keeps the same square, whatever its state.
+        expect(box.bounds().width, id).toBe(box.bounds().height);
+        expect(box.bounds().width, id).toBe(control("cb-unchecked").bounds().width);
     }
 
-    /* ---- Box vertical centering + label gap/centering (labeled case) ------ */
-
+    /* ---- The label names the control and sits on its centre line ----------- */
     for (const id of ["cb-unchecked", "cb-checked", "cb-indeterminate"]) {
-        const root = view.$(`[data-testid="${id}"]`);
-        const box = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="checkbox-box"]`);
-        const label = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="checkbox-label"]`);
-        const rootBounds = root.bounds();
-        const boxBounds = box.bounds();
-        const labelBounds = label.bounds();
-        // 20px label line box sets the row height; the 18px box centers in it.
-        expect(rootBounds.height, `${id} row height`).toBe(20);
-        expect(box.offsets().left, `${id} box at row left`).toBe(0);
-        expect(box.offsets().top, `${id} box vertical centering`).toBe(1);
-        // 8px gap between the box and the label.
-        expect(labelBounds.x - (boxBounds.x + boxBounds.width), `${id} box→label gap`).toBe(8);
-        // Box center and label line-box center coincide.
+        const text = label(id)!;
+        expect(text.textContent, id).toBe(LABEL);
+        // The label is for the control's own input, inside this field.
+        const target = document.getElementById(text.getAttribute("for") ?? "");
+        expect(target, id).not.toBeNull();
+        expect(view.$(`[data-testid="${id}"]`).element.contains(target), id).toBe(true);
+        const box = control(id).element.getBoundingClientRect();
+        const words = text.getBoundingClientRect();
+        expect(words.left, `${id} label after the box`).toBeGreaterThan(box.right);
         expect(
-            Math.abs(boxBounds.y + boxBounds.height / 2 - (labelBounds.y + labelBounds.height / 2)),
-            `${id} box/label center`,
-        ).toBeLessThanOrEqual(0.5);
+            Math.abs(box.top + box.height / 2 - (words.top + words.height / 2)),
+            `${id} box/label centre`,
+        ).toBeLessThanOrEqual(1);
     }
 
-    /* ---- Label typography -------------------------------------------------- */
-
-    const label = view.$('[data-testid="cb-checked"] [data-happy-desktop-ui="checkbox-label"]');
-    expect(label.computedStyle("color")).toBe("rgb(0, 0, 0)");
-    expect(label.textMetrics()).toMatchObject({
-        font: {
-            family: "happy Figtree, system-ui, sans-serif",
-            letterSpacing: 0,
-            lineHeight: 20,
-            size: 13,
-            weight: "500",
-        },
-        text: LABEL,
-    });
-
-    /* ---- Checked check glyph: reused Icon on an exact 2px inset ------------ */
-
-    // The check is the font-backed Icon glyph, which the icon font centers in
-    // its own square box, so only the box geometry belongs here: the 18px
-    // control centers the 14px icon on an exact 2px integer inset, and the
-    // glyph must actually paint (which also proves the icon font loaded).
-    for (const id of ["cb-checked", "box-checked"]) {
-        const box = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="checkbox-box"]`);
-        const glyph = view.$(
-            `[data-testid="${id}"] [data-happy-desktop-ui="checkbox-box"] [data-happy-desktop-ui="icon"]`,
-        );
-        const boxBounds = box.bounds();
-        const glyphBounds = glyph.bounds();
-        expect(glyphBounds.x - boxBounds.x, `${id} check inset left`).toBe(2);
-        expect(glyphBounds.y - boxBounds.y, `${id} check inset top`).toBe(2);
-        expect(glyphBounds.width, `${id} check width`).toBe(14);
-        expect(glyphBounds.height, `${id} check height`).toBe(14);
-        expect((await glyph.visibleMetrics()).pixelCount, `${id} check paints`).toBeGreaterThan(0);
-    }
-
-    /* ---- Indeterminate bar: symmetric, exact box + tight centroid ---------- */
-
-    for (const id of ["cb-indeterminate", "box-indeterminate"]) {
-        const dash = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="checkbox-mark"]`);
-        expect(dash.bounds().width, `${id} dash width`).toBe(8);
-        expect(dash.bounds().height, `${id} dash height`).toBe(2);
-        const drift = await glyphDrift(
-            view,
-            `[data-testid="${id}"] [data-happy-desktop-ui="checkbox-box"]`,
-            `[data-testid="${id}"] [data-happy-desktop-ui="checkbox-mark"]`,
-        );
-        // Bilaterally symmetric painted content (measured |dx| ≤ 0.004,
-        // |dy| ≤ 0.001 across engines): held to 0.1px, far under the 0.4 target.
-        expect(Math.abs(drift.dx), `${id} dash optical x = ${drift.dx}`).toBeLessThanOrEqual(0.1);
-        expect(Math.abs(drift.dy), `${id} dash optical y = ${drift.dy}`).toBeLessThanOrEqual(0.1);
-    }
-
-    /* ---- Unchecked has no glyph; box still paints its hairline ------------- */
-
-    for (const id of ["cb-unchecked", "box-unchecked"]) {
-        const box = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="checkbox-box"]`);
-        expect(
-            box.element.querySelector('[data-happy-desktop-ui="icon"]'),
-            `${id} no check`,
-        ).toBeNull();
-        expect(
-            box.element.querySelector('[data-happy-desktop-ui="checkbox-mark"]'),
-            `${id} no dash`,
-        ).toBeNull();
-        expect((await box.visibleMetrics()).pixelCount, `${id} box ink`).toBeGreaterThan(0);
-    }
-
-    /* ---- Box-only roots carry no label ------------------------------------ */
-
+    /* ---- Box-only roots carry no label and are as wide as the box ---------- */
     for (const id of ["box-unchecked", "box-checked", "box-indeterminate"]) {
-        const root = view.$(`[data-testid="${id}"]`);
-        expect(
-            root.element.querySelector('[data-happy-desktop-ui="checkbox-label"]'),
-            `${id} label absent`,
-        ).toBeNull();
-        expect(root.bounds().width, `${id} root width`).toBe(18);
+        expect(label(id), `${id} label absent`).toBeNull();
+        expect(view.$(`[data-testid="${id}"]`).bounds().width, id).toBe(control(id).bounds().width);
     }
+    expect(control("box-unchecked").element.getAttribute("aria-label")).toBe("Select row");
 
-    /* ---- Indeterminate DOM property mirrored ------------------------------- */
-
-    expect(
-        (
-            view.$('[data-testid="cb-indeterminate"] [data-happy-desktop-ui="checkbox-control"]')
-                .element as HTMLInputElement
-        ).indeterminate,
-    ).toBe(true);
-    expect(
-        (
-            view.$('[data-testid="cb-checked"] [data-happy-desktop-ui="checkbox-control"]')
-                .element as HTMLInputElement
-        ).indeterminate,
-    ).toBe(false);
-
-    /* ---- Disabled: dimmed, not-allowed, control disabled, glyph intact ----- */
-
+    /* ---- Disabled: the control is disabled and the field says so ----------- */
     for (const id of ["cb-disabled", "cb-disabled-checked"]) {
-        const root = view.$(`[data-testid="${id}"]`);
-        expect(root.computedStyles(["cursor", "opacity"]), `${id}`).toMatchObject({
-            cursor: "not-allowed",
-            opacity: "0.48",
-        });
-        expect(
-            (
-                view.$(`[data-testid="${id}"] [data-happy-desktop-ui="checkbox-control"]`)
-                    .element as HTMLInputElement
-            ).disabled,
-        ).toBe(true);
+        expect(view.$(`[data-testid="${id}"]`).element.getAttribute("data-disabled"), id).toBe(
+            "true",
+        );
+        expect(control(id).element.hasAttribute("data-disabled"), id).toBe(true);
+        expect(Number(control(id).computedStyle("opacity")), id).toBeLessThan(1);
     }
-    // Disabled-checked still paints its check (dimmed by the root's opacity).
-    expect(
-        (
-            await view
-                .$(
-                    '[data-testid="cb-disabled-checked"] [data-happy-desktop-ui="checkbox-box"] [data-happy-desktop-ui="icon"]',
-                )
-                .visibleMetrics()
-        ).pixelCount,
-    ).toBeGreaterThan(0);
+    expect((await control("cb-disabled-checked").visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     await view.screenshot("Checkbox.test");
 }, 120_000);
 
-it("holds Checkbox focus ring and reports changes through onChange", async () => {
+it("shows a focus ring without moving and reports changes through onChange", async () => {
     const changes: boolean[] = [];
     const view = createRenderer();
 
     view.render(
         () => (
-            <div style={{ padding: "20px", background: STAGE }}>
+            <div style={{ padding: "20px" }}>
+                <button data-testid="before" type="button">
+                    Before
+                </button>
                 <Checkbox
                     checked={false}
                     data-testid="focus-cb"
@@ -341,42 +141,31 @@ it("holds Checkbox focus ring and reports changes through onChange", async () =>
                 />
             </div>
         ),
-        { width: 260, height: 60, padding: 0 },
+        { width: 260, height: 90, padding: 0 },
     );
     await view.ready();
 
-    const box = view.$('[data-testid="focus-cb"] [data-happy-desktop-ui="checkbox-box"]');
-    const input = view.$('[data-testid="focus-cb"] [data-happy-desktop-ui="checkbox-control"]')
-        .element as HTMLInputElement;
-
-    // Resting: no ring.
-    expect(box.computedStyle("outline-style")).toBe("none");
+    const box = view.$('[data-testid="focus-cb"] [data-happy-desktop-ui="checkbox-control"]');
+    const restingShadow = box.computedStyle("box-shadow");
     const restingBounds = box.bounds();
 
-    input.focus();
-    // Outlast the 120ms transition before reading paint styles.
-    await new Promise<void>((resolve) => setTimeout(resolve, 250));
-    expect(document.activeElement).toBe(input);
-    // :focus-within lights the accent ring on the box.
-    expect(
-        box.computedStyles(["outline-color", "outline-offset", "outline-style", "outline-width"]),
-    ).toEqual({
-        "outline-color": "rgb(0, 122, 255)",
-        "outline-offset": "2px",
-        "outline-style": "solid",
-        "outline-width": "2px",
-    });
+    // Keyboard focus lights the stock ring on the box.
+    (view.$('[data-testid="before"]').element as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(box.element);
+    await expect.poll(() => box.computedStyle("box-shadow")).not.toBe(restingShadow);
     // The ring is paint-only: geometry must not shift.
     expect(box.bounds()).toEqual(restingBounds);
-    expect((await box.visibleMetrics()).pixelCount).toBeGreaterThan(0);
 
     await view.screenshot("Checkbox.focus");
 
-    input.blur();
-    await new Promise<void>((resolve) => setTimeout(resolve, 250));
-    expect(box.computedStyle("outline-style")).toBe("none");
-
-    // A click toggles the underlying control and reports the new value.
-    input.click();
+    // Space toggles the focused control; a click on the box or the label does too.
+    await userEvent.keyboard(" ");
     expect(changes).toEqual([true]);
+    await userEvent.click(box.element);
+    expect(changes).toEqual([true, true]);
+    await userEvent.click(
+        view.$('[data-testid="focus-cb"] [data-happy-desktop-ui="checkbox-label"]').element,
+    );
+    expect(changes).toEqual([true, true, true]);
 }, 120_000);

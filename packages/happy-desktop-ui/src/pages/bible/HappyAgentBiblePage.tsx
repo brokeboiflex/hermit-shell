@@ -1,18 +1,47 @@
-import { useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { useId, useRef, useState, type CSSProperties, type DragEvent } from "react";
+import {
+    CircleAlertIcon,
+    FileTextIcon,
+    LibraryIcon,
+    PlusIcon,
+    SquarePenIcon,
+    TriangleAlertIcon,
+    XIcon,
+} from "lucide-react";
 import { HAPPY_AGENT_BIBLE_INBOX, happyAgentBibleNoteSlug } from "happy-desktop-state";
-import { Banner } from "../../Banner";
-import { Button } from "../../Button";
-import { EmptyState } from "../../EmptyState";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Button } from "../../components/ui/button";
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "../../components/ui/dialog";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
+import {
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+} from "../../components/ui/field";
+import { Input } from "../../components/ui/input";
+import { Spinner } from "../../components/ui/spinner";
 import { FileEditor } from "../../FileEditor";
 import { FilePreview, filePreviewKind, type FilePreviewContent } from "../../FilePreview";
 import { FileTree, type FileTreeNode } from "../../FileTree";
-import { Icon } from "../../Icon";
+import { cn } from "../../lib/utils";
 import { MarkdownDocument } from "../../MarkdownDocument";
-import { Modal } from "../../Modal";
-import { ModalOverlay } from "../../ModalOverlay";
 import { relativeTime } from "../../relativeTime";
-import { Spinner } from "../../Spinner";
-import { TextField } from "../../TextField";
 import { ArtifactHeader } from "../artifacts/ArtifactHeader";
 import {
     happyAgentBibleErrorSentence,
@@ -151,8 +180,8 @@ function draggingFiles(event: DragEvent<HTMLElement>): boolean {
  * the page or picked go into the inbox, where agents sort them as the Bible's
  * RULES.md says.
  *
- * Nothing moves while files are dragged over it: the drop target is an
- * outline drawn inside the page's own box. The foot of the page is always
+ * Nothing moves while files are dragged over it: the drop target is a ring
+ * drawn inside the page's own box. The foot of the page is always
  * one row tall and says the one thing most worth knowing: files being added,
  * a Happy Agent that cannot be reached, how adding a file ended, why syncing
  * stopped, files too big to sync, or else how to add files.
@@ -175,7 +204,10 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
     const subtitle = connected ? syncText(bible, props.now) : undefined;
     return (
         <div
-            className={["happy-agent-bible", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background text-foreground data-dropping:outline-2 data-dropping:-outline-offset-2 data-dropping:outline-ring",
+                props.className,
+            )}
             data-dropping={dropping ? "" : undefined}
             data-happy-desktop-ui="happy-agent-bible"
             data-testid={props["data-testid"]}
@@ -199,7 +231,7 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
             style={props.style}
         >
             <ArtifactHeader
-                className="happy-agent-bible__header"
+                className="happy-agent-bible__header px-(--happy-content-gutter)"
                 title="Bible"
                 {...(subtitle === undefined ? {} : { subtitle })}
                 trailing={
@@ -208,7 +240,7 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
                             {bible.state === "failed" ? (
                                 <Button
                                     onClick={props.onSettingsOpen}
-                                    size="small"
+                                    size="sm"
                                     {...(bible.error === undefined ? {} : { title: bible.error })}
                                     variant="ghost"
                                 >
@@ -218,7 +250,7 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
                             {bible.state === "merging" && props.onMergeTaskOpen ? (
                                 <Button
                                     onClick={() => props.onMergeTaskOpen?.()}
-                                    size="small"
+                                    size="sm"
                                     variant="ghost"
                                 >
                                     Open merge task
@@ -226,27 +258,25 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
                             ) : null}
                             <Button
                                 disabled={blocked}
-                                icon="plus"
                                 onClick={() => picker.current?.click()}
-                                size="small"
+                                size="sm"
                                 title={blockedReason ?? "Copy files into the inbox"}
-                                variant="secondary"
+                                variant="outline"
                             >
+                                <PlusIcon data-icon="inline-start" />
                                 Add files
                             </Button>
                             <Button
                                 disabled={blocked}
-                                icon="compose"
                                 onClick={props.onNoteOpen}
-                                size="small"
+                                size="sm"
                                 title={blockedReason}
-                                variant="primary"
                             >
+                                <SquarePenIcon data-icon="inline-start" />
                                 New note
                             </Button>
                             <input
                                 aria-hidden="true"
-                                className="happy-agent-bible__picker"
                                 hidden
                                 multiple
                                 onChange={(event) => {
@@ -287,37 +317,30 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
 function BibleAbsent(props: HappyAgentBiblePageProps) {
     const { bible } = props;
     return (
-        <div className="happy-agent-bible__absent">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
             {bible.kind === "loading" && props.unavailable !== undefined ? (
                 // Nothing is known of the Bible until its Happy Agent answers.
-                <EmptyState
-                    description={props.unavailable}
-                    icon="repository"
-                    size="panel"
-                    title="Bible unavailable"
-                />
+                <BibleEmpty description={props.unavailable} title="Bible unavailable" />
             ) : bible.kind === "loading" ? (
-                <div className="happy-agent-bible__pending">
-                    <Spinner size={16} />
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Spinner />
                     <span>Reading the Bible…</span>
                 </div>
             ) : bible.kind === "unsupported" ? (
-                <EmptyState
+                <BibleEmpty
                     description="The Hermit Agent on this computer can’t keep a Bible yet. Update it to sync your notes and files between your computers."
-                    icon="repository"
-                    size="panel"
                     title="The Bible needs a newer Hermit Agent"
                 />
             ) : bible.kind === "read-failed" ? (
-                <Banner tone="danger" title="Bible unavailable">
-                    {bible.message}
-                </Banner>
+                <Alert className="max-w-md" variant="destructive">
+                    <CircleAlertIcon />
+                    <AlertTitle>Bible unavailable</AlertTitle>
+                    <AlertDescription>{bible.message}</AlertDescription>
+                </Alert>
             ) : (
-                <EmptyState
-                    action={{ label: "Open settings", onClick: props.onSettingsOpen }}
+                <BibleEmpty
                     description="The Bible is your knowledge base: one git repository every agent on every computer reads and writes. Connect one in Settings › Bible."
-                    icon="repository"
-                    size="panel"
+                    settings={props.onSettingsOpen}
                     title="No Bible connected"
                 />
             )}
@@ -325,19 +348,44 @@ function BibleAbsent(props: HappyAgentBiblePageProps) {
     );
 }
 
+/** A Bible there is nothing of yet, said as the stock Empty, with the way to Settings › Bible. */
+function BibleEmpty(props: { title: string; description: string; settings?: () => void }) {
+    return (
+        <Empty>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <LibraryIcon />
+                </EmptyMedia>
+                <EmptyTitle>{props.title}</EmptyTitle>
+                <EmptyDescription>{props.description}</EmptyDescription>
+            </EmptyHeader>
+            {props.settings ? (
+                <EmptyContent>
+                    <Button onClick={props.settings} variant="outline">
+                        Open settings
+                    </Button>
+                </EmptyContent>
+            ) : null}
+        </Empty>
+    );
+}
+
 function BibleBrowser(props: HappyAgentBiblePageProps) {
     const file = props.file;
     const cloning = props.bible.kind === "connected" && props.bible.state === "cloning";
     return (
-        <div className="happy-agent-bible__body">
-            <aside aria-label="Bible files" className="happy-agent-bible__files">
+        <div className="flex min-h-0 min-w-0 flex-1">
+            <aside
+                aria-label="Bible files"
+                className="flex w-[clamp(220px,28%,320px)] min-h-0 flex-none flex-col border-r"
+            >
                 {props.treeError !== undefined ? (
-                    <div className="happy-agent-bible__tree-notice" role="status">
+                    <p className="m-0 flex-1 px-4 py-3 text-sm text-muted-foreground" role="status">
                         {props.treeError}
-                    </div>
+                    </p>
                 ) : (
                     <FileTree
-                        className="happy-agent-bible__tree"
+                        className="min-h-0 flex-1"
                         emptyLabel="The Bible is empty. Add a note or a file."
                         label="Bible files"
                         loading={props.treeLoading === true}
@@ -351,18 +399,21 @@ function BibleBrowser(props: HappyAgentBiblePageProps) {
                     />
                 )}
             </aside>
-            <section aria-label="Open file" className="happy-agent-bible__file">
+            <section aria-label="Open file" className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {file === undefined ? (
-                    <EmptyState
-                        description={
-                            cloning
-                                ? "The Bible’s notes and files appear on the left once it has been copied to this computer."
-                                : "Pick a note or a file on the left to read it here. Drop files anywhere on this page to add them to the inbox."
-                        }
-                        icon="doc"
-                        size="panel"
-                        title="Nothing open"
-                    />
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <FileTextIcon />
+                            </EmptyMedia>
+                            <EmptyTitle>Nothing open</EmptyTitle>
+                            <EmptyDescription>
+                                {cloning
+                                    ? "The Bible’s notes and files appear on the left once it has been copied to this computer."
+                                    : "Pick a note or a file on the left to read it here. Drop files anywhere on this page to add them to the inbox."}
+                            </EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
                 ) : (
                     <BibleFile {...props} file={file} />
                 )}
@@ -385,18 +436,20 @@ function BibleFile(props: HappyAgentBiblePageProps & { readonly file: HappyAgent
                 {...(notice === undefined
                     ? {}
                     : {
-                          banner: (
-                              <Banner
-                                  tone={file.saveError === undefined ? "warning" : "danger"}
-                                  title={
-                                      file.saveError === undefined
-                                          ? "Changed elsewhere"
-                                          : "Not saved"
-                                  }
-                              >
-                                  {notice}
-                              </Banner>
-                          ),
+                          banner:
+                              file.saveError === undefined ? (
+                                  <Alert role="status">
+                                      <TriangleAlertIcon />
+                                      <AlertTitle>Changed elsewhere</AlertTitle>
+                                      <AlertDescription>{notice}</AlertDescription>
+                                  </Alert>
+                              ) : (
+                                  <Alert variant="destructive">
+                                      <CircleAlertIcon />
+                                      <AlertTitle>Not saved</AlertTitle>
+                                      <AlertDescription>{notice}</AlertDescription>
+                                  </Alert>
+                              ),
                       })}
                 closeLabel="Close file"
                 dirty={file.dirty}
@@ -529,95 +582,110 @@ function Foot(props: {
     const { dismissId } = notice;
     return (
         <div
-            className="happy-agent-bible__additions"
+            className="box-border flex h-12 flex-none items-center gap-2 border-t pr-2 pl-(--happy-content-gutter) text-xs text-muted-foreground data-[tone=problem]:text-destructive"
             data-happy-desktop-ui="happy-agent-bible-additions"
             data-tone={notice.tone === "problem" ? "problem" : undefined}
         >
-            <span aria-hidden="true" className="happy-agent-bible__additions-mark">
+            {/* The mark's box is held while there is nothing to mark. */}
+            <span
+                aria-hidden="true"
+                className="flex size-3 flex-none items-center justify-center [&>svg]:size-3"
+            >
                 {notice.adding ? (
-                    <Spinner size={12} tone="muted" />
+                    <Spinner />
                 ) : notice.tone === "problem" ? (
-                    <Icon name="alert" size={12} />
+                    <CircleAlertIcon />
                 ) : null}
             </span>
-            <span className="happy-agent-bible__additions-text" role="status" title={notice.text}>
+            <span className="line-clamp-2 min-w-0 flex-auto" role="status" title={notice.text}>
                 {notice.text}
             </span>
-            <span
-                className="happy-agent-bible__additions-dismiss"
-                data-shown={dismissId === undefined ? "false" : "true"}
-            >
+            {/* Dismiss keeps its place while there is nothing to dismiss. */}
+            <span className={cn("flex flex-none", dismissId === undefined && "invisible")}>
                 <Button
                     aria-label="Dismiss"
                     disabled={dismissId === undefined}
-                    icon="close"
-                    iconOnly
                     onClick={() => {
                         if (dismissId !== undefined) props.onDismiss(dismissId);
                     }}
-                    size="small"
+                    size="icon-sm"
                     variant="ghost"
-                />
+                >
+                    <XIcon />
+                </Button>
             </span>
         </div>
     );
 }
 
+/**
+ * New note, as dialog-example's "With Form" draws a form in a dialog: the
+ * title field, where the note will go, and Cancel and Create. Enter in the
+ * title creates it. It cannot be dismissed while the note is being made.
+ */
 function NoteDialog(props: {
     readonly note: HappyAgentBibleNoteView;
     onTitleChange(title: string): void;
     onSubmit(): void;
     onClose(): void;
 }) {
+    const titleId = useId();
     const slug = happyAgentBibleNoteSlug(props.note.title.trim());
     const ready = slug !== "" && !props.note.pending;
+    const pending = props.note.pending;
     return (
-        <ModalOverlay {...(props.note.pending ? {} : { onDismiss: props.onClose })}>
-            <Modal
-                data-testid="happy-agent-bible-note-dialog"
-                footer={
-                    <>
-                        <Button
-                            disabled={props.note.pending}
-                            onClick={props.onClose}
-                            variant="ghost"
+        <Dialog
+            onOpenChange={(open) => {
+                if (!open && !pending) props.onClose();
+            }}
+            open
+        >
+            <DialogContent data-testid="happy-agent-bible-note-dialog" showCloseButton={!pending}>
+                <form
+                    className="contents"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (ready) props.onSubmit();
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>New note</DialogTitle>
+                    </DialogHeader>
+                    <FieldGroup>
+                        <Field data-invalid={props.note.error === undefined ? undefined : true}>
+                            <FieldLabel htmlFor={titleId}>Title</FieldLabel>
+                            <Input
+                                aria-invalid={props.note.error === undefined ? undefined : true}
+                                autoFocus
+                                disabled={pending}
+                                id={titleId}
+                                onChange={(event) => props.onTitleChange(event.currentTarget.value)}
+                                value={props.note.title}
+                            />
+                            {props.note.error === undefined ? null : (
+                                <FieldError>{props.note.error}</FieldError>
+                            )}
+                            <FieldDescription>
+                                {slug === ""
+                                    ? "It goes in the inbox. Agents file it where the Bible’s RULES.md says."
+                                    : `It goes in the inbox as ${HAPPY_AGENT_BIBLE_INBOX}/${slug}.md. Agents file it where the Bible’s RULES.md says.`}
+                            </FieldDescription>
+                        </Field>
+                    </FieldGroup>
+                    <DialogFooter>
+                        <DialogClose
+                            disabled={pending}
+                            render={<Button type="button" variant="outline" />}
                         >
                             Cancel
-                        </Button>
-                        <Button
-                            disabled={!ready}
-                            loading={props.note.pending}
-                            onClick={props.onSubmit}
-                            variant="primary"
-                        >
+                        </DialogClose>
+                        <Button disabled={!ready} type="submit">
+                            {pending ? <Spinner data-icon="inline-start" /> : null}
                             Create
                         </Button>
-                    </>
-                }
-                onClose={props.onClose}
-                size="small"
-                title="New note"
-            >
-                <div className="happy-agent-bible__dialog">
-                    <TextField
-                        autoFocus
-                        disabled={props.note.pending}
-                        fullWidth
-                        label="Title"
-                        onSubmit={() => {
-                            if (ready) props.onSubmit();
-                        }}
-                        onValueChange={props.onTitleChange}
-                        value={props.note.title}
-                        {...(props.note.error === undefined ? {} : { error: props.note.error })}
-                    />
-                    <p className="happy-agent-bible__dialog-note">
-                        {slug === ""
-                            ? "It goes in the inbox. Agents file it where the Bible’s RULES.md says."
-                            : `It goes in the inbox as ${HAPPY_AGENT_BIBLE_INBOX}/${slug}.md. Agents file it where the Bible’s RULES.md says.`}
-                    </p>
-                </div>
-            </Modal>
-        </ModalOverlay>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }

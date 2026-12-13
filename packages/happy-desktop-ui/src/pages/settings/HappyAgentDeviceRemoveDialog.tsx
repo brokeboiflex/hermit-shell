@@ -1,4 +1,3 @@
-import { Box } from "../../Box";
 import { Button } from "../../Button";
 import { Modal } from "../../Modal";
 import { ModalOverlay } from "../../ModalOverlay";
@@ -64,56 +63,55 @@ export function HappyAgentDeviceRemoveDialog(props: HappyAgentDeviceRemoveDialog
     return (
         <ModalOverlay onDismiss={close}>
             <Modal
-                className="happy-agent-device-remove"
                 data-testid={props["data-testid"]}
                 footer={
-                    <Box className="happy-agent-device-remove__actions">
-                        {removed ? (
-                            <Button onClick={props.onClose} variant="primary">
-                                Done
+                    removed ? (
+                        <Button onClick={props.onClose} variant="primary">
+                            Done
+                        </Button>
+                    ) : (
+                        <>
+                            <Button disabled={pending} onClick={props.onClose} variant="ghost">
+                                Cancel
                             </Button>
-                        ) : (
-                            <>
-                                <Button disabled={pending} onClick={props.onClose} variant="ghost">
-                                    Cancel
-                                </Button>
-                                <Button
-                                    disabled={props.unavailable !== undefined}
-                                    icon="trash"
-                                    loading={pending}
-                                    onClick={props.onConfirm}
-                                    title={props.unavailable}
-                                    variant="danger"
-                                >
-                                    Remove
-                                </Button>
-                            </>
-                        )}
-                    </Box>
+                            <Button
+                                disabled={props.unavailable !== undefined}
+                                icon="trash"
+                                loading={pending}
+                                onClick={props.onConfirm}
+                                title={props.unavailable}
+                                variant="danger"
+                            >
+                                Remove
+                            </Button>
+                        </>
+                    )
                 }
                 icon="unlink"
                 onClose={close}
                 size="small"
                 title={removed ? `Removed “${removal.name}”` : `Remove “${removal.name}”?`}
-                tone={removed ? "default" : "danger"}
+                tone="danger"
             >
-                <Box
-                    className="happy-agent-device-remove__body"
+                {/* One height for confirming, removing, a refusal and the note afterwards:
+                    four lines of reason and the Chief of Staff under them. */}
+                <div
+                    className="flex h-52 flex-col gap-3 text-sm"
                     data-happy-desktop-ui="happy-agent-device-remove-body"
                 >
                     {removed ? (
                         <>
-                            <p className="happy-agent-device-remove__lead">
+                            <p>
                                 It is no longer linked with this computer. Nothing on either
                                 computer was deleted.
                             </p>
-                            <p className="happy-agent-device-remove__note" role="status">
+                            <p className="text-muted-foreground" role="status">
                                 {UNTOLD[state.outcome]}
                             </p>
                         </>
                     ) : (
                         <>
-                            <p className="happy-agent-device-remove__lead">
+                            <p>
                                 This computer and that one stop sharing work and files. Nothing on
                                 either computer is deleted. To link them again, add the device
                                 again.
@@ -129,7 +127,7 @@ export function HappyAgentDeviceRemoveDialog(props: HappyAgentDeviceRemoveDialog
                             ) : null}
                         </>
                     )}
-                </Box>
+                </div>
             </Modal>
         </ModalOverlay>
     );

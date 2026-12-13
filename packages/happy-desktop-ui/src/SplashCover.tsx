@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { cn } from "./lib/utils";
 import { SplashScreen } from "./SplashScreen";
 import type { SegmentedProgressSegment } from "./SegmentedProgress";
 
@@ -38,7 +39,7 @@ export interface SplashCoverProps {
  * one frame reads as a flash however brief the mark was. So the mark stays in
  * place above the mounted app and fades off it: what changes is the mark's
  * opacity, never the surface underneath, which is why both screens are drawn on
- * the same `--surface` and the app appears to have been there all along.
+ * the same `--background` and the app appears to have been there all along.
  *
  * The fade is the only local state here, and it is genuinely local: whether an
  * animation that started is still running is a fact about this DOM node, not
@@ -47,8 +48,8 @@ export interface SplashCoverProps {
  * for good — it is keyed off the first readiness, so nothing later in the
  * window's life can bring it back.
  *
- * Reduced motion is honoured by the stylesheet rather than by a branch here: the
- * animation collapses to no duration, `animationend` still fires, and the cover
+ * Reduced motion is honoured by a `motion-reduce:` utility rather than by a branch here: the
+ * animation collapses to a millisecond, `animationend` still fires, and the cover
  * is removed on the same path.
  */
 export function SplashCover(props: SplashCoverProps) {
@@ -58,13 +59,20 @@ export function SplashCover(props: SplashCoverProps) {
     // The app keeps the same place in the tree through all three, so removing the
     // veil never unmounts and remounts the app it has just faded off.
     return (
-        <div className="happy-splash-cover" data-happy-desktop-ui="splash-cover">
+        <div
+            className="relative flex size-full min-h-0 flex-col *:min-h-0 *:flex-auto"
+            data-happy-desktop-ui="splash-cover"
+        >
             {/* Mounted underneath from the first frame of the fade, so the app
                 is already laid out and painted by the time it is visible. */}
             {props.ready || finished ? props.children : null}
             {finished ? null : (
                 <div
-                    className="happy-splash-cover__veil"
+                    className={cn(
+                        "absolute inset-0 z-10 bg-background",
+                        props.ready &&
+                            "pointer-events-none animate-out duration-260 fill-mode-forwards fade-out motion-reduce:duration-1",
+                    )}
                     data-happy-desktop-ui="splash-cover-veil"
                     data-leaving={props.ready ? "" : undefined}
                     onAnimationEnd={() => {

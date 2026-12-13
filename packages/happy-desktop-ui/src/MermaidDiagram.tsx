@@ -1,7 +1,8 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties } from "react";
+import { CodeBlockContent } from "./components/ui/code-block";
 import { mermaidDiagramRender } from "./mermaidDiagramRender";
-import { ScrollArea } from "./Scrollbar";
+import { cn } from "./lib/utils";
 import { safeSvgElementCreate } from "./safeSvg";
 
 export type MermaidDiagramProps = {
@@ -29,6 +30,10 @@ const SHADOW_STYLE = `
  * roles inherit through explicit bridge variables, so the vector tree follows
  * appearance changes without being rerendered. The source remains visible if
  * the fence is incomplete, invalid, or over budget.
+ *
+ * The frame is the typography page's code well: a bordered, rounded box on
+ * `bg-muted`. The diagram's own colours are bridged to the shadcn tokens, so
+ * a palette change repaints it without a rerender.
  */
 export function MermaidDiagram(props: MermaidDiagramProps) {
     const [local] = partitionComponentProps(props, [
@@ -73,31 +78,26 @@ export function MermaidDiagram(props: MermaidDiagramProps) {
     };
     return (
         <div
-            className={[
-                "happy-mermaid-diagram",
-                `happy-mermaid-diagram--${variant}`,
+            className={cn(
+                "group/mermaid flex w-fit max-w-full min-w-0 flex-col overflow-hidden rounded-xl bg-card text-sm text-card-foreground ring-1 ring-foreground/10",
                 local.className,
-            ]
-                .filter(Boolean)
-                .join(" ")}
+            )}
             data-happy-desktop-ui="mermaid-diagram"
             data-render-state="source"
             data-renderer="beautiful-mermaid"
             data-testid={local["data-testid"]}
+            data-variant={variant}
             style={local.style}
         >
-            <ScrollArea
-                axes="both"
-                className="happy-mermaid-diagram__fallback"
-                viewportClassName="happy-mermaid-diagram__fallback-viewport"
+            <CodeBlockContent
+                aria-label="Mermaid source"
+                className="group-data-[render-state=ready]/mermaid:hidden"
             >
-                <pre aria-label="Mermaid source" className="happy-mermaid-diagram__source">
-                    <code>{local.source}</code>
-                </pre>
-            </ScrollArea>
+                {local.source}
+            </CodeBlockContent>
             <div
                 aria-label={label}
-                className="happy-mermaid-diagram__canvas"
+                className="hidden h-auto max-w-full flex-none group-data-[render-state=ready]/mermaid:block [--happy-mermaid-accent:var(--primary)] [--happy-mermaid-background:var(--card)] [--happy-mermaid-border:var(--border)] [--happy-mermaid-line:var(--muted-foreground)] [--happy-mermaid-muted:var(--muted-foreground)] [--happy-mermaid-surface:var(--muted)] [--happy-mermaid-text:var(--foreground)]"
                 ref={mount}
                 role="img"
             />

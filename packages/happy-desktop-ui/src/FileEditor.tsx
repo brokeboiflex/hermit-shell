@@ -5,13 +5,22 @@ import {
     type KeyboardEvent as ReactKeyboardEvent,
     type ReactNode,
 } from "react";
+import { FileDiffIcon, XIcon } from "lucide-react";
 import { Button } from "./Button";
 import { ChangeStats } from "./ChangeStats";
 import { CodeEditor, type CodeEditorReveal } from "./CodeEditor";
+import { Badge } from "./components/ui/badge";
+import { Button as StockButton } from "./components/ui/button";
 import { FileTreeFamilyIcon, fileTreeFamily } from "./FileTree";
 import { FilePathLabel } from "./FilePathLabel";
 import { FileActionsMenu } from "./FileActionsMenu";
-import { FileWorkspaceBody, type FileWorkspaceControls } from "./FileWorkspace";
+import {
+    FileWorkspaceBody,
+    FileWorkspaceFilesToggle,
+    FileWorkspaceHeader,
+    FileWorkspaceHeaderActions,
+    type FileWorkspaceControls,
+} from "./FileWorkspace";
 import { useFileRevealMenu } from "./FileRevealMenu";
 import { SegmentedControl } from "./SegmentedControl";
 export type FileEditorProps = {
@@ -159,64 +168,54 @@ export function FileEditor(props: FileEditorProps) {
     const revealMenu = useFileRevealMenu(local.path);
     return (
         <section
-            className={["happy-file-editor", local.className].filter(Boolean).join(" ")}
+            // The height of its host whether or not that host is a flex column,
+            // so a long file scrolls inside the editor instead of growing it.
+            className={["flex h-full min-h-0 min-w-0 flex-1 flex-col", local.className]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="file-editor"
             data-dirty={local.dirty ? "" : undefined}
             data-testid={local["data-testid"]}
             onKeyDown={handleKeyDown}
             style={local.style}
         >
-            <header
-                className="happy-file-editor__header"
+            <FileWorkspaceHeader
                 data-happy-desktop-ui="file-editor-header"
                 onContextMenu={revealMenu.onContextMenu}
             >
                 {revealMenu.menu}
                 {local.pathShown === false ? null : (
-                    <>
-                        <span
-                            className="happy-file-editor__glyph happy-file-family-glyph"
-                            data-family={family}
-                            data-happy-desktop-ui="file-editor-glyph"
-                        >
-                            <FileTreeFamilyIcon family={family} size={16} />
-                        </span>
-                        <FilePathLabel className="happy-file-editor__heading" path={local.path} />
-                    </>
+                    <span
+                        className="flex min-w-0 items-center gap-2"
+                        data-family={family}
+                        data-happy-desktop-ui="file-editor-glyph"
+                    >
+                        <FileTreeFamilyIcon family={family} />
+                        <FilePathLabel path={local.path} />
+                    </span>
                 )}
-                <span
-                    className="happy-file-editor__actions"
-                    data-happy-desktop-ui="file-editor-actions"
-                >
+                <FileWorkspaceHeaderActions data-happy-desktop-ui="file-editor-actions">
                     {local.onShowChanges ? (
-                        <Button
-                            icon="file-diff"
-                            onClick={local.onShowChanges}
-                            size="small"
-                            variant="ghost"
-                        >
+                        <StockButton onClick={local.onShowChanges} size="sm" variant="ghost">
+                            <FileDiffIcon data-icon="inline-start" />
                             Show changes
-                        </Button>
+                        </StockButton>
                     ) : null}
                     {local.created ? (
-                        <span
-                            className="happy-file-editor__tag"
-                            data-happy-desktop-ui="file-editor-tag"
-                        >
+                        <Badge data-happy-desktop-ui="file-editor-tag" variant="secondary">
                             New
-                        </span>
+                        </Badge>
                     ) : null}
                     {local.stats && (local.stats.added || local.stats.removed) ? (
                         <ChangeStats
                             added={local.stats.added}
-                            className="happy-file-editor__stats"
                             data-happy-desktop-ui="file-editor-stats"
                             deleted={local.stats.removed}
                         />
                     ) : null}
                     {local.status ? (
                         <span
-                            className="happy-file-editor__status"
+                            className="text-xs text-muted-foreground"
                             data-happy-desktop-ui="file-editor-status"
                         >
                             {local.status}
@@ -280,37 +279,22 @@ export function FileEditor(props: FileEditorProps) {
                         onOpenInTab={local.onOpenInTab}
                         onShowChanges={local.onShowChanges}
                     />
-                    {local.files ? (
-                        <Button
-                            aria-label={
-                                local.files.filesVisible ? "Hide file tree" : "Show file tree"
-                            }
-                            aria-pressed={local.files.filesVisible}
-                            icon="files"
-                            iconOnly
-                            onClick={local.files.onFilesToggle}
-                            size="small"
-                            variant="ghost"
-                        />
-                    ) : null}
+                    {local.files ? <FileWorkspaceFilesToggle files={local.files} /> : null}
                     {local.onClose ? (
-                        <Button
+                        <StockButton
                             aria-label={local.closeLabel ?? "Close file"}
-                            icon="close"
-                            iconOnly
                             onClick={() => local.onClose?.()}
-                            size="small"
+                            size="icon-sm"
                             variant="ghost"
-                        />
+                        >
+                            <XIcon />
+                        </StockButton>
                     ) : null}
-                </span>
-            </header>
+                </FileWorkspaceHeaderActions>
+            </FileWorkspaceHeader>
             <FileWorkspaceBody>
                 {local.banner ? (
-                    <div
-                        className="happy-file-editor__banner"
-                        data-happy-desktop-ui="file-editor-banner"
-                    >
+                    <div className="shrink-0" data-happy-desktop-ui="file-editor-banner">
                         {local.banner}
                     </div>
                 ) : null}
@@ -318,7 +302,7 @@ export function FileEditor(props: FileEditorProps) {
                     local.rendered
                 ) : (
                     <CodeEditor
-                        className="happy-file-editor__area"
+                        className="min-h-0 flex-1"
                         documentKey={local.documentKey}
                         name={local.path}
                         onSave={() => {

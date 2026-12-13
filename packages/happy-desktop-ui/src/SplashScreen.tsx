@@ -1,6 +1,8 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties } from "react";
 import { happyLogoBlackUrl } from "./assets";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "./components/ui/empty";
+import { cn } from "./lib/utils";
 import { SegmentedProgress, type SegmentedProgressSegment } from "./SegmentedProgress";
 import { WindowDragRegion } from "./TitleBar";
 
@@ -38,7 +40,7 @@ export interface SplashScreenProps {
  * `note` and `steps` exist for the case that isn't instant — a local Happy Agent
  * that has to start — and neither shifts the mark's position when it appears.
  * They are held back for the first moments by the stylesheet rather than by a
- * timer here, so a start that resolves quickly shows the mark alone and a start
+ * timer here (a delayed fade on the block under the mark), so a start that resolves quickly shows the mark alone and a start
  * that does not explains itself. The owner crossfades
  * this screen to whatever resolves — the sign-in card or the workspace — so the
  * mark dissolves rather than cutting away. Props only: no timers, no state, no
@@ -56,42 +58,53 @@ export function SplashScreen(props: SplashScreenProps) {
     ]);
     return (
         <div
-            className={["happy-splash-screen", local.className].filter(Boolean).join(" ")}
+            className={cn(
+                "relative flex size-full items-center justify-center bg-background",
+                local.className,
+            )}
             data-happy-desktop-ui="splash-screen"
             data-testid={local["data-testid"]}
             style={local.style}
         >
             <WindowDragRegion />
-            <div className="happy-splash-screen__body">
-                <img
-                    alt={local.label ?? "Hermit"}
-                    className="happy-brand-logo happy-splash-screen__mark"
-                    data-happy-desktop-ui="splash-screen-mark"
-                    src={happyLogoBlackUrl}
-                />
-                {local.note !== undefined || local.steps !== undefined ? (
-                    <div
-                        className="happy-splash-screen__below"
-                        data-happy-desktop-ui="splash-screen-below"
-                    >
-                        {local.steps !== undefined ? (
-                            <SegmentedProgress
-                                data-testid="splash-screen-progress"
-                                label={local.stepsLabel ?? "Startup progress"}
-                                segments={local.steps}
-                            />
-                        ) : null}
-                        {local.note !== undefined ? (
-                            <div
-                                className="happy-splash-screen__note"
-                                data-happy-desktop-ui="splash-screen-note"
-                            >
-                                {local.note}
-                            </div>
-                        ) : null}
-                    </div>
-                ) : null}
-            </div>
+            <Empty>
+                <EmptyHeader className="relative">
+                    <EmptyMedia>
+                        {/* Muted: this screen means "still waking up", not the brand moment. */}
+                        <img
+                            alt={local.label ?? "Hermit"}
+                            className="happy-brand-logo size-8 object-contain opacity-30 [content:var(--happy-brand-logo-source)]"
+                            data-happy-desktop-ui="splash-screen-mark"
+                            src={happyLogoBlackUrl}
+                        />
+                    </EmptyMedia>
+                    {local.note !== undefined || local.steps !== undefined ? (
+                        // Hung under the mark rather than in the flow, so the mark
+                        // stays centred whether or not this is shown, and held back
+                        // for the first moments so a quick start never flashes it.
+                        <div
+                            className="absolute top-full left-1/2 mt-4 flex w-105 -translate-x-1/2 animate-in flex-col items-center gap-4 delay-600 duration-200 fill-mode-both fade-in motion-reduce:duration-1"
+                            data-happy-desktop-ui="splash-screen-below"
+                        >
+                            {local.steps !== undefined ? (
+                                <SegmentedProgress
+                                    data-testid="splash-screen-progress"
+                                    label={local.stepsLabel ?? "Startup progress"}
+                                    segments={local.steps}
+                                />
+                            ) : null}
+                            {local.note !== undefined ? (
+                                <EmptyDescription
+                                    className="w-full max-w-70"
+                                    data-happy-desktop-ui="splash-screen-note"
+                                >
+                                    <span className="block truncate">{local.note}</span>
+                                </EmptyDescription>
+                            ) : null}
+                        </div>
+                    ) : null}
+                </EmptyHeader>
+            </Empty>
         </div>
     );
 }

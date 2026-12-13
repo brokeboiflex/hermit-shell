@@ -1,21 +1,54 @@
-import { partitionComponentProps } from "./componentProps";
 import {
-    useContext,
+    ChevronRightIcon,
+    FileArchiveIcon,
+    FileBracesIcon,
+    FileCodeIcon,
+    FileCogIcon,
+    FileIcon,
+    FileImageIcon,
+    FileKeyIcon,
+    FileMusicIcon,
+    FileTerminalIcon,
+    FileTextIcon,
+    FileTypeIcon,
+    FileVideoCameraIcon,
+    FolderIcon,
+    FolderOpenIcon,
+    MoreHorizontalIcon,
+    type LucideIcon,
+} from "lucide-react";
+import {
     useCallback,
+    useContext,
     useRef,
     useState,
     type CSSProperties,
     type KeyboardEvent,
+    type ReactNode,
 } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import { partitionComponentProps } from "./componentProps";
+import { Badge } from "./components/ui/badge";
+import { Empty, EmptyDescription, EmptyHeader } from "./components/ui/empty";
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarGroup,
+    SidebarGroupContent,
+    SidebarGroupLabel,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    SidebarMenuSkeleton,
+    SidebarProvider,
+} from "./components/ui/sidebar";
 import { compactCount, changeCountLabel } from "./countText";
 import { ContextMenu } from "./ContextMenu";
 import { FileRevealContext } from "./LinkContextMenu";
+import { cn } from "./lib/utils";
 import type { MenuItem } from "./Menu";
-import { Icon } from "./Icon";
 import { fileTreeRowModel, type FileTreeRow } from "./fileTreeRows";
 import { ScrollArea } from "./Scrollbar";
-import { Ionicon, type IoniconName } from "./vectorIcons/VectorIcon";
 /** Git working-tree state of a file, mirrored from the workspace API. */
 export type FileTreeGitStatus =
     | "added"
@@ -37,18 +70,18 @@ export type FileTreeNode = {
     /** Row label — usually the last path segment. */
     readonly name: string;
     /**
-     * Where the row's name lives, shown dimmed after it. A flat listing needs the
-     * containing directory to tell two `index.ts` apart, but the name is what is
-     * being looked for, so the two are separate rather than one long path that
+     * Where the row's name lives, shown dimmed ahead of it. A flat listing needs
+     * the containing directory to tell two `index.ts` apart, but the name is what
+     * is being looked for, so the two are separate rather than one long path that
      * loses its tail to an ellipsis.
      */
     readonly directory?: string;
     readonly kind: "file" | "directory" | "section";
     /**
-     * File only: what it is when its name does not say, as the family and glyph
-     * it wears instead of the ones its extension would pick.
+     * File only: what it is when its name does not say, as the family and the
+     * lucide glyph it wears instead of the ones its extension would pick.
      */
-    readonly type?: { readonly family: FileTreeFamily; readonly glyph: IoniconName };
+    readonly type?: { readonly family: FileTreeFamily; readonly glyph: LucideIcon };
     readonly gitStatus?: FileTreeGitStatus;
     /** Lines the file gained and lost, shown beside its status. */
     readonly addedLines?: number;
@@ -75,10 +108,8 @@ export type FileTreeSelectModifiers = {
     /** Shift: take the run of rows from the last one picked through this one. */
     readonly extend: boolean;
 };
-export type FileTreeProps = {
-    className?: string;
-    "data-testid"?: string;
-    style?: CSSProperties;
+/** What the menu of rows needs, without the frame a standalone tree draws around it. */
+export type FileTreeMenuProps = {
     nodes: readonly FileTreeNode[];
     /** Names the tree for assistive technology. */
     label?: string;
@@ -116,7 +147,7 @@ export type FileTreeProps = {
     onShowChanges?: (id: string) => void;
     /** Why file-row selection/opening is unavailable while directory disclosure remains local. */
     filesUnavailable?: string;
-    /** Per-depth indentation step. Defaults to 16px. */
+    /** Per-depth indentation step. Defaults to 24px, the width of a chevron and its gap. */
     indent?: number;
     /**
      * Draws only the rows on screen and owns its own scrolling.
@@ -133,12 +164,17 @@ export type FileTreeProps = {
     emptyLabel?: string;
     moreLabel?: string;
 };
+export type FileTreeProps = FileTreeMenuProps & {
+    className?: string;
+    "data-testid"?: string;
+    style?: CSSProperties;
+};
 /**
  * How a git state reads in a row: a single scannable letter and the word behind
  * it. `added` and `untracked` are one thing to a reader — the file is new — and
  * splitting them into an "A" and a "U" only asked which kind of new it was, so
  * both say New. The letter is decoration; `label` is what assistive technology
- * and the tooltip announce, and `tone` names the colour band in CSS.
+ * and the tooltip announce, and `tone` is the domain colour it is drawn in.
  */
 const GIT_STATUS: Record<
     FileTreeGitStatus,
@@ -155,23 +191,36 @@ const GIT_STATUS: Record<
     renamed: { letter: "R", label: "Renamed", tone: "renamed" },
     untracked: { letter: "N", label: "New", tone: "new" },
 };
-const BASE_PADDING = 8;
-const DEFAULT_INDENT = 16;
-/** Every drawn row is this tall, which is also what the virtualizer measures. */
-const ROW_HEIGHT = 28;
+/** The git status domain tokens in theme.css, one per tone. */
+const GIT_TONE_TEXT: Record<(typeof GIT_STATUS)[FileTreeGitStatus]["tone"], string> = {
+    new: "text-(--git-status-new)",
+    modified: "text-(--git-status-modified)",
+    renamed: "text-(--git-status-renamed)",
+    deleted: "text-(--git-status-deleted)",
+    ignored: "text-sidebar-foreground/70",
+};
+const DEFAULT_INDENT = 24;
 /**
- * The space between neighbouring rows, so two highlighted rows never touch. The
- * sidebar's rows keep the same 2px, and the plain column's CSS gap repeats it.
+ * Every drawn row is a stock SidebarMenuButton at its default size (`h-8`),
+ * which is also what the virtualizer measures.
  */
-const ROW_GAP = 2;
+const ROW_HEIGHT = 32;
+/** The stock SidebarMenu stacks its items with no gap (`gap-0`). */
+const ROW_GAP = 0;
 /** The space a section heading keeps above it, so each section is a block of its own. */
 const SECTION_GAP = 16;
 /**
+ * Where the menu starts inside the scrollport: the stock SidebarGroup's `p-2`.
+ * The virtualizer counts it as its scroll margin, so scrolling a row into view
+ * lands the row, not the group's inset, at the edge.
+ */
+const GROUP_INSET = 8;
+/**
  * How much of the listing a row's slot takes: its own height, plus a separated
- * heading's gap less the row gap the virtualizer already puts ahead of it.
+ * heading's gap.
  */
 function rowExtent(row: FileTreeRow | undefined): number {
-    return row?.separated ? ROW_HEIGHT + SECTION_GAP - ROW_GAP : ROW_HEIGHT;
+    return row?.separated ? ROW_HEIGHT + SECTION_GAP : ROW_HEIGHT;
 }
 /**
  * The kind of thing a file is, which is what its row's icon and icon colour say.
@@ -194,43 +243,75 @@ export type FileTreeFamily =
     | "directory"
     | "other";
 /**
- * The glyph each family wears, from the same two icon families the rest of the
- * product draws from. Every one is distinct: a colour alone cannot carry the
- * difference between a stylesheet and a JSON file for a reader who does not see
- * the difference between violet and amber, and two families that shared the
- * brace glyph were telling everyone else the same thing twice. Colour is the
- * family's own and lives in CSS.
+ * The lucide glyph each family wears. Every one is distinct: a colour alone
+ * cannot carry the difference between a stylesheet and a JSON file for a reader
+ * who does not see the difference between violet and amber.
  */
-const FAMILY_GLYPH: Record<Exclude<FileTreeFamily, "directory">, IoniconName> = {
-    archive: "archive-outline",
-    audio: "musical-notes-outline",
-    code: "code-slash-outline",
-    config: "cog-outline",
-    data: "list-outline",
-    image: "image-outline",
-    other: "document-outline",
-    prose: "document-text-outline",
-    secret: "key-outline",
-    shell: "terminal-outline",
-    style: "color-palette-outline",
-    video: "film-outline",
+const FAMILY_GLYPH: Record<Exclude<FileTreeFamily, "directory">, LucideIcon> = {
+    archive: FileArchiveIcon,
+    audio: FileMusicIcon,
+    code: FileCodeIcon,
+    config: FileCogIcon,
+    data: FileBracesIcon,
+    image: FileImageIcon,
+    other: FileIcon,
+    prose: FileTextIcon,
+    secret: FileKeyIcon,
+    shell: FileTerminalIcon,
+    style: FileTypeIcon,
+    video: FileVideoCameraIcon,
 };
 /**
- * A file's icon. A directory wears the folder it is — open when its contents
- * are showing, so the row still says which way it is wherever the chevron is
- * out of the reader's eye.
+ * Each family's colour: the `--file-*` domain tokens in theme.css, which have no
+ * shadcn counterpart. Written out whole so Tailwind sees every class.
+ */
+const FAMILY_TEXT: Record<FileTreeFamily, string> = {
+    archive: "text-(--file-archive)",
+    audio: "text-(--file-audio)",
+    code: "text-(--file-code)",
+    config: "text-(--file-config)",
+    data: "text-(--file-data)",
+    directory: "text-(--file-directory)",
+    image: "text-(--file-image)",
+    other: "text-(--file-other)",
+    prose: "text-(--file-prose)",
+    secret: "text-(--file-secret)",
+    shell: "text-(--file-shell)",
+    style: "text-(--file-style)",
+    video: "text-(--file-video)",
+};
+/** The colour class a family's glyph is drawn in, for a glyph the caller supplies. */
+export function fileTreeFamilyText(family: FileTreeFamily): string {
+    return FAMILY_TEXT[family];
+}
+/**
+ * A file's icon, in its family's colour. A directory wears the folder it is —
+ * open when its contents are showing, so the row still says which way it is
+ * wherever the chevron is out of the reader's eye. `glyph` replaces the
+ * family's own glyph for a file whose name does not say what it is.
  */
 export function FileTreeFamilyIcon(props: {
     family: FileTreeFamily;
     expanded?: boolean;
+    glyph?: LucideIcon;
     size?: 14 | 16 | 20 | 32;
+    className?: string;
 }) {
-    const size = props.size ?? 14;
-    if (props.family === "directory")
-        return (
-            <Ionicon name={props.expanded ? "folder-open-outline" : "folder-outline"} size={size} />
-        );
-    return <Ionicon name={FAMILY_GLYPH[props.family]} size={size} />;
+    const Glyph =
+        props.glyph ??
+        (props.family === "directory"
+            ? props.expanded
+                ? FolderOpenIcon
+                : FolderIcon
+            : FAMILY_GLYPH[props.family]);
+    return (
+        <Glyph
+            aria-hidden="true"
+            className={cn(FAMILY_TEXT[props.family], props.className)}
+            data-family={props.family}
+            size={props.size ?? 16}
+        />
+    );
 }
 /**
  * File-type vocabulary, keyed by lowercase extension. This is a visual decision
@@ -400,23 +481,23 @@ export function fileTreeFamily(node: Pick<FileTreeNode, "kind" | "name">): FileT
  * cutting the tail off `packages/happy-desktop-ui/src/pages/files` leaves every row in
  * a monorepo reading `packages/happy…`. The last segment is held out of the
  * shrinking run as a fixed-width tail, so the elision opens in the middle and
- * both ends survive. Doing it in CSS keeps a listing of thousands of rows free
- * of per-row measurement.
+ * both ends survive. Doing it with flex shrinking keeps a listing of thousands
+ * of rows free of per-row measurement.
  */
 function FileTreePath(props: { path: string }) {
     const cut = props.path.lastIndexOf("/");
     const head = cut === -1 ? props.path : props.path.slice(0, cut);
     // The separator travels with the tail so the directory always ends in one,
     // joining it to the name that follows without a gap between them.
-    const tail = cut === -1 ? "/" : `${props.path.slice(cut)}/`;
+    const tail = cut === -1 ? `${head}/` : `${props.path.slice(cut)}/`;
     return (
         <span
-            className="happy-file-tree__path"
+            className="flex min-w-0 shrink-[1000] overflow-hidden text-sidebar-foreground/70"
             data-happy-desktop-ui="file-tree-path"
             title={props.path}
         >
-            {cut === -1 ? null : <span className="happy-file-tree__path-head">{head}</span>}
-            <span className="happy-file-tree__path-tail">{cut === -1 ? `${head}/` : tail}</span>
+            {cut === -1 ? null : <span className="min-w-0 truncate">{head}</span>}
+            <span className="shrink-0 whitespace-nowrap">{tail}</span>
         </span>
     );
 }
@@ -425,28 +506,33 @@ function FileTreePath(props: { path: string }) {
  *
  * A directory chain with nothing to choose between its levels is drawn as one
  * `a/b/c` row, which makes that row's name a path — and a path cut at its end
- * loses the one segment that says which directory this actually is, leaving
- * every row under `packages/happy-desktop-ui/src/components/…` reading the same. The
+ * loses the one segment that says which directory this actually is. The
  * leading run gives way first and the last segment is held at full length,
  * exactly as a file's directory does beside it.
  */
-function FileTreeName(props: { name: string }) {
+function FileTreeName(props: { name: string; tone?: string }) {
     const cut = props.name.lastIndexOf("/");
+    const struck = props.tone === "deleted";
+    const className = cn(
+        "flex min-w-0 shrink overflow-hidden",
+        struck && "line-through",
+        props.tone === "ignored" && "text-sidebar-foreground/70",
+    );
     if (cut === -1)
         return (
-            <span className="happy-file-tree__name" data-happy-desktop-ui="file-tree-name">
-                {props.name}
+            <span className={className} data-happy-desktop-ui="file-tree-name">
+                <span className="truncate">{props.name}</span>
             </span>
         );
     return (
         <span
-            className="happy-file-tree__name"
+            className={className}
             data-happy-desktop-ui="file-tree-name"
             data-joined=""
             title={props.name}
         >
-            <span className="happy-file-tree__name-head">{props.name.slice(0, cut + 1)}</span>
-            <span className="happy-file-tree__name-tail">{props.name.slice(cut + 1)}</span>
+            <span className="min-w-0 truncate">{props.name.slice(0, cut + 1)}</span>
+            <span className="shrink-0 whitespace-nowrap">{props.name.slice(cut + 1)}</span>
         </span>
     );
 }
@@ -461,26 +547,25 @@ function FileTreeStat(props: { added?: number; deleted?: number }) {
     const deleted = props.deleted !== undefined && props.deleted > 0;
     if (!added && !deleted) return null;
     return (
-        <span className="happy-file-tree__stat" data-happy-desktop-ui="file-tree-stat">
+        <Badge data-happy-desktop-ui="file-tree-stat" variant="ghost">
             {added ? (
                 <span
                     aria-hidden="true"
-                    className="happy-file-tree__stat-added"
+                    className="font-mono tabular-nums text-(--git-added-text)"
                     data-happy-desktop-ui="file-tree-insertions"
                 >{`+${compactCount(props.added ?? 0)}`}</span>
             ) : null}
             {deleted ? (
                 <span
                     aria-hidden="true"
-                    className="happy-file-tree__stat-deleted"
+                    className="font-mono tabular-nums text-(--git-removed-text)"
                     data-happy-desktop-ui="file-tree-deletions"
                 >{`−${compactCount(props.deleted ?? 0)}`}</span>
             ) : null}
-            {/* Out of flow, so the visible pair keeps the row's own spacing. */}
-            <span className="happy-visually-hidden">
+            <span className="sr-only">
                 {changeCountLabel(props.added ?? 0, props.deleted ?? 0)}
             </span>
-        </span>
+        </Badge>
     );
 }
 /**
@@ -499,7 +584,7 @@ interface FileTreeRowViewProps {
     /** Whether this listing offers a selection at all. */
     selectable: boolean;
     moreLabel: string;
-    onElement: (element: HTMLDivElement | null) => void;
+    onElement: (element: HTMLElement | null) => void;
     onSelect?: (id: string, modifiers: FileTreeSelectModifiers) => void;
     onOpen?: (id: string) => void;
     onToggle?: (id: string, expanded: boolean) => void;
@@ -510,17 +595,16 @@ interface FileTreeRowViewProps {
     onMenu?: (id: string, x: number, y: number) => void;
     filesUnavailable?: string;
     onFocusRow: (id: string) => void;
-    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 /**
- * One drawn row, whatever the tree is currently doing with it.
+ * One drawn row's content, whatever the tree is currently doing with it: a
+ * sidebar-02 section label, a sidebar-11 file or folder button, the
+ * "Show more" button, or a skeleton for a folder whose page is on its way.
  *
- * The row itself is the treeitem and the only thing in it that takes focus. It
- * held two nested buttons before, which put three tab stops on every line of a
- * twenty-thousand-row listing and left the row — the thing with the state, the
- * level, and the selection — unreachable from the keyboard at all. The chevron
- * is now a target for the pointer only; the keyboard discloses with the arrow
- * keys, which is what a reader of a tree already reaches for.
+ * The row itself is the treeitem and the only thing in it that takes focus. The
+ * keyboard discloses with the arrow keys, which is what a reader of a tree
+ * already reaches for.
  */
 function FileTreeRowView(props: FileTreeRowViewProps) {
     // Pulled apart up front so the element callback is a plain local: handed
@@ -543,7 +627,6 @@ function FileTreeRowView(props: FileTreeRowViewProps) {
     const directory = node.kind === "directory";
     const status = node.gitStatus ? GIT_STATUS[node.gitStatus] : undefined;
     const family = node.type?.family ?? fileTreeFamily(node);
-    const paddingLeft = `${String(BASE_PADDING + row.indent * props.indent)}px`;
     const activate = (modifiers: FileTreeSelectModifiers) => {
         if (row.kind === "more") {
             onLoadMore?.(node.id);
@@ -558,75 +641,80 @@ function FileTreeRowView(props: FileTreeRowViewProps) {
     };
     if (row.kind === "entry" && node.kind === "section") {
         const count = node.count ?? 0;
-        // A heading the reader folds, not a folder: it wears no icon and no
-        // status, only its name and how much is under it, so it reads as where
-        // one run of files ends and the next begins.
+        // A heading the reader folds, not a folder: sidebar-02's collapsible
+        // group label (the stock label, as the sidebar example draws it), with
+        // only its name, how much is under it, and the chevron that turns.
         return (
-            <div
+            <SidebarGroupLabel
                 aria-expanded={node.expanded === true}
                 aria-label={`${node.name}, ${String(count)} ${count === 1 ? "file" : "files"}`}
                 aria-level={row.depth + 1}
                 aria-posinset={row.posInSet}
-                // A heading is never picked, which is what an absent
-                // `aria-selected` says, exactly as it does for a directory.
-                aria-selected={undefined}
                 aria-setsize={row.setSize}
-                className="happy-file-tree__section"
                 data-expanded={node.expanded ? "" : undefined}
                 data-happy-desktop-ui="file-tree-section"
                 data-row={row.id}
                 onClick={() => onToggle?.(node.id, !node.expanded)}
-                title={node.name}
                 onFocus={() => onFocusRow(row.id)}
                 onKeyDown={onKeyDown}
                 ref={onElement}
+                render={<div />}
                 role="treeitem"
-                style={{ paddingLeft }}
                 tabIndex={props.active ? 0 : -1}
+                title={node.name}
             >
-                <span className="happy-file-tree__disc" data-happy-desktop-ui="file-tree-disc">
-                    <span
-                        aria-hidden="true"
-                        className="happy-file-tree__chevron"
-                        data-happy-desktop-ui="file-tree-chevron"
-                    >
-                        <Icon name={node.expanded ? "chevron-down" : "chevron-right"} size={12} />
-                    </span>
-                </span>
-                <span
-                    className="happy-file-tree__section-name"
-                    data-happy-desktop-ui="file-tree-section-name"
-                >
+                <span className="truncate" data-happy-desktop-ui="file-tree-section-name">
                     {node.name}
                 </span>
-                <span
+                <Badge
                     aria-hidden="true"
-                    className="happy-file-tree__section-count"
+                    className="ml-auto"
                     data-happy-desktop-ui="file-tree-section-count"
+                    variant="secondary"
                 >
-                    {compactCount(count)}
-                </span>
-            </div>
+                    <span className="tabular-nums">{compactCount(count)}</span>
+                </Badge>
+                <ChevronRightIcon
+                    aria-hidden="true"
+                    className={cn("ml-2 transition-transform", node.expanded && "rotate-90")}
+                />
+            </SidebarGroupLabel>
         );
     }
     if (row.kind === "loading")
         return (
-            <div
-                className="happy-file-tree__loading"
-                data-happy-desktop-ui="file-tree-loading"
-                data-row={row.id}
-                ref={onElement}
-                style={{ paddingLeft }}
-            >
-                Loading…
+            <div data-happy-desktop-ui="file-tree-loading" data-row={row.id} ref={onElement}>
+                <SidebarMenuSkeleton showIcon />
+                <span className="sr-only">Loading…</span>
             </div>
         );
+    if (row.kind === "more")
+        return (
+            <SidebarMenuButton
+                aria-label={props.moreLabel}
+                aria-level={row.depth + 1}
+                aria-posinset={row.posInSet}
+                aria-setsize={row.setSize}
+                data-happy-desktop-ui="file-tree-more"
+                data-row={row.id}
+                onClick={() => activate({ toggle: false, extend: false })}
+                onFocus={() => onFocusRow(row.id)}
+                onKeyDown={onKeyDown}
+                ref={onElement}
+                render={<div />}
+                role="treeitem"
+                tabIndex={props.active ? 0 : -1}
+            >
+                <MoreHorizontalIcon className="text-sidebar-foreground/70" />
+                <span>{props.moreLabel}</span>
+            </SidebarMenuButton>
+        );
+    const unavailable = !directory && props.filesUnavailable !== undefined;
     return (
-        <div
+        <SidebarMenuButton
             aria-current={props.selected ? "true" : undefined}
-            aria-disabled={!directory && props.filesUnavailable !== undefined ? true : undefined}
-            aria-expanded={directory && row.kind === "entry" ? node.expanded === true : undefined}
-            aria-label={row.kind === "more" ? props.moreLabel : undefined}
+            aria-disabled={unavailable ? true : undefined}
+            aria-expanded={directory ? node.expanded === true : undefined}
             aria-level={row.depth + 1}
             aria-posinset={row.posInSet}
             // Being read and being picked are two different facts about a row,
@@ -636,26 +724,20 @@ function FileTreeRowView(props: FileTreeRowViewProps) {
             // listing that does, every file says whether it is in the selection
             // — an absent `aria-selected` means "cannot be picked", which is
             // true of the directories and false of every file.
-            aria-selected={
-                props.selectable && row.kind === "entry" && !directory ? props.picked : undefined
-            }
+            aria-selected={props.selectable && !directory ? props.picked : undefined}
             aria-setsize={row.setSize}
-            className={row.kind === "more" ? "happy-file-tree__more" : "happy-file-tree__row"}
-            data-family={row.kind === "entry" ? family : undefined}
-            data-happy-desktop-ui={row.kind === "more" ? "file-tree-more" : "file-tree-row"}
-            data-kind={row.kind === "entry" ? node.kind : undefined}
-            data-path={row.kind === "entry" ? node.id : undefined}
+            data-family={family}
+            data-happy-desktop-ui="file-tree-row"
+            data-kind={node.kind}
+            data-path={node.id}
+            data-picked={props.picked ? "" : undefined}
             data-row={row.id}
             data-selected={props.selected ? "" : undefined}
-            data-picked={props.picked ? "" : undefined}
-            data-status={row.kind === "entry" ? node.gitStatus : undefined}
-            data-tone={row.kind === "entry" ? status?.tone : undefined}
-            data-unavailable={
-                row.kind === "entry" && !directory && props.filesUnavailable !== undefined
-                    ? ""
-                    : undefined
-            }
+            data-status={node.gitStatus}
+            data-tone={status?.tone}
+            data-unavailable={unavailable ? "" : undefined}
             data-expanded={directory && node.expanded ? "" : undefined}
+            isActive={props.selected || props.picked}
             onClick={(event) =>
                 activate({
                     // Control-click is the same act as Command-click on the
@@ -665,104 +747,73 @@ function FileTreeRowView(props: FileTreeRowViewProps) {
                     extend: event.shiftKey,
                 })
             }
-            onDoubleClick={() => {
-                if (row.kind === "entry" && !directory && props.filesUnavailable === undefined)
-                    onOpen?.(node.id);
-            }}
-            onFocus={() => {
-                onFocusRow(row.id);
-                if (row.kind === "entry" && directory) onDirectoryPrefetch?.(node.id);
-                else if (row.kind === "entry" && props.filesUnavailable === undefined)
-                    onFilePrefetch?.(node.id);
-            }}
-            onKeyDown={onKeyDown}
             onContextMenu={
-                row.kind === "entry" && onMenu !== undefined
-                    ? (event) => {
+                onMenu === undefined
+                    ? undefined
+                    : (event) => {
                           event.preventDefault();
                           event.stopPropagation();
                           onMenu(node.id, event.clientX, event.clientY);
                       }
-                    : undefined
             }
+            onDoubleClick={() => {
+                if (!directory && props.filesUnavailable === undefined) onOpen?.(node.id);
+            }}
+            onFocus={() => {
+                onFocusRow(row.id);
+                if (directory) onDirectoryPrefetch?.(node.id);
+                else if (props.filesUnavailable === undefined) onFilePrefetch?.(node.id);
+            }}
+            onKeyDown={onKeyDown}
             onPointerEnter={() => {
-                if (row.kind === "entry" && directory) onDirectoryPrefetch?.(node.id);
-                else if (row.kind === "entry" && props.filesUnavailable === undefined)
-                    onFilePrefetch?.(node.id);
+                if (directory) onDirectoryPrefetch?.(node.id);
+                else if (props.filesUnavailable === undefined) onFilePrefetch?.(node.id);
             }}
             ref={onElement}
-            title={!directory ? props.filesUnavailable : undefined}
+            render={<div />}
             role="treeitem"
-            style={{ paddingLeft }}
             tabIndex={props.active ? 0 : -1}
+            title={unavailable ? props.filesUnavailable : undefined}
         >
-            {row.kind === "more" ? (
-                props.moreLabel
-            ) : (
-                <>
-                    <span className="happy-file-tree__disc" data-happy-desktop-ui="file-tree-disc">
-                        {directory ? (
-                            <span
-                                aria-hidden="true"
-                                className="happy-file-tree__chevron"
-                                data-happy-desktop-ui="file-tree-chevron"
-                                onClick={(event) => {
-                                    event.stopPropagation();
-                                    onToggle?.(node.id, !node.expanded);
-                                }}
-                            >
-                                <Icon
-                                    name={node.expanded ? "chevron-down" : "chevron-right"}
-                                    size={12}
-                                />
-                            </span>
-                        ) : null}
+            {directory ? (
+                <ChevronRightIcon
+                    aria-hidden="true"
+                    className={cn("transition-transform", node.expanded && "rotate-90")}
+                    data-happy-desktop-ui="file-tree-chevron"
+                />
+            ) : null}
+            <FileTreeFamilyIcon
+                expanded={node.expanded}
+                family={family}
+                {...(node.type ? { glyph: node.type.glyph } : {})}
+            />
+            <span
+                className="flex min-w-0 flex-1 items-baseline"
+                data-happy-desktop-ui="file-tree-label"
+            >
+                {node.directory ? <FileTreePath path={node.directory} /> : null}
+                <FileTreeName name={node.name} tone={status?.tone} />
+            </span>
+            <FileTreeStat added={node.addedLines} deleted={node.deletedLines} />
+            {status ? (
+                <Badge
+                    aria-label={status.label}
+                    data-happy-desktop-ui="file-tree-status"
+                    title={status.label}
+                    variant={status.tone === "deleted" ? "destructive" : "ghost"}
+                >
+                    <span className={cn("font-mono", GIT_TONE_TEXT[status.tone])}>
+                        {status.letter}
                     </span>
-                    <span
-                        className="happy-file-tree__entry"
-                        data-happy-desktop-ui="file-tree-entry"
-                    >
-                        <span
-                            className="happy-file-tree__icon"
-                            data-happy-desktop-ui="file-tree-icon"
-                        >
-                            {node.type ? (
-                                <Ionicon name={node.type.glyph} size={14} />
-                            ) : (
-                                <FileTreeFamilyIcon family={family} expanded={node.expanded} />
-                            )}
-                        </span>
-                        <span
-                            className="happy-file-tree__label"
-                            data-happy-desktop-ui="file-tree-label"
-                        >
-                            {node.directory ? <FileTreePath path={node.directory} /> : null}
-                            <FileTreeName name={node.name} />
-                        </span>
-                        <FileTreeStat added={node.addedLines} deleted={node.deletedLines} />
-                        {status ? (
-                            <span
-                                aria-label={status.label}
-                                className="happy-file-tree__status"
-                                data-happy-desktop-ui="file-tree-status"
-                                title={status.label}
-                            >
-                                {status.letter}
-                            </span>
-                        ) : null}
-                    </span>
-                </>
-            )}
-        </div>
+                </Badge>
+            ) : null}
+        </SidebarMenuButton>
     );
 }
 /**
- * C-052 FileTree — a props-only, indentable file/folder tree modeled on a
- * code-editor explorer. Directories disclose with a chevron and reveal their
- * (caller-materialized) children; files are leaves that show a type icon
- * resolved from their name plus an optional git-status decoration. Selection,
- * hover, per-directory loading, and a "Show more" paging affordance are all
- * driven by props — the tree never fetches and holds no product state.
+ * The tree's rows as sidebar-11's SidebarMenu, inside the sidebar group they
+ * belong to, with its own scrollport. A FileBrowser or FilePanel puts this in
+ * the Sidebar it already draws; `FileTree` draws one around it.
  *
  * The keyboard is the desktop contract: one row at a time carries the tab stop,
  * the arrow keys walk the rows that are actually drawn, and Left and Right
@@ -771,32 +822,8 @@ function FileTreeRowView(props: FileTreeRowViewProps) {
  * ordinary update, because a listing that sends the focus back to the top each
  * time its store notifies is a listing nobody can use without the mouse.
  */
-export function FileTree(props: FileTreeProps) {
-    const [local] = partitionComponentProps(props, [
-        "className",
-        "data-testid",
-        "style",
-        "nodes",
-        "label",
-        "selectedId",
-        "selectedIds",
-        "onSelect",
-        "onOpen",
-        "onToggle",
-        "onDirectoryPrefetch",
-        "onFilePrefetch",
-        "onLoadMore",
-        "onReveal",
-        "onOpenBeside",
-        "onShowChanges",
-        "filesUnavailable",
-        "indent",
-        "virtualize",
-        "loading",
-        "loadingLabel",
-        "emptyLabel",
-        "moreLabel",
-    ]);
+export function FileTreeMenu(props: FileTreeMenuProps) {
+    const local = props;
     const indent = local.indent ?? DEFAULT_INDENT;
     const virtualized = local.virtualize === true;
     const moreLabel = local.moreLabel ?? "Show more…";
@@ -925,6 +952,7 @@ export function FileTree(props: FileTreeProps) {
         getScrollElement: () => scrollElement.current,
         initialRect: { width: 0, height: 480 },
         overscan: 8,
+        scrollMargin: GROUP_INSET,
         // The row holding the tab stop is drawn even when it has been scrolled
         // out of the window. It is the tree's only tab stop, and a virtualizer
         // that unmounts it takes the listing out of the tab order entirely: the
@@ -943,7 +971,7 @@ export function FileTree(props: FileTreeProps) {
      * to do to twenty rows sixty times a second and an easy way to steal the
      * focus back from wherever it has since gone.
      */
-    const rowAttach = useCallback((element: HTMLDivElement | null) => {
+    const rowAttach = useCallback((element: HTMLElement | null) => {
         if (!element || pendingFocus.current === undefined) return;
         if (element.dataset.row !== pendingFocus.current) return;
         pendingFocus.current = undefined;
@@ -984,7 +1012,7 @@ export function FileTree(props: FileTreeProps) {
         }
         return undefined;
     };
-    const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const keyDown = (event: KeyboardEvent<HTMLElement>): void => {
         if (event.altKey || event.ctrlKey || event.metaKey) return;
         if (activeRow === undefined) return;
         const index = model.indexById.get(activeRow);
@@ -1060,7 +1088,6 @@ export function FileTree(props: FileTreeProps) {
         <FileTreeRowView
             active={activeRow === row.id}
             indent={indent}
-            key={row.id}
             moreLabel={moreLabel}
             onFocusRow={focusedRowSet}
             filesUnavailable={local.filesUnavailable}
@@ -1079,86 +1106,103 @@ export function FileTree(props: FileTreeProps) {
             selected={local.selectedId === row.node.id && row.kind === "entry"}
         />
     );
+    /** A row frame's place: its depth as an inset, a separated heading's gap above it. */
+    const rowPlace = (row: FileTreeRow): CSSProperties => ({
+        paddingInlineStart: `${String(row.indent * indent)}px`,
+        ...(row.separated ? { paddingTop: `${String(SECTION_GAP)}px` } : {}),
+    });
+    const label = local.label ?? "Files";
     return (
         <ScrollArea
-            className={["happy-file-tree", local.className].filter(Boolean).join(" ")}
-            data-happy-desktop-ui="file-tree"
-            data-testid={local["data-testid"]}
-            data-virtualized={virtualized ? "" : undefined}
-            // Virtualized is exactly when this element owns the scrolling, so it
-            // is exactly when it needs the bar beside its rows rather than over
-            // them. Unvirtualized, the panel around it scrolls and marks itself.
-            data-scrollbar-rows={virtualized ? "" : undefined}
-            style={local.style}
-            viewportClassName="happy-file-tree__viewport"
+            className="min-h-0 flex-1"
+            viewportClassName="overflow-x-hidden overflow-y-auto select-none"
             viewportProps={{
-                "aria-label": local.label ?? "Files",
-                "aria-multiselectable": local.selectedIds ? true : undefined,
-                role: "tree",
-                // The rows carry the tab stop between them; the tree itself is
-                // reachable on purpose, never by tabbing past the listing.
-                tabIndex: -1,
+                // Virtualized is exactly when this element owns the scrolling.
+                ...({
+                    "data-happy-desktop-ui": "file-tree",
+                    "data-virtualized": virtualized ? "" : undefined,
+                } as Record<string, string | undefined>),
             }}
             viewportRef={scrollElement}
         >
-            {local.loading ? (
-                <div
-                    className="happy-file-tree__status-line"
-                    data-happy-desktop-ui="file-tree-status-line"
-                >
-                    {local.loadingLabel ?? "Loading files…"}
-                </div>
-            ) : model.rows.length === 0 ? (
-                <div
-                    className="happy-file-tree__status-line"
-                    data-happy-desktop-ui="file-tree-empty"
-                >
-                    {local.emptyLabel ?? "No files to show."}
-                </div>
-            ) : virtualized ? (
-                <div className="happy-file-tree__virtual" data-happy-desktop-ui="file-tree-virtual">
-                    {/* The rows leave the flow so the listing can be as tall as
-                        all of them while only the drawn ones exist; this box is
-                        what holds that height open. */}
-                    <div
-                        className="happy-file-tree__virtual-sizer"
-                        style={{ height: `${String(virtualizer.getTotalSize())}px` }}
-                    >
-                        {virtualizer.getVirtualItems().map((item) => {
-                            const row = model.rows[item.index];
-                            return row ? (
-                                <div
-                                    className="happy-file-tree__virtual-row"
-                                    data-separated={row.separated ? "" : undefined}
-                                    key={item.key}
-                                    style={{
-                                        height: `${String(item.size)}px`,
-                                        transform: `translateY(${String(item.start)}px)`,
-                                    }}
-                                >
-                                    {rowView(row)}
-                                </div>
-                            ) : null;
-                        })}
-                    </div>
-                </div>
-            ) : (
-                model.rows.map((row) =>
-                    row.separated ? (
-                        // The gap belongs to this frame, which is the heading's
-                        // own slot in the column, as it is to the virtual row.
-                        <div
-                            className="happy-file-tree__section-frame"
-                            data-happy-desktop-ui="file-tree-section-frame"
-                            key={row.id}
-                        >
-                            {rowView(row)}
-                        </div>
+            <SidebarGroup>
+                <SidebarGroupContent>
+                    {local.loading ? (
+                        <SidebarMenu aria-busy="true" data-happy-desktop-ui="file-tree-status-line">
+                            {[0, 1, 2, 3, 4].map((index) => (
+                                <SidebarMenuItem key={index}>
+                                    <SidebarMenuSkeleton showIcon />
+                                </SidebarMenuItem>
+                            ))}
+                            <li className="sr-only" role="status">
+                                {local.loadingLabel ?? "Loading files…"}
+                            </li>
+                        </SidebarMenu>
+                    ) : model.rows.length === 0 ? (
+                        <Empty data-happy-desktop-ui="file-tree-empty">
+                            <EmptyHeader>
+                                <EmptyDescription>
+                                    {local.emptyLabel ?? "No files to show."}
+                                </EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
                     ) : (
-                        rowView(row)
-                    ),
-                )
-            )}
+                        // The tree is the frame the rows are placed in. Each row
+                        // is a one-item SidebarMenu inside a frame of ours, so the
+                        // virtualizer's offsets and a row's depth are set on our
+                        // element rather than on the stock list item.
+                        <div
+                            aria-label={label}
+                            aria-multiselectable={local.selectedIds ? true : undefined}
+                            className="relative"
+                            data-happy-desktop-ui="file-tree-rows"
+                            role="tree"
+                            style={
+                                virtualized
+                                    ? { height: `${String(virtualizer.getTotalSize())}px` }
+                                    : undefined
+                            }
+                        >
+                            {virtualized
+                                ? virtualizer.getVirtualItems().map((item) => {
+                                      const row = model.rows[item.index];
+                                      return row ? (
+                                          <div
+                                              className="absolute inset-x-0 top-0"
+                                              data-separated={row.separated ? "" : undefined}
+                                              key={item.key}
+                                              role="none"
+                                              style={{
+                                                  ...rowPlace(row),
+                                                  transform: `translateY(${String(item.start - GROUP_INSET)}px)`,
+                                              }}
+                                          >
+                                              <SidebarMenu role="none">
+                                                  <SidebarMenuItem role="none">
+                                                      {rowView(row)}
+                                                  </SidebarMenuItem>
+                                              </SidebarMenu>
+                                          </div>
+                                      ) : null;
+                                  })
+                                : model.rows.map((row) => (
+                                      <div
+                                          data-separated={row.separated ? "" : undefined}
+                                          key={row.id}
+                                          role="none"
+                                          style={rowPlace(row)}
+                                      >
+                                          <SidebarMenu role="none">
+                                              <SidebarMenuItem role="none">
+                                                  {rowView(row)}
+                                              </SidebarMenuItem>
+                                          </SidebarMenu>
+                                      </div>
+                                  ))}
+                        </div>
+                    )}
+                </SidebarGroupContent>
+            </SidebarGroup>
             {menu !== undefined && menuNode !== undefined ? (
                 <ContextMenu
                     data-testid="file-tree-menu"
@@ -1192,5 +1236,68 @@ export function FileTree(props: FileTreeProps) {
                 />
             ) : null}
         </ScrollArea>
+    );
+}
+/**
+ * A stock Sidebar (`collapsible="none"`) filling the element it is put in, with
+ * the SidebarProvider every SidebarMenuButton reads. The provider is shadcn's
+ * application-root wrapper and is at least a viewport tall, so it stays out of
+ * the layout: our frame is the positioned box that is sized by its parent, and
+ * the Sidebar is placed over the whole of it (`absolute inset-0`), as a fixed
+ * sidebar is placed over the window.
+ */
+export function FileTreeSidebar(props: {
+    className?: string;
+    style?: CSSProperties;
+    "data-testid"?: string;
+    "aria-label"?: string;
+    role?: string;
+    "data-happy-desktop-ui"?: string;
+    children: ReactNode;
+}) {
+    return (
+        <div
+            className={cn(
+                "relative h-full min-h-0 w-full min-w-0 flex-1 overflow-hidden",
+                props.className,
+            )}
+            data-testid={props["data-testid"]}
+            style={props.style}
+        >
+            <SidebarProvider>
+                <Sidebar
+                    aria-label={props["aria-label"]}
+                    className="absolute inset-0 w-full"
+                    collapsible="none"
+                    data-happy-desktop-ui={props["data-happy-desktop-ui"]}
+                    role={props.role}
+                >
+                    {props.children}
+                </Sidebar>
+            </SidebarProvider>
+        </div>
+    );
+}
+/**
+ * C-052 FileTree — a props-only, indentable file/folder tree in the shape of
+ * shadcn's sidebar-11 block: a Sidebar whose SidebarMenu lists folders (a
+ * rotating chevron and a folder) and files (the family glyph), with the git
+ * state and line totals at the end of each row. Selection, hover, per-directory
+ * loading, and a "Show more" paging affordance are all driven by props — the
+ * tree never fetches and holds no product state. It fills the element it is
+ * put in and scrolls itself.
+ */
+export function FileTree(props: FileTreeProps) {
+    const [local, menu] = partitionComponentProps(props, ["className", "data-testid", "style"]);
+    return (
+        <FileTreeSidebar
+            className={local.className}
+            data-testid={local["data-testid"]}
+            {...(local.style === undefined ? {} : { style: local.style })}
+        >
+            <SidebarContent>
+                <FileTreeMenu {...menu} />
+            </SidebarContent>
+        </FileTreeSidebar>
     );
 }

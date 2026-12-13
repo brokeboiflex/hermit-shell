@@ -1,29 +1,44 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/search-results.css";
-import "./styles/icon.css";
-import "./styles/avatar.css";
+import "./styles.css";
 import { SearchResults, type SearchResultGroup } from "./SearchResults";
 import { createRenderer, type RenderedElement } from "./testing";
 
-const FIGTREE = "happy Figtree, system-ui, sans-serif";
-const MONO = "happy Mono, ui-monospace, monospace";
-
 /*
- * Near-symmetric mono uppercase group labels and asymmetric word ink use the
- * 0.75px contract ceiling. Word titles/metas are never centroid-chased — their
- * alignment is proven by line-box geometry and a shared baseline. Leading icons
- * are font glyphs the icon font centers in their own box, so only the box
- * geometry and the presence of ink are asserted for them.
+ * SearchResults is shadcn's stock Command without an input: a CommandGroup per
+ * kind (its label and count as the heading) of CommandItems that lead with a
+ * face or a glyph over a title (the query marked) and a muted line, and
+ * CommandEmpty when nothing matched. These tests prove that anatomy, the
+ * shared title column and baseline, the marks, the theme tokens each part
+ * resolves to, and the choice it reports, rather than Happy's old pixels.
+ * Word ink is asymmetric, so text asserts painted ink, not a centroid.
  */
-const OPTICAL = 0.75;
 
-/* A part must paint pixels and stay clear of its own captured box edges, so a
- * blank or clipped capture can never pass a centroid assertion silently. */
+/* A part must paint pixels, so a blank capture can never pass silently. */
 async function paints(el: RenderedElement<Element>, label: string) {
     const visible = await el.visibleMetrics();
     expect(visible.pixelCount, `${label} paints no pixels`).toBeGreaterThan(0);
     return visible;
+}
+
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
+
+/* The computed background a theme token resolves to on this page. */
+function tokenBackground(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
 }
 
 /*
@@ -75,7 +90,7 @@ const groups: SearchResultGroup[] = [
     },
 ];
 
-it("holds SearchResults geometry, group headers, row layouts, highlight, and optical alignment", async () => {
+it("holds SearchResults anatomy, group headings, row layouts, highlight, and choosing", async () => {
     const selected: [string, string][] = [];
     const view = createRenderer();
 
@@ -94,202 +109,84 @@ it("holds SearchResults geometry, group headers, row layouts, highlight, and opt
 
     const q = (selector: string) => view.$(`[data-testid="results"] ${selector}`);
 
-    /* ---- Card contract --------------------------------------------------- */
+    /* ---- The stock Command, on the popover tokens -------------------------- */
 
     const card = view.$('[data-testid="results"]');
-    expect(card.element.tagName).toBe("DIV");
-    const cardBounds = card.bounds();
-    expect(cardBounds).toEqual({ x: 20, y: 20, width: 400, height: 374 });
-    expect(
-        card.computedStyles([
-            "background-color",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-            "color",
-            "display",
-            "padding",
-        ]),
-    ).toEqual({
-        "background-color": "rgb(240, 240, 242)",
-        "border-radius": "10px",
-        "border-top-color": "rgb(234, 234, 234)",
-        "border-top-width": "1px",
-        "box-sizing": "border-box",
-        color: "rgb(0, 0, 0)",
-        display: "block",
-        padding: "6px",
+    expect(card.element.getAttribute("data-slot")).toBe("command");
+    expect(card.computedStyles(["background-color", "color"])).toEqual({
+        "background-color": tokenBackground("--popover"),
+        color: tokenColor("--popover-foreground"),
     });
-    expect(card.computedStyle("box-shadow")).not.toBe("none");
 
-    const rel = (el: RenderedElement<Element>) => el.bounds().y - cardBounds.y;
+    /* ---- Group headings, in order ----------------------------------------- */
 
-    /* ---- Group headers --------------------------------------------------- */
-
-    /* Card border-top 1 + padding-top 6 = first head at rel y 7; groups are 116
-     * tall (28 head + 2×44 rows) with 6px between them. */
     const groupHeads = [
-        { type: "channel", label: "Channels", y: 7 },
-        { type: "user", label: "People", y: 129 },
-        { type: "message", label: "Messages", y: 251 },
+        { type: "channel", label: "Channels · 2" },
+        { type: "user", label: "People · 2" },
+        { type: "message", label: "Messages · 2" },
     ] as const;
-
+    let previousY = -Infinity;
     for (const spec of groupHeads) {
-        const section = q(
-            `[data-happy-desktop-ui="search-results-group"][data-type="${spec.type}"]`,
+        const heading = q(`[data-type="${spec.type}"] [cmdk-group-heading]`);
+        expect(heading.element.textContent, `${spec.type} heading`).toBe(spec.label);
+        expect(heading.computedStyle("color"), `${spec.type} heading colour`).toBe(
+            tokenColor("--muted-foreground"),
         );
-        const head = view.$(
-            `[data-testid="results"] [data-type="${spec.type}"] [data-happy-desktop-ui="search-results-group-head"]`,
-        );
-        expect(head.bounds().height, `${spec.type} head height`).toBe(28);
-        expect(rel(head), `${spec.type} head y`).toBe(spec.y);
-        expect(head.bounds().x - cardBounds.x, `${spec.type} head x`).toBe(7);
-        expect(section.bounds().width, `${spec.type} group width`).toBe(386);
-
-        const label = view.$(
-            `[data-testid="results"] [data-type="${spec.type}"] [data-happy-desktop-ui="search-results-group-label"]`,
-        );
-        expect(label.textMetrics().text, `${spec.type} label text`).toBe(spec.label);
-        expect(label.textMetrics().font, `${spec.type} label font`).toMatchObject({
-            family: MONO,
-            size: 11,
-            weight: "700",
-            lineHeight: 16,
-        });
-        expect(label.textMetrics().font.letterSpacing, `${spec.type} label tracking`).toBeCloseTo(
-            0.88,
-            3,
-        );
-        expect(
-            label.computedStyles(["color", "text-transform"]),
-            `${spec.type} label color`,
-        ).toEqual({ color: "rgb(73, 69, 79)", "text-transform": "uppercase" });
-        /* 11px label line box (16px) centered in the 28px head: (28-16)/2 = 6. */
-        expect(label.offsets().top, `${spec.type} label box top`).toBe(6);
-        expect(label.offsets().bottom, `${spec.type} label box bottom`).toBe(6);
-        /* Left-aligned word: vertical axis only, near-symmetric mono caps. */
-        const labelInk = await paints(label, `${spec.type} label`);
-        expect(Math.abs(labelInk.center.y - 8), `${spec.type} label optical y`).toBeLessThanOrEqual(
-            OPTICAL,
-        );
-
-        const count = view.$(
-            `[data-testid="results"] [data-type="${spec.type}"] [data-happy-desktop-ui="search-results-group-count"]`,
-        );
-        expect(count.textMetrics().text, `${spec.type} count text`).toBe("2");
-        expect(count.textMetrics().font, `${spec.type} count font`).toMatchObject({
-            family: MONO,
-            size: 11,
-            weight: "500",
-        });
-        expect(count.computedStyle("color"), `${spec.type} count color`).toBe("rgb(73, 69, 79)");
-        expect(count.offsets().right, `${spec.type} count trailing offset`).toBe(10);
-        await paints(count, `${spec.type} count`);
+        expect(heading.bounds().y, `${spec.type} order`).toBeGreaterThan(previousY);
+        previousY = heading.bounds().y;
+        await paints(heading, `${spec.type} heading`);
     }
 
-    /* ---- Row grid -------------------------------------------------------- */
+    /* ---- Rows: options with one shared title column ----------------------- */
 
-    const rowY: Record<string, number> = {
-        "launch-week": 35,
-        "launch-planning": 79,
-        maya: 157,
-        jun: 201,
-        m1: 279,
-        m2: 323,
-    };
-    for (const [id, y] of Object.entries(rowY)) {
+    const ids = ["launch-week", "launch-planning", "maya", "jun", "m1", "m2"];
+    const bodyX = q(
+        '[data-item-id="launch-week"] [data-happy-desktop-ui="search-results-row-body"]',
+    ).bounds().x;
+    const rowWidth = q('[data-item-id="launch-week"]').bounds().width;
+    for (const id of ids) {
         const row = q(`[data-item-id="${id}"]`);
-        expect(row.element.tagName, `${id} row is a button`).toBe("BUTTON");
-        expect(row.bounds().height, `${id} row height`).toBe(44);
-        expect(row.bounds().width, `${id} row width`).toBe(386);
-        expect(row.bounds().x - cardBounds.x, `${id} row x`).toBe(7);
-        expect(rel(row), `${id} row y`).toBe(y);
-
-        const leading = q(
-            `[data-item-id="${id}"] [data-happy-desktop-ui="search-results-row-leading"]`,
-        );
-        expect(leading.bounds().width, `${id} leading width`).toBe(28);
-        expect(leading.bounds().height, `${id} leading height`).toBe(28);
-        expect(leading.offsets().left, `${id} leading left`).toBe(10);
-        /* 28px leading block centered in the 44px row: (44-28)/2 = 8. */
-        expect(leading.offsets().top, `${id} leading top`).toBe(8);
-
+        expect(row.element.getAttribute("role"), `${id} role`).toBe("option");
+        expect(row.bounds().width, `${id} row width`).toBe(rowWidth);
         const body = q(`[data-item-id="${id}"] [data-happy-desktop-ui="search-results-row-body"]`);
-        /* 10px padding + 28px leading + 12px gap. */
-        expect(body.offsets().left, `${id} body left`).toBe(50);
+        expect(body.bounds().x, `${id} title column`).toBe(bodyX);
     }
 
-    /* ---- Leading: channel/message glyph tiles ---------------------------- */
+    /* The stock list scrolls past its own maximum height: bring a row into
+     * view before reading its ink. */
+    const shown = async (id: string) => {
+        q(`[data-item-id="${id}"]`).element.scrollIntoView({ block: "nearest" });
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    };
+
+    /* ---- Leading: glyphs and faces paint ---------------------------------- */
 
     for (const id of ["launch-week", "m2"] as const) {
-        const glyph = q(
-            `[data-item-id="${id}"] [data-happy-desktop-ui="search-results-row-glyph"]`,
-        );
-        expect(glyph.bounds().width, `${id} glyph width`).toBe(28);
-        expect(glyph.bounds().height, `${id} glyph height`).toBe(28);
-        expect(
-            glyph.computedStyles(["background-color", "border-radius", "color"]),
-            `${id} glyph tokens`,
-        ).toEqual({
-            "background-color": "rgb(245, 245, 245)",
-            "border-radius": "999px",
-            color: "rgb(73, 69, 79)",
-        });
-
-        const icon = q(
-            `[data-item-id="${id}"] [data-happy-desktop-ui="search-results-row-glyph"] [data-happy-desktop-ui="icon"]`,
-        );
-        const iconBounds = icon.bounds();
-        expect(iconBounds.width, `${id} icon width`).toBe(16);
-        expect(iconBounds.height, `${id} icon height`).toBe(16);
-        const glyphBounds = glyph.bounds();
-        /* 16px glyph centered in the 28px tile: (28-16)/2 = 6. */
-        expect(
-            Math.abs(iconBounds.x - glyphBounds.x - 6),
-            `${id} icon box centering x`,
-        ).toBeLessThanOrEqual(0.1);
-        expect(
-            Math.abs(iconBounds.y - glyphBounds.y - 6),
-            `${id} icon box centering y`,
-        ).toBeLessThanOrEqual(0.1);
-
-        /* The glyph itself is painted by the icon font inside that 16px box, so
-         * only its presence is a SearchResults contract. */
-        await paints(icon, `${id} icon`);
+        await shown(id);
+        await paints(q(`[data-item-id="${id}"] [data-happy-desktop-ui="icon"]`), `${id} icon`);
     }
-
-    /* ---- Leading: person/message-author avatars -------------------------- */
-
     for (const id of ["maya", "jun", "m1"] as const) {
-        const avatar = q(`[data-item-id="${id}"] [data-happy-desktop-ui="avatar"]`);
-        expect(avatar.bounds().width, `${id} avatar width`).toBe(28);
-        expect(avatar.bounds().height, `${id} avatar height`).toBe(28);
-        expect(avatar.computedStyle("border-radius"), `${id} avatar radius`).toBe("999px");
-        await paints(avatar, `${id} avatar`);
+        await shown(id);
+        await paints(q(`[data-item-id="${id}"] [data-happy-desktop-ui="avatar"]`), `${id} avatar`);
     }
     expect(
         q('[data-item-id="maya"] [data-happy-desktop-ui="avatar-initials"]').element.textContent,
     ).toBe("MJ");
 
-    /* ---- Titles + metas: typography and shared baseline ------------------ */
+    /* ---- Titles + metas: tokens and a shared baseline ---------------------- */
 
     let sharedBaseline: number | undefined;
     for (const id of ["maya", "jun", "m1", "m2"] as const) {
         const title = q(
             `[data-item-id="${id}"] [data-happy-desktop-ui="search-results-row-title"]`,
         );
-        expect(title.textMetrics().font, `${id} title font`).toMatchObject({
-            family: FIGTREE,
-            size: 15,
-            weight: "500",
-            lineHeight: 20,
-        });
-        expect(title.computedStyle("color"), `${id} title color`).toBe("rgb(0, 0, 0)");
-        expect(title.offsets().left, `${id} title left`).toBe(0);
+        expect(title.computedStyle("color"), `${id} title color`).toBe(
+            tokenColor("--popover-foreground"),
+        );
+        await shown(id);
         await paints(title, `${id} title`);
-        /* Every row title shares one real line-box baseline (same font/size in a
-         * fixed 20px line), regardless of leading kind or mid-title marks. */
+        /* Every row title shares one line-box baseline, regardless of the
+         * leading kind or mid-title marks. */
         const baseline = title.textMetrics().baseline.fromElementTop;
         sharedBaseline ??= baseline;
         expect(
@@ -298,13 +195,12 @@ it("holds SearchResults geometry, group headers, row layouts, highlight, and opt
         ).toBeLessThanOrEqual(0.05);
 
         const meta = q(`[data-item-id="${id}"] [data-happy-desktop-ui="search-results-row-meta"]`);
-        expect(meta.textMetrics().font, `${id} meta font`).toMatchObject({
-            family: FIGTREE,
-            size: 13,
-            weight: "400",
-            lineHeight: 16,
-        });
-        expect(meta.computedStyle("color"), `${id} meta color`).toBe("rgb(73, 69, 79)");
+        expect(meta.computedStyle("color"), `${id} meta color`).toBe(
+            tokenColor("--muted-foreground"),
+        );
+        expect(meta.bounds().y, `${id} meta under title`).toBeGreaterThanOrEqual(
+            title.bounds().y + title.bounds().height - 0.5,
+        );
         await paints(meta, `${id} meta`);
     }
 
@@ -315,18 +211,13 @@ it("holds SearchResults geometry, group headers, row layouts, highlight, and opt
         '[data-testid="results"] [data-item-id="launch-week"] [data-happy-desktop-ui="search-results-mark"]',
     );
     expect(marks.length, "launch-week mark count").toBe(1);
+    await shown("launch-week");
     const mark = q('[data-item-id="launch-week"] [data-happy-desktop-ui="search-results-mark"]');
     expect(mark.element.textContent, "mark text").toBe("launch");
-    expect(
-        mark.computedStyles(["background-color", "color", "font-weight"]),
-        "mark tokens",
-    ).toEqual({
-        "background-color": "rgb(234, 234, 234)",
-        color: "rgb(43, 172, 204)",
-        "font-weight": "600",
-    });
+    expect(mark.computedStyle("background-color"), "mark fill").not.toBe("rgba(0, 0, 0, 0)");
     await paints(mark, "launch-week mark");
     /* Mid-title match in a message snippet is marked too. */
+    await shown("m1");
     await paints(q('[data-item-id="m1"] [data-happy-desktop-ui="search-results-mark"]'), "m1 mark");
     /* A non-matching title carries no mark. */
     expect(
@@ -338,13 +229,14 @@ it("holds SearchResults geometry, group headers, row layouts, highlight, and opt
 
     /* ---- Interaction ----------------------------------------------------- */
 
-    (q('[data-item-id="launch-week"]').element as HTMLButtonElement).click();
-    (q('[data-item-id="maya"]').element as HTMLButtonElement).click();
+    (q('[data-item-id="launch-week"]').element as HTMLElement).click();
+    (q('[data-item-id="maya"]').element as HTMLElement).click();
     expect(selected).toEqual([
         ["channel", "launch-week"],
         ["user", "maya"],
     ]);
 
+    await shown("launch-week");
     window.scrollTo(0, 0);
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await view.screenshot("SearchResults.test");
@@ -407,24 +299,9 @@ it("renders the empty state and rich message snippets", async () => {
 
     /* ---- Empty state ----------------------------------------------------- */
 
-    const emptyCard = view.$('[data-testid="empty"]');
-    expect(emptyCard.computedStyle("background-color")).toBe("rgb(240, 240, 242)");
-    const emptyLabel = view.$(
-        '[data-testid="empty"] [data-happy-desktop-ui="search-results-empty-label"]',
-    );
-    expect(emptyLabel.element.textContent).toBe("No results for “launch”");
-    expect(emptyLabel.textMetrics().font).toMatchObject({
-        family: FIGTREE,
-        size: 13,
-        weight: "500",
-    });
-    expect(emptyLabel.computedStyle("color")).toBe("rgb(73, 69, 79)");
-    await paints(emptyLabel, "empty label");
-    const emptyIcon = view.$(
-        '[data-testid="empty"] [data-happy-desktop-ui="search-results-empty-icon"]',
-    );
-    expect(emptyIcon.bounds().width).toBe(20);
-    await paints(emptyIcon, "empty icon");
+    const empty = view.$('[data-testid="empty"] [data-happy-desktop-ui="search-results-empty"]');
+    expect(empty.element.textContent).toBe("No results for “launch”");
+    await paints(empty, "empty label");
     /* No rows exist in the empty state. */
     expect(
         view.container.querySelector(
@@ -434,42 +311,33 @@ it("renders the empty state and rich message snippets", async () => {
 
     /* ---- Rich message snippet -------------------------------------------- */
 
-    const richRow = view.$('[data-testid="rich"] [data-item-id="rich-1"]');
-    expect(richRow.bounds().height).toBe(44);
-    const fileRow = view.$('[data-testid="rich"] [data-item-id="file-1"]');
-    expect(fileRow.bounds().height).toBe(44);
     expect(
-        view.$(
-            '[data-testid="rich"] [data-type="file"] [data-happy-desktop-ui="search-results-group-label"]',
-        ).element.textContent,
-    ).toBe("Files");
+        view.$('[data-testid="rich"] [data-type="file"] [cmdk-group-heading]').element.textContent,
+    ).toBe("Files · 1");
     expect(
         view
-            .$(
-                '[data-testid="rich"] [data-item-id="file-1"] [data-happy-desktop-ui="search-results-row-glyph"] [data-happy-desktop-ui="icon"]',
-            )
+            .$('[data-testid="rich"] [data-item-id="file-1"] [data-happy-desktop-ui="icon"]')
             .element.getAttribute("data-name"),
     ).toBe("doc");
 
     const mention = view.$('[data-testid="rich"] [data-happy-desktop-ui="search-results-mention"]');
     expect(mention.element.textContent).toBe("@maya");
-    expect(mention.computedStyle("color")).toBe("rgb(43, 172, 204)");
+    expect(mention.computedStyle("color")).toBe(tokenColor("--primary"));
     await paints(mention, "rich mention");
 
     const code = view.$('[data-testid="rich"] [data-happy-desktop-ui="search-results-code"]');
     expect(code.element.textContent).toBe("deploy");
-    expect(code.textMetrics().font.family).toBe(MONO);
+    expect(code.computedStyle("font-family").toLowerCase()).toContain("mono");
     await paints(code, "rich code");
 
     const link = view.$('[data-testid="rich"] [data-happy-desktop-ui="search-results-link"]');
     expect(link.element.textContent).toBe("run");
-    expect(link.computedStyle("color")).toBe("rgb(43, 172, 204)");
+    expect(link.computedStyle("color")).toBe(tokenColor("--primary"));
     await paints(link, "rich link");
 
     /* The plain-text "launch" segment (not the mention) is highlighted. */
     const richMark = view.$('[data-testid="rich"] [data-happy-desktop-ui="search-results-mark"]');
     expect(richMark.element.textContent).toBe("launch");
-    expect(richMark.computedStyle("background-color")).toBe("rgb(234, 234, 234)");
     await paints(richMark, "rich mark");
 
     window.scrollTo(0, 0);

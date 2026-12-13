@@ -6,8 +6,15 @@ import type {
     HappyAgentServiceTier,
     HappyAgentThinkingLevel,
 } from "happy-desktop-state";
-import { Icon } from "./Icon";
-import { Menu, type MenuItem } from "./Menu";
+import { ChevronDownIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { ButtonGroup } from "./components/ui/button-group";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
+import { MenuItems, type MenuItem } from "./Menu";
 
 /**
  * Separator between provider and model in a menu option id. A space is safe: it is
@@ -56,8 +63,7 @@ export type HappyAgentControlMenuProps = {
     /**
      * How loudly the trigger sits on the surface. `outlined` is the chrome
      * control with a hairline and a fill. `ghost` is the quiet composer-footer
-     * form: dimmed text with no box at all, which also opens on hover, because
-     * a setting that faint has to be reachable without a deliberate click.
+     * form: dimmed text with no box at all.
      */
     variant?: "outlined" | "ghost";
     disabled?: boolean;
@@ -66,135 +72,134 @@ export type HappyAgentControlMenuProps = {
     style?: CSSProperties;
 };
 
+/** Menu widths the session controls ask for, as width utilities. */
+const MENU_WIDTH: Readonly<Record<number, string>> = {
+    200: "w-50",
+    240: "w-60",
+    280: "w-70",
+};
+
 /**
- * HappyAgentControlMenu — a labeled trigger that opens a `Menu` popover beneath it. The
- * open flag is the only local state; the popover closes on selection, outside
- * pointer-down, or Escape. Built directly on the shared `Menu` primitive so its
- * geometry, rows, and current-item check marks stay consistent with the system.
+ * HappyAgentControlMenu — a labeled stock Button that opens a stock
+ * DropdownMenu of `MenuItem` rows, as input-group-demo's "Auto" menu does: an
+ * outline Button in chrome, a quiet ghost xs Button in the composer footer.
+ * Split, it is button-group-example's split button: a ButtonGroup of the action
+ * Button and an icon Button that opens the menu. Base UI owns the open menu:
+ * its placement, focus, arrow keys, typeahead and dismissal. The open flag is
+ * the only local state.
  */
 export function HappyAgentControlMenu(props: HappyAgentControlMenuProps) {
     const [open, setOpen] = useState(false);
     const expanded = open && !props.disabled;
     const ghost = props.variant === "ghost";
     const split = props.onPrimary !== undefined;
+    const variant = ghost ? "ghost" : "outline";
+    const size = ghost ? "xs" : "sm";
+    const face = (
+        <>
+            {props.leadingIconUrl === undefined ? null : (
+                <img
+                    alt=""
+                    className="size-4 flex-none rounded-sm object-contain"
+                    data-happy-desktop-ui="happy-agent-control-leading"
+                    src={props.leadingIconUrl}
+                />
+            )}
+            {props.label === undefined ? null : (
+                <span
+                    className="text-muted-foreground"
+                    data-happy-desktop-ui="happy-agent-control-label"
+                >
+                    {props.label}
+                </span>
+            )}
+            {props.value === undefined ? null : (
+                <span className="truncate" data-happy-desktop-ui="happy-agent-control-value">
+                    {props.value}
+                </span>
+            )}
+        </>
+    );
+    const menu = (
+        <DropdownMenuContent
+            align={props.menuAlign === "end" ? "end" : "start"}
+            className={
+                (props.menuWidth === undefined ? undefined : MENU_WIDTH[props.menuWidth]) ??
+                "w-auto"
+            }
+            data-happy-desktop-ui="happy-agent-control-menu"
+            side={props.menuPlacement === "above" ? "top" : "bottom"}
+        >
+            <MenuItems items={props.items} onSelect={(_event, id) => props.onSelect(id)} />
+        </DropdownMenuContent>
+    );
 
     return (
         <div
-            className={["happy-agent-control", props.className].filter(Boolean).join(" ")}
+            className={["flex min-w-0", props.className].filter(Boolean).join(" ")}
             data-happy-desktop-ui="happy-agent-control"
             data-open={expanded ? "" : undefined}
             data-split={split ? "" : undefined}
             data-testid={props["data-testid"]}
             data-variant={ghost ? "ghost" : undefined}
-            onKeyDown={(event) => {
-                if (event.key === "Escape" && open) {
-                    event.stopPropagation();
-                    setOpen(false);
-                }
-            }}
-            // A ghost control is quiet enough that pointing at it is the whole
-            // gesture: the popover follows the pointer in and leaves with it.
-            // The popover's own hover bridge keeps the 4px gap from closing it.
-            onPointerEnter={ghost ? () => setOpen(true) : undefined}
-            onPointerLeave={ghost ? () => setOpen(false) : undefined}
             style={props.style}
         >
-            <button
-                {...(split
-                    ? {
-                          ...(props.primaryLabel === undefined
-                              ? {}
-                              : { "aria-label": props.primaryLabel }),
-                          onClick: props.onPrimary,
-                      }
-                    : {
-                          "aria-expanded": expanded ? ("true" as const) : ("false" as const),
-                          "aria-haspopup": "menu" as const,
-                          onClick: () => setOpen((value) => !value),
-                      })}
-                className="happy-agent-control__trigger"
-                data-happy-desktop-ui="happy-agent-control-trigger"
-                disabled={props.disabled}
-                type="button"
-            >
-                {props.leadingIconUrl === undefined ? null : (
-                    <img
-                        alt=""
-                        className="happy-agent-control__leading"
-                        data-happy-desktop-ui="happy-agent-control-leading"
-                        src={props.leadingIconUrl}
-                    />
-                )}
-                {props.label === undefined ? null : (
-                    <span
-                        className="happy-agent-control__label"
-                        data-happy-desktop-ui="happy-agent-control-label"
+            <DropdownMenu onOpenChange={setOpen} open={expanded}>
+                {split ? (
+                    <ButtonGroup>
+                        <Button
+                            {...(props.primaryLabel === undefined
+                                ? {}
+                                : { "aria-label": props.primaryLabel })}
+                            data-happy-desktop-ui="happy-agent-control-trigger"
+                            disabled={props.disabled}
+                            onClick={props.onPrimary}
+                            size={size}
+                            variant={variant}
+                        >
+                            {face}
+                        </Button>
+                        <DropdownMenuTrigger
+                            disabled={props.disabled}
+                            // The quiet footer control opens when pointed at, as
+                            // it did before; Base UI's own hover opening.
+                            openOnHover={ghost}
+                            render={
+                                <Button
+                                    aria-label={
+                                        props.label === undefined
+                                            ? "More options"
+                                            : `${props.label}…`
+                                    }
+                                    data-happy-desktop-ui="happy-agent-control-menu-trigger"
+                                    size={ghost ? "icon-xs" : "icon-sm"}
+                                    variant={variant}
+                                />
+                            }
+                        >
+                            <ChevronDownIcon />
+                        </DropdownMenuTrigger>
+                    </ButtonGroup>
+                ) : (
+                    <DropdownMenuTrigger
+                        disabled={props.disabled}
+                        openOnHover={ghost}
+                        render={
+                            <Button
+                                // A flex item that may shrink, so its value truncates.
+                                className="min-w-0 shrink"
+                                data-happy-desktop-ui="happy-agent-control-trigger"
+                                size={size}
+                                variant={variant}
+                            />
+                        }
                     >
-                        {props.label}
-                    </span>
+                        {face}
+                        <ChevronDownIcon data-icon="inline-end" />
+                    </DropdownMenuTrigger>
                 )}
-                {props.value === undefined ? null : (
-                    <span
-                        className="happy-agent-control__value"
-                        data-happy-desktop-ui="happy-agent-control-value"
-                    >
-                        {props.value}
-                    </span>
-                )}
-                {split ? null : (
-                    <span aria-hidden="true" className="happy-agent-control__chevron">
-                        <Icon name="chevron-down" size={12} />
-                    </span>
-                )}
-            </button>
-            {/* The menu half of a split control: the same trigger box reduced to
-                its chevron, sharing an edge with the action beside it so the two
-                still read as one control. */}
-            {split ? (
-                <button
-                    aria-expanded={expanded ? "true" : "false"}
-                    aria-haspopup="menu"
-                    aria-label={props.label === undefined ? "More options" : `${props.label}…`}
-                    className="happy-agent-control__trigger happy-agent-control__trigger--menu"
-                    data-happy-desktop-ui="happy-agent-control-menu-trigger"
-                    disabled={props.disabled}
-                    onClick={() => setOpen((value) => !value)}
-                    type="button"
-                >
-                    <span aria-hidden="true" className="happy-agent-control__chevron">
-                        <Icon name="chevron-down" size={12} />
-                    </span>
-                </button>
-            ) : null}
-            {expanded ? (
-                <>
-                    {/* Transparent full-window backdrop closes the popover on an
-                        outside pointer-down without an imperative document listener. */}
-                    <button
-                        aria-hidden="true"
-                        className="happy-agent-control__backdrop"
-                        data-happy-desktop-ui="happy-agent-control-backdrop"
-                        onClick={() => setOpen(false)}
-                        tabIndex={-1}
-                        type="button"
-                    />
-                    <div
-                        className="happy-agent-control__popover"
-                        data-happy-desktop-ui="happy-agent-control-popover"
-                        data-align={props.menuAlign === "end" ? "end" : undefined}
-                        data-placement={props.menuPlacement === "above" ? "above" : undefined}
-                    >
-                        <Menu
-                            items={props.items}
-                            onSelect={(id) => {
-                                setOpen(false);
-                                props.onSelect(id);
-                            }}
-                            width={props.menuWidth}
-                        />
-                    </div>
-                </>
-            ) : null}
+                {menu}
+            </DropdownMenu>
         </div>
     );
 }
@@ -368,7 +373,15 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
 
     return (
         <div
-            className={["happy-agent-controls", props.className].filter(Boolean).join(" ")}
+            className={[
+                // The composer footer is one line: there the ghost controls
+                // shrink and truncate their values rather than wrap below it.
+                "flex min-w-0 items-center gap-1",
+                props.variant === "ghost" ? "" : "flex-wrap",
+                props.className,
+            ]
+                .filter(Boolean)
+                .join(" ")}
             data-happy-desktop-ui="happy-agent-session-controls"
             data-testid={props["data-testid"]}
             style={props.style}

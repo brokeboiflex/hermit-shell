@@ -53,11 +53,8 @@ export function ArtifactInlineContent(props: ArtifactInlineContentProps) {
         return () => observer.disconnect();
     };
     return (
-        <div
-            className="happy-artifact-inline-content"
-            data-happy-desktop-ui="artifact-inline-content"
-        >
-            <div className="happy-artifact-inline-content__measure" ref={measure}>
+        <div className="flex min-w-0 flex-col" data-happy-desktop-ui="artifact-inline-content">
+            <div className="w-full min-w-0 flex-none" ref={measure}>
                 {content.type === "markdown" ? (
                     <MarkdownDocument
                         {...(props.entities ? { entities: props.entities } : {})}

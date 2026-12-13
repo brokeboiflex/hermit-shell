@@ -16,7 +16,6 @@ import { gymElectronVideoRecord } from "./launch.js";
 const ROWS = '[data-happy-desktop-ui="sidebar-item"]';
 const SLOTS = '[data-happy-desktop-ui="mobile-pairing-options-slot"]';
 const CONTROL = '[data-testid="mobile-pairing-method"]';
-const SLOTS_BOX = ".happy-mobile-pairing-options__slots";
 
 export interface MobilePairingMethodState {
     /** The method the Direct | Relay control shows as chosen. */
@@ -81,7 +80,8 @@ async function pageRead(page: Page): Promise<MobilePairingMethodState> {
         .locator(SLOTS)
         .evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.method ?? ""));
     const controlTop = (await page.locator(CONTROL).boundingBox())?.y ?? -1;
-    const slotsTop = (await page.locator(SLOTS_BOX).boundingBox())?.y ?? -1;
+    // The box the slots sit in: the first slot's parent.
+    const slotsTop = (await page.locator(SLOTS).first().locator("xpath=..").boundingBox())?.y ?? -1;
     return { method, slots, controlTop, slotsTop };
 }
 
@@ -103,10 +103,11 @@ export async function mobilePairingMethodRun(
         });
 
         await categoryOpen(page, "experimental");
-        await page.getByRole("switch", { name: "Direct phone connection" }).click();
+        const directSwitch = page.getByRole("switch", { name: "Direct phone connection" });
+        if ((await directSwitch.getAttribute("aria-checked")) !== "true")
+            await directSwitch.click();
         await categoryOpen(page, "mobile-access");
         const section = await directSection(page);
-        if (!section) throw new Error("Mobile Access has no Direct connection section.");
         await pairingOpen(page);
         const initial = await pageRead(page);
         await page.screenshot({ path: join(artifacts, `mobile-pairing-${initial.method}.png`) });

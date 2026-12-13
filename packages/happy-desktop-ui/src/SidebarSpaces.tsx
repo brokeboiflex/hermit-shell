@@ -4,12 +4,15 @@ import {
     useRef,
     type CSSProperties,
     type HTMLAttributes,
-    type KeyboardEvent as ReactKeyboardEvent,
     type ReactNode,
     type UIEvent as ReactUIEvent,
 } from "react";
+import { PlusIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { haptic } from "./haptics";
 import { Icon, type IconName } from "./Icon";
+import { cn } from "./lib/utils";
 
 /**
  * One space: a separate list of work the reader keeps apart from the others,
@@ -65,13 +68,13 @@ function SpaceMark(props: { space: SidebarSpace }) {
                shifts around it. */
             <span
                 aria-hidden="true"
-                className="happy-sidebar-spaces__emoji"
+                className="flex size-4 items-center justify-center overflow-hidden text-sm leading-4"
                 data-happy-desktop-ui="sidebar-space-emoji"
             >
                 {props.space.emoji}
             </span>
         );
-    return <Icon name={props.space.icon ?? "dot"} size={16} />;
+    return <Icon name={props.space.icon ?? "dot"} />;
 }
 
 /**
@@ -89,6 +92,10 @@ function SpaceMark(props: { space: SidebarSpace }) {
  * Every space stays mounted while another is showing, so scroll position,
  * selection, focus, and any open panel inside a space survive being switched
  * away from and back.
+ *
+ * The switcher strip is a stock TabsList of icon-only TabsTriggers (arrow keys
+ * move between the spaces and choose them), with a stock ghost icon Button to
+ * add a space, on the sidebar's own border.
  *
  * Which space is current still belongs to the caller. The scrollport reports
  * the space it has settled nearest as the gesture crosses into it, and the
@@ -156,13 +163,20 @@ export function SidebarSpaces(props: SidebarSpacesProps) {
     return (
         <div
             {...rest}
-            className={["happy-sidebar-spaces", local.className].filter(Boolean).join(" ")}
+            className={cn(
+                "flex h-full w-full min-h-0 min-w-0 flex-auto flex-col select-none",
+                local.className,
+            )}
             data-happy-desktop-ui="sidebar-spaces"
             style={local.style}
         >
             {hasBodies() ? (
+                /* The spaces side by side in a horizontal scrollport that snaps
+                   to one space at a time. The swipe is the platform's own
+                   scrolling, and the strip below already says which space is
+                   showing, so the scrollport shows no bar of its own. */
                 <div
-                    className="happy-sidebar-spaces__viewport"
+                    className="flex min-h-0 w-full min-w-0 flex-auto snap-x snap-mandatory touch-pan-x touch-pan-y overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     data-happy-desktop-ui="sidebar-spaces-viewport"
                     /* The space being crossed into is reported as it is crossed,
                        rather than once the scrolling stops, so the marks below
@@ -181,7 +195,7 @@ export function SidebarSpaces(props: SidebarSpacesProps) {
                 >
                     {local.spaces.map((space) => (
                         <div
-                            className="happy-sidebar-spaces__pane"
+                            className="flex h-full w-full min-w-0 min-h-0 flex-none snap-start snap-always flex-col"
                             data-active={space.id === local.activeSpaceId ? "" : undefined}
                             data-happy-desktop-ui="sidebar-spaces-pane"
                             data-space-id={space.id}
@@ -192,61 +206,52 @@ export function SidebarSpaces(props: SidebarSpacesProps) {
                     ))}
                 </div>
             ) : null}
-            <div className="happy-sidebar-spaces__bar" data-happy-desktop-ui="sidebar-spaces-bar">
-                <div className="happy-sidebar-spaces__lane">{local.leading}</div>
-                <div
-                    aria-label="Spaces"
-                    className="happy-sidebar-spaces__dots"
-                    data-happy-desktop-ui="sidebar-spaces-dots"
-                    role="tablist"
-                >
-                    {local.spaces.map((space) => (
-                        <button
-                            aria-label={space.label}
-                            aria-selected={space.id === local.activeSpaceId}
-                            className="happy-sidebar-spaces__dot"
-                            data-active={space.id === local.activeSpaceId ? "" : undefined}
-                            data-happy-desktop-ui="sidebar-space-dot"
-                            data-space-id={space.id}
-                            key={space.id}
-                            onClick={() => select(space.id)}
-                            onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
-                                const step =
-                                    event.key === "ArrowRight"
-                                        ? 1
-                                        : event.key === "ArrowLeft"
-                                          ? -1
-                                          : 0;
-                                if (step === 0) return;
-                                event.preventDefault();
-                                const sibling =
-                                    step === 1
-                                        ? event.currentTarget.nextElementSibling
-                                        : event.currentTarget.previousElementSibling;
-                                if (!(sibling instanceof HTMLButtonElement)) return;
-                                sibling.focus();
-                                const id = sibling.dataset.spaceId;
-                                if (id !== undefined) select(id);
-                            }}
-                            role="tab"
-                            tabIndex={space.id === local.activeSpaceId ? 0 : -1}
-                            type="button"
-                        >
-                            <SpaceMark space={space} />
-                        </button>
-                    ))}
+            {/* Two equal lanes either side keep the marks on the column's
+                centre whether one lane, both, or neither carries a control. */}
+            <div
+                className="flex h-10 shrink-0 items-center gap-2 border-t border-sidebar-border px-2"
+                data-happy-desktop-ui="sidebar-spaces-bar"
+            >
+                <div className="flex min-w-0 flex-1 basis-0 items-center gap-1">
+                    {local.leading}
                 </div>
-                <div className="happy-sidebar-spaces__lane happy-sidebar-spaces__lane--trailing">
+                <Tabs
+                    onValueChange={(value: unknown) => {
+                        if (typeof value === "string") select(value);
+                    }}
+                    value={local.activeSpaceId}
+                >
+                    <TabsList
+                        activateOnFocus
+                        aria-label="Spaces"
+                        data-happy-desktop-ui="sidebar-spaces-dots"
+                    >
+                        {local.spaces.map((space) => (
+                            <TabsTrigger
+                                aria-label={space.label}
+                                data-happy-desktop-ui="sidebar-space-dot"
+                                data-space-id={space.id}
+                                key={space.id}
+                                title={space.label}
+                                value={space.id}
+                            >
+                                <SpaceMark space={space} />
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </Tabs>
+                <div className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-1">
                     {local.onSpaceCreate ? (
-                        <button
+                        <Button
                             aria-label="New space"
-                            className="happy-sidebar-spaces__add"
                             data-happy-desktop-ui="sidebar-spaces-add"
                             onClick={local.onSpaceCreate}
-                            type="button"
+                            size="icon-sm"
+                            title="New space"
+                            variant="ghost"
                         >
-                            <Icon name="plus" size={16} />
-                        </button>
+                            <PlusIcon />
+                        </Button>
                     ) : null}
                 </div>
             </div>

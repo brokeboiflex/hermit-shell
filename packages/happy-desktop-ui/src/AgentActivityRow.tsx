@@ -1,4 +1,34 @@
-import { Fragment, useState, type CSSProperties } from "react";
+import {
+    createElement,
+    Fragment,
+    useRef,
+    useState,
+    type CSSProperties,
+    type ReactNode,
+} from "react";
+import {
+    ArrowUpRightIcon,
+    BrainIcon,
+    CircleAlertIcon,
+    CircleQuestionMarkIcon,
+    ClockIcon,
+    CodeXmlIcon,
+    CpuIcon,
+    EyeIcon,
+    FileIcon,
+    FilePenIcon,
+    FileTextIcon,
+    FilmIcon,
+    FunnelIcon,
+    GlobeIcon,
+    ImageIcon,
+    PackageIcon,
+    SearchIcon,
+    SquareCheckIcon,
+    TerminalIcon,
+    ZapIcon,
+    type LucideIcon,
+} from "lucide-react";
 import type {
     ConversationActivity,
     ConversationActivityPresentation,
@@ -13,26 +43,38 @@ import type {
 } from "happy-desktop-state";
 import { happyReferencePlaceholder } from "happy-desktop-state";
 import { compactCount, changeCountLabel } from "./countText";
-import { Avatar } from "./Avatar";
+import { AvatarPlaceholder } from "./AvatarPlaceholder";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "./components/ui/item";
+import { Spinner } from "./components/ui/spinner";
+import {
+    Trace,
+    TraceCollapsible,
+    TraceCollapsibleContent,
+    TraceCollapsibleTrigger,
+    TraceDescription,
+    TraceIcon,
+    TraceLine,
+    TraceTitle,
+} from "./components/ui/trace";
 import { ConversationMedia } from "./ConversationMedia";
 import { CopyButton } from "./CopyButton";
 import { codeBlockLanguage } from "./codeBlockLanguage";
 import { DiffSnippet, type DiffLine, type DiffSnippetSource } from "./DiffSnippet";
 import { filePreviewKind } from "./FilePreview";
-import { Icon, type IconName } from "./Icon";
 import { InlinePage, type InlinePageProps } from "./InlinePage";
 import type { InlinePageGeometry } from "./inlinePageFit";
+import { cn } from "./lib/utils";
 import { useMessageListDisclosureAnchor } from "./messageListDisclosureAnchor";
 import { renderMessageMarkdown } from "./MessageMarkdown";
 import { conversationMediaVisible } from "./conversationInlineLayouts";
 import { messageReferencesPlainText, type MessageReferences } from "./messageReferences";
 import { ArtifactTypeGlyph } from "./pages/artifacts/artifactPresentation";
 import { ScrollingText } from "./ScrollingText";
-import { Spinner } from "./Spinner";
 import { toolCallStillGlyph } from "./toolCallStillGlyph";
 import { useFileRevealMenu } from "./FileRevealMenu";
 import { TypedText } from "./TypedText";
-import { Ionicon, Octicon } from "./vectorIcons/VectorIcon";
 
 /**
  * Which live labels type when their value changes. This affects animation
@@ -138,17 +180,41 @@ function useExpansion(
     const value = expanded ?? ownExpanded;
     return [
         value,
-        (next: boolean, disclosure: HTMLElement) => {
-            disclosureAnchor?.(disclosure);
+        (next: boolean, disclosure: HTMLElement | null) => {
+            if (disclosure) disclosureAnchor?.(disclosure);
             if (expanded === undefined) setOwnExpanded(next);
             onExpandedChange?.(next);
         },
     ] as const;
 }
 
-function AgentActivityTime(props: { time?: string }) {
+/**
+ * Hover actions on a row: hidden until the pointer or focus is in the row, so a
+ * run of rows reads as text, while keeping their place in the line.
+ */
+const HOVER_REVEAL =
+    "flex shrink-0 opacity-0 transition-opacity group-focus-within/activity:opacity-100 group-hover/activity:opacity-100";
+
+/** TypedText sets its own monospace; a row's labels read in the transcript's face. */
+const UI_TYPED = "[&_.happy-typed-text]:font-sans";
+
+/**
+ * The row's start time, revealed with its other hover actions. On a focused row
+ * it leaves the flow and rides the line's trailing edge over a fade of the page,
+ * so it takes no width from the subject before or after it appears.
+ */
+function AgentActivityTime(props: { time?: string; focused?: boolean }) {
     return props.time ? (
-        <span className="happy-agent-activity__time" data-happy-desktop-ui="agent-activity-time">
+        <span
+            className={cn(
+                HOVER_REVEAL,
+                "text-xs text-muted-foreground tabular-nums",
+                props.focused
+                    ? "pointer-events-none absolute inset-y-0 right-0 w-23 items-center justify-end bg-linear-to-r from-transparent to-background to-35% pl-8"
+                    : "ml-auto",
+            )}
+            data-happy-desktop-ui="agent-activity-time"
+        >
             {props.time}
         </span>
     ) : null;
@@ -320,58 +386,47 @@ function toolVerbFocused(verb: string): string {
 }
 
 /**
- * Tool → the glyph saying what kind of work it was. Commands use Octicons
- * `code`, failed tools use Octicons `alert`, and file edits use Ionicons
- * `document-outline`; the remaining tool families use the curated vocabulary.
+ * Tool → the glyph saying what kind of work it was: a command is code, typing
+ * into a running terminal is the terminal, an edit is a file being written, and
+ * a failed call is an alert whatever it was.
  */
-type ToolGlyph =
-    | { set: "house"; name: IconName }
-    | { set: "ionicons"; name: "document-outline" | "film-outline" | "terminal-outline" }
-    | { set: "octicons"; name: "alert" | "code" };
-
 function toolGlyph(
     name: string,
     presentation: ConversationActivityPresentation | undefined,
     failed: boolean,
-): ToolGlyph {
-    if (failed) return { set: "octicons", name: "alert" };
+): LucideIcon {
+    if (failed) return CircleAlertIcon;
     const still = toolCallStillGlyph(name);
-    if (still !== undefined) return { set: "house", name: still };
-    if (presentation?.type === "agentSpawn") return { set: "house", name: "agents" };
-    if (presentation?.type === "compaction") return { set: "house", name: "filter" };
-    if (presentation?.type === "search") return { set: "house", name: "globe" };
-    if (presentation?.type === "exploration") return { set: "house", name: "search" };
-    if (presentation?.type === "fileDiff") return { set: "ionicons", name: "document-outline" };
-    if (presentation?.type === "artifact") return { set: "house", name: "package" };
-    if (presentation?.type === "page") return { set: "house", name: "globe" };
+    if (still === "clock") return ClockIcon;
+    if (still === "question") return CircleQuestionMarkIcon;
+    if (presentation?.type === "agentSpawn") return CpuIcon;
+    if (presentation?.type === "compaction") return FunnelIcon;
+    if (presentation?.type === "search") return GlobeIcon;
+    if (presentation?.type === "exploration") return SearchIcon;
+    if (presentation?.type === "fileDiff") return FilePenIcon;
+    if (presentation?.type === "artifact") return PackageIcon;
+    if (presentation?.type === "page") return GlobeIcon;
     if (presentation?.type === "media")
         return presentation.items.some((item) => item.kind === "image")
-            ? { set: "house", name: "image" }
+            ? ImageIcon
             : presentation.items.some((item) => item.kind === "video")
-              ? { set: "ionicons", name: "film-outline" }
-              : { set: "ionicons", name: "document-outline" };
+              ? FilmIcon
+              : FileIcon;
     const lower = name.toLowerCase();
     // Typing into a running terminal gets the terminal itself, so it is not
     // mistaken for the command that started one or for a file edit.
     if (presentation?.type === "backgroundTerminalInteraction" || TERMINAL_INPUT_TOOL.test(lower))
-        return { set: "ionicons", name: "terminal-outline" };
-    if (presentation?.type === "execCommand") return { set: "octicons", name: "code" };
-    if (/(bash|exec|shell|command|run)/.test(lower)) return { set: "octicons", name: "code" };
-    if (DELEGATION_TOOL_NOUN[lower]) return { set: "house", name: "agents" };
-    if (/(grep|find|glob|^ls$|list|search)/.test(lower)) return { set: "house", name: "search" };
-    if (/(read|view|cat|open)/.test(lower)) return { set: "house", name: "doc" };
-    if (/(write|edit|patch|update|apply)/.test(lower))
-        return { set: "ionicons", name: "document-outline" };
-    if (/(fetch|http|web|url|browser)/.test(lower)) return { set: "house", name: "globe" };
-    if (/(task|todo|plan)/.test(lower)) return { set: "house", name: "tasks" };
-    if (/(agent|spawn|subagent|workflow)/.test(lower)) return { set: "house", name: "agents" };
-    return { set: "house", name: "zap" };
-}
-
-function ToolIcon(props: { glyph: ToolGlyph }) {
-    if (props.glyph.set === "ionicons") return <Ionicon name={props.glyph.name} size={12} />;
-    if (props.glyph.set === "octicons") return <Octicon name={props.glyph.name} size={12} />;
-    return <Icon name={props.glyph.name} size={12} />;
+        return TerminalIcon;
+    if (presentation?.type === "execCommand") return CodeXmlIcon;
+    if (/(bash|exec|shell|command|run)/.test(lower)) return CodeXmlIcon;
+    if (DELEGATION_TOOL_NOUN[lower]) return CpuIcon;
+    if (/(grep|find|glob|^ls$|list|search)/.test(lower)) return SearchIcon;
+    if (/(read|view|cat|open)/.test(lower)) return FileTextIcon;
+    if (/(write|edit|patch|update|apply)/.test(lower)) return FilePenIcon;
+    if (/(fetch|http|web|url|browser)/.test(lower)) return GlobeIcon;
+    if (/(task|todo|plan)/.test(lower)) return SquareCheckIcon;
+    if (/(agent|spawn|subagent|workflow)/.test(lower)) return CpuIcon;
+    return ZapIcon;
 }
 
 /**
@@ -392,8 +447,10 @@ function AgentActivityChangingText(props: { value: string; typed?: boolean; type
             value={props.value}
         />
     ) : (
+        // The exact inline box TypedText occupies, so a row that renders one
+        // rather than the other sits on the same baseline as its neighbours.
         <span
-            className="happy-agent-activity__still-text"
+            className="inline-block overflow-hidden align-bottom whitespace-nowrap"
             data-happy-desktop-ui="agent-activity-changing-text"
         >
             {props.value}
@@ -792,23 +849,19 @@ function boundedJson(value: ConversationJson): string | undefined {
     return text.length > JSON_BUDGET ? `${text.slice(0, JSON_BUDGET)}\n… truncated` : text;
 }
 
-function ChildRow(props: { tone?: "muted" | "error"; children: React.ReactNode }) {
+/** One line of a call's result or detail, in the result's own words. */
+function ChildRow(props: { tone?: "muted" | "error"; children: ReactNode }) {
     return (
-        <div
-            className="happy-agent-activity__child"
+        <p
+            className={cn(
+                "min-w-0 text-sm whitespace-pre-wrap wrap-anywhere",
+                props.tone === "error" ? "text-destructive" : "text-muted-foreground",
+            )}
             data-tone={props.tone ?? "muted"}
             data-happy-desktop-ui="agent-activity-child"
         >
-            <span aria-hidden="true" className="happy-agent-activity__child-marker">
-                └
-            </span>
-            <span
-                className="happy-agent-activity__child-text"
-                data-happy-desktop-ui="agent-activity-child-text"
-            >
-                {props.children}
-            </span>
-        </div>
+            {props.children}
+        </p>
     );
 }
 
@@ -821,27 +874,23 @@ function PermissionReviewRow(props: { review: ConversationActivityReview }) {
               ? "Denied"
               : "Awaiting approval";
     return (
-        <div className="happy-agent-activity__review" data-happy-desktop-ui="agent-activity-review">
-            <span aria-hidden="true" className="happy-agent-activity__child-marker">
-                └
-            </span>
-            <span className="happy-agent-activity__review-body">
-                <span
-                    className="happy-agent-activity__review-title"
-                    data-happy-desktop-ui="agent-activity-review-title"
-                >
+        <Item data-happy-desktop-ui="agent-activity-review" size="xs" variant="muted">
+            <ItemContent>
+                <ItemTitle data-happy-desktop-ui="agent-activity-review-title">
                     {title} · {review.action}
-                </span>
-                <span className="happy-agent-activity__review-reason">{review.reason}</span>
-                <span
-                    className="happy-agent-activity__review-risk"
-                    data-risk={review.risk}
+                </ItemTitle>
+                <ItemDescription>{review.reason}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+                <Badge
                     data-happy-desktop-ui="agent-activity-review-risk"
+                    data-risk={review.risk}
+                    variant={review.risk === "high" ? "destructive" : "secondary"}
                 >
                     Risk: {review.risk}
-                </span>
-            </span>
-        </div>
+                </Badge>
+            </ItemActions>
+        </Item>
     );
 }
 
@@ -882,6 +931,7 @@ function AgentToolActivity(props: {
         props.expanded,
         props.onExpandedChange,
     );
+    const trigger = useRef<HTMLButtonElement>(null);
     const singleLine = props.singleLine ?? false;
     const running = tool.status === "running";
     /* A call that holds the turn open without working — a scheduled wait, a
@@ -1130,110 +1180,261 @@ function AgentToolActivity(props: {
               ? tool.display
               : "(empty result)";
 
-    const header = (
-        <>
-            {singleLine ? null : (
-                <span
-                    aria-hidden="true"
-                    className="happy-agent-activity__dot"
-                    data-tone={tone}
-                    data-happy-desktop-ui="agent-activity-dot"
-                />
-            )}
-            {/* What kind of work this was, told at a glance. It is decoration
-                over the verb beside it, which already says the same thing in
-                words, so it stays out of the accessibility tree. */}
-            <span
-                aria-hidden="true"
-                className="happy-agent-activity__glyph"
+    const failed = tool.failed || tool.status === "failed";
+    /* A static lucide component picked per call, drawn through createElement so
+       no component identity is minted during render. */
+    const glyph = toolGlyph(tool.toolName, presentation, failed);
+    /* A call that went through a permission review turns its glyph and verb
+       amber: worth spotting in a scan, and no further, because the subject is
+       the command itself. One that then ran with temporary Full access ran
+       outside the sandbox, so the whole line turns, subject included. A failure
+       outranks both: the line itself takes the error status. */
+    const tint = failed
+        ? undefined
+        : elevated
+          ? "text-(color:--activity-elevated-line)"
+          : tool.review
+            ? "text-(color:--review-accent)"
+            : undefined;
+    /* A question still waiting for the reader is the one still glyph that
+       needs them, so it is red while it waits. */
+    const glyphTint = running && stillGlyph === "question" ? "text-destructive" : tint;
+
+    const line = (
+        <TraceLine status={failed ? "error" : spinning ? "running" : undefined}>
+            {/* What kind of work this was, told at a glance. TraceIcon keeps it
+                out of the accessibility tree: the verb says the same in words. */}
+            <TraceIcon
                 data-happy-desktop-ui="agent-activity-glyph"
                 data-still={stillGlyph}
                 data-waiting={running && stillGlyph !== undefined ? "" : undefined}
             >
                 {spinning ? (
-                    <Spinner
-                        label={`${humanizeToolName(tool.toolName)} is running`}
-                        size={12}
-                        tone="muted"
-                        variant="circle"
-                    />
+                    <Spinner aria-label={`${humanizeToolName(tool.toolName)} is running`} />
                 ) : spawned !== undefined ? (
                     <AgentMessageFace face={spawned.face} />
                 ) : (
-                    <ToolIcon
-                        glyph={toolGlyph(
-                            tool.toolName,
-                            presentation,
-                            tool.failed || tool.status === "failed",
-                        )}
-                    />
+                    createElement(glyph, { className: glyphTint })
                 )}
-            </span>
-            <span
-                className="happy-agent-activity__verb"
-                data-empty={verb === "" ? "" : undefined}
-                data-happy-desktop-ui="agent-activity-verb"
-            >
-                <AgentActivityChangingText typed={verbTyped && !named} value={verb} />
-            </span>
-            {stats ? (
-                <span
-                    className="happy-agent-activity__file-summary"
-                    data-happy-desktop-ui="agent-activity-file-summary"
+            </TraceIcon>
+            {verb === "" ? null : (
+                <TraceTitle
+                    className={named ? undefined : "shrink-0"}
+                    data-happy-desktop-ui="agent-activity-verb"
                 >
-                    <ScrollingText
-                        className="happy-agent-activity__text"
-                        data-happy-desktop-ui="agent-activity-text"
-                    >
-                        <AgentActivityChangingText
-                            typeFirst={running}
-                            typed={subjectTyped}
-                            value={primaryText}
-                        />
-                    </ScrollingText>
-                    {/* A side that changed nothing is left unsaid: "+0" is a
-                        number the reader has to read before learning there was
-                        nothing to learn. */}
-                    {stats.added || stats.deleted ? (
+                    <span className={cn(UI_TYPED, tint)}>
+                        <AgentActivityChangingText typed={verbTyped && !named} value={verb} />
+                    </span>
+                </TraceTitle>
+            )}
+            {primaryText ? (
+                <TraceTitle>
+                    <ScrollingText data-happy-desktop-ui="agent-activity-text">
                         <span
-                            className="happy-agent-activity__stats"
-                            data-happy-desktop-ui="agent-activity-stats"
+                            className={cn(
+                                UI_TYPED,
+                                elevated && !failed
+                                    ? "text-(color:--activity-elevated-line)"
+                                    : undefined,
+                            )}
                         >
-                            {stats.added ? (
-                                <span aria-hidden="true" className="happy-agent-activity__added">
-                                    +{compactCount(stats.added)}
-                                </span>
-                            ) : null}
-                            {stats.deleted ? (
-                                <span aria-hidden="true" className="happy-agent-activity__deleted">
-                                    &minus;{compactCount(stats.deleted)}
-                                </span>
-                            ) : null}
-                            <span className="happy-visually-hidden">
-                                {changeCountLabel(stats.added ?? 0, stats.deleted ?? 0)}
-                            </span>
+                            <AgentActivityChangingText
+                                typeFirst={running}
+                                typed={subjectTyped}
+                                value={primaryText}
+                            />
+                        </span>
+                    </ScrollingText>
+                </TraceTitle>
+            ) : null}
+            {/* A side that changed nothing is left unsaid: "+0" is a number the
+                reader has to read before learning there was nothing to learn. */}
+            {stats && (stats.added || stats.deleted) ? (
+                <TraceDescription
+                    className="font-mono"
+                    data-happy-desktop-ui="agent-activity-stats"
+                >
+                    {stats.added ? (
+                        <span aria-hidden="true" className="text-(color:--git-added-text)">
+                            +{compactCount(stats.added)}
                         </span>
                     ) : null}
+                    {stats.added && stats.deleted ? " " : null}
+                    {stats.deleted ? (
+                        <span aria-hidden="true" className="text-(color:--git-removed-text)">
+                            &minus;{compactCount(stats.deleted)}
+                        </span>
+                    ) : null}
+                    <span className="sr-only">
+                        {changeCountLabel(stats.added ?? 0, stats.deleted ?? 0)}
+                    </span>
+                </TraceDescription>
+            ) : null}
+        </TraceLine>
+    );
+
+    /* The row's hover actions sit beside the line rather than in it: the line
+       is itself a trigger in most variants, and a nested button would be
+       neither valid nor clickable. */
+    const actions = (
+        <>
+            <AgentActivityTime focused={focused} time={props.time} />
+            {filePath !== undefined && props.onFileOpen ? (
+                <span className={HOVER_REVEAL}>
+                    <Button
+                        aria-label={`Open ${fileName(filePath)}`}
+                        className="-my-0.5"
+                        data-happy-desktop-ui="agent-activity-open"
+                        data-path={filePath}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            props.onFileOpen?.(filePath);
+                        }}
+                        size="icon-xs"
+                        variant="ghost"
+                    >
+                        <EyeIcon />
+                    </Button>
                 </span>
-            ) : primaryText ? (
-                <ScrollingText
-                    className="happy-agent-activity__text"
-                    data-happy-desktop-ui="agent-activity-text"
-                >
-                    <AgentActivityChangingText
-                        typeFirst={running}
-                        typed={subjectTyped}
-                        value={primaryText}
+            ) : null}
+            {focused ? null : (
+                <span className={HOVER_REVEAL}>
+                    <CopyButton
+                        className="-my-0.5"
+                        data-happy-desktop-ui="agent-activity-copy"
+                        label="Copy tool detail"
+                        text={copyText}
                     />
-                </ScrollingText>
-            ) : null}
-            {hasBody ? (
-                <span aria-hidden="true" className="happy-agent-activity__chevron">
-                    <Icon name={expanded ? "chevron-down" : "chevron-right"} size={14} />
                 </span>
-            ) : null}
-            <AgentActivityTime time={props.time} />
+            )}
         </>
+    );
+
+    /* A spawned agent opens itself wherever its row is drawn; a single-line row
+       opens the call's detail; a fuller row unfolds its body in place. */
+    const opens =
+        spawnedOpen ?? (singleLine && props.onSelect ? () => props.onSelect?.(tool) : undefined);
+    const unfolds = opens === undefined && hasBody;
+    const lineRow = (lead: ReactNode) => (
+        <div
+            className="relative flex min-w-0 items-center gap-1"
+            data-happy-desktop-ui="agent-activity-line"
+            onContextMenu={revealMenu.onContextMenu}
+        >
+            {revealMenu.menu}
+            {lead}
+            {actions}
+        </div>
+    );
+
+    const body = (
+        <div className="flex min-w-0 flex-col gap-1.5" data-happy-desktop-ui="agent-activity-body">
+            {presentation?.type === "fileDiff"
+                ? (() => {
+                      const shown = presentation.files.slice(0, MAX_DIFF_FILES);
+                      const omittedFiles =
+                          (presentation.omittedFiles ?? 0) +
+                          Math.max(0, presentation.files.length - MAX_DIFF_FILES);
+                      return (
+                          <>
+                              {shown.map((file, index) => (
+                                  <div
+                                      className="flex min-w-0 flex-col gap-1"
+                                      key={`${file.path}-${index}`}
+                                  >
+                                      <DiffSnippet
+                                          file={file.path}
+                                          {...(file.kind === "add"
+                                              ? {
+                                                    created: true,
+                                                    source: createdFileSource(file),
+                                                }
+                                              : { lines: diffLines(file) })}
+                                          stats={{
+                                              added: diffCounts(file).added,
+                                              removed: diffCounts(file).deleted,
+                                          }}
+                                      />
+                                      {file.omittedLines ? (
+                                          <ChildRow>… {file.omittedLines} more lines</ChildRow>
+                                      ) : null}
+                                  </div>
+                              ))}
+                              {omittedFiles > 0 ? (
+                                  <ChildRow>… {omittedFiles} more files</ChildRow>
+                              ) : null}
+                          </>
+                      );
+                  })()
+                : null}
+
+            {described && presentation?.type === "execCommand" ? (
+                <pre className={OUTPUT_TEXT} data-happy-desktop-ui="agent-activity-command">
+                    $ {presentation.command}
+                </pre>
+            ) : null}
+
+            {presentation?.type === "execCommand" &&
+            execOutput &&
+            presentation.output.trim().length > 0
+                ? (() => {
+                      const headCount =
+                          execOutput.omitted > 0 ? EXEC_HEAD_TAIL : execOutput.lines.length;
+                      return (
+                          <pre
+                              className={OUTPUT_TEXT}
+                              data-happy-desktop-ui="agent-activity-output"
+                          >
+                              {execOutput.lines.map((outputLine, index) => (
+                                  <div key={index}>
+                                      {outputLine || "\u00a0"}
+                                      {execOutput.omitted > 0 && index === headCount - 1 ? (
+                                          <div className="opacity-70">
+                                              … +{execOutput.omitted} lines
+                                          </div>
+                                      ) : null}
+                                  </div>
+                              ))}
+                          </pre>
+                      );
+                  })()
+                : null}
+
+            {terminalInput ? (
+                <pre className={OUTPUT_TEXT} data-happy-desktop-ui="agent-activity-terminal">
+                    {terminalInput.map((inputLine, index) => (
+                        <div key={index}>{inputLine || "\u00a0"}</div>
+                    ))}
+                </pre>
+            ) : null}
+
+            {presentation?.type === "search" && (presentation.sources?.length ?? 0) > 0 ? (
+                <Trace>
+                    {presentation.sources?.map((source) => (
+                        <a href={source.url} key={source.url} rel="noreferrer" target="_blank">
+                            <TraceLine>
+                                <TraceIcon>
+                                    <GlobeIcon />
+                                </TraceIcon>
+                                <TraceTitle>
+                                    {source.title || source.url}
+                                    <span className="sr-only"> (opens in a new tab)</span>
+                                </TraceTitle>
+                                <TraceIcon>
+                                    <ArrowUpRightIcon />
+                                </TraceIcon>
+                            </TraceLine>
+                        </a>
+                    ))}
+                </Trace>
+            ) : null}
+
+            {argsPresent ? (
+                <pre className={OUTPUT_TEXT} data-happy-desktop-ui="agent-activity-args">
+                    {boundedJson(tool.arguments)}
+                </pre>
+            ) : null}
+        </div>
     );
 
     // `data-review` marks a call that went through a permission review, and
@@ -1242,9 +1443,9 @@ function AgentToolActivity(props: {
     // survives the single-line variant, where that line is cut.
     return (
         <div
-            className="happy-agent-activity"
+            className="flex min-w-0 flex-col gap-2"
             data-status={tool.status}
-            data-failed={tool.failed || tool.status === "failed" ? "" : undefined}
+            data-failed={failed ? "" : undefined}
             data-tone={tone}
             data-presentation={presentation?.type ?? "generic"}
             data-described={described ? "" : undefined}
@@ -1255,79 +1456,47 @@ function AgentToolActivity(props: {
             data-expanded={expanded ? "" : undefined}
             data-happy-desktop-ui="agent-activity-call"
         >
-            {/* The copy action is a sibling of the header rather than part of
-                it: the header is itself a button in most variants, and a
-                nested button would be neither valid nor clickable. */}
-            <div
-                className="happy-agent-activity__line"
-                data-happy-desktop-ui="agent-activity-line"
-                onContextMenu={revealMenu.onContextMenu}
-            >
-                {revealMenu.menu}
-                {singleLine && (spawnedOpen || props.onSelect) ? (
-                    // A spawned agent opens itself, wherever its row is drawn.
-                    <button
-                        aria-label={spawnedOpen && spawned ? `Open ${spawned.name}` : undefined}
-                        className="happy-agent-activity__header"
-                        data-happy-desktop-ui="agent-activity-header"
-                        data-opens={spawnedOpen ? "agent" : undefined}
-                        onClick={() => (spawnedOpen ? spawnedOpen() : props.onSelect?.(tool))}
-                        title={rawCall}
-                        type="button"
+            {unfolds ? (
+                <Trace>
+                    <TraceCollapsible
+                        onOpenChange={(next) => setExpanded(next, trigger.current)}
+                        open={expanded}
                     >
-                        {header}
-                    </button>
-                ) : singleLine ? (
-                    <div
-                        className="happy-agent-activity__header"
-                        data-happy-desktop-ui="agent-activity-header"
-                        title={rawCall}
-                    >
-                        {header}
-                    </div>
-                ) : (
-                    <button
-                        aria-expanded={hasBody ? (expanded ? "true" : "false") : undefined}
-                        aria-label={spawnedOpen && spawned ? `Open ${spawned.name}` : undefined}
-                        className="happy-agent-activity__header"
-                        data-happy-desktop-ui="agent-activity-header"
-                        data-opens={spawnedOpen ? "agent" : undefined}
-                        disabled={!hasBody && !spawnedOpen}
-                        onClick={(event) => {
-                            if (spawnedOpen) spawnedOpen();
-                            else if (hasBody) setExpanded(!expanded, event.currentTarget);
-                        }}
-                        type="button"
-                    >
-                        {header}
-                    </button>
-                )}
-                {filePath !== undefined && props.onFileOpen ? (
-                    /* A sibling of the header for the same reason the copy
-                       action is one: the header is itself a button in every
-                       variant that opens something. */
-                    <button
-                        aria-label={`Open ${fileName(filePath)}`}
-                        className="happy-agent-activity__open"
-                        data-happy-desktop-ui="agent-activity-open"
-                        data-path={filePath}
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            props.onFileOpen?.(filePath);
-                        }}
-                        type="button"
-                    >
-                        <Icon name="eye" size={14} />
-                    </button>
-                ) : null}
-                {focused ? null : (
-                    <CopyButton
-                        data-happy-desktop-ui="agent-activity-copy"
-                        label="Copy tool detail"
-                        text={copyText}
-                    />
-                )}
-            </div>
+                        {lineRow(
+                            <TraceCollapsibleTrigger
+                                data-happy-desktop-ui="agent-activity-header"
+                                ref={trigger}
+                            >
+                                {line}
+                            </TraceCollapsibleTrigger>,
+                        )}
+                        <TraceCollapsibleContent>{body}</TraceCollapsibleContent>
+                    </TraceCollapsible>
+                </Trace>
+            ) : (
+                lineRow(
+                    <Trace>
+                        {opens ? (
+                            <button
+                                aria-label={
+                                    spawnedOpen && spawned ? `Open ${spawned.name}` : undefined
+                                }
+                                data-happy-desktop-ui="agent-activity-header"
+                                data-opens={spawnedOpen ? "agent" : undefined}
+                                onClick={opens}
+                                title={rawCall}
+                                type="button"
+                            >
+                                {line}
+                            </button>
+                        ) : (
+                            <span data-happy-desktop-ui="agent-activity-header" title={rawCall}>
+                                {line}
+                            </span>
+                        )}
+                    </Trace>,
+                )
+            )}
 
             {mediaVisible === undefined ||
             mediaVisible.items.length === 0 ||
@@ -1359,155 +1528,49 @@ function AgentToolActivity(props: {
             ) : presentation?.type === "page" ? (
                 <InlinePage
                     geometry={TITLE_ONLY}
-                    glyph={<Icon name="globe" size={16} />}
+                    glyph={<GlobeIcon size={16} />}
                     onHeightChange={ignoreHeight}
                     title={presentation.title}
                 />
             ) : null}
 
-            {!singleLine && tool.review ? <PermissionReviewRow review={tool.review} /> : null}
-
-            {!singleLine && genericResult !== undefined ? (
-                <ChildRow tone={tool.failed ? "error" : "muted"}>{genericResult}</ChildRow>
-            ) : null}
-
-            {!singleLine && compactionFailure !== undefined ? (
-                <ChildRow tone="error">{compactionFailure}</ChildRow>
-            ) : null}
-
-            {!singleLine && mcpResult ? (
-                <div data-happy-desktop-ui="agent-activity-mcp-result">
-                    {mcpResult.rows.map((row, index) => (
-                        <ChildRow key={index} tone={tool.failed ? "error" : "muted"}>
-                            {row || "\u00a0"}
-                        </ChildRow>
-                    ))}
-                    {mcpResult.omitted > 0 ? <ChildRow>… {mcpResult.omitted} more</ChildRow> : null}
-                </div>
-            ) : null}
-
-            {expanded && hasBody ? (
+            {/* What the call returned, under the line and aligned with its words. */}
+            {!singleLine &&
+            (tool.review ||
+                genericResult !== undefined ||
+                compactionFailure !== undefined ||
+                mcpResult) ? (
                 <div
-                    className="happy-agent-activity__body"
-                    data-happy-desktop-ui="agent-activity-body"
+                    className="flex min-w-0 flex-col gap-0.5 pl-6"
+                    data-happy-desktop-ui="agent-activity-result"
                 >
-                    {presentation?.type === "fileDiff"
-                        ? (() => {
-                              const shown = presentation.files.slice(0, MAX_DIFF_FILES);
-                              const omittedFiles =
-                                  (presentation.omittedFiles ?? 0) +
-                                  Math.max(0, presentation.files.length - MAX_DIFF_FILES);
-                              return (
-                                  <>
-                                      {shown.map((file, index) => (
-                                          <div
-                                              className="happy-agent-activity__diff"
-                                              key={`${file.path}-${index}`}
-                                          >
-                                              <DiffSnippet
-                                                  file={file.path}
-                                                  {...(file.kind === "add"
-                                                      ? {
-                                                            created: true,
-                                                            source: createdFileSource(file),
-                                                        }
-                                                      : { lines: diffLines(file) })}
-                                                  stats={{
-                                                      added: diffCounts(file).added,
-                                                      removed: diffCounts(file).deleted,
-                                                  }}
-                                              />
-                                              {file.omittedLines ? (
-                                                  <ChildRow>
-                                                      … {file.omittedLines} more lines
-                                                  </ChildRow>
-                                              ) : null}
-                                          </div>
-                                      ))}
-                                      {omittedFiles > 0 ? (
-                                          <ChildRow>… {omittedFiles} more files</ChildRow>
-                                      ) : null}
-                                  </>
-                              );
-                          })()
-                        : null}
-
-                    {described && presentation?.type === "execCommand" ? (
-                        <pre
-                            className="happy-agent-activity__output"
-                            data-happy-desktop-ui="agent-activity-command"
-                        >
-                            <div className="happy-agent-activity__output-line">
-                                $ {presentation.command}
-                            </div>
-                        </pre>
+                    {tool.review ? <PermissionReviewRow review={tool.review} /> : null}
+                    {genericResult !== undefined ? (
+                        <ChildRow tone={tool.failed ? "error" : "muted"}>{genericResult}</ChildRow>
                     ) : null}
-
-                    {presentation?.type === "execCommand" &&
-                    execOutput &&
-                    presentation.output.trim().length > 0
-                        ? (() => {
-                              const headCount =
-                                  execOutput.omitted > 0 ? EXEC_HEAD_TAIL : execOutput.lines.length;
-                              return (
-                                  <pre
-                                      className="happy-agent-activity__output"
-                                      data-happy-desktop-ui="agent-activity-output"
-                                  >
-                                      {execOutput.lines.map((line, index) => (
-                                          <div
-                                              className="happy-agent-activity__output-line"
-                                              key={index}
-                                          >
-                                              {line || "\u00a0"}
-                                              {execOutput.omitted > 0 && index === headCount - 1 ? (
-                                                  <div className="happy-agent-activity__output-elide">
-                                                      … +{execOutput.omitted} lines
-                                                  </div>
-                                              ) : null}
-                                          </div>
-                                      ))}
-                                  </pre>
-                              );
-                          })()
-                        : null}
-
-                    {terminalInput ? (
-                        <div className="happy-agent-activity__terminal">
-                            {terminalInput.map((line, index) => (
-                                <ChildRow key={index}>{line || "\u00a0"}</ChildRow>
+                    {compactionFailure !== undefined ? (
+                        <ChildRow tone="error">{compactionFailure}</ChildRow>
+                    ) : null}
+                    {mcpResult ? (
+                        <div data-happy-desktop-ui="agent-activity-mcp-result">
+                            {mcpResult.rows.map((row, index) => (
+                                <ChildRow key={index} tone={tool.failed ? "error" : "muted"}>
+                                    {row || "\u00a0"}
+                                </ChildRow>
                             ))}
+                            {mcpResult.omitted > 0 ? (
+                                <ChildRow>… {mcpResult.omitted} more</ChildRow>
+                            ) : null}
                         </div>
-                    ) : null}
-
-                    {presentation?.type === "search"
-                        ? presentation.sources?.map((source) => (
-                              <ChildRow key={source.url}>
-                                  <a
-                                      className="happy-agent-activity__source"
-                                      href={source.url}
-                                      rel="noreferrer"
-                                      target="_blank"
-                                  >
-                                      {source.title || source.url}
-                                  </a>
-                              </ChildRow>
-                          ))
-                        : null}
-
-                    {argsPresent ? (
-                        <pre
-                            className="happy-agent-activity__args"
-                            data-happy-desktop-ui="agent-activity-args"
-                        >
-                            {boundedJson(tool.arguments)}
-                        </pre>
                     ) : null}
                 </div>
             ) : null}
         </div>
     );
 }
+
+/** Command output, arguments, and anything else a call printed, as the terminal printed it. */
+const OUTPUT_TEXT = "min-w-0 font-mono text-xs leading-4.5 whitespace-pre-wrap wrap-anywhere";
 
 /** A row that is only its title: nothing under it to expand or measure. */
 const TITLE_ONLY: InlinePageGeometry = { placement: "title", collapsed: true };
@@ -1559,6 +1622,7 @@ function AgentReasoningActivity(props: {
     defaultExpanded?: boolean;
     expanded?: boolean;
     onExpandedChange?: (expanded: boolean) => void;
+    focused?: boolean;
     time?: string;
 }) {
     const [expanded, setExpanded] = useExpansion(
@@ -1566,65 +1630,73 @@ function AgentReasoningActivity(props: {
         props.expanded,
         props.onExpandedChange,
     );
+    const trigger = useRef<HTMLButtonElement>(null);
     const summary = messageReferencesPlainText(
         props.text.split("\n").find((line) => line.trim().length > 0) ?? "",
         props.references,
     );
     return (
-        <div
-            className="happy-agent-activity"
+        <Trace
             data-expanded={expanded ? "" : undefined}
             data-presentation="reasoning"
             data-tone="warning"
             data-happy-desktop-ui="agent-activity-reasoning"
         >
-            <button
-                aria-expanded={expanded ? "true" : "false"}
-                className="happy-agent-activity__header"
-                data-happy-desktop-ui="agent-activity-header"
-                onClick={(event) => setExpanded(!expanded, event.currentTarget)}
-                type="button"
+            <TraceCollapsible
+                onOpenChange={(next) => setExpanded(next, trigger.current)}
+                open={expanded}
             >
-                <span
-                    aria-hidden="true"
-                    className="happy-agent-activity__dot"
-                    data-tone={props.streaming ? "warning" : "success"}
-                    data-happy-desktop-ui="agent-activity-dot"
-                />
-                <span
-                    className="happy-agent-activity__verb"
-                    data-happy-desktop-ui="agent-activity-verb"
-                >
-                    {props.streaming ? "Thinking" : "Thought"}
-                </span>
-                <ScrollingText
-                    className="happy-agent-activity__text"
-                    data-happy-desktop-ui="agent-activity-text"
-                >
-                    {summary}
-                </ScrollingText>
-                <span aria-hidden="true" className="happy-agent-activity__chevron">
-                    <Icon name={expanded ? "chevron-down" : "chevron-right"} size={14} />
-                </span>
-                <AgentActivityTime time={props.time} />
-            </button>
-            {expanded ? (
                 <div
-                    className="happy-agent-activity__body happy-agent-activity__reasoning happy-message__body--markdown"
-                    data-happy-desktop-ui="agent-activity-reasoning-body"
+                    className="relative flex min-w-0 items-center gap-1"
+                    data-happy-desktop-ui="agent-activity-line"
                 >
-                    {renderMessageMarkdown(
-                        props.text,
-                        undefined,
-                        undefined,
-                        undefined,
-                        undefined,
-                        undefined,
-                        props.references,
-                    )}
+                    <TraceCollapsibleTrigger
+                        data-happy-desktop-ui="agent-activity-header"
+                        ref={trigger}
+                    >
+                        <TraceLine status={props.streaming ? "running" : undefined}>
+                            <TraceIcon data-happy-desktop-ui="agent-activity-glyph">
+                                {props.streaming ? (
+                                    <Spinner aria-label="Thinking" />
+                                ) : (
+                                    <BrainIcon />
+                                )}
+                            </TraceIcon>
+                            <TraceTitle
+                                className="shrink-0"
+                                data-happy-desktop-ui="agent-activity-verb"
+                            >
+                                {props.streaming ? "Thinking" : "Thought"}
+                            </TraceTitle>
+                            {summary ? (
+                                <TraceTitle>
+                                    <ScrollingText data-happy-desktop-ui="agent-activity-text">
+                                        {summary}
+                                    </ScrollingText>
+                                </TraceTitle>
+                            ) : null}
+                        </TraceLine>
+                    </TraceCollapsibleTrigger>
+                    <AgentActivityTime focused={props.focused} time={props.time} />
                 </div>
-            ) : null}
-        </div>
+                <TraceCollapsibleContent>
+                    <div
+                        className="happy-message__body--markdown text-xs leading-4.5"
+                        data-happy-desktop-ui="agent-activity-reasoning-body"
+                    >
+                        {renderMessageMarkdown(
+                            props.text,
+                            undefined,
+                            undefined,
+                            undefined,
+                            undefined,
+                            undefined,
+                            props.references,
+                        )}
+                    </div>
+                </TraceCollapsibleContent>
+            </TraceCollapsible>
+        </Trace>
     );
 }
 
@@ -1644,6 +1716,7 @@ function AgentMessageActivity(props: {
     defaultExpanded?: boolean;
     expanded?: boolean;
     onExpandedChange?: (expanded: boolean) => void;
+    focused?: boolean;
     time?: string;
 }) {
     const [expanded, setExpanded] = useExpansion(
@@ -1651,55 +1724,39 @@ function AgentMessageActivity(props: {
         props.expanded,
         props.onExpandedChange,
     );
+    const trigger = useRef<HTMLButtonElement>(null);
     const hasBody = props.text.trim().length > 0;
-    return (
-        <div
-            className="happy-agent-activity"
-            data-expanded={expanded ? "" : undefined}
-            data-presentation="agent-message"
-            data-tone="neutral"
-            data-happy-desktop-ui="agent-activity-message"
-        >
-            <button
-                aria-expanded={hasBody ? (expanded ? "true" : "false") : undefined}
-                className="happy-agent-activity__header"
-                data-happy-desktop-ui="agent-activity-header"
-                disabled={!hasBody}
-                onClick={(event) => {
-                    if (!hasBody) return;
-                    setExpanded(!expanded, event.currentTarget);
-                }}
-                title={props.agentName ?? props.agentId}
-                type="button"
-            >
-                <span
-                    aria-hidden="true"
-                    className="happy-agent-activity__glyph"
-                    data-happy-desktop-ui="agent-activity-glyph"
-                >
-                    {props.agentFace === undefined ? (
-                        <Icon name="agents" size={12} />
-                    ) : (
-                        <AgentMessageFace face={props.agentFace} />
-                    )}
-                </span>
-                <span
-                    className="happy-agent-activity__verb"
+    const sender = props.agentName ?? agentIdShort(props.agentId);
+    /* With an explanation the verb is the sender's name, which can be as long
+       as a subagent's task, so it gives way before the explanation does. A
+       line that names its sender already says who it is from. */
+    const verb =
+        props.explanation === undefined
+            ? "Message"
+            : props.explanation.includes(props.agentId)
+              ? undefined
+              : `${sender} replied`;
+    const line = (
+        <TraceLine title={props.agentName ?? props.agentId}>
+            <TraceIcon data-happy-desktop-ui="agent-activity-glyph">
+                {props.agentFace === undefined ? (
+                    <CpuIcon />
+                ) : (
+                    <AgentMessageFace face={props.agentFace} />
+                )}
+            </TraceIcon>
+            {verb === undefined ? null : (
+                <TraceTitle
+                    className={props.explanation === undefined ? "shrink-0" : undefined}
                     data-happy-desktop-ui="agent-activity-verb"
                 >
-                    {props.explanation === undefined
-                        ? "Message"
-                        : // A line that names its sender already says who it is from.
-                          props.explanation.includes(props.agentId)
-                          ? null
-                          : `${props.agentName ?? agentIdShort(props.agentId)} replied`}
-                </span>
-                <ScrollingText
-                    className="happy-agent-activity__text"
-                    data-happy-desktop-ui="agent-activity-text"
-                >
+                    {verb}
+                </TraceTitle>
+            )}
+            <TraceTitle>
+                <ScrollingText data-happy-desktop-ui="agent-activity-text">
                     {props.explanation === undefined ? (
-                        `from ${props.agentName ?? agentIdShort(props.agentId)}`
+                        `from ${sender}`
                     ) : (
                         <AgentMessageExplanation
                             references={props.references}
@@ -1707,53 +1764,90 @@ function AgentMessageActivity(props: {
                         />
                     )}
                 </ScrollingText>
-                {hasBody ? (
-                    <span aria-hidden="true" className="happy-agent-activity__chevron">
-                        <Icon name={expanded ? "chevron-down" : "chevron-right"} size={14} />
-                    </span>
-                ) : null}
-                <AgentActivityTime time={props.time} />
-            </button>
-            {expanded && hasBody ? (
-                <div
-                    className="happy-agent-activity__body happy-agent-activity__message happy-message__body--markdown"
-                    data-happy-desktop-ui="agent-activity-message-body"
+            </TraceTitle>
+        </TraceLine>
+    );
+    const time = <AgentActivityTime focused={props.focused} time={props.time} />;
+    return (
+        <Trace
+            data-expanded={expanded ? "" : undefined}
+            data-presentation="agent-message"
+            data-tone="neutral"
+            data-happy-desktop-ui="agent-activity-message"
+        >
+            {hasBody ? (
+                <TraceCollapsible
+                    onOpenChange={(next) => setExpanded(next, trigger.current)}
+                    open={expanded}
                 >
-                    {renderMessageMarkdown(
-                        props.text,
-                        undefined,
-                        undefined,
-                        undefined,
-                        undefined,
-                        undefined,
-                        props.references,
-                    )}
+                    <div
+                        className="relative flex min-w-0 items-center gap-1"
+                        data-happy-desktop-ui="agent-activity-line"
+                    >
+                        <TraceCollapsibleTrigger
+                            data-happy-desktop-ui="agent-activity-header"
+                            ref={trigger}
+                        >
+                            {line}
+                        </TraceCollapsibleTrigger>
+                        {time}
+                    </div>
+                    <TraceCollapsibleContent>
+                        <div
+                            className="happy-message__body--markdown text-xs leading-4.5"
+                            data-happy-desktop-ui="agent-activity-message-body"
+                        >
+                            {renderMessageMarkdown(
+                                props.text,
+                                undefined,
+                                undefined,
+                                undefined,
+                                undefined,
+                                undefined,
+                                props.references,
+                            )}
+                        </div>
+                    </TraceCollapsibleContent>
+                </TraceCollapsible>
+            ) : (
+                <div
+                    className="relative flex min-w-0 items-center gap-1"
+                    data-happy-desktop-ui="agent-activity-line"
+                >
+                    <span data-happy-desktop-ui="agent-activity-header">{line}</span>
+                    {time}
                 </div>
-            ) : null}
-        </div>
+            )}
+        </Trace>
     );
 }
 
-/** The edge of a sender's face: the glyph lane's own, so a face never moves the verb. */
-const AGENT_MESSAGE_FACE_SIZE = 14;
+/** The edge of a sender's face: TraceIcon's own box, so a face never moves the verb. */
+const AGENT_MESSAGE_FACE_SIZE = 16;
 
 /**
  * The sender's face, as its own row elsewhere pictures it, shrunk to the glyph
- * lane: a picture, or the live placeholder its seed picks.
+ * lane: a picture, or the placeholder its seed picks. A glyph-sized picture, not
+ * an Avatar: the stock Avatar's smallest size is wider than the lane.
  */
 function AgentMessageFace(props: { face: ConversationAgentFace }) {
     const face = props.face;
-    return (
-        <Avatar
-            {...(face.kind === "image" ? { imageUrl: face.url } : { placeholderSeed: face.seed })}
-            initials=""
-            size="xs"
-            style={{
-                borderRadius: 4,
-                height: AGENT_MESSAGE_FACE_SIZE,
-                width: AGENT_MESSAGE_FACE_SIZE,
-            }}
-            type="agent"
+    const style = { width: AGENT_MESSAGE_FACE_SIZE, height: AGENT_MESSAGE_FACE_SIZE };
+    return face.kind === "image" ? (
+        <img
+            alt=""
+            aria-hidden="true"
+            className="shrink-0 rounded-sm object-cover"
+            draggable={false}
+            src={face.url}
+            style={style}
+        />
+    ) : (
+        <AvatarPlaceholder
+            className="shrink-0 rounded-sm"
+            seed={face.seed}
+            side={AGENT_MESSAGE_FACE_SIZE}
+            style={style}
         />
     );
 }
@@ -1842,7 +1936,7 @@ function AgentMessageExplanation(props: {
                 ) : (
                     // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- a pointer shortcut inside the row's own button, which keyboard users open instead
                     <span
-                        className="happy-agent-activity__agent-reference"
+                        className="cursor-pointer underline-offset-2 hover:underline"
                         data-happy-desktop-ui="agent-activity-agent-reference"
                         key={index}
                         onClick={(event) => {
@@ -1873,6 +1967,7 @@ function AgentShellActivity(props: {
     defaultExpanded?: boolean;
     expanded?: boolean;
     onExpandedChange?: (expanded: boolean) => void;
+    focused?: boolean;
     time?: string;
 }) {
     const [expanded, setExpanded] = useExpansion(
@@ -1880,6 +1975,7 @@ function AgentShellActivity(props: {
         props.expanded,
         props.onExpandedChange,
     );
+    const trigger = useRef<HTMLButtonElement>(null);
     const failed = !props.running && (props.timedOut || (props.exitCode ?? 0) !== 0);
     const status = props.running
         ? "Running"
@@ -1887,79 +1983,75 @@ function AgentShellActivity(props: {
           ? "Timed out"
           : `Exit ${props.exitCode ?? "?"}`;
     const hasBody = props.output.trim().length > 0;
+    const line = (
+        <TraceLine status={failed ? "error" : props.running ? "running" : undefined}>
+            <TraceIcon data-happy-desktop-ui="agent-activity-glyph">
+                {failed ? (
+                    <CircleAlertIcon />
+                ) : props.running ? (
+                    <Spinner aria-label="Command is running" />
+                ) : (
+                    <CodeXmlIcon />
+                )}
+            </TraceIcon>
+            <TraceTitle className="shrink-0" data-happy-desktop-ui="agent-activity-verb">
+                Bash
+            </TraceTitle>
+            <TraceTitle>
+                <ScrollingText data-happy-desktop-ui="agent-activity-text">
+                    {props.command}
+                </ScrollingText>
+            </TraceTitle>
+            <TraceDescription
+                className="font-mono"
+                data-failed={failed ? "true" : undefined}
+                data-happy-desktop-ui="agent-activity-status"
+            >
+                {status}
+            </TraceDescription>
+        </TraceLine>
+    );
+    const time = <AgentActivityTime focused={props.focused} time={props.time} />;
     return (
-        <div
-            className="happy-agent-activity"
+        <Trace
             data-expanded={expanded ? "" : undefined}
             data-presentation="shell"
             data-tone={props.running ? "warning" : failed ? "error" : "success"}
             data-happy-desktop-ui="agent-activity-shell"
         >
-            <button
-                aria-expanded={hasBody ? (expanded ? "true" : "false") : undefined}
-                className="happy-agent-activity__header"
-                data-happy-desktop-ui="agent-activity-header"
-                disabled={!hasBody}
-                onClick={(event) => hasBody && setExpanded(!expanded, event.currentTarget)}
-                type="button"
-            >
-                <span
-                    aria-hidden="true"
-                    className="happy-agent-activity__dot"
-                    data-tone={props.running ? "warning" : failed ? "error" : "success"}
-                    data-happy-desktop-ui="agent-activity-dot"
-                />
-                <span
-                    aria-hidden="true"
-                    className="happy-agent-activity__glyph"
-                    data-happy-desktop-ui="agent-activity-glyph"
+            {hasBody ? (
+                <TraceCollapsible
+                    onOpenChange={(next) => setExpanded(next, trigger.current)}
+                    open={expanded}
                 >
-                    {failed ? (
-                        <Octicon name="alert" size={12} />
-                    ) : (
-                        <Octicon name="code" size={12} />
-                    )}
-                </span>
-                <span
-                    className="happy-agent-activity__verb"
-                    data-happy-desktop-ui="agent-activity-verb"
-                >
-                    Bash
-                </span>
-                <ScrollingText
-                    className="happy-agent-activity__text"
-                    data-happy-desktop-ui="agent-activity-text"
-                >
-                    {props.command}
-                </ScrollingText>
-                <span
-                    className="happy-agent-activity__status"
-                    data-failed={failed ? "true" : undefined}
-                    data-happy-desktop-ui="agent-activity-status"
-                >
-                    {status}
-                </span>
-                {hasBody ? (
-                    <span aria-hidden="true" className="happy-agent-activity__chevron">
-                        <Icon name={expanded ? "chevron-down" : "chevron-right"} size={14} />
-                    </span>
-                ) : null}
-                <AgentActivityTime time={props.time} />
-            </button>
-            {expanded && hasBody ? (
-                <div
-                    className="happy-agent-activity__body"
-                    data-happy-desktop-ui="agent-activity-body"
-                >
-                    <pre
-                        className="happy-agent-activity__output"
-                        data-happy-desktop-ui="agent-activity-output"
+                    <div
+                        className="relative flex min-w-0 items-center gap-1"
+                        data-happy-desktop-ui="agent-activity-line"
                     >
-                        {props.output}
-                    </pre>
+                        <TraceCollapsibleTrigger
+                            data-happy-desktop-ui="agent-activity-header"
+                            ref={trigger}
+                        >
+                            {line}
+                        </TraceCollapsibleTrigger>
+                        {time}
+                    </div>
+                    <TraceCollapsibleContent>
+                        <pre className={OUTPUT_TEXT} data-happy-desktop-ui="agent-activity-output">
+                            {props.output}
+                        </pre>
+                    </TraceCollapsibleContent>
+                </TraceCollapsible>
+            ) : (
+                <div
+                    className="relative flex min-w-0 items-center gap-1"
+                    data-happy-desktop-ui="agent-activity-line"
+                >
+                    <span data-happy-desktop-ui="agent-activity-header">{line}</span>
+                    {time}
                 </div>
-            ) : null}
-        </div>
+            )}
+        </Trace>
     );
 }
 
@@ -1973,11 +2065,11 @@ function AgentLabeledActivity(props: {
     subject?: string;
     status: ConversationActivityStatus;
     mono: boolean;
+    focused?: boolean;
     time?: string;
 }) {
     return (
-        <div
-            className="happy-agent-activity"
+        <Trace
             data-happy-desktop-ui="agent-activity-call"
             data-mono={props.mono ? "" : undefined}
             data-single-line=""
@@ -1985,26 +2077,29 @@ function AgentLabeledActivity(props: {
             data-tone="neutral"
         >
             <div
-                className="happy-agent-activity__header"
-                data-happy-desktop-ui="agent-activity-header"
+                className="relative flex min-w-0 items-center gap-1"
+                data-happy-desktop-ui="agent-activity-line"
             >
-                <span
-                    className="happy-agent-activity__verb"
-                    data-happy-desktop-ui="agent-activity-verb"
-                >
-                    <AgentActivityChangingText value={props.label} />
-                </span>
-                {props.subject !== undefined && props.subject.length > 0 ? (
-                    <ScrollingText
-                        className="happy-agent-activity__text"
-                        data-happy-desktop-ui="agent-activity-text"
-                    >
-                        <AgentActivityChangingText value={props.subject} />
-                    </ScrollingText>
-                ) : null}
-                <AgentActivityTime time={props.time} />
+                <TraceLine data-happy-desktop-ui="agent-activity-header">
+                    <TraceTitle className="shrink-0" data-happy-desktop-ui="agent-activity-verb">
+                        <span className={UI_TYPED}>
+                            <AgentActivityChangingText value={props.label} />
+                        </span>
+                    </TraceTitle>
+                    {props.subject !== undefined && props.subject.length > 0 ? (
+                        <TraceTitle className={props.mono ? "font-mono" : undefined}>
+                            <ScrollingText data-happy-desktop-ui="agent-activity-text">
+                                {/* A step its producer marked as code keeps the monospace. */}
+                                <span className={props.mono ? undefined : UI_TYPED}>
+                                    <AgentActivityChangingText value={props.subject} />
+                                </span>
+                            </ScrollingText>
+                        </TraceTitle>
+                    ) : null}
+                </TraceLine>
+                <AgentActivityTime focused={props.focused} time={props.time} />
             </div>
-        </div>
+        </Trace>
     );
 }
 
@@ -2019,9 +2114,24 @@ function AgentLabeledActivity(props: {
  */
 export function AgentActivityRow(props: AgentActivityRowProps) {
     const activity = props.activity;
+    const focused = props.treatment === "focused";
     return (
         <div
-            className={["happy-agent-activity-row", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                // Every row shares the agent message measure: 30px in from the
+                // transcript edge, and short of prose's trailing edge so a
+                // subject that ellipsizes stops before the surface does. A row
+                // inside the Message that opens its turn takes that Message's
+                // inset instead of adding its own.
+                "happy-agent-activity-row group/activity flex w-full flex-none flex-col pr-24 pl-7.5 in-[.happy-message--activity-lead]:pr-0 in-[.happy-message--activity-lead]:pl-0",
+                // Compact single lines own 6px above and below so a run scans as
+                // distinct actions; reasoning and a shell run sit 10px apart.
+                activity.kind === "reasoning" || activity.kind === "shell" ? "py-2.5" : "py-1.5",
+                // A focused row's hover time rides its trailing edge, so that
+                // edge matches the 30px leading inset.
+                focused ? "pr-7.5" : undefined,
+                props.className,
+            )}
             data-happy-desktop-ui="agent-activity-row"
             data-kind={activity.kind}
             data-treatment={props.treatment ?? "detailed"}
@@ -2048,6 +2158,7 @@ export function AgentActivityRow(props: AgentActivityRowProps) {
                 />
             ) : activity.kind === "labeled" ? (
                 <AgentLabeledActivity
+                    focused={focused}
                     label={activity.label}
                     mono={activity.mono}
                     status={activity.status}
@@ -2064,6 +2175,7 @@ export function AgentActivityRow(props: AgentActivityRowProps) {
                         : { explanation: activity.explanation })}
                     defaultExpanded={props.defaultExpanded}
                     expanded={props.expanded}
+                    focused={focused}
                     onExpandedChange={props.onExpandedChange}
                     {...(props.references ? { references: props.references } : {})}
                     text={activity.text}
@@ -2073,6 +2185,7 @@ export function AgentActivityRow(props: AgentActivityRowProps) {
                 <AgentReasoningActivity
                     defaultExpanded={props.defaultExpanded}
                     expanded={props.expanded}
+                    focused={focused}
                     onExpandedChange={props.onExpandedChange}
                     {...(props.references ? { references: props.references } : {})}
                     streaming={activity.streaming}
@@ -2085,6 +2198,7 @@ export function AgentActivityRow(props: AgentActivityRowProps) {
                     defaultExpanded={props.defaultExpanded}
                     expanded={props.expanded}
                     exitCode={activity.exitCode}
+                    focused={focused}
                     onExpandedChange={props.onExpandedChange}
                     output={activity.output}
                     running={activity.running}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import hermitLogo from "./assets/brand/hermit-logo.png?url";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "./components/ui/empty";
 
 const greetings = [
     "What should we build today?",
@@ -13,19 +14,26 @@ const greetings = [
 ] as const;
 
 /**
- * The resting face of a conversation with nothing in it: the logo above one
- * line picked at random. The pick is made once per mount, so the line never
- * changes under someone who is reading it.
+ * The resting face of a conversation with nothing in it: shadcn's stock Empty,
+ * the logo as its media above one line picked at random as its title. The pick
+ * is made once per mount, so the line never changes under someone who is
+ * reading it.
  */
 export function ConversationEmptyGreeting() {
     const [greeting] = useState(() => greetings[Math.floor(Math.random() * greetings.length)]);
     return (
-        <div
-            className="happy-conversation-greeting"
-            data-happy-desktop-ui="conversation-empty-greeting"
-        >
-            <img alt="" className="happy-conversation-greeting__logo" src={hermitLogo} />
-            <h2 className="happy-conversation-greeting__text">{greeting}</h2>
-        </div>
+        <Empty data-happy-desktop-ui="conversation-empty-greeting">
+            <EmptyHeader>
+                <EmptyMedia>
+                    <img
+                        alt=""
+                        className="size-16 object-contain select-none"
+                        draggable={false}
+                        src={hermitLogo}
+                    />
+                </EmptyMedia>
+                <EmptyTitle>{greeting}</EmptyTitle>
+            </EmptyHeader>
+        </Empty>
     );
 }

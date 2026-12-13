@@ -72,7 +72,7 @@ function Specimen(props: { entries: readonly ConversationMessageEntry[]; width: 
     );
     return (
         <div
-            className="happy-conversation"
+            className="happy-conversation flex flex-col"
             style={{ flex: "none", height: 1400, width: props.width }}
         >
             <MessageList

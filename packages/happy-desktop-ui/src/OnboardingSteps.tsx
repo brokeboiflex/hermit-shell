@@ -109,11 +109,10 @@ export function OnboardingSteps(props: OnboardingStepsProps) {
               )
             : segments(mobileStages, props.stage, complete, props.failed === true);
     return (
-        <div className="happy-onboarding-steps" data-happy-desktop-ui="onboarding-steps">
+        <div className="flex w-full max-w-xl flex-col" data-happy-desktop-ui="onboarding-steps">
             <SegmentedProgress
                 label={props.scope === "desktop" ? "Onboarding steps" : "Mobile setup steps"}
                 mode="steps"
-                tone="inverse"
                 segments={primary}
             />
         </div>

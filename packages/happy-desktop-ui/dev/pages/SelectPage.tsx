@@ -22,12 +22,12 @@ export function SelectPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Styled native single-select — three contract heights, placeholder / selected / error / disabled states, and truncating long options with a tuned chevron."
+            summary="Stock shadcn Select (Base UI) in a shadcn Field — the trigger's two sizes, placeholder / selected / error / disabled states, disabled options, and truncating long options."
             title="Select"
         >
             <div className="specimen-grid specimen-grid--sizes">
                 <Specimen
-                    detail="28px high · 12px value"
+                    detail="size=small · stock sm 28px trigger"
                     label="Small"
                     number="S-01"
                     stage="surface"
@@ -38,24 +38,24 @@ export function SelectPage() {
                     </div>
                 </Specimen>
                 <Specimen
-                    detail="36px high · 13px value"
+                    detail="size=medium · stock 32px trigger"
                     label="Medium"
                     number="S-02"
                     stage="surface"
                 >
                     <div style={{ display: "grid", gap: "6px", width: "224px" }}>
-                        <DimensionRule label="height 36" />
+                        <DimensionRule label="height 32" />
                         <Select options={roles} size="medium" value="admin" width={224} />
                     </div>
                 </Specimen>
                 <Specimen
-                    detail="44px high · 14px value"
+                    detail="size=large · stock 32px trigger"
                     label="Large"
                     number="S-03"
                     stage="surface"
                 >
                     <div style={{ display: "grid", gap: "6px", width: "224px" }}>
-                        <DimensionRule label="height 44" />
+                        <DimensionRule label="height 32" />
                         <Select options={roles} size="large" value="admin" width={224} />
                     </div>
                 </Specimen>

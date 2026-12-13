@@ -62,6 +62,22 @@ export const PIERRE_DIFF_HEADER_CSS = `
 `;
 
 /**
+ * Pierre Diffs' theme variables for a standalone code surface (`CodeBlock`),
+ * pointed at the page's shadcn tokens so code matches the active palette.
+ */
+export const PIERRE_CODE_SURFACE_CLASS =
+    "block min-w-0 max-w-full [--diffs-font-family:var(--font-mono)] [--diffs-header-font-family:var(--font-sans)] [--diffs-font-size:12px] [--diffs-line-height:20px] [--diffs-gap-inline:10px] [--diffs-light-bg:var(--background)] [--diffs-dark-bg:var(--background)] [--diffs-light:var(--foreground)] [--diffs-dark:var(--foreground)]";
+
+/**
+ * Pierre Diffs' theme variables for a diff surface (`ChangedFileDiff`,
+ * `ReviewStream`). Both the host and any inner `diffs-container` set them so
+ * Shiki's `:host` backgrounds never outrank the page's shadcn tokens, and the
+ * slotted file-title wrapper dissolves so long paths truncate beside counts.
+ */
+export const PIERRE_DIFF_SURFACE_CLASS =
+    "happy-diff-surface [--diffs-font-family:var(--font-mono)] [--diffs-header-font-family:var(--font-sans)] [--diffs-font-size:12px] [--diffs-line-height:20px] [--diffs-gap-block:4px] [--diffs-gap-inline:10px] [--diffs-light-bg:var(--background)] [--diffs-dark-bg:var(--background)] [--diffs-light:var(--foreground)] [--diffs-dark:var(--foreground)] [--diffs-addition-color:var(--diff-added-border)] [--diffs-deletion-color:var(--diff-removed-border)] [&_diffs-container]:[--diffs-font-family:var(--font-mono)] [&_diffs-container]:[--diffs-header-font-family:var(--font-sans)] [&_diffs-container]:[--diffs-font-size:12px] [&_diffs-container]:[--diffs-line-height:20px] [&_diffs-container]:[--diffs-gap-block:4px] [&_diffs-container]:[--diffs-gap-inline:10px] [&_diffs-container]:[--diffs-light-bg:var(--background)] [&_diffs-container]:[--diffs-dark-bg:var(--background)] [&_diffs-container]:[--diffs-light:var(--foreground)] [&_diffs-container]:[--diffs-dark:var(--foreground)] [&_diffs-container]:[--diffs-addition-color:var(--diff-added-border)] [&_diffs-container]:[--diffs-deletion-color:var(--diff-removed-border)] [&_[slot=header-prefix]]:contents";
+
+/**
  * Says a header row opens and closes its own file.
  *
  * Only a surface that actually answers a click on the header adds this — the

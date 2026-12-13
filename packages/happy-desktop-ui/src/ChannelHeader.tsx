@@ -1,17 +1,14 @@
 import { partitionComponentProps } from "./componentProps";
-import {
-    useLayoutEffect,
-    useRef,
-    useState,
-    type CSSProperties,
-    type HTMLAttributes,
-    type ReactNode,
-} from "react";
+import { type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { SparklesIcon, StarIcon, UsersIcon } from "lucide-react";
 import { type AvatarType, type ToneName } from "./Avatar";
-import { Badge } from "./Badge";
-import { Button } from "./Button";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Separator } from "./components/ui/separator";
 import { Icon } from "./Icon";
-import { Menu, type MenuItem } from "./Menu";
+import { cn } from "./lib/utils";
+import { type MenuItem } from "./Menu";
+import { MenuButton } from "./MenuButton";
 export type ChannelMember = {
     initials: string;
     tone?: ToneName;
@@ -42,10 +39,11 @@ export type ChannelHeaderProps = Omit<HTMLAttributes<HTMLElement>, "style"> & {
     topic?: string;
 };
 /**
- * 56px channel context strip at the top of the main app surface, modeled on
- * Slack: an optional leading star toggle, a clickable channel icon + title that
- * opens details, a truncating topic, and a right cluster with a member-count
- * pill, an agent chip, a free actions slot, and an overflow "⋮" menu.
+ * The strip across the top of a conversation, composed the way shadcn's
+ * dashboard-01 site header is: a row of an optional star toggle (a stock ghost
+ * icon Button), the title (a ghost Button that opens details, or a heading),
+ * a vertical Separator before the muted topic, and at the far end the member
+ * count, an agents Badge, the caller's actions and an overflow menu.
  */
 export function ChannelHeader(props: ChannelHeaderProps) {
     const [local, rest] = partitionComponentProps(props, [
@@ -69,202 +67,153 @@ export function ChannelHeader(props: ChannelHeaderProps) {
         "titleLabel",
         "topic",
     ]);
-    const [menuOpen, setMenuOpen] = useState(false);
-    const root = useRef<HTMLElement>(null);
-    const menuActions = () =>
-        (local.menuItems ?? []).filter((item) => item.kind === "item").length > 0;
-    const hasMenu = () => Boolean(local.onMenuSelect) && menuActions();
-    // eslint-disable-next-line happy-react/no-layout-effect -- an open header menu owns document-level outside-click and Escape listeners that are attached after commit and completely removed when it closes
-    useLayoutEffect(() => {
-        if (!menuOpen) return;
-        const close = (event: Event) => {
-            if (!root.current?.contains(event.target as Node)) setMenuOpen(false);
-        };
-        const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key === "Escape") setMenuOpen(false);
-        };
-        const dismiss = () => setMenuOpen(false);
-        document.addEventListener("pointerdown", close);
-        document.addEventListener("keydown", closeOnEscape);
-        window.addEventListener("resize", dismiss);
-        return () => {
-            document.removeEventListener("pointerdown", close);
-            document.removeEventListener("keydown", closeOnEscape);
-            window.removeEventListener("resize", dismiss);
-        };
-    }, [menuOpen]);
+    const hasMenu =
+        Boolean(local.onMenuSelect) && (local.menuItems ?? []).some((item) => item.kind === "item");
     const titleInner = (
         <>
-            <span
-                className="happy-channel-header__icon"
-                data-happy-desktop-ui="channel-header-icon"
-            >
-                <Icon name={local.icon ?? "hash"} size={16} />
-            </span>
-            <span
-                className="happy-channel-header__title"
-                data-happy-desktop-ui="channel-header-title"
-            >
-                <span className="happy-channel-header__title-ink">{local.title}</span>
+            <Icon name={local.icon ?? "hash"} size={16} />
+            <span className="truncate" data-happy-desktop-ui="channel-header-title">
+                {local.title}
             </span>
         </>
     );
+    const membersLabel =
+        local.memberCount === undefined
+            ? ""
+            : (local.membersLabel ??
+              `${local.memberCount} ${local.memberCount === 1 ? "member" : "members"}`);
+    const onTitleClick = local.onTitleClick;
+    const onMembersClick = local.onMembersClick;
+    const onStarToggle = local.onStarToggle;
     return (
         <header
             {...rest}
-            className={["happy-channel-header", local.className].filter(Boolean).join(" ")}
+            className={cn("flex h-14 w-full items-center gap-2 px-4", local.className)}
             data-happy-desktop-ui="channel-header"
-            ref={root}
             style={local.style}
         >
-            <div className="happy-channel-header__info" data-happy-desktop-ui="channel-header-info">
-                {local.onStarToggle
-                    ? ((toggle) => (
-                          <button
-                              aria-label={local.starLabel ?? (local.starred ? "Unstar" : "Star")}
-                              aria-pressed={local.starred ? "true" : "false"}
-                              className="happy-channel-header__star"
-                              data-happy-desktop-ui="channel-header-star"
-                              data-starred={local.starred ? "" : undefined}
-                              onClick={() => toggle()}
-                              type="button"
-                          >
-                              <Icon name="star" size={16} />
-                          </button>
-                      ))(local.onStarToggle)
-                    : null}
-                {local.onTitleClick ? (
-                    ((open) => (
-                        <button
-                            aria-label={local.titleLabel ?? `Open ${local.title} details`}
-                            className="happy-channel-header__lead happy-channel-header__lead--button"
-                            data-happy-desktop-ui="channel-header-lead"
-                            onClick={() => open()}
-                            type="button"
-                        >
-                            {titleInner}
-                        </button>
-                    ))(local.onTitleClick)
+            <div
+                className={cn(
+                    "flex min-w-0 items-center gap-1",
+                    local.titleAccessory ? "flex-[0_1_auto]" : "flex-auto",
+                )}
+                data-happy-desktop-ui="channel-header-info"
+            >
+                {onStarToggle ? (
+                    <Button
+                        aria-label={local.starLabel ?? (local.starred ? "Unstar" : "Star")}
+                        aria-pressed={local.starred ? "true" : "false"}
+                        className="-ml-2"
+                        data-happy-desktop-ui="channel-header-star"
+                        data-starred={local.starred ? "" : undefined}
+                        onClick={() => onStarToggle()}
+                        size="icon-sm"
+                        variant="ghost"
+                    >
+                        <StarIcon className={local.starred ? "fill-current" : undefined} />
+                    </Button>
+                ) : null}
+                {onTitleClick ? (
+                    <Button
+                        aria-label={local.titleLabel ?? `Open ${local.title} details`}
+                        className={cn("max-w-full min-w-0 shrink", !onStarToggle && "-ml-2.5")}
+                        data-happy-desktop-ui="channel-header-lead"
+                        onClick={() => onTitleClick()}
+                        variant="ghost"
+                    >
+                        {titleInner}
+                    </Button>
                 ) : (
-                    <h2
-                        className="happy-channel-header__lead"
+                    <h1
+                        className="flex min-w-0 items-center gap-2 text-base font-medium"
                         data-happy-desktop-ui="channel-header-lead"
                     >
                         {titleInner}
-                    </h2>
+                    </h1>
                 )}
                 {local.topic ? (
                     <>
+                        {/* As the separator docs place a vertical one: the
+                            row around it gives it its height. */}
+                        <div className="flex h-4 shrink-0 items-center px-2">
+                            <Separator
+                                data-happy-desktop-ui="channel-header-dot"
+                                orientation="vertical"
+                            />
+                        </div>
+                        {/* The topic gives way first, so a long topic never
+                            squeezes the name it belongs to. */}
                         <span
-                            aria-hidden="true"
-                            className="happy-channel-header__dot"
-                            data-happy-desktop-ui="channel-header-dot"
-                        />
-                        <span
-                            className="happy-channel-header__topic"
+                            className="min-w-0 shrink-[100000] truncate text-sm text-muted-foreground"
                             data-happy-desktop-ui="channel-header-topic"
                         >
-                            <span className="happy-channel-header__topic-ink">{local.topic}</span>
+                            {local.topic}
                         </span>
                     </>
                 ) : null}
             </div>
             {local.titleAccessory ? (
                 <div
-                    className="happy-channel-header__title-accessory"
+                    className="flex min-w-0 flex-[0_1_360px] items-center"
                     data-happy-desktop-ui="channel-header-title-accessory"
                 >
                     {local.titleAccessory}
                 </div>
             ) : null}
-            <div className="happy-channel-header__meta" data-happy-desktop-ui="channel-header-meta">
-                {local.memberCount !== undefined
-                    ? ((_) => {
-                          const label = () =>
-                              local.membersLabel ??
-                              `${local.memberCount} ${local.memberCount === 1 ? "member" : "members"}`;
-                          const inner = (
-                              <>
-                                  <Icon name="users" size={16} />
-                                  <span
-                                      className="happy-channel-header__member-count"
-                                      data-happy-desktop-ui="channel-header-member-count"
-                                  >
-                                      <span className="happy-channel-header__member-count-ink">
-                                          {local.memberCount}
-                                      </span>
-                                  </span>
-                              </>
-                          );
-                          return local.onMembersClick ? (
-                              ((click) => (
-                                  <button
-                                      aria-label={label()}
-                                      className="happy-channel-header__members happy-channel-header__members--button"
-                                      data-happy-desktop-ui="channel-header-members"
-                                      onClick={() => click()}
-                                      type="button"
-                                  >
-                                      {inner}
-                                  </button>
-                              ))(local.onMembersClick)
-                          ) : (
-                              <span
-                                  className="happy-channel-header__members"
-                                  data-happy-desktop-ui="channel-header-members"
-                              >
-                                  {inner}
-                              </span>
-                          );
-                      })(local.memberCount !== undefined)
-                    : null}
+            <div
+                className="ml-auto flex shrink-0 items-center gap-2"
+                data-happy-desktop-ui="channel-header-meta"
+            >
+                {local.memberCount !== undefined ? (
+                    onMembersClick ? (
+                        <Button
+                            aria-label={membersLabel}
+                            data-happy-desktop-ui="channel-header-members"
+                            onClick={() => onMembersClick()}
+                            size="sm"
+                            variant="ghost"
+                        >
+                            <UsersIcon />
+                            <span data-happy-desktop-ui="channel-header-member-count">
+                                {local.memberCount}
+                            </span>
+                        </Button>
+                    ) : (
+                        <span
+                            aria-label={membersLabel}
+                            className="flex items-center gap-1 text-sm text-muted-foreground"
+                            data-happy-desktop-ui="channel-header-members"
+                        >
+                            <UsersIcon className="size-4" />
+                            <span data-happy-desktop-ui="channel-header-member-count">
+                                {local.memberCount}
+                            </span>
+                        </span>
+                    )
+                ) : null}
                 {local.agentCount !== undefined ? (
-                    <Badge
-                        className="happy-channel-header__agents"
-                        icon="spark"
-                        label={local.agentCount === 1 ? "1 agent" : `${local.agentCount} agents`}
-                        variant="accent"
-                    />
+                    <Badge data-happy-desktop-ui="channel-header-agents" variant="secondary">
+                        <SparklesIcon />
+                        {local.agentCount === 1 ? "1 agent" : `${local.agentCount} agents`}
+                    </Badge>
                 ) : null}
                 {local.actions ? (
                     <div
-                        className="happy-channel-header__actions"
+                        className="flex items-center gap-1"
                         data-happy-desktop-ui="channel-header-actions"
                     >
                         {local.actions}
                     </div>
                 ) : null}
-                {hasMenu() ? (
-                    <div
-                        className="happy-channel-header__menu"
-                        data-happy-desktop-ui="channel-header-menu"
-                    >
-                        <Button
-                            aria-expanded={menuOpen}
-                            aria-haspopup="menu"
-                            aria-label={local.menuLabel ?? "Channel menu"}
-                            icon="more"
-                            iconOnly
-                            onClick={() => setMenuOpen((open) => !open)}
-                            size="small"
-                            variant="ghost"
-                        />
-                        {menuOpen ? (
-                            <div
-                                className="happy-channel-header__menu-popover"
-                                data-happy-desktop-ui="channel-header-menu-popover"
-                            >
-                                <Menu
-                                    items={local.menuItems ?? []}
-                                    onSelect={(id) => {
-                                        setMenuOpen(false);
-                                        local.onMenuSelect?.(id);
-                                    }}
-                                    width={216}
-                                />
-                            </div>
-                        ) : null}
-                    </div>
+                {hasMenu ? (
+                    <MenuButton
+                        align="end"
+                        icon="more"
+                        items={local.menuItems ?? []}
+                        label={local.menuLabel ?? "Channel menu"}
+                        menuWidth={216}
+                        onSelect={(id) => local.onMenuSelect?.(id)}
+                    />
                 ) : null}
             </div>
         </header>

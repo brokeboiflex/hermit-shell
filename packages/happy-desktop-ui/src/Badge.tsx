@@ -1,4 +1,8 @@
+import { Badge as ShadcnBadge } from "./components/ui/badge";
+import { Kbd } from "./components/ui/kbd";
+import { Toggle } from "./components/ui/toggle";
 import { Icon, type IconName } from "./Icon";
+
 export type BadgeVariant =
     | "neutral"
     | "accent"
@@ -8,136 +12,109 @@ export type BadgeVariant =
     | "info"
     | "outline";
 export type BadgeProps = {
+    /** Layout placement only (margin, alignment, position). */
     className?: string;
     icon?: IconName;
     label: string;
     variant?: BadgeVariant;
 };
-/** Status pill: NEEDS REVIEW, AGENT, IN PROGRESS… 18px mono uppercase. */
+
+/**
+ * Happy's variant names on shadcn's stock Badge variants. Success, warning and
+ * info have no stock variant and draw as the neutral secondary badge.
+ */
+const stockBadgeVariant = {
+    neutral: "secondary",
+    accent: "default",
+    success: "secondary",
+    warning: "secondary",
+    danger: "destructive",
+    info: "secondary",
+    outline: "outline",
+} as const;
+
+/** C-005 Badge — a status pill (needs review, agent, in progress…): shadcn/ui's stock Badge. */
 export function Badge(props: BadgeProps) {
     return (
-        <span
-            className={["happy-badge", props.className].filter(Boolean).join(" ")}
+        <ShadcnBadge
+            className={props.className}
             data-happy-desktop-ui="badge"
-            data-variant={props.variant ?? "neutral"}
+            variant={stockBadgeVariant[props.variant ?? "neutral"]}
         >
-            {props.icon
-                ? ((name) => (
-                      <span className="happy-badge__icon" data-happy-desktop-ui="badge-icon">
-                          <Icon name={name} size={12} />
-                      </span>
-                  ))(props.icon)
-                : null}
-            <span className="happy-badge__label" data-happy-desktop-ui="badge-label">
-                {props.label}
-            </span>
-        </span>
+            {props.icon ? <Icon data-icon="inline-start" name={props.icon} /> : null}
+            {props.label}
+        </ShadcnBadge>
     );
 }
 export type CountBadgeProps = {
+    /** Layout placement only (margin, alignment, position). */
     className?: string;
     count: number;
     tone?: "accent" | "neutral";
 };
-/** Unread-count pill: 18px round with mono lining/tabular figures. */
+/**
+ * Unread-count pill: shadcn/ui's stock Badge, `default` for the accent tone
+ * and `secondary` for the neutral one.
+ */
 export function CountBadge(props: CountBadgeProps) {
-    /* Stepped integral width (18/25/32…) instead of the intrinsic text width:
-     * digit advances are fractional, and a fractional-width pill lands
-     * right-aligned boxes off the device-pixel grid, visibly shifting the
-     * rasterized digits. */
-    const width = () => 18 + (String(props.count).length - 1) * 7;
     return (
-        <span
-            className={["happy-count-badge", props.className].filter(Boolean).join(" ")}
+        <ShadcnBadge
+            className={props.className}
             data-happy-desktop-ui="count-badge"
-            data-tone={props.tone ?? "accent"}
-            style={{ width: `${width()}px` }}
+            variant={props.tone === "neutral" ? "secondary" : "default"}
         >
-            <span className="happy-count-badge__label" data-happy-desktop-ui="count-badge-label">
-                {props.count}
-            </span>
-        </span>
+            {props.count}
+        </ShadcnBadge>
     );
 }
 export type ReactionChipProps = {
     active?: boolean;
+    /** Layout placement only (margin, alignment, position). */
     className?: string;
     count: number;
     emoji: string;
     onSelect?: () => void;
 };
-/** Emoji reaction pill under a message: 24px, toggles an accent active state. */
+/**
+ * Emoji reaction under a message: shadcn/ui's stock outline Toggle at `sm`,
+ * pressed while the reaction is the reader's own.
+ */
 export function ReactionChip(props: ReactionChipProps) {
     return (
-        <button
+        <Toggle
             aria-label={`${props.emoji} ${props.count}`}
-            aria-pressed={props.active ? "true" : "false"}
-            className={["happy-reaction-chip", props.className].filter(Boolean).join(" ")}
-            data-active={props.active ? "" : undefined}
+            className={props.className}
             data-happy-desktop-ui="reaction-chip"
-            onClick={() => props.onSelect?.()}
-            type="button"
+            onPressedChange={() => props.onSelect?.()}
+            pressed={props.active === true}
+            size="sm"
+            variant="outline"
         >
-            <span
-                className="happy-reaction-chip__emoji"
-                data-happy-desktop-ui="reaction-chip-emoji"
-            >
-                <span
-                    className="happy-reaction-chip__emoji-glyph"
-                    data-happy-desktop-ui="reaction-chip-emoji-glyph"
-                >
-                    {props.emoji}
-                </span>
-            </span>
-            <span
-                className="happy-reaction-chip__count"
-                data-happy-desktop-ui="reaction-chip-count"
-            >
-                {props.count}
-            </span>
-        </button>
+            <span data-happy-desktop-ui="reaction-chip-emoji">{props.emoji}</span>
+            <span data-happy-desktop-ui="reaction-chip-count">{props.count}</span>
+        </Toggle>
     );
 }
 export type KeyCapProps = {
+    /** Layout placement only (margin, alignment, position). */
     className?: string;
     /** Removes the cap from the accessibility tree when its owner announces the shortcut. */
     decorative?: boolean;
     keys: string;
 };
-/** The modifier keys macOS names with a symbol, drawn from the system font that has them. */
-const shortcutSymbols = new Set(["⌘", "⇧", "⌥", "⌃"]);
-/** Keyboard shortcut hint, e.g. ⌘K in the title-bar search field. */
+/**
+ * Keyboard shortcut hint, e.g. ⌘K in the title-bar search field: shadcn/ui's
+ * stock Kbd holding the whole chord, as shadcn's examples write `<Kbd>⌘K</Kbd>`.
+ */
 export function KeyCap(props: KeyCapProps) {
     return (
-        <kbd
+        <Kbd
             aria-hidden={props.decorative ? "true" : undefined}
             aria-label={props.decorative ? undefined : props.keys}
-            className={["happy-key-cap", props.className].filter(Boolean).join(" ")}
+            className={props.className}
             data-happy-desktop-ui="key-cap"
         >
-            <span className="happy-key-cap__label" data-happy-desktop-ui="key-cap-label">
-                {Array.from(props.keys).map((key, index) => (
-                    <span
-                        className="happy-key-cap__key"
-                        data-kind={shortcutSymbols.has(key) ? "symbol" : "text"}
-                        key={`${key}-${index}`}
-                        data-happy-desktop-ui="key-cap-key"
-                    >
-                        <span
-                            className={
-                                shortcutSymbols.has(key)
-                                    ? "happy-key-cap__symbol"
-                                    : "happy-key-cap__text"
-                            }
-                            data-happy-desktop-ui={
-                                shortcutSymbols.has(key) ? "key-cap-symbol" : "key-cap-text"
-                            }
-                        >
-                            {key}
-                        </span>
-                    </span>
-                ))}
-            </span>
-        </kbd>
+            {props.keys}
+        </Kbd>
     );
 }

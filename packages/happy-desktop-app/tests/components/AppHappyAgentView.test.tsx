@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { expect, it } from "vitest";
 import type {
     HappyAgentClockStore,
@@ -211,7 +212,7 @@ function view(
     ).list.projects.value;
     return render(
         <AppHappyAgentView
-            appearance={appearanceStoreCreate({ mode: "light" })}
+            appearance={appearanceStoreCreate()}
             chatId={options.chatId}
             groupId={options.groupId}
             onChatSelect={options.onChatSelect ?? (() => undefined)}
@@ -221,6 +222,7 @@ function view(
             happyAgentId="local"
             happyAgents={directory(options.host ?? happyAgentHostNoop, projects)}
         />,
+        { wrapper: TestThemeProvider },
     );
 }
 
@@ -232,9 +234,8 @@ it("leaves the sidebar head to the window band, with no local-only title", () =>
     expect(container.querySelector('[data-happy-desktop-ui="sidebar-brand-logo"]')).toBeNull();
     expect(container.querySelector('[data-happy-desktop-ui="sidebar-title"]')).toBeNull();
 
-    // The plain title row and its chevron affordance are gone.
+    // The plain title row, and the chevron that came with it, are gone.
     expect(container.textContent).not.toContain("Local");
-    expect(container.querySelector(".happy-sidebar__title-chevron")).toBeNull();
 });
 
 it("highlights the addressed project and asks to navigate into it when it is picked", () => {

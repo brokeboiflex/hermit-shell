@@ -29,7 +29,9 @@ function lintCss(code, filename = "fixture.css") {
 
 test("accepts theme token references outside the theme", () => {
     assert.deepEqual(
-        lintCss(".card { color: var(--text); box-shadow: 0 8px 16px var(--shadow-floating); }"),
+        lintCss(
+            ".card { color: var(--foreground); box-shadow: 0 8px 16px var(--overlay-backdrop); }",
+        ),
         [],
     );
 });

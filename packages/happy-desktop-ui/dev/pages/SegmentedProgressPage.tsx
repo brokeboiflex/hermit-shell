@@ -19,7 +19,7 @@ export function SegmentedProgressPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="A sequence of named steps, drawn as one bar broken into one track per step. It says which part of a sequence is happening, which a single bar cannot: the steps are not interchangeable, and 40% of one continuous bar answers nothing. Every segment is the same width because the steps take wildly different times and are not comparable. A step that counts something reports its position inside itself; a step that cannot sweeps and claims nothing. 4px tracks, 8px between segments, 8px between a track and its label."
+            summary="A sequence of named steps, drawn as one bar broken into one track per step. It says which part of a sequence is happening, which a single bar cannot: the steps are not interchangeable, and 40% of one continuous bar answers nothing. Every segment is the same width because the steps take wildly different times and are not comparable. A step that counts something reports its position inside itself; a step that cannot sweeps and claims nothing. One stock Progress per step: 4px tracks, 8px between segments, each step's name as its Progress label above the track (beneath it in steps mode)."
             title="Segmented progress"
         >
             <Specimen
@@ -162,18 +162,14 @@ export function SegmentedProgressPage() {
             </Specimen>
 
             <Specimen
-                detail="User-paced sequence · current track is full-width at the median colour between completed and untouched"
+                detail='User-paced sequence · tone="inverse" over a backdrop the host paints · done full, current half, pending empty'
                 label="Onboarding steps"
                 number="07"
                 stage="surface"
             >
-                <div
-                    style={{
-                        ...column,
-                        background: "var(--button-primary-background)",
-                        padding: "24px",
-                    }}
-                >
+                {/* A host with a backdrop of its own: a dark-scoped room whose ink
+                    the step names take. */}
+                <div className="dark flex w-[448px] max-w-full flex-col gap-3.5 rounded-xl bg-background p-6 text-foreground">
                     <SegmentedProgress
                         label="Onboarding steps"
                         mode="steps"
@@ -189,7 +185,7 @@ export function SegmentedProgressPage() {
                         ]}
                         tone="inverse"
                     />
-                    <DimensionRule label="complete 100% white · current 60% white · pending 20% white" />
+                    <DimensionRule label="Names take the host's ink · the tracks stay the stock Progress" />
                 </div>
             </Specimen>
         </ComponentPage>

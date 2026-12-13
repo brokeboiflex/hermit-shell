@@ -1,12 +1,25 @@
-import type { CSSProperties } from "react";
+import { ArchiveIcon, CircleAlertIcon } from "lucide-react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
-import { Banner } from "./Banner";
-import { Button } from "./Button";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import {
+    Field,
+    FieldDescription,
+    FieldGroup,
+    FieldLabel,
+    FieldLegend,
+    FieldSeparator,
+    FieldSet,
+} from "./components/ui/field";
+import { Input } from "./components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "./components/ui/input-group";
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "./components/ui/item";
+import { Textarea } from "./components/ui/textarea";
 import { CopyButton } from "./CopyButton";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
 import { SegmentedControl } from "./SegmentedControl";
-import { TextField } from "./TextField";
 
 /** The three things a project can say about where the sessions started in it run. */
 export type HappyAgentProjectComputeMode = "default" | "local" | "docker";
@@ -212,6 +225,55 @@ function initialPromptCurrentLabel(prompt: string | undefined): string {
     return firstLine.length > 0 ? firstLine : "A message starting with a blank line";
 }
 
+/** A refusal or a read failure, as a stock destructive Alert. */
+function Problem(props: { title: string; children: ReactNode; "data-testid"?: string }) {
+    return (
+        <Alert data-testid={props["data-testid"]} variant="destructive">
+            <CircleAlertIcon />
+            <AlertTitle>{props.title}</AlertTitle>
+            <AlertDescription>{props.children}</AlertDescription>
+        </Alert>
+    );
+}
+
+/**
+ * What the host holds while the controls say something else, with the commit
+ * beside it. Only an unsettled choice gets one, so a settled control is never
+ * read as two settings.
+ */
+function Pending(props: {
+    current: string;
+    applying: boolean;
+    disabled: boolean;
+    onApply: () => void;
+    "data-happy-desktop-ui": string;
+    currentMarker: string;
+    "data-testid": string;
+}) {
+    return (
+        <div
+            className="flex min-w-0 items-center justify-between gap-3"
+            data-happy-desktop-ui={props["data-happy-desktop-ui"]}
+        >
+            <span
+                className="min-w-0 truncate text-sm text-muted-foreground"
+                data-happy-desktop-ui={props.currentMarker}
+                title={props.current}
+            >
+                {`Set to: ${props.current}`}
+            </span>
+            <Button
+                data-testid={props["data-testid"]}
+                disabled={props.disabled}
+                onClick={props.onApply}
+                size="sm"
+            >
+                {props.applying ? "Applying…" : "Apply"}
+            </Button>
+        </div>
+    );
+}
+
 /**
  * C-178 HappyAgentProjectSettingsDialog — what one project of the local workspace is,
  * and the one thing about it the reader sets.
@@ -242,6 +304,10 @@ export function HappyAgentProjectSettingsDialog(props: HappyAgentProjectSettings
     // A blank name is not a name; anything else commits, and a draft equal to
     // the current name simply closes, which is what the host is told to do with it.
     const committable = props.draft.trim().length > 0;
+    const nameId = useId();
+    const locationId = useId();
+    const imageId = useId();
+    const promptId = useId();
     return (
         // Dismissal stops only while the project is being archived: that request
         // cannot be recalled, and a dialog that vanished off a stray backdrop
@@ -262,7 +328,7 @@ export function HappyAgentProjectSettingsDialog(props: HappyAgentProjectSettings
                         <Button
                             disabled={archiving}
                             onClick={() => props.onClose()}
-                            variant="ghost"
+                            variant="outline"
                         >
                             Cancel
                         </Button>
@@ -274,83 +340,84 @@ export function HappyAgentProjectSettingsDialog(props: HappyAgentProjectSettings
                             }
                             onClick={() => props.onSubmit()}
                             title={props.submitDisabledReason}
-                            variant="primary"
                         >
                             {props.submitting === true ? "Saving…" : "Save"}
                         </Button>
                     </>
                 }
-                icon="settings"
                 onClose={archiving ? undefined : () => props.onClose()}
                 size="medium"
                 style={props.style}
                 title="Project settings"
             >
-                <div
-                    className="happy-agent-project-settings"
-                    data-happy-desktop-ui="happy-agent-project-settings"
-                >
+                <FieldGroup data-happy-desktop-ui="happy-agent-project-settings">
                     {props.submitDisabledReason ? (
-                        <Banner tone="neutral" title="Hermit Agent reconnecting">
-                            {props.submitDisabledReason}
-                        </Banner>
+                        <Alert role="status">
+                            <CircleAlertIcon />
+                            <AlertTitle>Hermit Agent reconnecting</AlertTitle>
+                            <AlertDescription>{props.submitDisabledReason}</AlertDescription>
+                        </Alert>
                     ) : null}
-                    <div
-                        className="happy-agent-project-settings__identity"
+                    <Item
                         data-happy-desktop-ui="happy-agent-project-settings-identity"
+                        variant="muted"
                     >
-                        <Avatar
-                            imageUrl={props.imageUrl}
-                            initials={props.name.slice(0, 1).toUpperCase()}
-                            placeholderSeed={props.placeholderSeed}
-                            size="md"
-                            type="agent"
-                        />
-                        <div className="happy-agent-project-settings__identity-text">
-                            <span className="happy-agent-project-settings__identity-name">
-                                {props.name}
-                            </span>
+                        <ItemMedia>
+                            <Avatar
+                                imageUrl={props.imageUrl}
+                                initials={props.name.slice(0, 1).toUpperCase()}
+                                placeholderSeed={props.placeholderSeed}
+                                size="md"
+                                type="agent"
+                            />
+                        </ItemMedia>
+                        <ItemContent className="min-w-0">
+                            <ItemTitle>{props.name}</ItemTitle>
                             {props.contents ? (
-                                <span className="happy-agent-project-settings__identity-meta">
-                                    {contentsSummary(props.contents)}
-                                </span>
+                                <ItemDescription>{contentsSummary(props.contents)}</ItemDescription>
                             ) : null}
-                        </div>
-                    </div>
-                    <TextField
-                        disabled={submitting}
-                        fullWidth
-                        hint="What this project is called in the sidebar and the tab strip."
-                        label="Name"
-                        onSubmit={() => {
-                            if (committable) props.onSubmit();
-                        }}
-                        onValueChange={(value) => props.onDraftChange(value)}
-                        value={props.draft}
-                    />
+                        </ItemContent>
+                    </Item>
+                    <Field data-disabled={submitting || undefined}>
+                        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+                        <Input
+                            disabled={submitting}
+                            id={nameId}
+                            onChange={(event) => props.onDraftChange(event.currentTarget.value)}
+                            onKeyDown={(event) => {
+                                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                                event.preventDefault();
+                                if (committable) props.onSubmit();
+                            }}
+                            value={props.draft}
+                        />
+                        <FieldDescription>
+                            What this project is called in the sidebar and the tab strip.
+                        </FieldDescription>
+                    </Field>
                     {props.location
                         ? ((location) => (
-                              <div
-                                  className="happy-agent-project-settings__field"
-                                  data-happy-desktop-ui="happy-agent-project-settings-location"
-                              >
-                                  <span className="happy-agent-project-settings__label">
-                                      Location
-                                  </span>
-                                  <div className="happy-agent-project-settings__path">
-                                      <span
-                                          className="happy-agent-project-settings__path-text"
+                              <Field data-happy-desktop-ui="happy-agent-project-settings-location">
+                                  <FieldLabel htmlFor={locationId}>Location</FieldLabel>
+                                  <InputGroup>
+                                      <InputGroupInput
+                                          id={locationId}
+                                          readOnly
                                           title={location.path}
-                                      >
-                                          {location.displayPath}
-                                      </span>
-                                      <CopyButton label="Copy project path" text={location.path} />
-                                  </div>
-                                  <span className="happy-agent-project-settings__hint">
+                                          value={location.displayPath}
+                                      />
+                                      <InputGroupAddon align="inline-end">
+                                          <CopyButton
+                                              label="Copy project path"
+                                              text={location.path}
+                                          />
+                                      </InputGroupAddon>
+                                  </InputGroup>
+                                  <FieldDescription>
                                       The checkout this project runs in. The daemon owns it, so it
                                       is shown here rather than set.
-                                  </span>
-                              </div>
+                                  </FieldDescription>
+                              </Field>
                           ))(props.location)
                         : null}
                     {props.compute
@@ -366,120 +433,118 @@ export function HappyAgentProjectSettingsDialog(props: HappyAgentProjectSettings
                                   ready &&
                                   computeDraftKeyOf(compute) !== computeKeyOf(compute.current);
                               return (
-                                  <div
-                                      className="happy-agent-project-settings__compute"
-                                      data-happy-desktop-ui="happy-agent-project-settings-compute"
-                                  >
-                                      <span className="happy-agent-project-settings__label">
-                                          Where sessions run
-                                      </span>
-                                      {compute.status === "error" ? (
-                                          <Banner
-                                              data-testid="happy-agent-project-compute-read-error"
-                                              tone="danger"
-                                              title="Not read"
-                                          >
-                                              {compute.readError ??
-                                                  "This project's compute setting could not be read."}
-                                          </Banner>
-                                      ) : null}
-                                      {compute.error ? (
-                                          <Banner
-                                              data-testid="happy-agent-project-compute-error"
-                                              tone="danger"
-                                              title="Not saved"
-                                          >
-                                              {compute.error}
-                                          </Banner>
-                                      ) : null}
-                                      <SegmentedControl
-                                          aria-label="Where sessions started in this project run"
-                                          data-testid="happy-agent-project-compute-mode"
-                                          disabled={inert}
-                                          fullWidth
-                                          onChange={(value) =>
-                                              props.onComputeModeChange?.(
-                                                  value as HappyAgentProjectComputeMode,
-                                              )
-                                          }
-                                          segments={[
-                                              {
-                                                  value: "default",
-                                                  label: "Machine default",
-                                                  icon: "settings",
-                                              },
-                                              {
-                                                  value: "local",
-                                                  label: "This machine",
-                                                  icon: "terminal",
-                                              },
-                                              {
-                                                  value: "docker",
-                                                  label: "Container",
-                                                  icon: "package",
-                                              },
-                                          ]}
-                                          value={compute.mode}
-                                      />
-                                      {compute.mode === "docker" ? (
-                                          <TextField
-                                              data-testid="happy-agent-project-compute-image"
+                                  <>
+                                      <FieldSeparator />
+                                      <FieldSet
+                                          className="min-w-0"
+                                          data-happy-desktop-ui="happy-agent-project-settings-compute"
+                                      >
+                                          <FieldLegend>Where sessions run</FieldLegend>
+                                          <FieldDescription>
+                                              {compute.status === "loading"
+                                                  ? "Reading what this project is set to…"
+                                                  : computeEffect[compute.mode]}
+                                          </FieldDescription>
+                                          {compute.status === "error" ? (
+                                              <Problem
+                                                  data-testid="happy-agent-project-compute-read-error"
+                                                  title="Not read"
+                                              >
+                                                  {compute.readError ??
+                                                      "This project's compute setting could not be read."}
+                                              </Problem>
+                                          ) : null}
+                                          {compute.error ? (
+                                              <Problem
+                                                  data-testid="happy-agent-project-compute-error"
+                                                  title="Not saved"
+                                              >
+                                                  {compute.error}
+                                              </Problem>
+                                          ) : null}
+                                          <SegmentedControl
+                                              aria-label="Where sessions started in this project run"
+                                              data-testid="happy-agent-project-compute-mode"
                                               disabled={inert}
                                               fullWidth
-                                              label="Image"
-                                              onSubmit={() => {
-                                                  if (changed) props.onComputeSubmit?.();
-                                              }}
-                                              onValueChange={(value) =>
-                                                  props.onComputeImageChange?.(value)
+                                              onChange={(value) =>
+                                                  props.onComputeModeChange?.(
+                                                      value as HappyAgentProjectComputeMode,
+                                                  )
                                               }
-                                              placeholder="node:22-bookworm"
-                                              value={compute.image}
+                                              segments={[
+                                                  {
+                                                      value: "default",
+                                                      label: "Machine default",
+                                                      icon: "settings",
+                                                  },
+                                                  {
+                                                      value: "local",
+                                                      label: "This machine",
+                                                      icon: "terminal",
+                                                  },
+                                                  {
+                                                      value: "docker",
+                                                      label: "Container",
+                                                      icon: "package",
+                                                  },
+                                              ]}
+                                              value={compute.mode}
                                           />
-                                      ) : null}
-                                      <span className="happy-agent-project-settings__hint">
-                                          {compute.status === "loading"
-                                              ? "Reading what this project is set to…"
-                                              : computeEffect[compute.mode]}
-                                      </span>
-                                      <span className="happy-agent-project-settings__hint">
-                                          Applies to sessions started after it is saved. Anything
-                                          already running stays where it is, and a container in use
-                                          now is left behind rather than reused.
-                                      </span>
-                                      {/* Only what has not been settled is
-                                          stated. While the choice and the host
-                                          agree, the control already says what
-                                          the project is set to, and repeating it
-                                          underneath would read as a second
-                                          setting. */}
-                                      {changed ? (
-                                          <div
-                                              className="happy-agent-project-settings__compute-pending"
-                                              data-happy-desktop-ui="happy-agent-project-settings-compute-pending"
-                                          >
-                                              <span
-                                                  className="happy-agent-project-settings__compute-current"
-                                                  data-happy-desktop-ui="happy-agent-project-settings-compute-current"
-                                                  title={computeCurrentLabel(compute.current)}
-                                              >
-                                                  {`Set to: ${computeCurrentLabel(compute.current)}`}
-                                              </span>
-                                              <Button
+                                          {compute.mode === "docker" ? (
+                                              <Field data-disabled={inert || undefined}>
+                                                  <FieldLabel htmlFor={imageId}>Image</FieldLabel>
+                                                  <Input
+                                                      data-testid="happy-agent-project-compute-image"
+                                                      disabled={inert}
+                                                      id={imageId}
+                                                      onChange={(event) =>
+                                                          props.onComputeImageChange?.(
+                                                              event.currentTarget.value,
+                                                          )
+                                                      }
+                                                      onKeyDown={(event) => {
+                                                          if (
+                                                              event.key !== "Enter" ||
+                                                              event.nativeEvent.isComposing
+                                                          )
+                                                              return;
+                                                          event.preventDefault();
+                                                          if (changed) props.onComputeSubmit?.();
+                                                      }}
+                                                      placeholder="node:22-bookworm"
+                                                      value={compute.image}
+                                                  />
+                                              </Field>
+                                          ) : null}
+                                          <FieldDescription>
+                                              Applies to sessions started after it is saved.
+                                              Anything already running stays where it is, and a
+                                              container in use now is left behind rather than
+                                              reused.
+                                          </FieldDescription>
+                                          {/* Only what has not been settled is
+                                              stated. While the choice and the host
+                                              agree, the control already says what
+                                              the project is set to, and repeating it
+                                              underneath would read as a second
+                                              setting. */}
+                                          {changed ? (
+                                              <Pending
+                                                  applying={computing}
+                                                  current={computeCurrentLabel(compute.current)}
+                                                  currentMarker="happy-agent-project-settings-compute-current"
+                                                  data-happy-desktop-ui="happy-agent-project-settings-compute-pending"
                                                   data-testid="happy-agent-project-compute-apply"
                                                   disabled={
                                                       submitting ||
                                                       props.submitDisabledReason !== undefined
                                                   }
-                                                  onClick={() => props.onComputeSubmit?.()}
-                                                  size="small"
-                                                  variant="primary"
-                                              >
-                                                  {computing ? "Applying…" : "Apply"}
-                                              </Button>
-                                          </div>
-                                      ) : null}
-                                  </div>
+                                                  onApply={() => props.onComputeSubmit?.()}
+                                              />
+                                          ) : null}
+                                      </FieldSet>
+                                  </>
                               );
                           })(props.compute)
                         : null}
@@ -495,201 +560,192 @@ export function HappyAgentProjectSettingsDialog(props: HappyAgentProjectSettings
                                   setup.initialPromptDraft.trim() !==
                                       (setup.initialPrompt ?? "").trim();
                               return (
-                                  <div
-                                      className="happy-agent-project-settings__setup"
-                                      data-happy-desktop-ui="happy-agent-project-settings-setup"
-                                  >
-                                      <span className="happy-agent-project-settings__label">
-                                          New workspaces
-                                      </span>
-                                      {setup.status === "error" ? (
-                                          <Banner
-                                              data-testid="happy-agent-project-setup-read-error"
-                                              tone="danger"
-                                              title="Not read"
-                                          >
-                                              {setup.readError ??
-                                                  "This project's workspace settings could not be read."}
-                                          </Banner>
-                                      ) : null}
-                                      {setup.error ? (
-                                          <Banner
-                                              data-testid="happy-agent-project-setup-error"
-                                              tone="danger"
-                                              title="Not saved"
-                                          >
-                                              {setup.error}
-                                          </Banner>
-                                      ) : null}
-                                      <div
-                                          className="happy-agent-project-settings__field"
-                                          data-happy-desktop-ui="happy-agent-project-settings-commands"
+                                  <>
+                                      <FieldSeparator />
+                                      <FieldSet
+                                          className="min-w-0"
+                                          data-happy-desktop-ui="happy-agent-project-settings-setup"
                                       >
-                                          <span className="happy-agent-project-settings__sublabel">
-                                              Setup commands
-                                          </span>
-                                          {/* The list is the host's reading of the
-                                              file, so it is shown the way the path
-                                              is: in a well, mono, and plainly not a
-                                              thing to type into. */}
-                                          <div
-                                              className="happy-agent-project-settings__commands"
-                                              data-testid="happy-agent-project-setup-commands"
-                                          >
-                                              {setup.status === "loading" ? (
-                                                  <span className="happy-agent-project-settings__commands-empty">
-                                                      Reading what this project runs…
-                                                  </span>
-                                              ) : setup.setupCommands.length === 0 ? (
-                                                  <span className="happy-agent-project-settings__commands-empty">
-                                                      No setup commands
-                                                  </span>
-                                              ) : (
-                                                  setup.setupCommands.map((command, index) => (
-                                                      <span
-                                                          className="happy-agent-project-settings__command"
-                                                          // Commands may repeat; their
-                                                          // place in the order is what
-                                                          // tells them apart.
-                                                          key={`${String(index)}:${command}`}
-                                                          title={command}
-                                                      >
-                                                          {command}
-                                                      </span>
-                                                  ))
-                                              )}
-                                          </div>
-                                          <span className="happy-agent-project-settings__hint">
-                                              Run in order in every new workspace once its checkout
-                                              exists. They come from{" "}
-                                              <code>[workspace] setup_commands</code> in the
-                                              project&apos;s <code>happy.toml</code>; edit the file
-                                              to change them.
-                                          </span>
-                                          {props.onSetupFileOpen ? (
-                                              <div className="happy-agent-project-settings__setup-actions">
-                                                  <Button
-                                                      data-testid="happy-agent-project-setup-file-open"
-                                                      disabled={submitting}
-                                                      onClick={() => props.onSetupFileOpen?.()}
-                                                      size="small"
-                                                      variant="ghost"
-                                                  >
-                                                      Open happy.toml
-                                                  </Button>
-                                              </div>
+                                          <FieldLegend>New workspaces</FieldLegend>
+                                          {setup.status === "error" ? (
+                                              <Problem
+                                                  data-testid="happy-agent-project-setup-read-error"
+                                                  title="Not read"
+                                              >
+                                                  {setup.readError ??
+                                                      "This project's workspace settings could not be read."}
+                                              </Problem>
                                           ) : null}
-                                      </div>
-                                      <TextField
-                                          data-testid="happy-agent-project-initial-prompt"
-                                          disabled={inert}
-                                          fullWidth
-                                          hint="Sent to the first agent as soon as a new workspace is ready. Leave it empty to start quiet."
-                                          label="First message"
-                                          multiline
-                                          onValueChange={(value) =>
-                                              props.onInitialPromptChange?.(value)
-                                          }
-                                          placeholder="Install dependencies, run the tests, and report what fails before changing anything."
-                                          rows={4}
-                                          value={setup.initialPromptDraft}
-                                      />
-                                      {changed ? (
-                                          <div
-                                              className="happy-agent-project-settings__pending"
-                                              data-happy-desktop-ui="happy-agent-project-settings-setup-pending"
-                                          >
-                                              <span
-                                                  className="happy-agent-project-settings__pending-current"
-                                                  data-happy-desktop-ui="happy-agent-project-settings-setup-current"
-                                                  title={initialPromptCurrentLabel(
+                                          {setup.error ? (
+                                              <Problem
+                                                  data-testid="happy-agent-project-setup-error"
+                                                  title="Not saved"
+                                              >
+                                                  {setup.error}
+                                              </Problem>
+                                          ) : null}
+                                          <Field data-happy-desktop-ui="happy-agent-project-settings-commands">
+                                              <FieldLabel>Setup commands</FieldLabel>
+                                              {/* The list is the host's reading of the
+                                                  file: shown in a muted well, mono,
+                                                  and plainly not a thing to type into. */}
+                                              <div
+                                                  className="grid gap-1 rounded-lg bg-muted/50 p-3 font-mono text-xs"
+                                                  data-testid="happy-agent-project-setup-commands"
+                                              >
+                                                  {setup.status === "loading" ? (
+                                                      <span className="font-sans text-muted-foreground">
+                                                          Reading what this project runs…
+                                                      </span>
+                                                  ) : setup.setupCommands.length === 0 ? (
+                                                      <span className="font-sans text-muted-foreground">
+                                                          No setup commands
+                                                      </span>
+                                                  ) : (
+                                                      setup.setupCommands.map((command, index) => (
+                                                          <span
+                                                              className="truncate"
+                                                              // Commands may repeat; their
+                                                              // place in the order is what
+                                                              // tells them apart.
+                                                              key={`${String(index)}:${command}`}
+                                                              title={command}
+                                                          >
+                                                              {command}
+                                                          </span>
+                                                      ))
+                                                  )}
+                                              </div>
+                                              <FieldDescription>
+                                                  Run in order in every new workspace once its
+                                                  checkout exists. They come from{" "}
+                                                  <code>[workspace] setup_commands</code> in the
+                                                  project&apos;s <code>happy.toml</code>; edit the
+                                                  file to change them.
+                                              </FieldDescription>
+                                              {props.onSetupFileOpen ? (
+                                                  <div className="flex">
+                                                      <Button
+                                                          data-testid="happy-agent-project-setup-file-open"
+                                                          disabled={submitting}
+                                                          onClick={() => props.onSetupFileOpen?.()}
+                                                          size="sm"
+                                                          variant="outline"
+                                                      >
+                                                          Open happy.toml
+                                                      </Button>
+                                                  </div>
+                                              ) : null}
+                                          </Field>
+                                          <Field data-disabled={inert || undefined}>
+                                              <FieldLabel htmlFor={promptId}>
+                                                  First message
+                                              </FieldLabel>
+                                              <Textarea
+                                                  data-testid="happy-agent-project-initial-prompt"
+                                                  disabled={inert}
+                                                  id={promptId}
+                                                  onChange={(event) =>
+                                                      props.onInitialPromptChange?.(
+                                                          event.currentTarget.value,
+                                                      )
+                                                  }
+                                                  placeholder="Install dependencies, run the tests, and report what fails before changing anything."
+                                                  rows={4}
+                                                  value={setup.initialPromptDraft}
+                                              />
+                                              <FieldDescription>
+                                                  Sent to the first agent as soon as a new workspace
+                                                  is ready. Leave it empty to start quiet.
+                                              </FieldDescription>
+                                          </Field>
+                                          {changed ? (
+                                              <Pending
+                                                  applying={settingUp}
+                                                  current={initialPromptCurrentLabel(
                                                       setup.initialPrompt,
                                                   )}
-                                              >
-                                                  {`Set to: ${initialPromptCurrentLabel(setup.initialPrompt)}`}
-                                              </span>
-                                              <Button
+                                                  currentMarker="happy-agent-project-settings-setup-current"
+                                                  data-happy-desktop-ui="happy-agent-project-settings-setup-pending"
                                                   data-testid="happy-agent-project-initial-prompt-apply"
                                                   disabled={
                                                       submitting ||
                                                       props.submitDisabledReason !== undefined
                                                   }
-                                                  onClick={() => props.onInitialPromptSubmit?.()}
-                                                  size="small"
-                                                  variant="primary"
-                                              >
-                                                  {settingUp ? "Applying…" : "Apply"}
-                                              </Button>
-                                          </div>
-                                      ) : null}
-                                  </div>
+                                                  onApply={() => props.onInitialPromptSubmit?.()}
+                                              />
+                                          ) : null}
+                                      </FieldSet>
+                                  </>
                               );
                           })(props.setup)
                         : null}
                     {props.archive ? (
-                        <div
-                            className="happy-agent-project-settings__archive"
-                            data-happy-desktop-ui="happy-agent-project-settings-archive"
-                        >
-                            <span className="happy-agent-project-settings__label">Archive</span>
-                            {props.archive.error ? (
-                                <Banner
-                                    data-testid="happy-agent-project-archive-error"
-                                    tone="danger"
-                                    title="Not archived"
-                                >
-                                    {props.archive.error}
-                                </Banner>
-                            ) : null}
-                            {/* The question and the answer occupy the same block,
-                                so asking does not move the dialog's other rows
-                                or take the reader somewhere else to answer it. */}
-                            <span className="happy-agent-project-settings__hint">
-                                {confirming
-                                    ? `Archive ${props.name}? It leaves the sidebar with its sessions, and every workspace under it is archived and its worktree folder removed. The project's own checkout stays exactly where it is.`
-                                    : "Takes the project out of the sidebar with its sessions, archives every workspace under it, and removes those workspaces' worktree folders. The project's own checkout is left alone."}
-                            </span>
-                            <div className="happy-agent-project-settings__archive-actions">
-                                {confirming ? (
-                                    <>
-                                        <Button
-                                            disabled={archiving}
-                                            onClick={() => props.onArchiveCancel?.()}
-                                            size="small"
-                                            variant="ghost"
-                                        >
-                                            Keep project
-                                        </Button>
-                                        <Button
-                                            data-testid="happy-agent-project-archive-confirm"
-                                            disabled={
-                                                archiving ||
-                                                props.submitDisabledReason !== undefined
-                                            }
-                                            icon="archive"
-                                            onClick={() => props.onArchiveConfirm?.()}
-                                            size="small"
-                                            variant="danger"
-                                        >
-                                            {archiving ? "Archiving…" : `Archive ${props.name}`}
-                                        </Button>
-                                    </>
-                                ) : (
-                                    <Button
-                                        data-testid="happy-agent-project-archive"
-                                        disabled={submitting}
-                                        icon="archive"
-                                        onClick={() => props.onArchiveRequest?.()}
-                                        size="small"
-                                        variant="danger"
+                        <>
+                            <FieldSeparator />
+                            <FieldSet
+                                className="min-w-0"
+                                data-happy-desktop-ui="happy-agent-project-settings-archive"
+                            >
+                                <FieldLegend>Archive</FieldLegend>
+                                {/* The question and the answer occupy the same block,
+                                    so asking does not move the dialog's other rows
+                                    or take the reader somewhere else to answer it. */}
+                                <FieldDescription>
+                                    {confirming
+                                        ? `Archive ${props.name}? It leaves the sidebar with its sessions, and every workspace under it is archived and its worktree folder removed. The project's own checkout stays exactly where it is.`
+                                        : "Takes the project out of the sidebar with its sessions, archives every workspace under it, and removes those workspaces' worktree folders. The project's own checkout is left alone."}
+                                </FieldDescription>
+                                {props.archive.error ? (
+                                    <Problem
+                                        data-testid="happy-agent-project-archive-error"
+                                        title="Not archived"
                                     >
-                                        Archive project
-                                    </Button>
-                                )}
-                            </div>
-                        </div>
+                                        {props.archive.error}
+                                    </Problem>
+                                ) : null}
+                                <div className="flex flex-wrap gap-2">
+                                    {confirming ? (
+                                        <>
+                                            <Button
+                                                disabled={archiving}
+                                                onClick={() => props.onArchiveCancel?.()}
+                                                size="sm"
+                                                variant="outline"
+                                            >
+                                                Keep project
+                                            </Button>
+                                            <Button
+                                                data-testid="happy-agent-project-archive-confirm"
+                                                disabled={
+                                                    archiving ||
+                                                    props.submitDisabledReason !== undefined
+                                                }
+                                                onClick={() => props.onArchiveConfirm?.()}
+                                                size="sm"
+                                                variant="destructive"
+                                            >
+                                                <ArchiveIcon data-icon="inline-start" />
+                                                {archiving ? "Archiving…" : `Archive ${props.name}`}
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <Button
+                                            data-testid="happy-agent-project-archive"
+                                            disabled={submitting}
+                                            onClick={() => props.onArchiveRequest?.()}
+                                            size="sm"
+                                            variant="destructive"
+                                        >
+                                            <ArchiveIcon data-icon="inline-start" />
+                                            Archive project
+                                        </Button>
+                                    )}
+                                </div>
+                            </FieldSet>
+                        </>
                     ) : null}
-                </div>
+                </FieldGroup>
             </Modal>
         </ModalOverlay>
     );

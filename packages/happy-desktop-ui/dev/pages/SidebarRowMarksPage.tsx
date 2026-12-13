@@ -103,7 +103,7 @@ export function SidebarRowMarksPage() {
                     <ThemeScope mode={appearance}>
                         <div
                             style={{
-                                background: "var(--groupped-background)",
+                                background: "var(--muted)",
                                 display: "flex",
                                 height: "100%",
                                 width: "100%",

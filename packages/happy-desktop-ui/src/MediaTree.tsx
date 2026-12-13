@@ -7,7 +7,9 @@ import {
 } from "happy-desktop-state";
 import type { MediaImageFit } from "./ConversationMedia";
 import { mediaFlowPointSize } from "./mediaLayout";
+import { cn } from "./lib/utils";
 import { messageTextLayoutFontGenerationGet } from "./messageTextLayout";
+import { RESULT_CARD_HEIGHT } from "./ResultCard";
 
 /**
  * C-304 MediaTree — a layout an agent wrote for the files it presented, drawn
@@ -67,9 +69,22 @@ export type MediaTreeProps = {
 /** `.happy-media-tree__item`'s max-height: the tallest a picture is drawn unless the layout says. */
 const MEDIA_TREE_ITEM_MAX_HEIGHT = 640;
 /** A document or file in a tree is one `ResultCard`. */
-const MEDIA_TREE_CARD_HEIGHT = 64;
+const MEDIA_TREE_CARD_HEIGHT = RESULT_CARD_HEIGHT;
 /** A recording whose producer stated no frame takes 16:9. */
 const MEDIA_TREE_VIDEO_RATIO = 16 / 9;
+
+/**
+ * Contained layout tree box and its element resets, shared between the
+ * rendered component and the off-screen height probe (`mediaTreeHeight`).
+ */
+const MEDIA_TREE_ROOT_CLASS =
+    "happy-media-tree isolate box-border block w-full max-w-full flex-none self-stretch overflow-hidden text-left font-sans text-sm leading-5 font-normal tracking-normal whitespace-normal text-foreground normal-case not-italic wrap-anywhere [contain:layout_paint] [font-synthesis:none] [word-spacing:normal] [&_:where(div,section,figure,figcaption,p)]:m-0 [&_:where(div,section,figure,figcaption,p)]:box-border [&_:where(div,section,figure,figcaption,p)]:block [&_:where(div,section,figure,figcaption,p)]:min-w-0 [&_:where(div,section,figure,figcaption,p)]:p-0 [&_:where(span,strong,em,code)]:m-0 [&_:where(span,strong,em,code)]:p-0 [&_code]:font-mono [&_code]:text-[0.9em] [&_em]:italic [&_strong]:font-bold [&_[data-font-size=large]]:text-base [&_[data-font-size=large]]:leading-6 [&_[data-font-size=normal]]:text-sm [&_[data-font-size=normal]]:leading-5 [&_[data-font-size=small]]:text-xs [&_[data-font-size=small]]:leading-4 [&_[data-font-size=title]]:text-xl [&_[data-font-size=title]]:leading-7 [&_[data-font-size=title]]:font-semibold [&_[data-tone=accent]]:text-primary [&_[data-tone=default]]:text-foreground [&_[data-tone=muted]]:text-muted-foreground";
+
+/** Shared box constraints for any item node placed inside a `MediaTree`. */
+export const MEDIA_TREE_ITEM_CLASS =
+    "happy-media-tree__item box-border max-h-[640px] w-full max-w-full min-w-0 flex-[0_1_auto]";
+
+const MEDIA_TREE_CARD_CLASS = "happy-media-tree__card flex max-h-none flex-col";
 
 export function MediaTree(props: MediaTreeProps) {
     const render = (nodes: readonly ConversationMediaLayoutNode[]): ReactNode =>
@@ -111,7 +126,7 @@ export function MediaTree(props: MediaTreeProps) {
         });
     return (
         <div
-            className={["happy-media-tree", props.className].filter(Boolean).join(" ")}
+            className={cn(MEDIA_TREE_ROOT_CLASS, props.className)}
             data-happy-desktop-ui="media-tree"
             data-testid={props["data-testid"]}
         >
@@ -161,9 +176,12 @@ function mediaTreeAttributes(style: ConversationMediaLayoutStyle | undefined): {
 }
 
 function mediaTreeItemClass(item: MediaTreeItem): string {
-    if (item.kind === "image") return "happy-media-image-tile happy-media-tree__item";
-    if (item.kind === "video") return "happy-media-video-tile happy-media-tree__item";
-    return "happy-media-tree__item happy-media-tree__card";
+    if (item.kind === "image")
+        return `happy-media-image-tile relative flex overflow-hidden ${MEDIA_TREE_ITEM_CLASS}`;
+    /* The box MediaVideoTile's root draws (its own Tailwind layout classes):
+       a flex box, so the off-screen copy takes its aspect-ratio like the tile. */
+    if (item.kind === "video") return `relative flex overflow-hidden ${MEDIA_TREE_ITEM_CLASS}`;
+    return `${MEDIA_TREE_ITEM_CLASS} ${MEDIA_TREE_CARD_CLASS}`;
 }
 
 /** A width that leaves the size to the content: for a picture, its natural size. */
@@ -271,7 +289,7 @@ export function mediaTreeHeight(
     }
     measureHost.style.width = `${String(width)}px`;
     const tree = document.createElement("div");
-    tree.className = "happy-media-tree";
+    tree.className = MEDIA_TREE_ROOT_CLASS;
     for (const node of root) tree.append(...domNodes(node, items));
     measureHost.replaceChildren(tree);
     const height = tree.getBoundingClientRect().height;

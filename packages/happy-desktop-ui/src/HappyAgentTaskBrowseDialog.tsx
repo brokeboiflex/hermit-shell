@@ -1,7 +1,19 @@
+import { CircleAlertIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Avatar } from "./Avatar";
-import { Banner } from "./Banner";
-import { Button } from "./Button";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader } from "./components/ui/empty";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
+import { Spinner } from "./components/ui/spinner";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
 
@@ -71,92 +83,101 @@ export function HappyAgentTaskBrowseDialog(props: HappyAgentTaskBrowseDialogProp
                 className={props.className}
                 data-testid={props["data-testid"]}
                 footer={
-                    <Button onClick={props.onClose} variant="ghost">
+                    <Button onClick={props.onClose} variant="outline">
                         Done
                     </Button>
                 }
-                icon="tasks"
                 onClose={props.onClose}
                 size="medium"
                 style={props.style}
                 title="Browse tasks"
             >
                 <div
-                    className="happy-agent-task-browse-dialog"
+                    className="flex min-w-0 flex-col gap-4"
                     data-happy-desktop-ui="happy-agent-task-browse-dialog"
                 >
                     {props.joinDisabledReason ? (
-                        <Banner tone="neutral" title="Hermit Agent unavailable">
-                            {props.joinDisabledReason}
-                        </Banner>
+                        <Alert role="status">
+                            <CircleAlertIcon />
+                            <AlertTitle>Hermit Agent unavailable</AlertTitle>
+                            <AlertDescription>{props.joinDisabledReason}</AlertDescription>
+                        </Alert>
                     ) : null}
                     {props.error ? (
-                        <Banner tone="danger" title="Couldn’t join task">
-                            {props.error}
-                        </Banner>
+                        <Alert variant="destructive">
+                            <CircleAlertIcon />
+                            <AlertTitle>Couldn’t join task</AlertTitle>
+                            <AlertDescription>{props.error}</AlertDescription>
+                        </Alert>
                     ) : null}
                     {props.tasks.length === 0 ? (
-                        <p
-                            className="happy-agent-task-browse-dialog__empty"
-                            data-happy-desktop-ui="happy-agent-task-browse-dialog-empty"
-                        >
-                            No active tasks on this Hermit Agent yet.
-                        </p>
+                        <Empty data-happy-desktop-ui="happy-agent-task-browse-dialog-empty">
+                            <EmptyHeader>
+                                <EmptyDescription>
+                                    No active tasks on this Hermit Agent yet.
+                                </EmptyDescription>
+                            </EmptyHeader>
+                        </Empty>
                     ) : (
-                        <ul
+                        <ItemGroup
                             aria-label="Tasks"
-                            className="happy-agent-task-browse-dialog__list"
                             data-happy-desktop-ui="happy-agent-task-browse-dialog-list"
                         >
                             {props.tasks.map((task) => (
-                                <li
-                                    className="happy-agent-task-browse-dialog__row"
+                                <Item
                                     data-happy-desktop-ui="happy-agent-task-browse-dialog-row"
                                     key={task.id}
+                                    role="listitem"
+                                    size="sm"
+                                    variant="outline"
                                 >
                                     {task.owner === undefined ? null : (
-                                        <Avatar
-                                            imageUrl={task.owner.imageUrl}
-                                            initials={ownerInitials(task.owner.name ?? "")}
-                                            placeholderSeed={task.owner.placeholderSeed}
-                                            size="sm"
-                                        />
+                                        <ItemMedia>
+                                            <Avatar
+                                                imageUrl={task.owner.imageUrl}
+                                                initials={ownerInitials(task.owner.name ?? "")}
+                                                placeholderSeed={task.owner.placeholderSeed}
+                                                size="sm"
+                                            />
+                                        </ItemMedia>
                                     )}
-                                    <span className="happy-agent-task-browse-dialog__text">
-                                        <span className="happy-agent-task-browse-dialog__name">
-                                            {task.name}
-                                        </span>
+                                    <ItemContent className="min-w-0">
+                                        <ItemTitle>{task.name}</ItemTitle>
                                         {task.owner?.name ? (
-                                            <span className="happy-agent-task-browse-dialog__owner">
-                                                {task.owner.name}
-                                            </span>
+                                            <ItemDescription>{task.owner.name}</ItemDescription>
                                         ) : null}
-                                    </span>
-                                    {task.joined ? (
-                                        <Button
-                                            aria-label={`Open ${task.name}`}
-                                            onClick={() => props.onOpen(task.id)}
-                                            size="small"
-                                            variant="secondary"
-                                        >
-                                            Open
-                                        </Button>
-                                    ) : (
-                                        <Button
-                                            aria-label={`Join ${task.name}`}
-                                            disabled={props.joinDisabledReason !== undefined}
-                                            loading={task.joining === true}
-                                            onClick={() => props.onJoin(task.id)}
-                                            size="small"
-                                            title={props.joinDisabledReason}
-                                            variant="primary"
-                                        >
-                                            Join
-                                        </Button>
-                                    )}
-                                </li>
+                                    </ItemContent>
+                                    <ItemActions>
+                                        {task.joined ? (
+                                            <Button
+                                                aria-label={`Open ${task.name}`}
+                                                onClick={() => props.onOpen(task.id)}
+                                                size="sm"
+                                                variant="outline"
+                                            >
+                                                Open
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                aria-label={`Join ${task.name}`}
+                                                disabled={
+                                                    props.joinDisabledReason !== undefined ||
+                                                    task.joining === true
+                                                }
+                                                onClick={() => props.onJoin(task.id)}
+                                                size="sm"
+                                                title={props.joinDisabledReason}
+                                            >
+                                                {task.joining === true ? (
+                                                    <Spinner data-icon="inline-start" />
+                                                ) : null}
+                                                Join
+                                            </Button>
+                                        )}
+                                    </ItemActions>
+                                </Item>
                             ))}
-                        </ul>
+                        </ItemGroup>
                     )}
                 </div>
             </Modal>

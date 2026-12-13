@@ -1,17 +1,32 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type HTMLAttributes } from "react";
-import { Avatar, type ToneName } from "./Avatar";
+import { SparklesIcon } from "lucide-react";
+import { type ToneName } from "./Avatar";
 import { Badge } from "./Badge";
+import { Button } from "./components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from "./components/ui/card";
+import { Progress } from "./components/ui/progress";
 import { Icon, type IconName } from "./Icon";
+import { cn } from "./lib/utils";
 import { ScrollArea } from "./Scrollbar";
+import { Toolbar } from "./Toolbar";
 export type DeskRun = {
     agent: string;
     detail?: string;
     eta?: string;
     id: string;
+    /** @deprecated The run card names its agent in words; kept so callers compile. */
     initials: string;
     progress?: number;
     title: string;
+    /** @deprecated Ignored, as above. */
     tone?: ToneName;
 };
 export type DeskListItem = {
@@ -32,11 +47,67 @@ export type AgentDeskProps = Omit<HTMLAttributes<HTMLDivElement>, "style"> & {
 function clampProgress(value: number | undefined) {
     return Math.min(100, Math.max(0, value ?? 0));
 }
+
+/** One section of the desk's lists: a quiet label over ghost Button rows that open. */
+function DeskList(props: {
+    fallbackIcon: IconName;
+    items: readonly DeskListItem[];
+    label: string;
+    onItemSelect: ((id: string) => void) | undefined;
+    section: "queued" | "done";
+}) {
+    return (
+        <section className="flex flex-col gap-1" aria-label={props.label}>
+            <h3
+                className="px-2.5 text-xs font-medium text-muted-foreground"
+                data-happy-desktop-ui="agent-desk-section-label"
+                data-section={props.section}
+            >
+                {props.label}
+            </h3>
+            <ul className="flex w-full flex-col gap-0.5">
+                {props.items.map((item) => (
+                    <li key={item.id}>
+                        <Button
+                            className="w-full"
+                            data-happy-desktop-ui={`agent-desk-${props.section}`}
+                            onClick={() => props.onItemSelect?.(item.id)}
+                            size="sm"
+                            type="button"
+                            variant="ghost"
+                        >
+                            <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                                <Icon name={item.icon ?? props.fallbackIcon} />
+                                <span
+                                    className="flex min-w-0 flex-1 items-center"
+                                    data-happy-desktop-ui="agent-desk-row-title"
+                                >
+                                    <span className="truncate">{item.title}</span>
+                                </span>
+                                {item.meta ? (
+                                    <span
+                                        className="shrink-0 text-xs font-normal text-muted-foreground"
+                                        data-happy-desktop-ui="agent-desk-row-meta"
+                                    >
+                                        {item.meta}
+                                    </span>
+                                ) : null}
+                            </span>
+                        </Button>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
 /**
- * AgentDesk — the docked right-panel overview of agent activity: running
- * tiles with a brand-gradient progress bar, dashed queued rows, and
- * done-today rows. Fluid width (designed for the 340px AppShell panel),
- * fills its container's height, and scrolls its body.
+ * AgentDesk — the docked right-panel overview of agent activity. A header
+ * names the desk with a stock Badge counting running work; below it each
+ * running run is a small stock Card (title, agent and detail, its time left
+ * as an outline Badge, a stock Progress), then the queued and done-today
+ * lists of stock Items that open their work. Fluid width (designed for the
+ * 340px AppShell panel), fills its container's height, and scrolls its body.
  */
 export function AgentDesk(props: AgentDeskProps) {
     const [local, rest] = partitionComponentProps(props, [
@@ -49,172 +120,84 @@ export function AgentDesk(props: AgentDeskProps) {
         "style",
         "title",
     ]);
-    const runningLabel = () => local.runningLabel ?? `${local.running.length} RUNNING`;
+    const runningLabel = local.runningLabel ?? `${local.running.length} running`;
     return (
         <div
             {...rest}
-            className={["happy-agent-desk", local.className].filter(Boolean).join(" ")}
+            className={cn("flex h-full min-h-0 flex-col", local.className)}
             data-happy-desktop-ui="agent-desk"
             style={local.style}
         >
-            <header className="happy-agent-desk__header" data-happy-desktop-ui="agent-desk-header">
-                <Icon className="happy-agent-desk__spark" name="spark" size={16} />
-                <span className="happy-agent-desk__title" data-happy-desktop-ui="agent-desk-title">
-                    {local.title ?? "Agent desk"}
-                </span>
-                <Badge
-                    className="happy-agent-desk__count"
-                    label={runningLabel()}
-                    variant="accent"
-                />
-            </header>
+            <Toolbar
+                className="flex-none"
+                leading={
+                    <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                }
+                title={local.title ?? "Agent desk"}
+                trailing={<Badge label={runningLabel} variant="accent" />}
+            />
             <ScrollArea
-                className="happy-agent-desk__body"
+                className="min-h-0 flex-1"
                 data-happy-desktop-ui="agent-desk-body"
-                viewportClassName="happy-agent-desk__body-viewport"
+                viewportClassName="flex flex-col overflow-y-auto"
             >
                 <div
-                    className="happy-agent-desk__body-content"
+                    className="flex flex-col gap-4 px-3 pt-1 pb-4"
                     data-happy-desktop-ui="agent-desk-body-content"
                 >
-                    {local.running.map((run) => (
-                        <section
-                            aria-label={`${run.agent} · ${run.title}`}
-                            className="happy-agent-desk__run"
-                            key={run.id}
-                            data-happy-desktop-ui="agent-desk-run"
-                        >
-                            <div
-                                className="happy-agent-desk__run-head"
-                                data-happy-desktop-ui="agent-desk-run-head"
-                            >
-                                <Avatar
-                                    aria-label={run.agent}
-                                    initials={run.initials}
-                                    size="xs"
-                                    tone={run.tone}
-                                    type="agent"
-                                />
-                                <span
-                                    className="happy-agent-desk__run-title"
-                                    data-happy-desktop-ui="agent-desk-run-title"
+                    {local.running.length > 0 ? (
+                        <div className="flex flex-col gap-3">
+                            {local.running.map((run) => (
+                                <Card
+                                    aria-label={`${run.agent} · ${run.title}`}
+                                    data-happy-desktop-ui="agent-desk-run"
+                                    key={run.id}
+                                    role="group"
+                                    size="sm"
                                 >
-                                    {run.title}
-                                </span>
-                                {run.eta ? (
-                                    <span
-                                        className="happy-agent-desk__run-eta"
-                                        data-happy-desktop-ui="agent-desk-run-eta"
-                                    >
-                                        {run.eta}
-                                    </span>
-                                ) : null}
-                            </div>
-                            {run.detail ? (
-                                <div
-                                    className="happy-agent-desk__run-detail"
-                                    data-happy-desktop-ui="agent-desk-run-detail"
-                                >
-                                    {run.detail}
-                                </div>
-                            ) : null}
-                            {run.progress !== undefined ? (
-                                <div
-                                    aria-valuemax={100}
-                                    aria-valuemin={0}
-                                    aria-valuenow={clampProgress(run.progress)}
-                                    className="happy-agent-desk__run-track"
-                                    data-happy-desktop-ui="agent-desk-run-track"
-                                    role="progressbar"
-                                >
-                                    <div
-                                        className="happy-agent-desk__run-fill"
-                                        data-happy-desktop-ui="agent-desk-run-fill"
-                                        style={{ width: `${clampProgress(run.progress)}%` }}
-                                    />
-                                </div>
-                            ) : null}
-                        </section>
-                    ))}
-                    {(local.queued?.length ?? 0) > 0 ? (
-                        <>
-                            <div
-                                className="happy-agent-desk__section-label"
-                                data-happy-desktop-ui="agent-desk-section-label"
-                                data-section="queued"
-                            >
-                                Queued
-                            </div>
-                            {(local.queued ?? []).map((item) => (
-                                <button
-                                    className="happy-agent-desk__queued"
-                                    key={item.id}
-                                    data-happy-desktop-ui="agent-desk-queued"
-                                    onClick={() => local.onItemSelect?.(item.id)}
-                                    type="button"
-                                >
-                                    <Icon
-                                        className="happy-agent-desk__row-icon"
-                                        name={item.icon ?? "clock"}
-                                        size={14}
-                                    />
-                                    <span
-                                        className="happy-agent-desk__row-title"
-                                        data-happy-desktop-ui="agent-desk-row-title"
-                                    >
-                                        {item.title}
-                                    </span>
-                                    {item.meta ? (
-                                        <span
-                                            className="happy-agent-desk__row-meta"
-                                            data-happy-desktop-ui="agent-desk-row-meta"
-                                        >
-                                            {item.meta}
-                                        </span>
+                                    <CardHeader>
+                                        <CardTitle data-happy-desktop-ui="agent-desk-run-title">
+                                            {run.title}
+                                        </CardTitle>
+                                        <CardDescription data-happy-desktop-ui="agent-desk-run-detail">
+                                            {[run.agent, run.detail].filter(Boolean).join(" · ")}
+                                        </CardDescription>
+                                        {run.eta ? (
+                                            <CardAction data-happy-desktop-ui="agent-desk-run-eta">
+                                                <Badge label={run.eta} variant="outline" />
+                                            </CardAction>
+                                        ) : null}
+                                    </CardHeader>
+                                    {run.progress !== undefined ? (
+                                        <CardContent>
+                                            <Progress
+                                                aria-label={`${run.title} progress`}
+                                                data-happy-desktop-ui="agent-desk-run-track"
+                                                value={clampProgress(run.progress)}
+                                            />
+                                        </CardContent>
                                     ) : null}
-                                </button>
+                                </Card>
                             ))}
-                        </>
+                        </div>
+                    ) : null}
+                    {(local.queued?.length ?? 0) > 0 ? (
+                        <DeskList
+                            fallbackIcon="clock"
+                            items={local.queued ?? []}
+                            label="Queued"
+                            onItemSelect={local.onItemSelect}
+                            section="queued"
+                        />
                     ) : null}
                     {(local.done?.length ?? 0) > 0 ? (
-                        <>
-                            <div
-                                className="happy-agent-desk__section-label"
-                                data-happy-desktop-ui="agent-desk-section-label"
-                                data-section="done"
-                            >
-                                Done today
-                            </div>
-                            {(local.done ?? []).map((item) => (
-                                <button
-                                    className="happy-agent-desk__done"
-                                    key={item.id}
-                                    data-happy-desktop-ui="agent-desk-done"
-                                    onClick={() => local.onItemSelect?.(item.id)}
-                                    type="button"
-                                >
-                                    <Icon
-                                        className="happy-agent-desk__row-icon"
-                                        name={item.icon ?? "check"}
-                                        size={14}
-                                    />
-                                    <span
-                                        className="happy-agent-desk__row-title"
-                                        data-happy-desktop-ui="agent-desk-row-title"
-                                    >
-                                        {item.title}
-                                    </span>
-                                    {item.meta ? (
-                                        <span
-                                            className="happy-agent-desk__row-meta"
-                                            data-happy-desktop-ui="agent-desk-row-meta"
-                                        >
-                                            {item.meta}
-                                        </span>
-                                    ) : null}
-                                </button>
-                            ))}
-                        </>
+                        <DeskList
+                            fallbackIcon="check"
+                            items={local.done ?? []}
+                            label="Done today"
+                            onItemSelect={local.onItemSelect}
+                            section="done"
+                        />
                     ) : null}
                 </div>
             </ScrollArea>

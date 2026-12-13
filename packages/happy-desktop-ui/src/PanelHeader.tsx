@@ -1,5 +1,6 @@
 import { partitionComponentProps } from "./componentProps";
 import { type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { cn } from "./lib/utils";
 
 export type PanelHeaderProps = Omit<HTMLAttributes<HTMLElement>, "style"> & {
     /**
@@ -24,6 +25,10 @@ export type PanelHeaderProps = Omit<HTMLAttributes<HTMLElement>, "style"> & {
  * desktop shell it also leaves that edge of the window with no lane to drag it
  * by — the header row is the drag surface. Reserving the band answers both, and a
  * panel that later has a title or controls for this row puts them here.
+ *
+ * The band has no fill of its own: a caller may give it one, or replace its
+ * default inline padding (`px-4` / `px-3` for `edgeControl`) with a content-
+ * column inset (`px-(--happy-content-inline)`).
  */
 export function PanelHeader(props: PanelHeaderProps) {
     const [local, rest] = partitionComponentProps(props, [
@@ -35,7 +40,11 @@ export function PanelHeader(props: PanelHeaderProps) {
     return (
         <header
             {...rest}
-            className={["happy-panel-header", local.className].filter(Boolean).join(" ")}
+            className={cn(
+                "happy-panel-header flex h-14 w-full flex-none items-center gap-3 font-sans text-foreground",
+                local.edgeControl ? "px-3" : "px-4",
+                local.className,
+            )}
             data-edge-control={local.edgeControl ? "" : undefined}
             data-happy-desktop-ui="panel-header"
             style={local.style}

@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from "@testing-library/react";
+import { TestThemeProvider } from "../themeProvider";
 import { expect, it, vi } from "vitest";
 import type {
     HappyAgentBot,
@@ -239,7 +240,7 @@ function view(
     };
     return render(
         <AppHappyAgentView
-            appearance={appearanceStoreCreate({ mode: "light" })}
+            appearance={appearanceStoreCreate()}
             groupId={options.groupId}
             {...(options.sidebarCollapse ? { sidebarCollapse: options.sidebarCollapse } : {})}
             onChatSelect={() => undefined}
@@ -251,6 +252,7 @@ function view(
             attention={options.attention}
             gptLive={options.gptLive}
         />,
+        { wrapper: TestThemeProvider },
     );
 }
 
@@ -363,7 +365,7 @@ it("archives a subtask from its row menu without navigating", async () => {
         clientX: 40,
         clientY: 40,
     });
-    const menu = document.querySelector('[data-happy-desktop-ui="sidebar-item-menu"]')!;
+    const menu = document.querySelector('[data-happy-desktop-ui="context-menu"]')!;
     expect(
         [...menu.querySelectorAll('[data-happy-desktop-ui="menu-item-label"]')].map(
             (item) => item.textContent,
@@ -428,7 +430,11 @@ it("hides and shows the whole Projects list from its heading, kept in the foldin
 
 it("moves a subtask among its siblings with Alt+Arrow, through the subtask reorder", () => {
     // jsdom has no media queries; the move skips its settle animation.
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("matchMedia", () => ({
+        matches: true,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+    }));
     const subtaskReorder = vi.fn(() => Promise.resolve());
     const { container } = view({ subtaskReorder });
     const row = (id: string) => container.querySelector(`[data-item-id="local/${id}"]`)!;

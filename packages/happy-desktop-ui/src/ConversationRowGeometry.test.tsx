@@ -527,7 +527,7 @@ function GeometrySpecimen(props: Specimen & { readonly width: number }) {
     );
     return (
         <div
-            className="happy-conversation"
+            className="happy-conversation flex flex-col"
             data-testid={`${props.name}-container`}
             style={{ flex: "none", height: 440, width: props.width }}
         >
@@ -784,9 +784,11 @@ it.skipIf(server.browser === "firefox")(
                 1,
             );
             expect(target.querySelectorAll("br"), `${specimen.name} hard break`).toHaveLength(1);
-            expect(target.querySelectorAll("hr"), `${specimen.name} thematic break`).toHaveLength(
-                1,
-            );
+            // A thematic break is the stock Separator.
+            expect(
+                target.querySelectorAll('[data-slot="separator"]'),
+                `${specimen.name} thematic break`,
+            ).toHaveLength(1);
             expect(
                 target.querySelectorAll("[data-footnotes]"),
                 `${specimen.name} footnotes`,

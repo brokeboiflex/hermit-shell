@@ -66,7 +66,9 @@ const render = async () => {
     const view = createRenderer().render(() => <Fixture />, { width: 300, height: 520 });
     await view.ready();
     const root = view.container;
-    const viewport = root.querySelector<HTMLElement>(".happy-sidebar__body-viewport")!;
+    const viewport = root.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="sidebar-body"] [data-scrollbar-viewport]',
+    )!;
     const act = async (change: (control: Control) => void) => {
         flushSync(() => change(control!));
         await frames();

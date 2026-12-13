@@ -740,10 +740,11 @@ it("renders one author header across inference messages and tools, expanded or c
     const viewport = viewportOf(view);
     const assertTurn = () => {
         expect(
-            [...viewport.querySelectorAll(".happy-message__author")].filter(
-                (node) => node.textContent === "Happy",
+            [...viewport.querySelectorAll('[data-happy-desktop-ui="message-author"]')].map(
+                (node) => node.textContent,
             ),
-        ).toHaveLength(1);
+            // The prompt's, then one for the agent's whole turn.
+        ).toEqual(["You", "Hermit"]);
         const final = store
             .get()
             .entries.find((entry) => entry.kind === "message" && entry.message.id === "a:answer");

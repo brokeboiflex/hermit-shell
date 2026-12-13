@@ -131,17 +131,16 @@ export default {
             .first()
             .click();
         await demo.page
-            .locator('[data-happy-desktop-ui="composer-model-control-row"]')
-            .filter({ hasText: "Model" })
+            .locator('[data-happy-desktop-ui="composer-model-control-model-setting"]')
             .first()
             .click();
         await demo.page
-            .locator('[data-happy-desktop-ui="composer-model-control-choice"]')
+            .locator('[data-happy-desktop-ui="composer-model-control-row"]')
             .filter({ hasText: "GPT-6 Astra" })
             .first()
             .click();
         await demo.page
-            .locator('[data-happy-desktop-ui="composer-model-control-choice"]')
+            .locator('[data-happy-desktop-ui="composer-model-control-row"]')
             .first()
             .waitFor({ state: "hidden" });
         await demo.page.waitForTimeout(650);
@@ -231,14 +230,11 @@ export default {
         await demo.click(model);
         await demo.click(
             demo.page
-                .locator('[data-happy-desktop-ui="composer-model-control-row"]')
-                .filter({ hasText: "Model" })
+                .locator('[data-happy-desktop-ui="composer-model-control-model-setting"]')
                 .first(),
         );
         cue("picker-open", demo, phone);
-        const choices = demo.page.locator(
-            '[data-happy-desktop-ui="composer-model-control-choice"]',
-        );
+        const choices = demo.page.locator('[data-happy-desktop-ui="composer-model-control-row"]');
         const fable = choices.filter({ hasText: "Fable 5.1" }).first();
         const opus = choices.filter({ hasText: "Opus 5" }).first();
         const fableBox = await fable.boundingBox();

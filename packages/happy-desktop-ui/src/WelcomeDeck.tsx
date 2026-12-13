@@ -1,5 +1,15 @@
-import { useId, useLayoutEffect, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { happyLogoBlackUrl } from "./assets";
+import { CardDescription, CardTitle } from "./components/ui/card";
+import {
+    Carousel,
+    CarouselContent,
+    CarouselItem,
+    CarouselNext,
+    CarouselPrevious,
+    type CarouselApi,
+} from "./components/ui/carousel";
+import { cn } from "./lib/utils";
 import { LottieScene, type LottieSceneName } from "./LottieScene";
 import { reducedMotionGet, reducedMotionSubscribe } from "./lottie/dotLottieRuntime";
 
@@ -25,7 +35,7 @@ export type WelcomeDeckTint = "surface" | "sky";
 export interface WelcomeDeckProps {
     readonly className?: string;
     readonly "data-testid"?: string;
-    /** The row of dots names what it steps through; the deck has no visible heading. */
+    /** Names what the carousel steps through; the deck has no visible heading. */
     readonly label: string;
     /** At least one. The first is shown first. */
     readonly slides: readonly WelcomeSlide[];
@@ -48,201 +58,138 @@ export interface WelcomeDeckProps {
 const ADVANCE_MS = 15000;
 
 /**
- * The art box, in CSS pixels. It is the same square for both slide kinds, and
- * the same number as the `width`/`height` of `__stage` in the stylesheet: the
- * stage is what keeps a logo slide and a scene slide from putting the words at
- * two different heights, so the two values must not be able to disagree.
+ * The art box, in CSS pixels. It is the same square for both slide kinds (the
+ * stage's `size-40`): the stage is what keeps a logo slide and a scene slide
+ * from putting the words at two different heights.
  */
 const ART_SIZE = 160;
 
 /**
- * C-276 WelcomeDeck — big art, a title, a slogan, and a row of dots. It is what
- * introduces the product on first run; the words are the caller's, the layout
- * and the timing are ours.
+ * C-276 WelcomeDeck — big art, a title, a slogan, and the stock Carousel that
+ * steps through them. It is what introduces the product on first run; the
+ * words are the caller's, the layout and the timing are ours.
  *
- * The deck advances on its own every fifteen seconds and wraps, which is the
- * whole argument for the layout. Two things must not move while it does. The
- * art sits in a fixed square stage, so a logo slide and a Lottie slide put their
- * titles at exactly the same y. And every slide's words are stacked in one cell
- * — see `welcome-deck.css` — so the block is as tall as the longest copy in the
- * deck and the dots, and whatever the host puts beneath them, never shift: a
- * reader whose pointer is already resting on the action cannot have it slide
- * away mid-read. Only the active slide's words are visible, and
- * `visibility: hidden` plus `aria-hidden` keep the rest out of the accessibility
- * tree, so the stack is one screen of words rather than four read one after
- * another.
+ * The words are the stock Carousel, composed as its docs' API example is: a
+ * CarouselItem per slide, CarouselPrevious and CarouselNext, and "Slide n of
+ * N" under it from the carousel's API. It loops, and its own Left/Right keys
+ * step it. The items share one flex row, so the block is as tall as the
+ * longest copy and whatever the host puts beneath it never shifts.
  *
- * The dots are the real control: a tablist of buttons over the panels they
- * select, with a roving tab stop and Left/Right arrow keys. Choosing a slide
- * restarts the clock rather than letting the pending tick fire a moment later,
- * because being yanked off the slide you just asked for is worse than no
- * slideshow at all.
+ * The art sits in a fixed square stage above the carousel, so a logo slide and
+ * a Lottie slide put their titles at exactly the same y, and a scene is
+ * remounted by key on every visit, so coming back to a slide plays it again.
  *
- * A reader who asked for reduced motion never sees it advance by itself. The
- * deck holds the slide it is on, the dots stay usable, and the crossfade is off
- * — the preference is read from the same store `LottieScene` plays from, so a
- * scene slide and the deck carrying it always agree about it.
+ * The deck advances on its own every fifteen seconds and wraps. Any move,
+ * whether the clock's or the reader's, restarts the clock, because being
+ * yanked off the slide you just asked for is worse than no slideshow at all.
+ * A reader who asked for reduced motion never sees it advance by itself: the
+ * preference is read from the same store `LottieScene` plays from.
  */
 export function WelcomeDeck(props: WelcomeDeckProps) {
+    /* The stock Carousel's embla API, handed over through its `setApi`. */
+    const [api, setApi] = useState<CarouselApi>();
     /*
-     * Which slide is on screen. Narrowly scoped local UI state in the exact
-     * sense the package allows: nothing outside this component can observe it,
-     * and no product state depends on which picture is showing.
+     * Which slide is on screen, read from the carousel itself as an external
+     * store: nothing here mirrors it.
      */
-    const [index, setIndex] = useState(0);
+    const activeIndex = useSyncExternalStore(
+        (changed) => {
+            if (!api) return () => {};
+            api.on("select", changed);
+            return () => {
+                api.off("select", changed);
+            };
+        },
+        () => api?.selectedScrollSnap() ?? 0,
+        () => 0,
+    );
     /*
      * Read at render time rather than mirrored into state, because it decides
-     * what is rendered as well as what moves: the effect below reads the same
-     * value, so turning the preference on stops the deck without remounting it.
-     * The pessimistic server snapshot means nothing advances before the
-     * preference can be asked for.
+     * what moves: the effect below reads the same value, so turning the
+     * preference on stops the deck without remounting it. The pessimistic
+     * server snapshot means nothing advances before the preference can be
+     * asked for.
      */
     const reducedMotion = useSyncExternalStore(
         reducedMotionSubscribe,
         reducedMotionGet,
         () => true,
     );
-    const prefix = useId();
     const count = props.slides.length;
-    // A deck that shrank under a live index would otherwise point past its end.
-    const activeIndex = index < count ? index : 0;
-    const active = props.slides[activeIndex];
+    const active = props.slides[activeIndex < count ? activeIndex : 0];
 
     /*
-     * A timer is a browser resource, not a value a render can derive and not an
-     * event any reader produces: nobody clicks "fifteen seconds passed". This
-     * is the one thing here that has to be started and stopped by hand. It is
-     * one timeout per slide rather than a repeating interval, so the effect's
-     * own dependencies do the restarting — every advance, every dot, every arrow
-     * key changes `activeIndex`, which tears the pending tick down and starts a
-     * full fifteen seconds afresh. The reduced-motion subscription it answers to
-     * is the `useSyncExternalStore` above, which React unsubscribes with the
-     * component.
+     * A timer is a browser resource, not a value a render can derive. It is one
+     * timeout per slide rather than a repeating interval, so the effect's own
+     * dependencies do the restarting: every move changes `activeIndex`, which
+     * tears the pending tick down and starts a full fifteen seconds afresh.
      */
-    // eslint-disable-next-line happy-react/no-layout-effect -- the auto-advance timeout is an imperative browser resource with no declarative or event-driven equivalent
+    // eslint-disable-next-line happy-react/no-layout-effect -- the auto-advance clock is a browser timer with no event to hang it on
     useLayoutEffect(() => {
-        // Nothing to advance to, or a reader who asked for less movement.
-        if (reducedMotion || count < 2) return;
-        const timer = globalThis.setTimeout(() => {
-            setIndex((activeIndex + 1) % count);
-        }, ADVANCE_MS);
+        if (!api || reducedMotion || count < 2) return;
+        const timer = globalThis.setTimeout(() => api.scrollNext(), ADVANCE_MS);
         return () => {
             globalThis.clearTimeout(timer);
         };
-    }, [activeIndex, count, reducedMotion]);
-
-    /*
-     * On the dot rather than on the row: the row is a `tablist`, which is not
-     * focusable and therefore never receives a key of its own — the keys arrive
-     * at whichever dot holds the tab stop, and a handler on the row would only
-     * be reading them as they bubble past.
-     */
-    const dotKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-        const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-        if (step === 0) return;
-        // Arrow keys would otherwise scroll the surface the deck sits on.
-        event.preventDefault();
-        const next = (activeIndex + step + count) % count;
-        setIndex(next);
-        /*
-         * The row carries one tab stop, so selection and focus move together.
-         * The dot being focused still has `tabIndex={-1}` in the committed tree;
-         * a programmatic focus does not care, and the render this keypress
-         * schedules hands the tab stop over to it.
-         */
-        const dot = event.currentTarget.parentElement?.children[next];
-        if (dot instanceof HTMLElement) dot.focus();
-    };
+    }, [api, activeIndex, count, reducedMotion]);
 
     return (
         <div
-            className={["happy-welcome-deck", props.className].filter(Boolean).join(" ")}
+            className={cn("flex w-full flex-none flex-col items-center gap-6", props.className)}
             data-happy-desktop-ui="welcome-deck"
             data-testid={props["data-testid"]}
             data-tint={props.tint === "sky" ? "sky" : undefined}
         >
-            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a hidden, pointer-only gesture by design */}
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events -- a hidden, pointer-only gesture by design */}
             <div
-                className="happy-welcome-deck__stage"
+                className="flex size-40 flex-none items-center justify-center"
                 data-happy-desktop-ui="welcome-stage"
                 onClick={props.onArtPress}
             >
                 {active ? welcomeArt(active) : null}
             </div>
 
-            <div className="happy-welcome-deck__panels" data-happy-desktop-ui="welcome-panels">
-                {props.slides.map((slide, position) => {
-                    const current = position === activeIndex;
-                    return (
-                        <div
-                            key={slide.id}
-                            // Every slide is in the tree so the stack can be as
-                            // tall as the longest one; only the slide on screen
-                            // is readable.
-                            aria-hidden={current ? undefined : "true"}
-                            aria-labelledby={`${prefix}-tab-${slide.id}`}
-                            className="happy-welcome-deck__panel"
-                            data-active={current ? "" : undefined}
+            <Carousel
+                aria-label={props.label}
+                // As wide as the docs' example, and narrow enough that the
+                // Previous and Next buttons beside it stay inside the deck.
+                className="w-full max-w-[min(20rem,calc(100%-6rem))]"
+                data-happy-desktop-ui="welcome-panels"
+                opts={{ loop: true }}
+                setApi={setApi}
+            >
+                <CarouselContent>
+                    {props.slides.map((slide, position) => (
+                        <CarouselItem
+                            data-active={position === activeIndex ? "" : undefined}
                             data-happy-desktop-ui="welcome-panel"
-                            id={`${prefix}-panel-${slide.id}`}
-                            role="tabpanel"
-                            // The panel holds no control of its own, so it takes
-                            // a tab stop itself and the words stay reachable
-                            // from the keyboard.
-                            tabIndex={current ? 0 : undefined}
+                            key={slide.id}
                         >
-                            <h1
-                                className="happy-welcome-deck__title"
-                                data-happy-desktop-ui="welcome-title"
-                            >
-                                {slide.title}
-                            </h1>
-                            <p
-                                className="happy-welcome-deck__copy"
-                                data-happy-desktop-ui="welcome-copy"
-                            >
-                                {slide.copy}
-                            </p>
-                        </div>
-                    );
-                })}
-            </div>
-
+                            <div className="flex flex-col items-center gap-2 text-center">
+                                <CardTitle>
+                                    <h1 data-happy-desktop-ui="welcome-title">{slide.title}</h1>
+                                </CardTitle>
+                                <CardDescription data-happy-desktop-ui="welcome-copy">
+                                    {slide.copy}
+                                </CardDescription>
+                            </div>
+                        </CarouselItem>
+                    ))}
+                </CarouselContent>
+                {count > 1 ? (
+                    <>
+                        <CarouselPrevious />
+                        <CarouselNext />
+                    </>
+                ) : null}
+            </Carousel>
             {count > 1 ? (
-                <div
-                    aria-label={props.label}
-                    className="happy-welcome-deck__dots"
-                    data-happy-desktop-ui="welcome-dots"
-                    role="tablist"
+                <p
+                    className="text-center text-sm text-muted-foreground"
+                    data-happy-desktop-ui="welcome-position"
                 >
-                    {props.slides.map((slide, position) => {
-                        const current = position === activeIndex;
-                        return (
-                            <button
-                                key={slide.id}
-                                aria-controls={`${prefix}-panel-${slide.id}`}
-                                // The dot itself is a circle with nothing in it;
-                                // the slide it selects is what it is called.
-                                aria-label={slide.title}
-                                aria-selected={current ? "true" : "false"}
-                                className="happy-welcome-deck__dot"
-                                data-active={current ? "" : undefined}
-                                data-happy-desktop-ui="welcome-dot"
-                                id={`${prefix}-tab-${slide.id}`}
-                                onClick={() => setIndex(position)}
-                                onKeyDown={dotKeyDown}
-                                role="tab"
-                                tabIndex={current ? 0 : -1}
-                                type="button"
-                            >
-                                <span
-                                    className="happy-welcome-deck__dot-mark"
-                                    data-happy-desktop-ui="welcome-dot-mark"
-                                />
-                            </button>
-                        );
-                    })}
-                </div>
+                    Slide {activeIndex + 1} of {count}
+                </p>
             ) : null}
         </div>
     );
@@ -262,7 +209,7 @@ function welcomeArt(slide: WelcomeSlide) {
             <img
                 alt=""
                 aria-hidden="true"
-                className="happy-brand-logo happy-welcome-deck__mark"
+                className="happy-brand-logo size-30 object-contain [content:var(--happy-brand-logo-source)]"
                 data-happy-desktop-ui="welcome-mark"
                 src={happyLogoBlackUrl}
             />

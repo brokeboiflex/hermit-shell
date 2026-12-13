@@ -1,4 +1,5 @@
-import { Icon } from "./Icon";
+import { XIcon } from "lucide-react";
+import { AttachmentAction, AttachmentActions } from "./components/ui/attachment";
 
 export type ComposerAttachmentRemoveButtonProps = {
     name: string;
@@ -6,20 +7,20 @@ export type ComposerAttachmentRemoveButtonProps = {
 };
 
 /**
- * Shared remove action for compact and reading-size composer attachments. The
- * 28px target is centered on the attachment's top-right corner; its visible
- * 18px disc straddles that corner without covering the preview.
+ * The remove action of one composer attachment: the stock AttachmentAction (a
+ * ghost icon button) in its AttachmentActions slot, as shadcn's attachment
+ * example removes a file.
  */
 export function ComposerAttachmentRemoveButton(props: ComposerAttachmentRemoveButtonProps) {
     return (
-        <button
-            aria-label={`Remove ${props.name}`}
-            className="happy-composer-attachment-remove"
-            data-happy-desktop-ui="composer-attachment-remove"
-            onClick={props.onRemove}
-            type="button"
-        >
-            <Icon name="close" size={12} />
-        </button>
+        <AttachmentActions>
+            <AttachmentAction
+                aria-label={`Remove ${props.name}`}
+                data-happy-desktop-ui="composer-attachment-remove"
+                onClick={props.onRemove}
+            >
+                <XIcon />
+            </AttachmentAction>
+        </AttachmentActions>
     );
 }

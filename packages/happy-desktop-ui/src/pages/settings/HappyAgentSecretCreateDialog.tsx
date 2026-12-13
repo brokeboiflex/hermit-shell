@@ -1,6 +1,6 @@
 import { Banner } from "../../Banner";
-import { Box } from "../../Box";
 import { Button } from "../../Button";
+import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "../../components/ui/field";
 import { FormRow } from "../../FormRow";
 import { Modal } from "../../Modal";
 import { ModalOverlay } from "../../ModalOverlay";
@@ -116,10 +116,7 @@ export function HappyAgentSecretCreateDialog(props: HappyAgentSecretCreateDialog
                 size="medium"
                 title={props.title ?? "Create secret"}
             >
-                <Box
-                    className="happy-agent-secret-create"
-                    data-happy-desktop-ui="happy-agent-secret-create"
-                >
+                <FieldGroup data-happy-desktop-ui="happy-agent-secret-create">
                     <Banner icon="lock" tone="neutral" title="Values stay hidden">
                         Secret values are sent once and are never returned by Hermit Agent or shown
                         in this list.
@@ -166,21 +163,22 @@ export function HappyAgentSecretCreateDialog(props: HappyAgentSecretCreateDialog
                         placeholder="Production deploy credentials"
                         value={props.draft.description}
                     />
-                    <fieldset className="happy-agent-secret-create__environment">
-                        <legend>Environment variables</legend>
-                        <p>
+                    <FieldSet>
+                        <FieldLegend variant="label">Environment variables</FieldLegend>
+                        <FieldDescription>
                             Add the variable names agents receive and the write-only values to store
                             under them.
-                        </p>
-                        <Box className="happy-agent-secret-create__variables">
+                        </FieldDescription>
+                        <FieldGroup>
                             {props.draft.variables.map((variable) => (
-                                <Box
-                                    className="happy-agent-secret-create__variable"
+                                <div
+                                    className="flex min-w-0 items-start gap-2"
                                     data-happy-desktop-ui="happy-agent-secret-create-variable"
                                     key={variable.id}
                                 >
                                     <TextField
                                         autoComplete="off"
+                                        className="min-w-0 flex-1"
                                         disabled={disabled || variable.stored === true}
                                         error={
                                             props.attempted
@@ -201,6 +199,7 @@ export function HappyAgentSecretCreateDialog(props: HappyAgentSecretCreateDialog
                                     />
                                     <TextField
                                         autoComplete="new-password"
+                                        className="min-w-0 flex-1"
                                         disabled={disabled}
                                         error={
                                             props.attempted
@@ -225,7 +224,8 @@ export function HappyAgentSecretCreateDialog(props: HappyAgentSecretCreateDialog
                                         type="password"
                                         value={variable.value}
                                     />
-                                    <Box className="happy-agent-secret-create__remove">
+                                    {/* Level with the inputs, under their labels. */}
+                                    <div className="flex shrink-0 pt-5.5">
                                         <Button
                                             aria-label={`Remove ${variable.name || "environment variable"}`}
                                             disabled={
@@ -237,24 +237,26 @@ export function HappyAgentSecretCreateDialog(props: HappyAgentSecretCreateDialog
                                             size="medium"
                                             variant="ghost"
                                         />
-                                    </Box>
-                                </Box>
+                                    </div>
+                                </div>
                             ))}
-                        </Box>
-                        <Button
-                            disabled={
-                                disabled ||
-                                props.draft.variables.length >=
-                                    HAPPY_AGENT_SECRET_ENVIRONMENT_MAX_VARIABLES
-                            }
-                            icon="plus"
-                            onClick={props.onVariableAdd}
-                            size="small"
-                            variant="ghost"
-                        >
-                            Add variable
-                        </Button>
-                    </fieldset>
+                        </FieldGroup>
+                        <div>
+                            <Button
+                                disabled={
+                                    disabled ||
+                                    props.draft.variables.length >=
+                                        HAPPY_AGENT_SECRET_ENVIRONMENT_MAX_VARIABLES
+                                }
+                                icon="plus"
+                                onClick={props.onVariableAdd}
+                                size="small"
+                                variant="ghost"
+                            >
+                                Add variable
+                            </Button>
+                        </div>
+                    </FieldSet>
                     {props.onAvailableToAgentsChange ? (
                         <FormRow
                             control={
@@ -271,7 +273,7 @@ export function HappyAgentSecretCreateDialog(props: HappyAgentSecretCreateDialog
                             label="Available to every agent"
                         />
                     ) : null}
-                </Box>
+                </FieldGroup>
             </Modal>
         </ModalOverlay>
     );

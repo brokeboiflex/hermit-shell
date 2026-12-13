@@ -16,7 +16,7 @@ const LONG = [
     "",
     "Keep the draft and state the reason where the reader already is.",
 ].join("\n");
-/** The notes sit in a diff column, so a specimen gives them that measure. */
+/** The notes sit in a diff column, so a specimen gives them that measure, on the page surface the diff paints. */
 function column(children: ReactNode) {
     return (
         <div
@@ -24,7 +24,6 @@ function column(children: ReactNode) {
                 display: "flex",
                 flexDirection: "column",
                 width: "640px",
-                background: "var(--surface)",
             }}
         >
             {children}
@@ -58,7 +57,7 @@ export function ReviewCommentPage() {
                 detail="Right column, line 16 · the place is stated at the trailing edge"
                 label="A note already written"
                 number="01"
-                stage="surface"
+                stage="app"
             >
                 {column(
                     <ReviewComment
@@ -76,7 +75,7 @@ export function ReviewCommentPage() {
                 detail="Several lines of prose, and a note on the left column of the diff"
                 label="Longer, on a removed line"
                 number="02"
-                stage="surface"
+                stage="app"
             >
                 {column(
                     <ReviewComment
@@ -91,10 +90,10 @@ export function ReviewCommentPage() {
             </Specimen>
 
             <Specimen
-                detail="Dashed edge and a warned place — still readable, still sendable"
+                detail="A warned place — still readable, still sendable"
                 label="Written before the file changed"
                 number="03"
-                stage="surface"
+                stage="app"
             >
                 {column(
                     <ReviewComment
@@ -113,7 +112,7 @@ export function ReviewCommentPage() {
                 detail="No line: `lineNumber` 0 addresses the file rather than a row in it"
                 label="A note on the file itself"
                 number="04"
-                stage="surface"
+                stage="app"
             >
                 {column(
                     <ReviewComment
@@ -131,7 +130,7 @@ export function ReviewCommentPage() {
                 detail="Commit is inert until something is typed, so neither control moves"
                 label="Being written"
                 number="05"
-                stage="surface"
+                stage="app"
             >
                 <LiveDraft />
             </Specimen>

@@ -214,16 +214,8 @@ const untouchedAll: FileTreeExpansion = {
 function panelFrame(children: ReactNode, height = 480, width = 320) {
     return (
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                display: "flex",
-                flexDirection: "column",
-                height: `${height}px`,
-                overflow: "hidden",
-                width: `${width}px`,
-            }}
+            className="flex flex-col overflow-hidden rounded-lg border"
+            style={{ height: `${height}px`, width: `${width}px` }}
         >
             {children}
         </div>
@@ -318,11 +310,11 @@ export function FileBrowserPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="One permanent Files tab contains a one-layer Changes / All Files choice: the group has no track, and only the selected option uses the file-tree selection fill. The same row carries totals and the List / Tree choice over a virtualized FileTree."
+            summary="One permanent Files tab: a stock Sidebar whose header holds the All Files / Changes toggle group, the totals, the List / Tree choice and the search field, over a virtualized FileTree menu."
             title="FileBrowser"
         >
             <Specimen
-                detail="32px bar · 24px controls · shared 6px selection inset"
+                detail="SidebarHeader controls · sidebar-11 menu rows"
                 label="Changed files, flat"
                 number="01"
                 stage="surface"
@@ -340,7 +332,7 @@ export function FileBrowserPage() {
                             selectedId="packages/happy-desktop-ui/src/FileTree.tsx"
                         />,
                     )}
-                    <DimensionRule label="32 px bar · 24 px selector · 28 px row · 6 px shared inset" />
+                    <DimensionRule label="320 px panel · 32 px row" />
                 </div>
             </Specimen>
 

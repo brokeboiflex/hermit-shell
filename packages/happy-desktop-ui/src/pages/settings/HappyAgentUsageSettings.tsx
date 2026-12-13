@@ -5,6 +5,17 @@ import type {
     HappyAgentProviderUsageEntry,
     UserError,
 } from "happy-desktop-state";
+import { Fragment } from "react";
+import { Card, CardContent } from "../../components/ui/card";
+import {
+    Item,
+    ItemContent,
+    ItemDescription,
+    ItemFooter,
+    ItemGroup,
+    ItemSeparator,
+    ItemTitle,
+} from "../../components/ui/item";
 import { ComposerModelAccountUsageDetails } from "../../ComposerModelControl";
 import { EmptyState } from "../../EmptyState";
 import { happyAgentComposerModelUsageProject } from "../../happyAgentComposerModelControl";
@@ -107,7 +118,7 @@ export function HappyAgentUsageSettings(props: HappyAgentUsageSettingsProps) {
                     description={activityDescription(yearTokens, year[0]!.date, history!.since)}
                     title="Activity"
                 >
-                    <div className="happy-agent-usage-settings__activity">
+                    <div className="flex">
                         <UsageActivityGrid aria-label="Tokens used each day" days={year} />
                     </div>
                 </HappyAgentSettingsSection>
@@ -125,80 +136,96 @@ export function HappyAgentUsageSettings(props: HappyAgentUsageSettingsProps) {
                 />
             ) : (
                 serviceGroups(shown, accountTokens).map(([service, accounts]) => (
-                    <HappyAgentSettingsSection key={service} title={service}>
-                        {accounts.map((provider) => {
-                            const models = (provider.usage?.models ?? []).filter(modelUsed);
-                            const month =
-                                history && today
-                                    ? activityDays(
-                                          history,
-                                          laterOf(history.since, dateAdd(today, -(MONTH_DAYS - 1))),
-                                          today,
-                                          provider.providerId,
-                                      )
-                                    : [];
-                            return (
-                                <section
-                                    className="happy-agent-usage-settings__account"
-                                    data-happy-desktop-ui="happy-agent-usage-settings-provider"
-                                    data-provider={provider.providerId}
-                                    key={provider.providerId}
-                                >
-                                    <header className="happy-agent-usage-settings__account-header">
-                                        <span
-                                            className="happy-agent-usage-settings__name"
-                                            data-happy-desktop-ui="happy-agent-usage-settings-provider-name"
-                                        >
-                                            {providerAccountName(
-                                                provider.providerId,
-                                                provider.name,
-                                            )}
-                                        </span>
-                                        {provider.usage?.planName ? (
-                                            <span className="happy-agent-usage-settings__plan">
-                                                {provider.usage.planName}
-                                            </span>
-                                        ) : null}
-                                    </header>
-                                    {month.some((day) => day.tokens > 0) ? (
-                                        <UsageActivityGrid
-                                            aria-label={`Tokens ${providerAccountName(provider.providerId, provider.name)} used each day`}
-                                            days={month}
-                                            variant="strip"
-                                        />
-                                    ) : null}
-                                    {usage.has(provider.providerId) ? (
-                                        <ComposerModelAccountUsageDetails
-                                            className="happy-agent-usage-settings__details"
-                                            now={now}
-                                            usage={usage.get(provider.providerId)}
-                                            windowsUniform
-                                        />
-                                    ) : null}
-                                    {models.length > 0 ? (
-                                        <ul
-                                            aria-label="Tokens by model"
-                                            className="happy-agent-usage-settings__models"
-                                        >
-                                            {models.map((model) => (
-                                                <li
-                                                    className="happy-agent-usage-settings__model"
-                                                    data-happy-desktop-ui="happy-agent-usage-settings-model"
-                                                    key={model.modelId}
+                    <HappyAgentSettingsSection key={service} rows="cards" title={service}>
+                        <Card>
+                            <CardContent>
+                                <ItemGroup aria-label={service}>
+                                    {accounts.map((provider, index) => {
+                                        const models = (provider.usage?.models ?? []).filter(
+                                            modelUsed,
+                                        );
+                                        const month =
+                                            history && today
+                                                ? activityDays(
+                                                      history,
+                                                      laterOf(
+                                                          history.since,
+                                                          dateAdd(today, -(MONTH_DAYS - 1)),
+                                                      ),
+                                                      today,
+                                                      provider.providerId,
+                                                  )
+                                                : [];
+                                        const name = providerAccountName(
+                                            provider.providerId,
+                                            provider.name,
+                                        );
+                                        return (
+                                            <Fragment key={provider.providerId}>
+                                                {index > 0 ? <ItemSeparator /> : null}
+                                                <Item
+                                                    data-happy-desktop-ui="happy-agent-usage-settings-provider"
+                                                    data-provider={provider.providerId}
+                                                    role="listitem"
                                                 >
-                                                    <span className="happy-agent-usage-settings__model-id">
-                                                        {model.modelId}
-                                                    </span>
-                                                    <span className="happy-agent-usage-settings__model-tokens">
-                                                        {modelTokens(model)}
-                                                    </span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : null}
-                                </section>
-                            );
-                        })}
+                                                    <ItemContent className="min-w-0">
+                                                        <ItemTitle data-happy-desktop-ui="happy-agent-usage-settings-provider-name">
+                                                            {name}
+                                                        </ItemTitle>
+                                                        {provider.usage?.planName ? (
+                                                            <ItemDescription>
+                                                                {provider.usage.planName}
+                                                            </ItemDescription>
+                                                        ) : null}
+                                                    </ItemContent>
+                                                    <ItemFooter>
+                                                        <div className="flex w-full min-w-0 flex-col gap-3">
+                                                            {month.some((day) => day.tokens > 0) ? (
+                                                                <UsageActivityGrid
+                                                                    aria-label={`Tokens ${name} used each day`}
+                                                                    days={month}
+                                                                    variant="strip"
+                                                                />
+                                                            ) : null}
+                                                            {usage.has(provider.providerId) ? (
+                                                                <ComposerModelAccountUsageDetails
+                                                                    now={now}
+                                                                    usage={usage.get(
+                                                                        provider.providerId,
+                                                                    )}
+                                                                    windowsUniform
+                                                                />
+                                                            ) : null}
+                                                            {models.length > 0 ? (
+                                                                <ul
+                                                                    aria-label="Tokens by model"
+                                                                    className="flex flex-col gap-0.5 text-xs text-muted-foreground"
+                                                                >
+                                                                    {models.map((model) => (
+                                                                        <li
+                                                                            className="flex min-w-0 items-baseline justify-between gap-3"
+                                                                            data-happy-desktop-ui="happy-agent-usage-settings-model"
+                                                                            key={model.modelId}
+                                                                        >
+                                                                            <span className="truncate font-mono">
+                                                                                {model.modelId}
+                                                                            </span>
+                                                                            <span className="shrink-0 whitespace-nowrap tabular-nums">
+                                                                                {modelTokens(model)}
+                                                                            </span>
+                                                                        </li>
+                                                                    ))}
+                                                                </ul>
+                                                            ) : null}
+                                                        </div>
+                                                    </ItemFooter>
+                                                </Item>
+                                            </Fragment>
+                                        );
+                                    })}
+                                </ItemGroup>
+                            </CardContent>
+                        </Card>
                     </HappyAgentSettingsSection>
                 ))
             )}

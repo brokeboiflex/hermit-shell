@@ -1,6 +1,8 @@
 import { partitionComponentProps } from "./componentProps";
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import { Icon } from "./Icon";
+import { useId, type CSSProperties } from "react";
+import { Checkbox as CheckboxControl } from "./components/ui/checkbox";
+import { Field, FieldLabel } from "./components/ui/field";
+import { cn } from "./lib/utils";
 export type CheckboxProps = {
     "aria-describedby"?: string;
     "aria-label"?: string;
@@ -9,6 +11,10 @@ export type CheckboxProps = {
     "data-testid"?: string;
     disabled?: boolean;
     id?: string;
+    /**
+     * Base UI's mixed state, drawn the way stock shadcn draws it. It wins over
+     * `checked`, and a press from it reports `true`.
+     */
     indeterminate?: boolean;
     label?: string;
     name?: string;
@@ -16,11 +22,9 @@ export type CheckboxProps = {
     style?: CSSProperties;
 };
 /**
- * C-021 Checkbox — an 18px control box with a reused Icon check glyph (checked)
- * or a symmetric bar (indeterminate). The real state lives on a visually hidden
- * native <input type="checkbox"> so keyboard, focus, and screen-reader semantics
- * come for free; the painted box and glyph are prop-driven. Compose it inside
- * FormRow/DataTable/Menu wherever a boolean toggle is needed.
+ * C-021 Checkbox — stock shadcn: a horizontal Field holding the Checkbox and,
+ * when there is one, its FieldLabel, as in shadcn's field docs. Checked,
+ * unchecked, indeterminate, and disabled are prop-driven.
  */
 export function Checkbox(props: CheckboxProps) {
     const [local] = partitionComponentProps(props, [
@@ -37,51 +41,33 @@ export function Checkbox(props: CheckboxProps) {
         "onChange",
         "style",
     ]);
-    const control = useRef<HTMLInputElement>(null);
-    // indeterminate is a DOM property, not an attribute — mirror the prop onto
-    // the live input so assistive tech announces the mixed state.
-    // eslint-disable-next-line happy-react/no-layout-effect -- HTML exposes the mixed checkbox state only through the live input.indeterminate DOM property, so it must be synchronized after commit
-    useLayoutEffect(() => {
-        if (control.current) control.current.indeterminate = local.indeterminate ?? false;
-    }, [local.indeterminate]);
-    const state = () =>
-        local.indeterminate ? "indeterminate" : local.checked ? "checked" : "unchecked";
+    const generatedId = useId();
+    const controlId = local.id ?? `happy-checkbox-${generatedId}`;
     return (
-        <label
-            className={["happy-checkbox", local.className].filter(Boolean).join(" ")}
-            data-checked={local.checked ? "" : undefined}
-            data-disabled={local.disabled ? "" : undefined}
-            data-indeterminate={local.indeterminate ? "" : undefined}
+        <Field
+            className={cn("w-fit", local.className)}
+            data-disabled={local.disabled ? "true" : undefined}
             data-happy-desktop-ui="checkbox"
-            data-state={state()}
             data-testid={local["data-testid"]}
+            orientation="horizontal"
             style={local.style}
         >
-            <input
+            <CheckboxControl
                 aria-describedby={local["aria-describedby"]}
                 aria-label={local["aria-label"]}
-                checked={local.checked}
-                className="happy-checkbox__control"
+                checked={local.indeterminate ? false : local.checked}
                 data-happy-desktop-ui="checkbox-control"
                 disabled={local.disabled}
-                id={local.id}
+                id={controlId}
+                indeterminate={local.indeterminate === true}
                 name={local.name}
-                onChange={(event) => local.onChange?.(event.currentTarget.checked)}
-                ref={control}
-                type="checkbox"
+                onCheckedChange={(checked) => local.onChange?.(checked)}
             />
-            <span className="happy-checkbox__box" data-happy-desktop-ui="checkbox-box">
-                {local.indeterminate ? (
-                    <span className="happy-checkbox__dash" data-happy-desktop-ui="checkbox-mark" />
-                ) : local.checked ? (
-                    <Icon name="check" size={14} />
-                ) : null}
-            </span>
             {local.label !== undefined ? (
-                <span className="happy-checkbox__label" data-happy-desktop-ui="checkbox-label">
+                <FieldLabel data-happy-desktop-ui="checkbox-label" htmlFor={controlId}>
                     {local.label}
-                </span>
+                </FieldLabel>
             ) : null}
-        </label>
+        </Field>
     );
 }

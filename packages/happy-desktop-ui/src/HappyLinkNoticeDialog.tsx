@@ -1,4 +1,4 @@
-import { Button } from "./Button";
+import { Button } from "./components/ui/button";
 import { Modal } from "./Modal";
 import { ModalOverlay } from "./ModalOverlay";
 
@@ -27,17 +27,12 @@ export function HappyLinkNoticeDialog(props: HappyLinkNoticeDialogProps) {
         <ModalOverlay onEscape={props.onClose}>
             <Modal
                 data-testid="happy-link-notice"
-                footer={
-                    <Button onClick={props.onClose} variant="primary">
-                        OK
-                    </Button>
-                }
-                icon="link"
+                footer={<Button onClick={props.onClose}>OK</Button>}
                 onClose={props.onClose}
                 size="medium"
                 title={presentation.title}
             >
-                <p className="happy-link-notice__text">{presentation.body}</p>
+                <p className="text-sm text-muted-foreground">{presentation.body}</p>
             </Modal>
         </ModalOverlay>
     );

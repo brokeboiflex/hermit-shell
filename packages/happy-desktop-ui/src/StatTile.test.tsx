@@ -1,68 +1,56 @@
 import "./theme.css";
-import "./styles/stat-tile.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { expect, it } from "vitest";
-import { server } from "vitest/browser";
 import { StatTile } from "./StatTile";
 import { createRenderer, type RenderedElement } from "./testing";
 
-type Engine = "chromium" | "firefox" | "webkit";
-const engine = () => server.browser as Engine;
-
 /*
- * The horizontally symmetric inline trend arrows (StatTile's own SVG marks)
- * hold their alpha centroid to the tuned 0.4px. Word/number ink (label,
- * value, delta value, hint) is asymmetric by content — a digit run is
- * top-heavy, a word carries content-dependent descender mass — so per the
- * optical policy those parts assert font metrics, a shared/consistent baseline,
- * deterministic line-box geometry, and unclipped painted bounds instead of a
- * forced centroid. Composed `Icon`s are font glyphs centered in their own box
- * by the icon font, so they assert box geometry and ink presence only.
+ * StatTile is a stock Card composed as shadcn's section-cards block: the label
+ * as CardDescription, the value as CardTitle, the trend as an outline Badge
+ * (or the tile's icon) in CardAction, and the hint in CardFooter. These tests
+ * prove that anatomy, the theme tokens each part resolves to, the value's
+ * alignment and truncation, and the tone of the icon, rather than Happy's old
+ * pixels. Word and number ink is asymmetric by content, so text parts assert
+ * painted, unclipped ink rather than a centroid.
  */
-const GLYPH_TOL = 0.4;
 
-const fontFamily = () =>
-    engine() === "webkit" && server.platform !== "darwin"
-        ? "happy Figtree, system-ui, sans-serif"
-        : '"happy Figtree", system-ui, sans-serif';
-
-/*
- * Alpha-weighted centroid drift of a painted glyph from the center of its OWN
- * box, refusing blank or edge-clipped captures so a truncated screenshot can
- * never pass silently.
- */
-async function glyphDrift(part: RenderedElement<Element>, name: string) {
-    const vis = await part.visibleMetrics();
-    expect(vis.pixelCount, `${name} paints no pixels`).toBeGreaterThan(0);
-    const box = part.bounds();
-    expect(vis.bounds.x, `${name} ink clipped at left`).toBeGreaterThan(0);
-    expect(vis.bounds.y, `${name} ink clipped at top`).toBeGreaterThan(0);
-    expect(vis.bounds.x + vis.bounds.width, `${name} ink clipped at right`).toBeLessThan(box.width);
-    expect(vis.bounds.y + vis.bounds.height, `${name} ink clipped at bottom`).toBeLessThan(
-        box.height,
-    );
-    return { dx: vis.center.x - box.width / 2, dy: vis.center.y - box.height / 2 };
+/* The computed colour a theme token resolves to on this page. */
+function tokenColor(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
 }
 
-/* Asserts a text part paints and its ink stays within its own line box. */
+/* The computed background a theme token resolves to on this page. */
+function tokenBackground(token: string): string {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+}
+
+/* Asserts a text part paints and its ink stays within its own box (half a
+ * pixel of capture bleed allowed). */
 async function paints(part: RenderedElement<Element>, name: string) {
     const vis = await part.visibleMetrics();
     expect(vis.pixelCount, `${name} paints no pixels`).toBeGreaterThan(0);
     const box = part.bounds();
-    expect(vis.bounds.y, `${name} ink clipped at top`).toBeGreaterThan(0);
-    expect(vis.bounds.y + vis.bounds.height, `${name} ink clipped at bottom`).toBeLessThanOrEqual(
-        box.height,
+    expect(vis.bounds.y, `${name} ink clipped at top`).toBeGreaterThan(-0.5);
+    expect(vis.bounds.y + vis.bounds.height, `${name} ink clipped at bottom`).toBeLessThan(
+        box.height + 0.5,
     );
     return vis;
 }
 
-const trendColors = {
-    up: "rgb(52, 199, 89)",
-    down: "rgb(244, 67, 54)",
-    flat: "rgb(73, 69, 79)",
-} as const;
+const part = (id: string, name: string) =>
+    `[data-testid="${id}"] [data-happy-desktop-ui="${name}"]`;
 
-it("holds StatTile card geometry, typography, and trend deltas", async () => {
+it("holds StatTile card anatomy, value alignment, and trend deltas", async () => {
     const view = createRenderer();
 
     view.render(
@@ -79,7 +67,7 @@ it("holds StatTile card geometry, typography, and trend deltas", async () => {
                 />
             </div>
         ),
-        { width: 272, height: 180, padding: 16 },
+        { width: 272, height: 220, padding: 16 },
     );
     view.render(
         () => (
@@ -110,163 +98,96 @@ it("holds StatTile card geometry, typography, and trend deltas", async () => {
                 </div>
             </div>
         ),
-        { width: 604, height: 176, padding: 16 },
+        { width: 604, height: 200, padding: 16 },
     );
     await view.ready();
 
-    /* ---- Root card contract --------------------------------------------- */
+    /* ---- Root: the stock Card on the card tokens -------------------------- */
 
     const root = view.$('[data-testid="st-full"]');
+    expect(root.element.getAttribute("data-slot")).toBe("card");
     expect(root.bounds().width, "card width").toBe(240);
-    expect(
-        root.computedStyles([
-            "background-color",
-            "border-radius",
-            "border-top-color",
-            "border-top-width",
-            "box-sizing",
-            "display",
-            "flex-direction",
-            "font-family",
-            "padding",
-            "row-gap",
-        ]),
-    ).toEqual({
-        "background-color": "rgb(255, 255, 255)",
-        "border-radius": "10px",
-        "border-top-color": "rgb(234, 234, 234)",
-        "border-top-width": "1px",
-        "box-sizing": "border-box",
-        display: "flex",
-        "flex-direction": "column",
-        "font-family": fontFamily(),
-        padding: "16px",
-        "row-gap": "8px",
+    expect(root.computedStyles(["background-color", "color"])).toEqual({
+        "background-color": tokenBackground("--card"),
+        color: tokenColor("--card-foreground"),
     });
 
-    /* ---- Vertical rhythm: header 28, gap 8, value 32, gap 8, footer 16 --- */
+    /* ---- Label over value, then the footer -------------------------------- */
 
-    const header = view.$('[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-header"]');
-    const value = view.$('[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-value"]');
-    const footer = view.$('[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-footer"]');
-    expect(header.offsets()).toMatchObject({ top: 17, left: 17 });
-    expect(header.bounds().height, "header height").toBe(28);
-    expect(header.bounds().width, "header width").toBe(206); /* 240 - 2 - 32 */
-    expect(value.offsets()).toMatchObject({ top: 53, left: 17 }); /* 17 + 28 + 8 */
-    expect(value.bounds().height, "value line box").toBe(32);
-    expect(footer.offsets()).toMatchObject({ top: 93, left: 17 }); /* 53 + 32 + 8 */
-    expect(footer.bounds().height, "footer height").toBe(16);
-
-    /* ---- Label: muted, vertically centered in the 28px header ------------ */
-
-    const label = view.$('[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-label"]');
-    expect(label.computedStyle("color")).toBe("rgb(73, 69, 79)");
-    expect(label.textMetrics()).toMatchObject({
-        font: {
-            family: "happy Figtree, system-ui, sans-serif",
-            lineHeight: 16,
-            size: 12,
-            weight: "600",
-        },
-        text: "Active users",
-    });
-    /* Word label: assert line-box symmetry (equal top/bottom gap in the header)
-     * and flush-left origin, not a forced centroid. */
-    expect(label.offsets()).toMatchObject({ top: 6, bottom: 6, left: 0 }); /* (28 - 16) / 2 */
+    const label = view.$(part("st-full", "stat-tile-label"));
+    const value = view.$(part("st-full", "stat-tile-value"));
+    const footer = view.$(part("st-full", "stat-tile-footer"));
+    expect(label.element.getAttribute("data-slot")).toBe("card-description");
+    expect(label.element.textContent).toBe("Active users");
+    expect(label.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
     await paints(label, "label");
-
-    /* ---- Icon chip: 28px, tone accent, glyph box centered in the chip ---- */
-
-    const chip = view.$('[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-icon"]');
-    expect(chip.bounds()).toMatchObject({ width: 28, height: 28 });
-    expect(chip.offsets()).toMatchObject({ top: 0, right: 0, bottom: 0 }); /* pinned top-right */
-    expect(chip.computedStyles(["background-color", "border-radius", "color"])).toEqual({
-        "background-color": "rgb(234, 234, 234)",
-        "border-radius": "6px",
-        color: "rgb(43, 172, 204)",
-    });
-    const chipIcon = view.$(
-        '[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-icon"] [data-happy-desktop-ui="icon"]',
+    expect(value.bounds().y, "value under label").toBeGreaterThanOrEqual(
+        label.bounds().y + label.bounds().height - 0.5,
     );
-    expect(chipIcon.bounds()).toMatchObject({ width: 16, height: 16 });
-    expect(chipIcon.offsets()).toEqual({ top: 6, right: 6, bottom: 6, left: 6 }); /* (28 - 16)/2 */
-    expect((await chipIcon.visibleMetrics()).pixelCount, "chip glyph ink").toBeGreaterThan(0);
+    expect(footer.bounds().y, "footer under value").toBeGreaterThanOrEqual(
+        value.bounds().y + value.bounds().height,
+    );
+    expect(value.bounds().x, "value flush with label").toBe(label.bounds().x);
 
-    /* ---- Value: 28px tabular, solid text colour, unclipped, left-flush --- */
+    /* ---- Value: tabular, the card's text colour, left-flush ---------------- */
 
-    expect(value.computedStyle("color")).toBe("rgb(0, 0, 0)");
-    const valueVariant = value.computedStyle("font-variant-numeric");
-    expect(valueVariant, "value tabular-nums").toContain("tabular-nums");
-    expect(valueVariant, "value lining-nums").toContain("lining-nums");
-    expect(value.textMetrics()).toMatchObject({
-        font: {
-            family: "happy Figtree, system-ui, sans-serif",
-            lineHeight: 32,
-            size: 28,
-            weight: "700",
-        },
-        text: "1,284",
-    });
+    expect(value.element.textContent).toBe("1,284");
+    expect(value.computedStyle("color")).toBe(tokenColor("--card-foreground"));
+    expect(value.computedStyle("font-variant-numeric"), "value tabular-nums").toContain(
+        "tabular-nums",
+    );
     const valueVis = await paints(value, "value");
-    /* Left-aligned: ink hugs the box origin (side-bearing only). A centered
-     * "1,284" in the 206px box would start ~75px in, so this proves alignment. */
+    /* Left-aligned: ink hugs the box origin (side-bearing only). A centred
+     * "1,284" would start far in, so this proves alignment. */
     expect(valueVis.bounds.x, "value ink left-flush").toBeLessThanOrEqual(8);
 
-    /* Same-size values with identical layout above share one baseline. */
-    const upValue = view.$('[data-testid="st-up"] [data-happy-desktop-ui="stat-tile-value"]');
-    expect(upValue.offsets()).toMatchObject({ top: 53, left: 17 });
-    expect(
-        Math.abs(
-            value.textMetrics().baseline.fromElementTop -
-                upValue.textMetrics().baseline.fromElementTop,
-        ),
-        "value baseline sharing",
-    ).toBeLessThanOrEqual(0.1);
-
-    /* ---- Delta: colour + arrow by trend, hint ---------------------------- */
-
-    const delta = view.$('[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-delta"]');
-    expect(delta.computedStyle("color")).toBe(trendColors.up);
-    const deltaValue = view.$(
-        '[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-delta-value"]',
+    /* Same-layout tiles share one value baseline. */
+    const baselines = ["st-up", "st-down", "st-flat"].map(
+        (id) => view.$(part(id, "stat-tile-value")).textMetrics().baseline.fromSurfaceTop,
     );
-    expect(deltaValue.computedStyle("color")).toBe(trendColors.up);
-    expect(deltaValue.textMetrics()).toMatchObject({
-        font: { lineHeight: 16, size: 13, weight: "600" },
-        text: "+12%",
-    });
-    await paints(deltaValue, "delta value");
+    for (const baseline of baselines)
+        expect(Math.abs(baseline - baselines[0]!), "value baseline sharing").toBeLessThanOrEqual(
+            0.1,
+        );
 
-    const hint = view.$('[data-testid="st-full"] [data-happy-desktop-ui="stat-tile-hint"]');
-    expect(hint.computedStyle("color")).toBe("rgb(73, 69, 79)");
-    expect(hint.textMetrics()).toMatchObject({
-        font: { lineHeight: 16, size: 12, weight: "500" },
-        text: "vs last week",
-    });
+    /* ---- Delta: an outline Badge in the card's action slot ----------------- */
+
+    const delta = view.$(part("st-full", "stat-tile-delta"));
+    expect(delta.element.getAttribute("data-slot")).toBe("badge");
+    expect(delta.element.closest('[data-slot="card-action"]')).not.toBeNull();
+    expect(delta.element.textContent).toBe("+12%");
+    expect(delta.bounds().x, "delta trails the label").toBeGreaterThan(label.bounds().x);
+    await paints(delta, "delta");
+
+    /* The tile's icon moves to the footer, in its tone, beside the hint. */
+    const footerIcon = view.$(
+        `${part("st-full", "stat-tile-footer")} [data-happy-desktop-ui="icon"]`,
+    );
+    expect(footerIcon.computedStyle("color"), "accent icon").toBe(tokenColor("--primary"));
+    expect((await footerIcon.visibleMetrics()).pixelCount, "footer glyph ink").toBeGreaterThan(0);
+
+    const hint = view.$(part("st-full", "stat-tile-hint"));
+    expect(hint.element.textContent).toBe("vs last week");
+    expect(hint.computedStyle("color")).toBe(tokenColor("--muted-foreground"));
+    expect(hint.bounds().x, "hint after icon").toBeGreaterThanOrEqual(
+        footerIcon.bounds().x + footerIcon.bounds().width,
+    );
     await paints(hint, "hint");
 
-    /* Trend arrows: 12px box, coloured by trend, symmetric about the x axis
-     * (up/down are intentionally directional on y; flat is symmetric on both).
-     */
-    for (const [id, trend, checkY] of [
-        ["st-up", "up", false],
-        ["st-down", "down", false],
-        ["st-flat", "flat", true],
+    /* Each trend wears its own arrow, which paints. */
+    const arrows = new Set<string>();
+    for (const [id, trend] of [
+        ["st-up", "up"],
+        ["st-down", "down"],
+        ["st-flat", "flat"],
     ] as const) {
-        const arrow = view.$(
-            `[data-testid="${id}"] [data-happy-desktop-ui="stat-tile-delta-arrow"]`,
-        );
-        expect(arrow.bounds(), `${trend} arrow box`).toMatchObject({ width: 12, height: 12 });
-        expect(arrow.element.getAttribute("data-trend")).toBe(trend);
-        expect(arrow.computedStyle("fill"), `${trend} arrow fill`).toBe(trendColors[trend]);
-        const drift = await glyphDrift(arrow, `${trend} arrow`);
-        expect(Math.abs(drift.dx), `${trend} arrow x centroid`).toBeLessThanOrEqual(GLYPH_TOL);
-        if (checkY) {
-            expect(Math.abs(drift.dy), `${trend} arrow y centroid`).toBeLessThanOrEqual(GLYPH_TOL);
-        }
-        const deltaEl = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="stat-tile-delta"]`);
-        expect(deltaEl.computedStyle("color"), `${trend} delta colour`).toBe(trendColors[trend]);
+        const deltaEl = view.$(part(id, "stat-tile-delta"));
+        expect(deltaEl.element.getAttribute("data-trend")).toBe(trend);
+        const arrow = view.$(`${part(id, "stat-tile-delta")} svg`);
+        arrows.add(arrow.element.getAttribute("class") ?? "");
+        expect((await arrow.visibleMetrics()).pixelCount, `${trend} arrow ink`).toBeGreaterThan(0);
     }
+    expect(arrows.size, "a distinct arrow per trend").toBe(3);
 
     await view.screenshot("StatTile.test");
 }, 120_000);
@@ -275,11 +196,11 @@ it("holds StatTile tones and content states", async () => {
     const view = createRenderer();
 
     const tones = [
-        ["st-neutral", "neutral", "bell", "Total", "1,024"],
-        ["st-accent", "accent", "spark", "Active", "312"],
-        ["st-success", "success", "check-circle", "Resolved", "88%"],
-        ["st-warning", "warning", "eye", "Pending", "14"],
-        ["st-danger", "danger", "shield", "Blocked", "3"],
+        ["st-neutral", "neutral", "bell", "Total", "1,024", "--muted-foreground"],
+        ["st-accent", "accent", "spark", "Active", "312", "--primary"],
+        ["st-success", "success", "check-circle", "Resolved", "88%", "--success"],
+        ["st-warning", "warning", "eye", "Pending", "14", "--status-warning"],
+        ["st-danger", "danger", "shield", "Blocked", "3", "--destructive"],
     ] as const;
     view.render(
         () => (
@@ -324,84 +245,59 @@ it("holds StatTile tones and content states", async () => {
                 </div>
             </div>
         ),
-        { width: 588, height: 168, padding: 16 },
+        { width: 588, height: 200, padding: 16 },
     );
     await view.ready();
 
-    /* ---- Tones: chip fill + glyph colour per tone ------------------------ */
+    /* ---- Tones: the action-slot icon wears its tone's token --------------- */
 
-    const toneChips: Record<string, { background: string; color: string }> = {
-        neutral: { background: "rgb(245, 245, 245)", color: "rgb(73, 69, 79)" },
-        accent: { background: "rgb(234, 234, 234)", color: "rgb(43, 172, 204)" },
-        success: { background: "rgb(248, 248, 248)", color: "rgb(52, 199, 89)" },
-        warning: { background: "rgb(255, 248, 240)", color: "rgb(255, 149, 0)" },
-        danger: { background: "rgb(255, 240, 240)", color: "rgb(255, 59, 48)" },
-    };
-    for (const [id, tone] of tones.map(([id, tone]) => [id, tone] as const)) {
-        const chip = view.$(`[data-testid="${id}"] [data-happy-desktop-ui="stat-tile-icon"]`);
-        expect(chip.bounds(), `${tone} chip box`).toMatchObject({ width: 28, height: 28 });
-        expect(chip.computedStyles(["background-color", "color"]), `${tone} chip colours`).toEqual({
-            "background-color": toneChips[tone]!.background,
-            color: toneChips[tone]!.color,
-        });
+    for (const [id, tone, , , , token] of tones) {
         const icon = view.$(
-            `[data-testid="${id}"] [data-happy-desktop-ui="stat-tile-icon"] [data-happy-desktop-ui="icon"]`,
+            `[data-testid="${id}"] [data-slot="card-action"] [data-happy-desktop-ui="icon"]`,
         );
-        expect(icon.offsets(), `${tone} glyph box centered`).toEqual({
-            top: 6,
-            right: 6,
-            bottom: 6,
-            left: 6,
-        });
-        /* The icon font's glyph fills its em box edge to edge, so the text
-           clip guard in `paints` does not apply; assert ink presence only. */
+        expect(icon.computedStyle("color"), `${tone} icon colour`).toBe(tokenColor(token));
         expect((await icon.visibleMetrics()).pixelCount, `${tone} glyph ink`).toBeGreaterThan(0);
     }
 
-    /* ---- Plain: value only, no icon, no footer -------------------------- */
+    /* ---- Plain: value only, no icon, no footer ----------------------------- */
 
-    const plain = view.$('[data-testid="st-plain"]');
     expect(
-        view.container.querySelector(
-            '[data-testid="st-plain"] [data-happy-desktop-ui="stat-tile-icon"]',
-        ),
-        "plain has no icon",
+        view.container.querySelector('[data-testid="st-plain"] [data-slot="card-action"]'),
+        "plain has no action",
     ).toBeNull();
     expect(
-        view.container.querySelector(
-            '[data-testid="st-plain"] [data-happy-desktop-ui="stat-tile-footer"]',
-        ),
+        view.container.querySelector(part("st-plain", "stat-tile-footer")),
         "plain has no footer",
     ).toBeNull();
-    const plainValue = view.$('[data-testid="st-plain"] [data-happy-desktop-ui="stat-tile-value"]');
-    expect(plainValue.offsets()).toMatchObject({ top: 53, left: 17 });
-    await paints(plainValue, "plain value");
-    void plain;
+    await paints(view.$(part("st-plain", "stat-tile-value")), "plain value");
 
-    /* ---- Hint only: footer without a delta ------------------------------ */
+    /* ---- Hint only: a footer without a delta ------------------------------- */
 
     expect(
-        view.container.querySelector(
-            '[data-testid="st-hint"] [data-happy-desktop-ui="stat-tile-delta"]',
-        ),
+        view.container.querySelector(part("st-hint", "stat-tile-delta")),
         "hint tile has no delta",
     ).toBeNull();
-    const hintFooter = view.$('[data-testid="st-hint"] [data-happy-desktop-ui="stat-tile-footer"]');
-    expect(hintFooter.offsets()).toMatchObject({ top: 93, left: 17 }); /* footer at card origin */
-    const hint = view.$('[data-testid="st-hint"] [data-happy-desktop-ui="stat-tile-hint"]');
-    expect(hint.offsets()).toMatchObject({ top: 0, left: 0 }); /* lone hint leads the footer */
-    expect(hint.textMetrics().text).toBe("of 2 TB used");
+    const hint = view.$(part("st-hint", "stat-tile-hint"));
+    const hintFooter = view.$(part("st-hint", "stat-tile-footer"));
+    expect(hint.bounds().x, "lone hint leads the footer").toBe(hintFooter.bounds().x);
+    expect(hint.element.textContent).toBe("of 2 TB used");
     await paints(hint, "hint-only");
 
-    /* ---- Long value: clamps and truncates within its card --------------- */
+    /* ---- Long value: truncates within its card ----------------------------- */
 
-    const longValue = view.$('[data-testid="st-long"] [data-happy-desktop-ui="stat-tile-value"]');
-    expect(longValue.bounds().width, "clamped value width").toBe(126); /* 160 - 2 - 32 */
+    const longCard = view.$('[data-testid="st-long"]');
+    const longValue = view.$(part("st-long", "stat-tile-value"));
+    expect(longValue.bounds().x + longValue.bounds().width, "value inside its card").toBeLessThan(
+        longCard.bounds().x + longCard.bounds().width,
+    );
     expect(longValue.computedStyles(["overflow-x", "text-overflow", "white-space"])).toEqual({
         "overflow-x": "hidden",
         "text-overflow": "ellipsis",
         "white-space": "nowrap",
     });
+    expect((longValue.element as HTMLElement).scrollWidth, "long value overflows").toBeGreaterThan(
+        (longValue.element as HTMLElement).clientWidth,
+    );
     await paints(longValue, "long value");
 
     await view.screenshot("StatTile.variants.test");

@@ -1,37 +1,67 @@
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ImageIcon, XIcon } from "lucide-react";
 import { Children, createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { Button } from "../Button";
 import { CodeBlock } from "../CodeBlock";
-import { CopyButton } from "../CopyButton";
+import { Alert } from "../components/ui/alert";
+import { AspectRatio } from "../components/ui/aspect-ratio";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Card, CardContent } from "../components/ui/card";
+import {
+    CodeBlock as CodeBlockFrame,
+    CodeBlockActions,
+    CodeBlockCopyButton,
+    CodeBlockHeader,
+    CodeBlockTitle,
+} from "../components/ui/code-block";
+import { Item, ItemContent } from "../components/ui/item";
+import { Progress } from "../components/ui/progress";
+import { Separator } from "../components/ui/separator";
+import { Spinner } from "../components/ui/spinner";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "../components/ui/table";
 import { Lightbox } from "../Lightbox";
+import { cn } from "../lib/utils";
 import { ModalOverlay } from "../ModalOverlay";
 import { thumbhashDataUrl } from "../thumbhashDataUrl";
-import { GenUiIcon } from "./GenUiIcon";
-import { genUiFill, genUiInk, genUiMarkerTones, genUiText } from "./genUiTheme";
+import { genUiLucideIcons } from "./GenUiIcon";
+import { genUiInk, genUiText } from "./genUiTheme";
 import { GenUiPlot } from "./GenUiPlot";
 import type {
     GenUiAction,
     GenUiActionType,
     GenUiBox,
     GenUiButton,
+    GenUiGap,
     GenUiGrid,
     GenUiImage,
     GenUiMarker,
+    GenUiPill,
     GenUiPress,
     GenUiRenderDocument,
     GenUiRenderNode,
     GenUiScroll,
     GenUiSpark,
     GenUiText,
-    GenUiTone,
+    GenUiTextRole,
     GenUiViewerItem,
 } from "./genUiRender";
 
 /*
- * GenUiRenderView draws a Gen UI render document: fifteen primitives whose
- * roles, gaps and shapes map onto the app's own type, spacing and surfaces
- * (styles/gen-ui.css), and whose tones and colours are the shared Gen UI
- * theme, painted inline from genUiTheme.ts. The document carries no dimensions; every
- * number here is the desktop's.
+ * GenUiRenderView draws a Gen UI render document with the stock components
+ * each primitive is: a card box is a Card, a notice an Alert, a pill a Badge, a
+ * button a Button, a pressable row an Item, a table grid a Table, a bar a
+ * Progress, a divided list's hairline a Separator, code the CodeBlock frame,
+ * and every icon a lucide-react glyph. Layout boxes, text roles, pictures, step
+ * markers and sparklines are plain elements laid out with Tailwind utilities.
+ * The tones of icons, text, markers, sparklines and plots are the shared Gen UI
+ * theme (genUiTheme.ts), the domain colours every client paints alike. The
+ * document carries no dimensions; every number here is the desktop's.
  *
  * A renderer never runs an action. It tells the host `(elementKey, action)`
  * and the host decides. Picture loading goes through the host too: a `file` is
@@ -107,6 +137,9 @@ const HostContext = createContext<Host>({
 /** Whether a box is inside a card, so a nested card drops its frame. */
 const InCardContext = createContext(false);
 
+/** Whether a box is inside a section, so a nested section drops its rule. */
+const InSectionContext = createContext(false);
+
 /**
  * Whether text sits beside fixed text in a row: there an identifier may break
  * after its `_`s, so its narrowest readable width is its widest piece.
@@ -121,8 +154,8 @@ function underscoreBreaks(text: string): ReactNode {
 }
 
 /**
- * A row holding fixed text, which stacks its children when the fixed text
- * would leave a sibling narrower than its widest piece (gen-ui.css).
+ * A row holding fixed text, which wraps its other children onto the next line
+ * when the fixed text would leave one narrower than its widest piece.
  */
 function keyRow(node: GenUiBox): boolean {
     return (
@@ -177,15 +210,44 @@ function useActivation(
 
 /* ---- Text ------------------------------------------------------------------ */
 
+/** Each text role's type, on the app's scale. */
+const TEXT_ROLE: Readonly<Record<GenUiTextRole, string>> = {
+    title: "text-base font-semibold",
+    subtitle: "text-[13px]/[18px] text-muted-foreground",
+    heading: "text-[13px]/[18px] font-semibold text-muted-foreground",
+    prompt: "font-semibold",
+    body: "",
+    note: "text-[13px]/[18px] text-muted-foreground",
+    label: "text-[13px]/[18px] text-muted-foreground",
+    value: "text-2xl font-semibold tracking-tight whitespace-nowrap tabular-nums",
+    delta: "text-[13px]/[18px] font-semibold whitespace-nowrap tabular-nums",
+    item: "font-medium",
+    detail: "text-[13px]/[18px] text-muted-foreground",
+    trailing: "text-[13px]/[18px] whitespace-nowrap text-muted-foreground tabular-nums",
+    column: "text-[13px]/[18px] font-medium whitespace-nowrap text-muted-foreground",
+    rowhead: "font-medium",
+    cell: "tabular-nums",
+    number: "tabular-nums",
+    ordinal: "w-5 flex-none text-[13px] font-semibold text-muted-foreground tabular-nums",
+};
+
 function TextView(props: { node: GenUiText }) {
     const { node } = props;
     const host = useContext(HostContext);
     const key = useContext(KeyContext);
     return (
         <p
-            className="gen-ui-text"
+            className={cn(
+                "min-w-0 wrap-break-word",
+                TEXT_ROLE[node.role],
+                node.align === "end" && "text-end",
+                node.overflow === "truncate" && "truncate",
+                node.overflow === "clamp" && "line-clamp-2",
+                node.fixed && "flex-none",
+            )}
             data-align={node.align}
             data-fixed={node.fixed ? "" : undefined}
+            data-happy-desktop-ui="gen-ui-text"
             data-overflow={node.overflow}
             data-role={node.role}
             data-tone={node.tone}
@@ -193,14 +255,19 @@ function TextView(props: { node: GenUiText }) {
         >
             {node.spans.map((span, index) => {
                 let body: ReactNode = key ? underscoreBreaks(span.text) : span.text;
-                if (span.code) body = <code className="gen-ui-inline-code">{body}</code>;
+                if (span.code)
+                    body = (
+                        <code className="rounded bg-muted px-1 py-px font-mono text-[0.86em]">
+                            {body}
+                        </code>
+                    );
                 if (span.emphasis) body = <em>{body}</em>;
                 if (span.strong) body = <strong>{body}</strong>;
                 const link = span.link;
                 if (link !== undefined)
                     body = (
                         <a
-                            className="gen-ui-link"
+                            className="underline underline-offset-3"
                             href={link}
                             onClick={(event) => {
                                 event.preventDefault();
@@ -218,24 +285,53 @@ function TextView(props: { node: GenUiText }) {
 
 /* ---- Media ----------------------------------------------------------------- */
 
-function Picture(props: { node: GenUiImage }) {
+const SHAPE_RATIO = {
+    landscape: 3 / 2,
+    square: 1,
+    portrait: 3 / 4,
+} as const;
+
+/** A figure is capped by its shape and stays on the leading edge. */
+const FIGURE_WIDTH = {
+    landscape: "w-full max-w-[540px]",
+    square: "w-full max-w-[360px]",
+    portrait: "w-full max-w-[270px]",
+} as const;
+
+function Picture(props: { node: GenUiImage; mosaic?: "feature" | "column" | "single" }) {
     const { node } = props;
     const host = useContext(HostContext);
     const placeholder = thumbhashDataUrl(node.thumbhash);
     const viewer = node.viewer;
-    const picture = (
+    const opens = viewer !== undefined;
+    const figure = node.role === "figure" || node.role === "cover";
+    const ratio =
+        props.mosaic === "feature"
+            ? 4 / 3
+            : props.mosaic === "single" && node.shape === "landscape"
+              ? 16 / 9
+              : SHAPE_RATIO[node.shape];
+    const imageBody = (
         <span
-            className="gen-ui-image"
+            className={cn(
+                "group/gen-ui-image relative flex size-full overflow-hidden bg-muted bg-cover bg-center",
+                figure && "rounded-lg",
+                node.role === "thumb" && "rounded-md",
+            )}
             data-happy-desktop-ui="gen-ui-image"
             data-role={node.role}
             data-shape={node.shape}
             style={placeholder ? { backgroundImage: `url("${placeholder}")` } : undefined}
         >
-            <span aria-hidden="true" className="gen-ui-image__glyph">
-                <GenUiIcon name="image" size={20} />
+            <span
+                aria-hidden="true"
+                className="absolute inset-0 hidden items-center justify-center text-muted-foreground group-has-[[data-failed]]/gen-ui-image:flex"
+            >
+                <ImageIcon size={20} />
             </span>
             <img
                 alt={node.alt}
+                className="absolute inset-0 size-full object-cover data-failed:invisible"
                 decoding="async"
                 draggable={false}
                 height={node.height}
@@ -247,22 +343,44 @@ function Picture(props: { node: GenUiImage }) {
                 width={node.width}
             />
             {node.overlay !== undefined ? (
-                <span className="gen-ui-image__overlay">{node.overlay}</span>
+                // Over a photograph, so the ink is the photograph's, not the theme's.
+                <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-[22px]/7 font-semibold text-white tabular-nums">
+                    {node.overlay}
+                </span>
             ) : null}
         </span>
     );
+    const picture =
+        props.mosaic === "column" ? (
+            <div className="flex h-full min-h-0 w-full flex-auto">{imageBody}</div>
+        ) : (
+            <AspectRatio
+                className={cn(
+                    node.role === "figure" && !opens && FIGURE_WIDTH[node.shape],
+                    node.role === "thumb" && "w-10 flex-none",
+                    opens && "w-full flex-auto",
+                )}
+                ratio={ratio}
+            >
+                {imageBody}
+            </AspectRatio>
+        );
     if (!viewer) return picture;
     return (
-        <button
+        <Button
             aria-label={node.alt}
-            className="gen-ui-image-open"
+            className={cn(
+                "h-auto min-w-0 flex-col items-stretch p-0",
+                props.mosaic === "column" ? "h-full w-full" : "w-full",
+                node.role === "figure" && FIGURE_WIDTH[node.shape],
+            )}
             data-role={node.role}
             data-shape={node.shape}
             onClick={() => host.viewerOpen(node.key, viewer.group, viewer.index)}
-            type="button"
+            variant="ghost"
         >
             {picture}
-        </button>
+        </Button>
     );
 }
 
@@ -273,44 +391,69 @@ function Picture(props: { node: GenUiImage }) {
  * two stacked, 4 as 2 × 2, 5 as two over three. The compiler gives the tiles;
  * this arrangement is the platform's.
  */
-function Mosaic(props: { node: GenUiBox; tiles: readonly ReactNode[] }) {
-    const tiles = props.tiles;
+function Mosaic(props: { node: GenUiBox }) {
+    const images = props.node.children.filter((child) => child.type === "image");
+    const tile = (image: GenUiImage, mosaic?: "feature" | "column" | "single") => (
+        <div className="flex min-h-0 min-w-0 flex-1 *:flex-auto" key={image.key}>
+            <Picture node={image} {...(mosaic ? { mosaic } : {})} />
+        </div>
+    );
     const rows =
-        tiles.length >= 5
-            ? [tiles.slice(0, 2), tiles.slice(2, 5)]
-            : tiles.length === 4
-              ? [tiles.slice(0, 2), tiles.slice(2, 4)]
-              : [tiles];
+        images.length >= 5
+            ? [images.slice(0, 2), images.slice(2, 5)]
+            : images.length === 4
+              ? [images.slice(0, 2), images.slice(2, 4)]
+              : [images];
     return (
         <div
-            className="gen-ui-mosaic"
-            data-count={Math.min(tiles.length, 5)}
+            className="flex flex-col gap-0.5 overflow-hidden rounded-lg"
+            data-count={Math.min(images.length, 5)}
             data-happy-desktop-ui="gen-ui-mosaic"
         >
-            {tiles.length === 3 ? (
-                <div className="gen-ui-mosaic__row" data-layout="feature">
-                    <div className="gen-ui-mosaic__cell" data-span="2">
-                        {tiles[0]}
+            {images.length === 3 && images[0] && images[1] && images[2] ? (
+                <div className="flex gap-0.5">
+                    <div className="flex min-w-0 flex-[2_1_0] *:flex-auto">
+                        <Picture mosaic="feature" node={images[0]} />
                     </div>
-                    <div className="gen-ui-mosaic__column">
-                        <div className="gen-ui-mosaic__cell">{tiles[1]}</div>
-                        <div className="gen-ui-mosaic__cell">{tiles[2]}</div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        {tile(images[1], "column")}
+                        {tile(images[2], "column")}
                     </div>
                 </div>
             ) : (
                 rows.map((row, index) => (
-                    <div className="gen-ui-mosaic__row" key={index}>
-                        {row.map((tile, cell) => (
-                            <div className="gen-ui-mosaic__cell" key={cell}>
-                                {tile}
-                            </div>
-                        ))}
+                    <div className="flex gap-0.5" key={index}>
+                        {row.map((image) =>
+                            tile(image, images.length === 1 ? "single" : undefined),
+                        )}
                     </div>
                 ))
             )}
         </div>
     );
 }
+
+const GAP: Readonly<Record<GenUiGap, string>> = {
+    none: "",
+    inline: "gap-2",
+    tight: "gap-0",
+    related: "gap-0.5",
+    labeled: "gap-2",
+    heading: "gap-3",
+    items: "gap-4",
+    blocks: "gap-4",
+};
+
+const ALIGN = {
+    start: "items-start",
+    center: "items-center",
+    end: "items-end",
+    baseline: "items-baseline",
+    stretch: "",
+} as const;
+
+/** Where an inset hairline starts: past the list's leading column. */
+const INSET = { none: "", icon: "ml-6", number: "ml-7", thumb: "ml-12" } as const;
 
 /* A divided row that is itself a pressable item gives its padding to the press. */
 function pressRole(node: GenUiRenderNode | undefined) {
@@ -319,8 +462,14 @@ function pressRole(node: GenUiRenderNode | undefined) {
 
 function BoxView(props: { node: GenUiBox }) {
     const { node } = props;
+    const host = useContext(HostContext);
     const inCard = useContext(InCardContext);
+    const inSection = useContext(InSectionContext);
     const stacks = keyRow(node);
+    /* A mosaic of pictures is laid out here by count. An older compiler sent
+       its rows as boxes; those are drawn as the boxes they are. */
+    if (node.role === "mosaic" && node.children.every((child) => child.type === "image"))
+        return <Mosaic node={node} />;
     const children = node.children.map((child) =>
         stacks && !(child.type === "text" && child.fixed) ? (
             <KeyContext key={child.key} value>
@@ -330,32 +479,75 @@ function BoxView(props: { node: GenUiBox }) {
             <Node key={child.key} node={child} />
         ),
     );
-    /* A mosaic of pictures is laid out here by count. An older compiler sent
-       its rows as boxes; those are drawn as the boxes they are. */
-    if (node.role === "mosaic" && node.children.every((child) => child.type === "image"))
-        return <Mosaic node={node} tiles={children} />;
-    /* Hairlines between children are drawn by a cell around each child, so the
-       line can stop at the shared leading column. */
-    const cells =
-        node.divide === "none"
-            ? node.equal
-                ? Children.map(children, (child) => (
-                      <div className="gen-ui-box__share">{child}</div>
-                  ))
-                : children
-            : children.map((child, index) => (
+    const divided = node.divide !== "none";
+    /* A hairline between children is a Separator, stopping at the shared
+       leading column when the list is inset. */
+    const cells = divided
+        ? children.flatMap((child, index) => {
+              const cell = (
                   <div
-                      className="gen-ui-box__divided"
-                      data-press={pressRole(node.children[index])}
+                      className={cn(
+                          "flex min-w-0 flex-col",
+                          pressRole(node.children[index]) === "item" ? "" : "py-2.5",
+                      )}
+                      data-happy-desktop-ui="gen-ui-box-cell"
                       key={node.children[index]?.key}
                   >
                       {child}
                   </div>
-              ));
+              );
+              return index === 0
+                  ? [cell]
+                  : [
+                        <Separator
+                            className={
+                                node.divide === "inset" && node.leading !== "none"
+                                    ? cn(INSET[node.leading], "self-stretch data-horizontal:w-auto")
+                                    : undefined
+                            }
+                            key={`${node.children[index]?.key ?? index}-rule`}
+                        />,
+                        cell,
+                    ];
+          })
+        : node.equal
+          ? Children.map(children, (child) => (
+                <div
+                    className={cn(
+                        "flex min-w-0 flex-1 basis-0 flex-col",
+                        node.wrap && "min-w-[max(104px,calc((100%-3*16px)/4))]",
+                    )}
+                >
+                    {child}
+                </div>
+            ))
+          : children;
     const nested = node.role === "card" && inCard;
+    const section = node.role === "section";
+    const row = node.direction === "row" && !(node.role === "actions" && host.compact);
     const box = (
         <div
-            className="gen-ui-box"
+            className={cn(
+                "flex min-w-0",
+                row ? "flex-row" : "flex-col",
+                divided ? "gap-0" : GAP[node.gap],
+                node.role === "actions" && host.compact ? "items-stretch" : ALIGN[node.align],
+                node.justify === "between" && "justify-between",
+                node.justify === "end" && "justify-end",
+                node.wrap && "flex-wrap",
+                node.grow && "flex-auto",
+                node.role === "actions" && "pt-1",
+                node.role === "tile" && "gap-0.5 [&>:first-child]:mb-2",
+                node.role === "item" &&
+                    node.leading === "icon" &&
+                    "[&>:first-child]:min-w-4 [&>:first-child]:flex-none",
+                node.role === "item" &&
+                    node.leading === "thumb" &&
+                    "[&>:first-child]:min-w-10 [&>:first-child]:flex-none",
+                section && !inSection && "border-t pt-3 first:border-t-0 first:pt-0",
+                stacks &&
+                    "flex-wrap gap-y-0.5 [&>:not([data-fixed])]:max-w-max [&>:not([data-fixed])]:min-w-min [&>:not([data-fixed])]:flex-1 [&>:not([data-fixed])]:basis-0 [&>[data-grow]]:max-w-none",
+            )}
             data-align={node.align}
             data-direction={node.direction}
             data-divide={node.divide}
@@ -368,74 +560,144 @@ function BoxView(props: { node: GenUiBox }) {
             data-nested={nested ? "" : undefined}
             data-role={node.role}
             data-stacks={stacks ? "" : undefined}
-            data-tone={node.role === "notice" ? (node.tone ?? "neutral") : undefined}
-            style={
-                node.role === "notice"
-                    ? { background: genUiFill(node.tone ?? "neutral") }
-                    : undefined
-            }
             data-wrap={node.wrap ? "" : undefined}
-            role={node.role === "notice" ? "note" : undefined}
         >
             {cells}
         </div>
     );
-    return node.role === "card" ? <InCardContext value>{box}</InCardContext> : box;
+    if (node.role === "notice")
+        return (
+            <Alert
+                data-tone={node.tone ?? "neutral"}
+                role="note"
+                variant={node.tone === "danger" ? "destructive" : "default"}
+            >
+                {box}
+            </Alert>
+        );
+    const framed =
+        node.role === "card" && !nested ? (
+            <Card size="sm">
+                <CardContent>{box}</CardContent>
+            </Card>
+        ) : (
+            box
+        );
+    const carded = node.role === "card" ? <InCardContext value>{framed}</InCardContext> : framed;
+    return section ? <InSectionContext value>{carded}</InSectionContext> : carded;
 }
 
 function GridView(props: { node: GenUiGrid }) {
     const { node } = props;
-    const count = node.columns.length;
+    const count = Math.max(node.columns.length, 1);
+    const rows: GenUiRenderNode[][] = [];
+    node.children.forEach((child, index) => {
+        const row = Math.floor(index / count);
+        (rows[row] ??= []).push(child);
+    });
+    if (node.density === "pairs")
+        return (
+            <div
+                className="grid min-w-0 gap-x-4 gap-y-1.5 overflow-x-auto"
+                data-happy-desktop-ui="gen-ui-grid"
+                role="table"
+                style={{
+                    gridTemplateColumns: node.columns
+                        .map((column) => (column.width === "fill" ? "minmax(0, 1fr)" : "auto"))
+                        .join(" "),
+                }}
+            >
+                {node.children.map((child, index) => {
+                    const column = node.columns[index % count];
+                    return (
+                        <div
+                            className={cn(
+                                "flex min-w-0 flex-col justify-center",
+                                column?.align === "end" && "items-end",
+                            )}
+                            key={child.key}
+                            role={
+                                child.type === "text" && child.role === "rowhead"
+                                    ? "rowheader"
+                                    : "cell"
+                            }
+                        >
+                            <Node node={child} />
+                        </div>
+                    );
+                })}
+            </div>
+        );
+    const [head, ...body] = node.header ? rows : [undefined, ...rows];
+    const cell = (child: GenUiRenderNode, columnIndex: number) => {
+        const column = node.columns[columnIndex];
+        return column?.align === "end" ? (
+            <div className="flex flex-col items-end">
+                <Node node={child} />
+            </div>
+        ) : (
+            <Node node={child} />
+        );
+    };
     return (
-        <div
-            className="gen-ui-grid"
-            data-density={node.density}
-            data-divide={node.divide ? "" : undefined}
-            data-happy-desktop-ui="gen-ui-grid"
-            role="table"
-            style={{
-                gridTemplateColumns: node.columns
-                    .map((column) => (column.width === "fill" ? "minmax(0, 1fr)" : "auto"))
-                    .join(" "),
-            }}
-        >
-            {node.children.map((child, index) => {
-                const row = Math.floor(index / count);
-                const columnIndex = index % count;
-                const column = node.columns[columnIndex];
-                const head = node.header && row === 0;
-                return (
-                    <div
-                        className="gen-ui-grid__cell"
-                        data-align={column?.align ?? "start"}
-                        data-edge={
-                            columnIndex === 0
-                                ? "start"
-                                : columnIndex === count - 1
-                                  ? "end"
-                                  : undefined
-                        }
-                        data-first-row={row === 0 ? "" : undefined}
-                        data-head={head ? "" : undefined}
-                        key={child.key}
-                        role={
-                            head
-                                ? "columnheader"
-                                : child.type === "text" && child.role === "rowhead"
-                                  ? "rowheader"
-                                  : "cell"
-                        }
-                    >
-                        <Node node={child} />
-                    </div>
-                );
-            })}
-        </div>
+        <Table data-happy-desktop-ui="gen-ui-grid">
+            {head ? (
+                <TableHeader>
+                    <TableRow>
+                        {head.map((child, columnIndex) => (
+                            <TableHead
+                                className={
+                                    node.columns[columnIndex]?.align === "end"
+                                        ? "text-right"
+                                        : undefined
+                                }
+                                key={child.key}
+                            >
+                                {cell(child, columnIndex)}
+                            </TableHead>
+                        ))}
+                    </TableRow>
+                </TableHeader>
+            ) : null}
+            <TableBody>
+                {body.map((row, rowIndex) => (
+                    <TableRow key={row?.[0]?.key ?? rowIndex}>
+                        {(row ?? []).map((child, columnIndex) => (
+                            <TableCell
+                                className={
+                                    node.columns[columnIndex]?.align === "end"
+                                        ? "text-right"
+                                        : undefined
+                                }
+                                key={child.key}
+                            >
+                                {cell(child, columnIndex)}
+                            </TableCell>
+                        ))}
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
     );
 }
 
+/** A carousel card's width: three and a quarter across, or one leading card when compact. */
+const SCROLL_COMPACT_WIDTH = {
+    landscape: "w-[72%]",
+    square: "w-[60%]",
+    portrait: "w-[48%]",
+} as const;
+
+/** The arrows sit on the middle of a card's picture, which is 3:2, 1:1 or 3:4 of its width. */
+const SCROLL_ARROW_TOP = {
+    landscape: "top-[calc((100cqw-36px)/3.25/3-14px)]",
+    square: "top-[calc((100cqw-36px)/3.25/2-14px)]",
+    portrait: "top-[calc((100cqw-36px)/3.25*2/3-14px)]",
+} as const;
+
 function ScrollView(props: { node: GenUiScroll }) {
     const { node } = props;
+    const host = useContext(HostContext);
     const scroller = useRef<HTMLDivElement | null>(null);
     /* No arrows until the cards are measured: one shown before then could vanish. */
     const [edges, setEdges] = useState({ start: true, end: true });
@@ -447,31 +709,35 @@ function ScrollView(props: { node: GenUiScroll }) {
     const page = (direction: 1 | -1) => {
         const element = scroller.current;
         if (!element) return;
-        const card = element.querySelector<HTMLElement>(".gen-ui-scroll__item");
+        const card = element.querySelector<HTMLElement>(
+            '[data-happy-desktop-ui="gen-ui-scroll-item"]',
+        );
         const step = card ? card.offsetWidth + 12 : element.clientWidth;
         element.scrollBy({ left: direction * step * 2, behavior: "smooth" });
     };
     const arrow = (side: "start" | "end") => (
-        <span className="gen-ui-scroll__arrow" data-side={side}>
-            <Button
-                aria-label={side === "start" ? "Previous" : "Next"}
-                iconOnly
-                onClick={() => page(side === "start" ? -1 : 1)}
-                size="small"
-                variant="secondary"
-            >
-                <GenUiIcon className="gen-ui-scroll__glyph" name="chevron-right" size={16} />
-            </Button>
-        </span>
+        <Button
+            aria-label={side === "start" ? "Previous" : "Next"}
+            className={cn(
+                "absolute z-10",
+                SCROLL_ARROW_TOP[node.shape],
+                side === "start" ? "left-2" : "right-2",
+            )}
+            onClick={() => page(side === "start" ? -1 : 1)}
+            size="icon-sm"
+            variant="outline"
+        >
+            {side === "start" ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+        </Button>
     );
     return (
         <div
-            className="gen-ui-scroll"
+            className="@container relative flex min-w-0"
             data-happy-desktop-ui="gen-ui-scroll"
             data-shape={node.shape}
         >
             <div
-                className="gen-ui-scroll__scroller"
+                className="w-full min-w-0 flex-auto snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
                 onScroll={(event) => edgesRead(event.currentTarget)}
                 ref={(element) => {
                     scroller.current = element;
@@ -483,9 +749,19 @@ function ScrollView(props: { node: GenUiScroll }) {
                     return () => observer.disconnect();
                 }}
             >
-                <div className="gen-ui-scroll__track" role="list">
+                <div className="flex gap-3" role="list">
                     {node.children.map((child) => (
-                        <div className="gen-ui-scroll__item" key={child.key} role="listitem">
+                        <div
+                            className={cn(
+                                "flex flex-none snap-start *:flex-auto [&_[data-justify=between][data-direction=row]]:flex-wrap",
+                                host.compact
+                                    ? SCROLL_COMPACT_WIDTH[node.shape]
+                                    : "w-[calc((100%-36px)/3.25)]",
+                            )}
+                            data-happy-desktop-ui="gen-ui-scroll-item"
+                            key={child.key}
+                            role="listitem"
+                        >
                             <Node node={child} />
                         </div>
                     ))}
@@ -499,11 +775,11 @@ function ScrollView(props: { node: GenUiScroll }) {
 
 /* ---- Input ----------------------------------------------------------------- */
 
-const buttonVariants = {
-    primary: "primary",
-    secondary: "secondary",
+const BUTTON_VARIANT = {
+    primary: "default",
+    secondary: "outline",
     plain: "ghost",
-    chip: "secondary",
+    chip: "outline",
 } as const;
 
 function ButtonView(props: { node: GenUiButton }) {
@@ -515,42 +791,29 @@ function ButtonView(props: { node: GenUiButton }) {
     );
     const chip = node.variant === "chip";
     const glyph = press === "done" || chosen ? "check" : node.icon;
+    const Glyph = glyph === undefined ? undefined : genUiLucideIcons[glyph];
     return (
         <Button
             aria-pressed={chosen || press !== "idle" ? true : undefined}
-            className="gen-ui-button"
+            className="max-w-full min-w-0"
             data-button-tone={node.tone}
             data-chip={chip ? "" : undefined}
             data-gen-ui-key={node.key}
+            data-happy-desktop-ui="gen-ui-button"
             data-picked={chosen ? "" : undefined}
             data-press={press}
             disabled={disabled || press !== "idle"}
             onClick={run}
-            size={chip ? "small" : "medium"}
-            style={
-                node.tone === "neutral"
-                    ? undefined
-                    : node.variant === "primary"
-                      ? { backgroundColor: genUiInk(node.tone) }
-                      : { color: genUiText(node.tone) }
-            }
+            size={chip ? "sm" : "default"}
             title={supported ? undefined : NOT_SUPPORTED}
-            variant={buttonVariants[node.variant]}
-            working={press === "pending"}
+            variant={node.tone === "danger" ? "destructive" : BUTTON_VARIANT[node.variant]}
         >
-            {glyph && press !== "pending" ? (
-                <GenUiIcon
-                    className="gen-ui-button__glyph"
-                    name={glyph}
-                    size={chip ? 14 : 16}
-                    style={
-                        node.tone === "neutral" || node.variant === "primary"
-                            ? undefined
-                            : { color: genUiInk(node.tone) }
-                    }
-                />
+            {press === "pending" ? (
+                <Spinner data-icon="inline-start" />
+            ) : Glyph ? (
+                <Glyph data-icon="inline-start" />
             ) : null}
-            <span className="gen-ui-button__label">{node.label}</span>
+            <span className="min-w-0 truncate">{node.label}</span>
         </Button>
     );
 }
@@ -560,7 +823,12 @@ function PressView(props: { node: GenUiPress }) {
     const { node } = props;
     if (node.action) return <ActivePress action={node.action} node={node} />;
     return (
-        <div className="gen-ui-press" data-gen-ui-key={node.key} data-role={node.role}>
+        <div
+            className="flex min-w-0 flex-col"
+            data-gen-ui-key={node.key}
+            data-happy-desktop-ui="gen-ui-press"
+            data-role={node.role}
+        >
             {node.children.map((child) => (
                 <Node key={child.key} node={child} />
             ))}
@@ -568,6 +836,12 @@ function PressView(props: { node: GenUiPress }) {
     );
 }
 
+/**
+ * A pressable area. An `item` row is the stock Item pressed through Base UI's
+ * Button (as ResultCard presses its Item), with the hover fill on the row
+ * around it; a plain press or a carousel tile is the bare button around its
+ * children, and a tile's picture dims under the pointer.
+ */
 function ActivePress(props: { node: GenUiPress; action: GenUiAction }) {
     const { node } = props;
     const { press, run, disabled, chosen, supported } = useActivation(
@@ -575,47 +849,120 @@ function ActivePress(props: { node: GenUiPress; action: GenUiAction }) {
         props.action,
         node.group,
     );
+    const shared = {
+        "aria-pressed": node.group === undefined ? undefined : chosen,
+        "data-gen-ui-key": node.key,
+        "data-happy-desktop-ui": "gen-ui-press",
+        "data-picked": chosen ? "" : undefined,
+        "data-press": press,
+        "data-role": node.role,
+        onClick: run,
+        title: supported ? undefined : NOT_SUPPORTED,
+    } as const;
+    const children = node.children.map((child) => <Node key={child.key} node={child} />);
+    if (node.role === "item")
+        return (
+            <div className="-mx-2 rounded-lg hover:bg-muted has-disabled:opacity-50 has-disabled:hover:bg-transparent">
+                <Item {...shared} render={<button disabled={disabled} type="button" />} size="sm">
+                    <ItemContent>
+                        {/* A button centres its text; the row's words read from the start. */}
+                        <div className="flex min-w-0 flex-col text-start">{children}</div>
+                    </ItemContent>
+                </Item>
+            </div>
+        );
     return (
-        <button
-            aria-pressed={node.group === undefined ? undefined : chosen}
-            className="gen-ui-press"
-            data-gen-ui-key={node.key}
-            data-picked={chosen ? "" : undefined}
-            data-role={node.role}
-            data-press={press}
+        <Button
+            {...shared}
+            className="h-auto w-full min-w-0 flex-col items-stretch p-0"
             disabled={disabled}
-            onClick={run}
-            title={supported ? undefined : NOT_SUPPORTED}
-            type="button"
+            variant="ghost"
         >
-            {node.children.map((child) => (
-                <Node key={child.key} node={child} />
-            ))}
-        </button>
+            <div className="flex min-w-0 flex-col text-start">{children}</div>
+        </Button>
     );
 }
 
 /* ---- Data ------------------------------------------------------------------ */
 
+/**
+ * A pill is the stock Badge: destructive for danger, secondary for neutral,
+ * and outline for any other tone, whose ink then marks its icon, or a dot
+ * where it has none.
+ */
+function PillView(props: { node: GenUiPill }) {
+    const { node } = props;
+    const Glyph = node.icon === undefined ? undefined : genUiLucideIcons[node.icon];
+    const plain = node.tone === "neutral" || node.tone === "danger";
+    return (
+        <Badge
+            className="max-w-full"
+            data-happy-desktop-ui="gen-ui-pill"
+            data-tone={node.tone}
+            variant={
+                node.tone === "danger"
+                    ? "destructive"
+                    : node.tone === "neutral"
+                      ? "secondary"
+                      : "outline"
+            }
+        >
+            {Glyph ? (
+                <Glyph
+                    data-icon="inline-start"
+                    style={plain ? undefined : { color: genUiInk(node.tone) }}
+                />
+            ) : plain ? null : (
+                <span
+                    aria-hidden="true"
+                    className="size-1.5 flex-none rounded-full"
+                    style={{ background: genUiInk(node.tone) }}
+                />
+            )}
+            <span className="min-w-0 truncate">{node.text}</span>
+        </Badge>
+    );
+}
+
 function MarkerView(props: { node: GenUiMarker }) {
     const host = useContext(HostContext);
     const { status, rail } = props.node;
     return (
-        <span className="gen-ui-marker" data-happy-desktop-ui="gen-ui-marker" data-status={status}>
+        <span
+            className="flex w-5 flex-none flex-col items-center self-stretch"
+            data-happy-desktop-ui="gen-ui-marker"
+            data-status={status}
+        >
+            {/* Circular step indicator above the timeline rail: 20px circle using theme tokens. */}
             <span
-                className="gen-ui-marker__dot"
-                data-still={status === "active" && host.still ? "" : undefined}
-                style={{ color: genUiInk(genUiMarkerTones[status]) }}
+                className={cn(
+                    "flex size-5 flex-none items-center justify-center rounded-full border [&_svg]:size-3",
+                    status === "done"
+                        ? "border-transparent bg-primary text-primary-foreground"
+                        : status === "failed"
+                          ? "border-transparent bg-destructive/10 text-destructive dark:bg-destructive/20"
+                          : "border-border bg-background text-foreground",
+                )}
             >
                 {status === "done" ? (
-                    <GenUiIcon name="check" size={12} />
+                    <CheckIcon />
                 ) : status === "failed" ? (
-                    <GenUiIcon name="x" size={12} />
+                    <XIcon />
                 ) : status === "active" ? (
-                    <span className="gen-ui-marker__pulse" />
+                    <span
+                        className={cn(
+                            "size-2 rounded-full bg-primary",
+                            !host.still && "animate-pulse motion-reduce:animate-none",
+                        )}
+                        data-still={host.still ? "" : undefined}
+                    />
                 ) : null}
             </span>
-            {rail ? <span className="gen-ui-marker__rail" /> : null}
+            {rail ? (
+                <span className="mt-1 -mb-3 flex min-h-2 flex-auto justify-center">
+                    <Separator orientation="vertical" />
+                </span>
+            ) : null}
         </span>
     );
 }
@@ -638,16 +985,29 @@ function SparkView(props: { node: GenUiSpark }) {
     return (
         <svg
             aria-hidden="true"
-            className="gen-ui-spark"
+            className="mt-1 block h-7 overflow-visible"
+            data-happy-desktop-ui="gen-ui-spark"
             data-tone={tone}
-            style={{ color: genUiInk(tone) }}
             height={height}
             preserveAspectRatio="none"
+            style={{ color: genUiInk(tone) }}
             viewBox={`0 0 ${width} ${height}`}
             width="100%"
         >
-            <path className="gen-ui-spark__area" d={`${line}L${width},${height}L0,${height}Z`} />
-            <path className="gen-ui-spark__line" d={line} vectorEffect="non-scaling-stroke" />
+            <path
+                d={`${line}L${width},${height}L0,${height}Z`}
+                fill="currentColor"
+                opacity={0.08}
+            />
+            <path
+                d={line}
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1.5}
+                vectorEffect="non-scaling-stroke"
+            />
         </svg>
     );
 }
@@ -672,58 +1032,39 @@ function Node(props: { node: GenUiRenderNode }): ReactNode {
         }
         case "text":
             return <TextView node={node} />;
-        case "icon":
+        case "icon": {
+            const Glyph = genUiLucideIcons[node.name];
             return (
                 <span
-                    className="gen-ui-icon"
+                    className={cn(
+                        "flex flex-none items-center justify-center",
+                        node.role === "leading" ? "h-5 w-4" : "self-center",
+                    )}
                     data-happy-desktop-ui="gen-ui-icon"
                     data-role={node.role}
                     data-tone={node.tone}
                     style={{ color: genUiInk(node.tone) }}
                 >
-                    <GenUiIcon name={node.name} size={node.role === "leading" ? 16 : 14} />
+                    <Glyph aria-hidden="true" size={node.role === "leading" ? 16 : 14} />
                 </span>
             );
+        }
         case "image":
             return <Picture node={node} />;
         case "pill":
-            return (
-                <span
-                    className="gen-ui-pill"
-                    data-happy-desktop-ui="gen-ui-pill"
-                    data-tone={node.tone}
-                    style={{ color: genUiText(node.tone), background: genUiFill(node.tone) }}
-                >
-                    {node.icon ? (
-                        <GenUiIcon
-                            name={node.icon}
-                            size={12}
-                            style={{ color: genUiInk(node.tone) }}
-                        />
-                    ) : null}
-                    <span className="gen-ui-pill__text">{node.text}</span>
-                </span>
-            );
+            return <PillView node={node} />;
         case "button":
             return <ButtonView node={node} />;
         case "press":
             return <PressView node={node} />;
         case "bar":
             return (
-                <div
-                    aria-valuemax={100}
-                    aria-valuemin={0}
-                    aria-valuenow={Math.round(node.value * 100)}
-                    className="gen-ui-bar"
+                <Progress
+                    aria-label={`${String(Math.round(node.value * 100))}%`}
                     data-happy-desktop-ui="gen-ui-bar"
-                    role="progressbar"
-                >
-                    <span
-                        className="gen-ui-bar__fill"
-                        data-tone={node.tone}
-                        style={{ width: `${node.value * 100}%`, background: genUiInk(node.tone) }}
-                    />
-                </div>
+                    data-tone={node.tone}
+                    value={Math.round(node.value * 100)}
+                />
             );
         case "marker":
             return <MarkerView node={node} />;
@@ -733,23 +1074,22 @@ function Node(props: { node: GenUiRenderNode }): ReactNode {
             return <GenUiPlot plot={node} />;
         case "code":
             return (
-                <div className="gen-ui-code" data-happy-desktop-ui="gen-ui-code">
-                    <div className="gen-ui-code__header">
-                        <span className="gen-ui-code__title">
-                            {node.title ?? node.language ?? "Code"}
-                        </span>
-                        <CopyButton
-                            glyph={(copied) => (
-                                <GenUiIcon name={copied ? "check" : "copy"} size={14} />
-                            )}
-                            label="Copy code"
-                            text={node.text}
-                        />
-                    </div>
-                    <div className="gen-ui-code__body">
+                <CodeBlockFrame data-happy-desktop-ui="gen-ui-code">
+                    <CodeBlockHeader>
+                        <CodeBlockTitle>{node.title ?? node.language ?? "Code"}</CodeBlockTitle>
+                        <CodeBlockActions>
+                            <CodeBlockCopyButton value={node.text} />
+                        </CodeBlockActions>
+                    </CodeBlockHeader>
+                    {/* The highlighter is the app's Pierre renderer; it scrolls
+                        inside the frame past a readable height. */}
+                    <div
+                        className="max-h-[408px] overflow-auto"
+                        data-happy-desktop-ui="gen-ui-code-body"
+                    >
                         <CodeBlock lang={node.language} text={node.text} />
                     </div>
-                </div>
+                </CodeBlockFrame>
             );
     }
 }
@@ -802,7 +1142,7 @@ export function GenUiRenderView(props: GenUiRenderViewProps) {
     return (
         <HostContext value={host}>
             <div
-                className="gen-ui"
+                className="flex min-w-0 flex-col text-sm text-foreground"
                 data-compact={compact ? "" : undefined}
                 data-happy-desktop-ui="gen-ui"
                 ref={(element) => {
@@ -819,7 +1159,7 @@ export function GenUiRenderView(props: GenUiRenderViewProps) {
                 {document.root ? (
                     <Node node={document.root} />
                 ) : document.fallback !== undefined ? (
-                    <p className="gen-ui-fallback">{document.fallback}</p>
+                    <p className="text-base wrap-break-word">{document.fallback}</p>
                 ) : null}
             </div>
             {viewing && shown ? (

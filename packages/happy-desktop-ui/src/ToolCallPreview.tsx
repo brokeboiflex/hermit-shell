@@ -4,11 +4,38 @@ import type {
     ConversationToolCall,
 } from "happy-desktop-state";
 import { happyAgentArtifactTypeLabel } from "happy-desktop-state";
+import { type ReactNode } from "react";
+import {
+    BotIcon,
+    FileTextIcon,
+    FolderOpenIcon,
+    PackageIcon,
+    SearchIcon,
+    TerminalIcon,
+    ZapIcon,
+} from "lucide-react";
+import { Badge } from "./components/ui/badge";
+import {
+    CodeBlock,
+    CodeBlockContent,
+    CodeBlockHeader,
+    CodeBlockTitle,
+} from "./components/ui/code-block";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
+import { Separator } from "./components/ui/separator";
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "./components/ui/trace";
 import { ConversationMedia } from "./ConversationMedia";
 import { conversationMediaVisible } from "./conversationInlineLayouts";
 import { codeBlockLanguage } from "./codeBlockLanguage";
 import { DiffSnippet, type DiffLine, type DiffSnippetSource } from "./DiffSnippet";
-import { Icon } from "./Icon";
+import { cn } from "./lib/utils";
 import { ArtifactTypeGlyph } from "./pages/artifacts/artifactPresentation";
 import { ResultCard } from "./ResultCard";
 import { ScrollArea } from "./Scrollbar";
@@ -91,15 +118,56 @@ function presentationTitle(
     return "Tool call";
 }
 
+/** One labelled block of exact text: a stock CodeBlock with its title. */
+function TextBlock(props: {
+    title: string;
+    text: string;
+    destructive?: boolean;
+    className?: string;
+}) {
+    return (
+        <CodeBlock
+            className={cn("flex-none", props.className)}
+            size="sm"
+            variant={props.destructive ? "destructive" : "default"}
+        >
+            <CodeBlockHeader>
+                <CodeBlockTitle>{props.title}</CodeBlockTitle>
+            </CodeBlockHeader>
+            <CodeBlockContent wrap>
+                {/* Paths, IDs and commands have no spaces to wrap at; in a
+                    narrow inspector they break anywhere rather than run out
+                    of the block. */}
+                <span className="min-w-0 wrap-anywhere">{props.text}</span>
+            </CodeBlockContent>
+        </CodeBlock>
+    );
+}
+
+/** A labelled group of richer content (files, an artifact, operations). */
+function Section(props: { label: string; children: ReactNode }) {
+    return (
+        <section className="flex flex-none flex-col gap-2">
+            <h3 className="text-sm leading-snug font-medium text-foreground">{props.label}</h3>
+            <div className="flex min-w-0 flex-col gap-1">{props.children}</div>
+        </section>
+    );
+}
+
 /**
- * Full, read-only body of one tool invocation. Rich producers render as a terminal
- * transcript or file diff; everything else keeps the exact typed arguments and
- * result text visible instead of guessing a tool-specific interface.
+ * Full, read-only body of one tool invocation. The heading is a stock Item —
+ * the kind's glyph, what kind of call it was and which tool, and its status as
+ * a Badge — over a Separator; below it one scrollport holds the call's exact
+ * text as stock CodeBlocks (command, output, arguments, result), its diffs,
+ * presented files, published artifact, and exploration as a stock Trace.
+ * Nothing is guessed: what is not a rich producer keeps its typed arguments
+ * and result text.
  */
 export function ToolCallPreview(props: ToolCallPreviewProps) {
     const { tool } = props;
     const presentation = tool.presentation;
     const title = presentationTitle(presentation);
+    const failed = tool.failed || tool.status === "failed";
     /* An absurdly tall tree is broken, and its files fall back to the automatic layout. */
     const mediaLayout =
         presentation?.type === "media"
@@ -118,99 +186,93 @@ export function ToolCallPreview(props: ToolCallPreviewProps) {
               : undefined;
     return (
         <section
-            className="happy-tool-call-preview"
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
             data-happy-desktop-ui="tool-call-preview"
             data-kind={presentation?.type ?? "generic"}
         >
-            <header className="happy-tool-call-preview__heading">
-                <span aria-hidden="true" className="happy-tool-call-preview__icon">
-                    <Icon
-                        name={
-                            title === "Terminal"
-                                ? "terminal"
-                                : title === "File edit" || title === "Presented files"
-                                  ? "doc"
-                                  : title === "Artifact"
-                                    ? "package"
-                                    : title === "Sub-agent spawn"
-                                      ? "agents"
-                                      : "zap"
-                        }
-                        size={16}
-                    />
-                </span>
-                <span className="happy-tool-call-preview__heading-copy">
-                    <strong>{title}</strong>
-                    <span>
-                        {presentation?.type === "agentSpawn"
-                            ? (presentation.model?.name ?? "Model unresolved")
-                            : humanize(tool.toolName)}
-                    </span>
-                </span>
-                <span
-                    className="happy-tool-call-preview__status"
-                    data-failed={tool.failed || tool.status === "failed" ? "" : undefined}
+            <Item className="flex-none" data-happy-desktop-ui="tool-call-preview-heading" size="sm">
+                <ItemMedia variant="icon">
+                    {title === "Terminal" ? (
+                        <TerminalIcon />
+                    ) : title === "File edit" || title === "Presented files" ? (
+                        <FileTextIcon />
+                    ) : title === "Artifact" ? (
+                        <PackageIcon />
+                    ) : title === "Sub-agent spawn" ? (
+                        <BotIcon />
+                    ) : (
+                        <ZapIcon />
+                    )}
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                    <ItemTitle>{title}</ItemTitle>
+                    <ItemDescription>
+                        <span className="block truncate">
+                            {presentation?.type === "agentSpawn"
+                                ? (presentation.model?.name ?? "Model unresolved")
+                                : humanize(tool.toolName)}
+                        </span>
+                    </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                    <Badge
+                        data-happy-desktop-ui="tool-call-preview-status"
+                        variant={failed ? "destructive" : "secondary"}
+                    >
+                        {statusLabel(tool)}
+                    </Badge>
+                </ItemActions>
+            </Item>
+            <Separator className="flex-none" />
+            <ScrollArea axes="both" className="min-h-0 min-w-0 flex-1" viewportClassName="flex">
+                <div
+                    className={cn(
+                        "flex w-full min-w-0 flex-col gap-3 p-3",
+                        /* Terminal previews own the remaining panel height so
+                           their output is the scrollport; other kinds stay
+                           content-sized in the outer one. */
+                        terminalBody !== undefined ? "min-h-full flex-1" : "flex-[1_0_auto]",
+                    )}
                 >
-                    {statusLabel(tool)}
-                </span>
-            </header>
-            <ScrollArea
-                axes="both"
-                className="happy-tool-call-preview__scroll"
-                viewportClassName="happy-tool-call-preview__scroll-viewport"
-            >
-                <div className="happy-tool-call-preview__content">
                     {presentation?.type === "agentSpawn" ? (
                         <>
                             {presentation.model ? (
                                 <>
-                                    <section className="happy-tool-call-preview__section">
-                                        <span className="happy-tool-call-preview__label">
-                                            Provider ID
-                                        </span>
-                                        <pre className="happy-tool-call-preview__arguments">
-                                            {presentation.model.providerId}
-                                        </pre>
-                                    </section>
-                                    <section className="happy-tool-call-preview__section">
-                                        <span className="happy-tool-call-preview__label">
-                                            Model ID
-                                        </span>
-                                        <pre className="happy-tool-call-preview__arguments">
-                                            {presentation.model.modelId}
-                                        </pre>
-                                    </section>
+                                    <TextBlock
+                                        text={presentation.model.providerId}
+                                        title="Provider ID"
+                                    />
+                                    <TextBlock text={presentation.model.modelId} title="Model ID" />
                                 </>
                             ) : null}
                             {presentation.agentId ? (
-                                <section className="happy-tool-call-preview__section">
-                                    <span className="happy-tool-call-preview__label">Agent ID</span>
-                                    <pre className="happy-tool-call-preview__arguments">
-                                        {presentation.agentId}
-                                    </pre>
-                                </section>
+                                <TextBlock text={presentation.agentId} title="Agent ID" />
                             ) : null}
                         </>
                     ) : null}
-                    {command !== undefined ? (
-                        <section className="happy-tool-call-preview__section">
-                            <span className="happy-tool-call-preview__label">Command</span>
-                            <pre className="happy-tool-call-preview__command">{command}</pre>
-                        </section>
-                    ) : null}
+                    {command !== undefined ? <TextBlock text={command} title="Command" /> : null}
                     {terminalBody !== undefined ? (
-                        <ScrollArea
-                            className="happy-tool-call-preview__terminal"
-                            viewportClassName="happy-tool-call-preview__terminal-viewport"
-                        >
-                            <pre className="happy-tool-call-preview__terminal-content">
-                                {terminalBody || "(no output)"}
-                            </pre>
-                        </ScrollArea>
+                        <div className="flex min-h-40 flex-1 flex-col">
+                            <CodeBlock className="flex-1" size="sm">
+                                <CodeBlockHeader>
+                                    <CodeBlockTitle>
+                                        {presentation?.type === "backgroundTerminalInteraction"
+                                            ? "Input"
+                                            : "Output"}
+                                    </CodeBlockTitle>
+                                </CodeBlockHeader>
+                                <CodeBlockContent className="flex-1" wrap>
+                                    <span className="min-w-0 wrap-anywhere">
+                                        {terminalBody || "(no output)"}
+                                    </span>
+                                </CodeBlockContent>
+                            </CodeBlock>
+                        </div>
                     ) : null}
                     {presentation?.type === "fileDiff"
                         ? presentation.files.map((file) => (
                               <DiffSnippet
+                                  className="flex-none"
                                   file={file.path}
                                   key={file.path}
                                   {...(file.kind === "add"
@@ -228,17 +290,15 @@ export function ToolCallPreview(props: ToolCallPreviewProps) {
                           ))
                         : null}
                     {presentation?.type === "media" ? (
-                        <section className="happy-tool-call-preview__section">
-                            <span className="happy-tool-call-preview__label">Files</span>
+                        <Section label="Files">
                             <ConversationMedia
                                 items={presentation.items}
                                 {...(mediaLayout ? { layout: mediaLayout } : {})}
                             />
-                        </section>
+                        </Section>
                     ) : null}
                     {presentation?.type === "artifact" ? (
-                        <section className="happy-tool-call-preview__section">
-                            <span className="happy-tool-call-preview__label">Published</span>
+                        <Section label="Published">
                             <ResultCard
                                 detail={`${happyAgentArtifactTypeLabel(presentation.artifactType)} · Version ${String(presentation.version)}`}
                                 glyph={
@@ -246,50 +306,46 @@ export function ToolCallPreview(props: ToolCallPreviewProps) {
                                 }
                                 title={presentation.title || "Untitled artifact"}
                             />
-                        </section>
+                        </Section>
                     ) : null}
                     {presentation?.type === "exploration" ? (
-                        <section className="happy-tool-call-preview__section">
-                            <span className="happy-tool-call-preview__label">Operations</span>
-                            <div className="happy-tool-call-preview__operations">
+                        <Section label="Operations">
+                            <Trace>
                                 {presentation.operations.map((operation, index) => (
-                                    <div
-                                        className="happy-tool-call-preview__operation"
-                                        key={`${operation.kind}:${index}`}
-                                    >
-                                        <span>{humanize(operation.kind)}</span>
-                                        <code>
-                                            {operation.kind === "list"
-                                                ? operation.target
-                                                : operation.kind === "read"
-                                                  ? operation.name
-                                                  : operation.command}
-                                        </code>
-                                    </div>
+                                    <TraceLine key={`${operation.kind}:${index}`}>
+                                        <TraceIcon>
+                                            {operation.kind === "list" ? (
+                                                <FolderOpenIcon />
+                                            ) : operation.kind === "read" ? (
+                                                <FileTextIcon />
+                                            ) : (
+                                                <SearchIcon />
+                                            )}
+                                        </TraceIcon>
+                                        <TraceTitle>
+                                            {humanize(operation.kind)}{" "}
+                                            <code className="font-mono text-xs">
+                                                {operation.kind === "list"
+                                                    ? operation.target
+                                                    : operation.kind === "read"
+                                                      ? operation.name
+                                                      : operation.command}
+                                            </code>
+                                        </TraceTitle>
+                                    </TraceLine>
                                 ))}
-                            </div>
-                        </section>
+                            </Trace>
+                        </Section>
                     ) : null}
                     {presentation === undefined || presentation.type === "agentSpawn" ? (
-                        <section className="happy-tool-call-preview__section">
-                            <span className="happy-tool-call-preview__label">Arguments</span>
-                            <pre className="happy-tool-call-preview__arguments">
-                                {json(tool.arguments)}
-                            </pre>
-                        </section>
+                        <TextBlock text={json(tool.arguments)} title="Arguments" />
                     ) : null}
                     {tool.display || tool.failure?.message ? (
-                        <section className="happy-tool-call-preview__section">
-                            <span className="happy-tool-call-preview__label">
-                                {tool.failed ? "Failure" : "Result"}
-                            </span>
-                            <pre
-                                className="happy-tool-call-preview__result"
-                                data-failed={tool.failed ? "" : undefined}
-                            >
-                                {tool.failure?.message ?? tool.display}
-                            </pre>
-                        </section>
+                        <TextBlock
+                            destructive={tool.failed}
+                            text={tool.failure?.message ?? tool.display ?? ""}
+                            title={tool.failed ? "Failure" : "Result"}
+                        />
                     ) : null}
                 </div>
             </ScrollArea>

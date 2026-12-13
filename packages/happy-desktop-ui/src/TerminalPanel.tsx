@@ -11,7 +11,11 @@ import {
     type PointerEvent,
 } from "react";
 import type { TerminalGridSnapshot, TerminalRowSnapshot } from "happy-desktop-state";
-import { Button } from "./Button";
+import { CircleAlertIcon, RotateCwIcon } from "lucide-react";
+import { Alert, AlertAction, AlertDescription } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import { Textarea } from "./components/ui/textarea";
+import { cn } from "./lib/utils";
 import { ScrollArea } from "./Scrollbar";
 import { TerminalPanelRenderer } from "./terminalPanelRenderer";
 
@@ -55,11 +59,22 @@ export interface TerminalPanelProps {
     onResize(cols: number, rows: number): void;
 }
 
-// One authoritative cell geometry, shared by layout, the cursor overlay, and the
-// size derivation. The width is exactly one advance of the bundled JetBrains
-// Mono at 14px (0.6em), so a column in CSS `ch` and this pixel value agree.
-const CELL_WIDTH = 8.4;
+// One authoritative row height, shared by layout, the cursor overlay, and the
+// size derivation. A column is one advance of whatever monospace face
+// `font-mono` resolves to on this machine, so it is measured from the rendered
+// screen (`terminalCellWidth`) rather than assumed; the cursor overlay uses CSS
+// `ch`, the same advance.
 const CELL_HEIGHT = 18;
+let cellCanvas: CanvasRenderingContext2D | null | undefined;
+/** One `ch` (the advance of "0") in the screen's own computed font. */
+function terminalCellWidth(element: HTMLElement): number {
+    cellCanvas ??= document.createElement("canvas").getContext("2d");
+    if (!cellCanvas) return 8.4;
+    const style = getComputedStyle(element);
+    cellCanvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const width = cellCanvas.measureText("0").width;
+    return width > 0 ? width : 8.4;
+}
 const ROWS_PADDING_HORIZONTAL = 12;
 const ROWS_PADDING_VERTICAL = 8;
 const ESCAPE = "\x1b";
@@ -184,7 +199,10 @@ export function TerminalPanel(props: TerminalPanelProps) {
             // request columns and rows that cannot actually fit.
             const cols = Math.max(
                 1,
-                Math.floor((entry.contentRect.width - ROWS_PADDING_HORIZONTAL * 2) / CELL_WIDTH),
+                Math.floor(
+                    (entry.contentRect.width - ROWS_PADDING_HORIZONTAL * 2) /
+                        terminalCellWidth(element),
+                ),
             );
             const rows = Math.max(
                 1,
@@ -369,7 +387,18 @@ export function TerminalPanel(props: TerminalPanelProps) {
     const notice = noticeLabel(props);
     return (
         <section
-            className="happy-terminal-panel"
+            className={cn(
+                "group/terminal flex flex-col overflow-hidden bg-background text-foreground",
+                // A terminal that owns its whole column takes the box its
+                // parent gives it, with no floor, ceiling or top edge; a docked
+                // one keeps out of the way of the conversation above it, and a
+                // dead one with nothing to show is exactly its notice.
+                height === undefined
+                    ? "min-h-0 flex-1"
+                    : collapsed
+                      ? "flex-none border-t"
+                      : "max-h-[70%] min-h-40 flex-none border-t",
+            )}
             data-collapsed={collapsed ? "" : undefined}
             data-fill={height === undefined ? "" : undefined}
             data-happy-desktop-ui="terminal-panel"
@@ -379,7 +408,6 @@ export function TerminalPanel(props: TerminalPanelProps) {
                     ? undefined
                     : ({
                           ...(height === undefined ? {} : { height: `${height}px` }),
-                          "--happy-terminal-cell-width": `${CELL_WIDTH}px`,
                           "--happy-terminal-cell-height": `${CELL_HEIGHT}px`,
                       } as CSSProperties)
             }
@@ -387,7 +415,9 @@ export function TerminalPanel(props: TerminalPanelProps) {
             {collapsed || !resizable ? null : (
                 <div
                     aria-label="Resize terminal"
-                    className="happy-terminal-panel__resize"
+                    /* A line inside the grab lane thickens under the pointer,
+                       the way the shell's own column handles do. */
+                    className="h-[5px] shrink-0 cursor-ns-resize hover:shadow-[inset_0_2px_0_0_var(--muted-foreground)]"
                     data-happy-desktop-ui="terminal-resize"
                     onPointerDown={dragStart}
                     onPointerMove={(event) => {
@@ -400,36 +430,44 @@ export function TerminalPanel(props: TerminalPanelProps) {
                 />
             )}
             {notice ? (
-                <div
+                /* A running terminal has no chrome: the tab names it and its own
+                   first line says where it is. What remains is the one thing
+                   the grid cannot say for itself — the session is dead or its
+                   Hermit Agent is degraded — with Reconnect beside it. */
+                <Alert
                     aria-live="polite"
-                    className="happy-terminal-panel__notice"
+                    className="m-2 w-auto"
                     data-happy-desktop-ui="terminal-notice"
                     role="status"
                 >
-                    <span className="happy-terminal-panel__notice-text">{notice}</span>
+                    <CircleAlertIcon />
+                    <AlertDescription>{notice}</AlertDescription>
                     {props.status === "disconnected" || props.status === "error" ? (
-                        <Button
-                            icon="play"
-                            onClick={props.onReconnect}
-                            size="small"
-                            variant="ghost"
-                        >
-                            Reconnect
-                        </Button>
+                        <AlertAction>
+                            <Button onClick={props.onReconnect} size="xs" variant="outline">
+                                <RotateCwIcon data-icon="inline-start" />
+                                Reconnect
+                            </Button>
+                        </AlertAction>
                     ) : null}
-                </div>
+                </Alert>
             ) : null}
             {collapsed ? null : (
                 <ScrollArea
                     axes="both"
-                    className={
-                        props.colorScheme
-                            ? `happy-terminal-panel__screen happy-theme-${props.colorScheme}`
-                            : "happy-terminal-panel__screen"
-                    }
+                    /* The grid states its own surface: a running terminal
+                       carries the appearance it was started in, so a cell left on
+                       the default background lands on the background its
+                       program was told about. One opaque selection colour
+                       paints every selected column the same; ink is left alone
+                       so ANSI colours survive being selected. */
+                    className={cn(
+                        "happy-terminal-panel__screen relative min-h-0 w-full flex-1 bg-background font-mono text-[14px] leading-[18px] text-foreground selection:bg-[var(--terminal-selection)]",
+                        props.colorScheme,
+                    )}
                     data-focused={focused && !readOnly ? "" : undefined}
                     data-happy-desktop-ui="terminal-screen"
-                    viewportClassName="happy-terminal-panel__screen-viewport"
+                    viewportClassName="relative overflow-auto p-0"
                     viewportProps={{
                         "aria-label": availability ? `Terminal output. ${availability}` : undefined,
                         onClick: screenClick,
@@ -456,14 +494,24 @@ export function TerminalPanel(props: TerminalPanelProps) {
                     viewportRef={screen}
                 >
                     <div
-                        className="happy-terminal-panel__rows"
+                        className={cn(
+                            "happy-terminal-panel__rows relative flex min-w-max flex-col px-3 py-2",
+                            readOnly && "text-muted-foreground",
+                        )}
                         data-happy-desktop-ui="terminal-rows"
                         ref={rows}
                     />
                     {cursor?.visible ? (
                         <div
                             aria-hidden
-                            className="happy-terminal-panel__cursor"
+                            className={cn(
+                                "happy-terminal-panel__cursor pointer-events-none absolute",
+                                readOnly
+                                    ? "bg-transparent opacity-100 shadow-[inset_0_0_0_1px_var(--muted-foreground)]"
+                                    : focused
+                                      ? "bg-foreground opacity-100 [box-shadow:none] motion-safe:animate-caret-blink"
+                                      : "opacity-55 shadow-[inset_0_0_0_1px_var(--foreground)]",
+                            )}
                             data-happy-desktop-ui="terminal-cursor"
                             style={{
                                 // Offset by the rows wrapper padding so cell
@@ -479,11 +527,15 @@ export function TerminalPanel(props: TerminalPanelProps) {
                             }}
                         />
                     ) : null}
-                    <textarea
+                    {/* The keyboard capture field: the grid draws the caret, so
+                        the field itself is never seen, and it sits off the
+                        scrollport's leading edge so it never adds to what the
+                        terminal can scroll. */}
+                    <Textarea
                         aria-label="Terminal input"
                         autoCapitalize="off"
                         autoComplete="off"
-                        className="happy-terminal-panel__input"
+                        className="sr-only top-0 -left-[9999px]"
                         disabled={readOnly}
                         enterKeyHint="send"
                         /* `input` is the browser's text-entry event. Keeping the

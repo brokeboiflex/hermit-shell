@@ -1,10 +1,16 @@
-import { partitionComponentProps } from "./componentProps";
-import { Badge, type BadgeVariant } from "./Badge";
-import { Button } from "./Button";
-import { Icon, type IconName } from "./Icon";
+import { CircleAlertIcon, CircleCheckIcon, TerminalIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader } from "./components/ui/card";
+import { Progress, ProgressLabel, ProgressValue } from "./components/ui/progress";
+import { Spinner } from "./components/ui/spinner";
+import { cn } from "./lib/utils";
 import { ScrollArea } from "./Scrollbar";
+
 export type BuildProgressStatus = "pending" | "building" | "ready" | "failed";
 export type BuildProgressPanelProps = {
+    /** Placement only (width, margin). */
     className?: string;
     "data-testid"?: string;
     title: string;
@@ -18,180 +24,124 @@ export type BuildProgressPanelProps = {
     retrying?: boolean;
     onRetry?: () => void;
 };
-type StatusBadge = {
-    variant: BadgeVariant;
-    label: string;
-    icon?: IconName;
-};
-const statusBadges: Record<BuildProgressStatus, StatusBadge> = {
-    pending: { variant: "neutral", label: "QUEUED" },
-    building: { variant: "info", label: "BUILDING" },
-    ready: { variant: "success", label: "READY", icon: "check-circle" },
-    failed: { variant: "danger", label: "FAILED" },
-};
+
+const statusBadges = {
+    pending: { variant: "outline", label: "Queued" },
+    building: { variant: "secondary", label: "Building" },
+    ready: { variant: "secondary", label: "Ready" },
+    failed: { variant: "destructive", label: "Failed" },
+} as const;
+
 /**
  * C-063 BuildProgressPanel — onboarding-sized live view of one durable agent
- * base-image build. Shows the phase badge, a deterministic progress bar, the
- * current human phase + percent, the latest single log line, a retained
- * scrollable log, and (on failure) the error with a Retry action.
+ * base-image build, in stock shadcn parts: the title beside a Badge for the
+ * phase, a Progress whose label is the current human phase and whose value is
+ * the percent, the latest single log line, the retained log in a Card with a
+ * native scrollbar, and on failure a destructive Alert with a Retry button.
  *
- * Props only, screenshot-deterministic: no state, no timers, no animation. The
- * bar width is driven purely by `progress` (clamped 0..100), and `retrying`
- * shows a static, non-animated ring rather than a spinner.
+ * Props only: the bar is driven purely by `progress` (clamped 0..100), and
+ * `retrying` turns the Retry button into a disabled one with a Spinner.
  */
 export function BuildProgressPanel(props: BuildProgressPanelProps) {
-    const [local] = partitionComponentProps(props, [
-        "className",
-        "data-testid",
-        "title",
-        "status",
-        "progress",
-        "statusLabel",
-        "currentLogLine",
-        "log",
-        "logTruncated",
-        "error",
-        "retrying",
-        "onRetry",
-    ]);
-    const clamped = () => Math.max(0, Math.min(100, local.progress));
-    const pct = () => Math.round(clamped());
-    const fillPct = () => (local.status === "ready" ? 100 : pct());
-    const badge = () => statusBadges[local.status];
+    const percent = Math.round(Math.max(0, Math.min(100, props.progress)));
+    const badge = statusBadges[props.status];
     return (
         <div
-            className={["happy-build-progress", local.className].filter(Boolean).join(" ")}
+            className={cn("flex w-full flex-col gap-4", props.className)}
             data-happy-desktop-ui="build-progress"
-            data-status={local.status}
-            data-testid={local["data-testid"]}
+            data-status={props.status}
+            data-testid={props["data-testid"]}
         >
-            <div
-                className="happy-build-progress__header"
-                data-happy-desktop-ui="build-progress-header"
-            >
-                <span
-                    className="happy-build-progress__title"
+            <div className="flex w-full min-w-0 items-center justify-between gap-2">
+                <h2
+                    className="flex min-w-0 flex-1 items-center text-sm leading-snug font-medium text-foreground"
                     data-happy-desktop-ui="build-progress-title"
                 >
-                    {local.title}
-                </span>
-                <Badge
-                    className="happy-build-progress__badge"
-                    icon={badge().icon}
-                    label={badge().label}
-                    variant={badge().variant}
-                />
+                    <span className="truncate">{props.title}</span>
+                </h2>
+                <Badge data-happy-desktop-ui="badge" variant={badge.variant}>
+                    {props.status === "ready" ? <CircleCheckIcon data-icon="inline-start" /> : null}
+                    <span data-happy-desktop-ui="badge-label">{badge.label}</span>
+                </Badge>
             </div>
 
-            <div
-                className="happy-build-progress__track"
+            <Progress
                 data-happy-desktop-ui="build-progress-track"
+                value={props.status === "ready" ? 100 : percent}
             >
-                <div
-                    className="happy-build-progress__fill"
-                    data-happy-desktop-ui="build-progress-fill"
-                    style={{ width: `${fillPct()}%` }}
-                />
-            </div>
+                <ProgressLabel className="min-w-0 flex-1">
+                    <span
+                        className="block truncate"
+                        data-happy-desktop-ui="build-progress-status-label"
+                    >
+                        {props.statusLabel}
+                    </span>
+                </ProgressLabel>
+                <ProgressValue data-happy-desktop-ui="build-progress-percent">
+                    {() => `${String(percent)}%`}
+                </ProgressValue>
+            </Progress>
 
-            <div
-                className="happy-build-progress__status-line"
-                data-happy-desktop-ui="build-progress-status-line"
-            >
-                <span
-                    className="happy-build-progress__status-label"
-                    data-happy-desktop-ui="build-progress-status-label"
-                >
-                    {local.statusLabel}
-                </span>
-                <span
-                    className="happy-build-progress__percent"
-                    data-happy-desktop-ui="build-progress-percent"
-                >
-                    {pct()}%
-                </span>
-            </div>
-
-            {local.currentLogLine && local.status !== "ready" ? (
+            {props.currentLogLine && props.status !== "ready" ? (
                 <div
-                    className="happy-build-progress__current"
+                    className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground"
                     data-happy-desktop-ui="build-progress-current"
                 >
+                    <TerminalIcon aria-hidden="true" className="size-4 shrink-0" />
                     <span
-                        className="happy-build-progress__current-icon"
-                        data-happy-desktop-ui="build-progress-current-icon"
-                    >
-                        <Icon name="terminal" size={12} />
-                    </span>
-                    <span
-                        className="happy-build-progress__current-text"
+                        className="min-w-0 flex-1 truncate font-mono"
                         data-happy-desktop-ui="build-progress-current-text"
                     >
-                        {local.currentLogLine}
+                        {props.currentLogLine}
                     </span>
                 </div>
             ) : null}
 
-            {local.log
-                ? ((log) => (
-                      <div
-                          className="happy-build-progress__log-block"
-                          data-happy-desktop-ui="build-progress-log-block"
-                      >
-                          {local.logTruncated ? (
-                              <span
-                                  className="happy-build-progress__truncated"
-                                  data-happy-desktop-ui="build-progress-truncated"
-                              >
-                                  Earlier log truncated
-                              </span>
-                          ) : null}
-                          <ScrollArea
-                              axes="both"
-                              className="happy-build-progress__log"
-                              data-happy-desktop-ui="build-progress-log"
-                              viewportClassName="happy-build-progress__log-viewport"
-                          >
-                              <pre className="happy-build-progress__log-inner">
-                                  <code>{log}</code>
-                              </pre>
-                          </ScrollArea>
-                      </div>
-                  ))(local.log)
-                : null}
+            {props.log ? (
+                <Card data-happy-desktop-ui="build-progress-log-block" size="sm">
+                    {props.logTruncated ? (
+                        <CardHeader>
+                            <CardDescription data-happy-desktop-ui="build-progress-truncated">
+                                Earlier log truncated
+                            </CardDescription>
+                        </CardHeader>
+                    ) : null}
+                    <CardContent className="px-0">
+                        <ScrollArea
+                            className="h-72 w-full"
+                            data-happy-desktop-ui="build-progress-log"
+                            viewportClassName="overflow-auto"
+                        >
+                            <pre className="m-0 px-3 py-1 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+                                <code>{props.log}</code>
+                            </pre>
+                        </ScrollArea>
+                    </CardContent>
+                </Card>
+            ) : null}
 
-            {local.status === "failed" ? (
+            {props.status === "failed" ? (
                 <div
-                    className="happy-build-progress__error"
+                    className="flex flex-col items-start gap-3"
                     data-happy-desktop-ui="build-progress-error"
                 >
-                    {local.error ? (
-                        <span
-                            className="happy-build-progress__error-text"
-                            data-happy-desktop-ui="build-progress-error-text"
-                        >
-                            {local.error}
-                        </span>
-                    ) : null}
-                    <div
-                        className="happy-build-progress__actions"
-                        data-happy-desktop-ui="build-progress-actions"
-                    >
-                        {local.retrying ? (
-                            <span
-                                className="happy-build-progress__spinner"
-                                data-happy-desktop-ui="build-progress-spinner"
-                            />
+                    <Alert variant="destructive">
+                        <CircleAlertIcon />
+                        <AlertTitle>The build failed</AlertTitle>
+                        {props.error ? (
+                            <AlertDescription data-happy-desktop-ui="build-progress-error-text">
+                                {props.error}
+                            </AlertDescription>
                         ) : null}
-                        <Button
-                            disabled={local.retrying}
-                            onClick={() => local.onRetry?.()}
-                            size="medium"
-                            variant="secondary"
-                        >
-                            Retry build
-                        </Button>
-                    </div>
+                    </Alert>
+                    <Button
+                        disabled={props.retrying}
+                        onClick={() => props.onRetry?.()}
+                        variant="outline"
+                    >
+                        {props.retrying ? <Spinner data-icon="inline-start" /> : null}
+                        Retry build
+                    </Button>
                 </div>
             ) : null}
         </div>

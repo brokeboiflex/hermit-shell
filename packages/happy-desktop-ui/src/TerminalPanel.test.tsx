@@ -4,9 +4,7 @@ import { useState } from "react";
 import type { TerminalCellSnapshot, TerminalGridSnapshot } from "happy-desktop-state";
 import "./theme.css";
 import "./styles/scrollbar.css";
-import "./styles/terminal-panel.css";
-import "./styles/button.css";
-import "./styles/icon.css";
+import "./styles.css";
 import { TerminalPanel } from "./TerminalPanel";
 import { createRenderer } from "./testing";
 
@@ -168,9 +166,11 @@ it("holds TerminalPanel geometry, full-bleed screen, and lifecycle controls", as
             '[data-testid="exited"] [data-happy-desktop-ui="terminal-resize"]',
         ),
     ).toBeNull();
-    // A collapsed panel is exactly its 32px notice line plus the panel's 1px
-    // top border, not the requested 240px.
-    expect(exited.bounds().height).toBe(33);
+    // A collapsed panel holds only its notice, not the requested 240px.
+    const exitedNotice = view.$('[data-testid="exited"] [data-happy-desktop-ui="terminal-notice"]');
+    expect(exitedNotice.element.textContent).toContain("Exited");
+    expect(exited.bounds().height).toBeLessThan(240);
+    expect(exited.bounds().height).toBeLessThanOrEqual(exitedNotice.bounds().height + 24);
 });
 
 it("lays sparse and wide cells on their declared columns and swaps inverse colors", async () => {
@@ -242,7 +242,8 @@ it("forwards focused printable and control-key terminal input", async () => {
     expect(capture).toBeTruthy();
     expect(document.activeElement).toBe(capture);
     /* Focus shows in the caret and nowhere else: the screen draws no ring, and
-       the caret fills in `--text` instead of sitting hollow. */
+       the caret fills in the text's own `--foreground` instead of sitting
+       hollow. */
     expect(
         view.$('[data-happy-desktop-ui="terminal-screen"]').computedStyles(["box-shadow"])[
             "box-shadow"
@@ -251,7 +252,12 @@ it("forwards focused printable and control-key terminal input", async () => {
     const caret = view
         .$('[data-happy-desktop-ui="terminal-cursor"]')
         .computedStyles(["background-color", "box-shadow"]);
-    expect(caret["background-color"]).toBe("rgb(0, 0, 0)");
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--foreground)";
+    document.body.append(probe);
+    const foreground = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(caret["background-color"]).toBe(foreground);
     expect(caret["box-shadow"]).toBe("none");
 
     await userEvent.keyboard("pwd");

@@ -1,7 +1,10 @@
-import { partitionComponentProps } from "./componentProps";
+import { FileTextIcon, ImageIcon, PlayIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode } from "react";
-import { Badge } from "./Badge";
-import { Icon, type IconName } from "./Icon";
+import { AspectRatio } from "./components/ui/aspect-ratio";
+import { Badge } from "./components/ui/badge";
+import { Item, ItemContent, ItemDescription, ItemHeader, ItemTitle } from "./components/ui/item";
+import { cn } from "./lib/utils";
+
 export type MediaKind = "photo" | "video" | "gif" | "file";
 export type MediaItem = {
     id: string;
@@ -12,145 +15,140 @@ export type MediaItem = {
     duration?: string;
 };
 export type MediaGalleryProps = {
+    /** Placement only (width, margin). */
     className?: string;
     "data-testid"?: string;
+    /** Placement only, like `className`. */
     style?: CSSProperties;
     items: MediaItem[];
     columns?: number;
     onOpen?: (id: string) => void;
     empty?: ReactNode;
 };
-/* Fallback glyph for a tile with no thumbnail, by kind. `doc` is the file
- * document glyph; the others cover a missing preview. Only the symmetric
- * glyphs are optically strict — directional ones (play) keep their own axis
- * bias, exactly as Icon.tsx documents. */
-const glyphIcons: Record<MediaKind, IconName> = {
-    photo: "files",
-    video: "play",
-    gif: "play",
-    file: "doc",
-};
+
+/* The glyph for a tile with no thumbnail, by kind. */
+const glyphIcons = {
+    photo: ImageIcon,
+    video: PlayIcon,
+    gif: PlayIcon,
+    file: FileTextIcon,
+} as const;
+
 /* Only ambiguous thumbnail kinds carry a kind badge overlay. */
 const kindLabels: Partial<Record<MediaKind, string>> = {
-    video: "VIDEO",
+    video: "Video",
     gif: "GIF",
 };
+
+/*
+ * One tile: a stock Item, as the Item docs' "Header" example composes a
+ * picture card, rendered as a button (the docs' `render` pattern) because the
+ * whole tile opens the item. Its ItemHeader holds a 4:3 stock AspectRatio with
+ * the picture (as the aspect-ratio example draws one) and stock Badges laid
+ * over it; ItemContent carries the name and size.
+ */
 function MediaTile(props: { item: MediaItem; onOpen?: (id: string) => void }) {
-    const item = () => props.item;
-    const kindLabel = () => kindLabels[item().kind];
-    const hasFooter = () => item().name !== undefined || item().size !== undefined;
+    const item = props.item;
+    const kindLabel = kindLabels[item.kind];
+    const Glyph = glyphIcons[item.kind];
     return (
-        <button
-            className="happy-media-gallery__tile"
-            data-kind={item().kind}
-            data-media-id={item().id}
+        <Item
+            className="min-w-0"
             data-happy-desktop-ui="media-tile"
-            onClick={() => props.onOpen?.(item().id)}
-            type="button"
+            data-kind={item.kind}
+            data-media-id={item.id}
+            onClick={() => props.onOpen?.(item.id)}
+            render={<button type="button" />}
+            variant="outline"
         >
-            <span className="happy-media-gallery__thumb" data-happy-desktop-ui="media-thumb">
-                {item().thumbnailUrl ? (
-                    ((url) => (
-                        <img
-                            alt={item().name ?? ""}
-                            className="happy-media-gallery__image"
-                            data-happy-desktop-ui="media-image"
-                            src={url}
-                        />
-                    ))(item().thumbnailUrl!)
-                ) : (
-                    <span
-                        className="happy-media-gallery__glyph"
-                        data-happy-desktop-ui="media-glyph"
+            <ItemHeader>
+                <AspectRatio className="w-full" ratio={4 / 3}>
+                    <div
+                        className="relative size-full overflow-hidden rounded-lg bg-muted"
+                        data-happy-desktop-ui="media-thumb"
                     >
-                        <Icon name={glyphIcons[item().kind]} size={20} />
-                    </span>
-                )}
-                {kindLabel()
-                    ? ((label) => (
-                          <span
-                              className="happy-media-gallery__kind"
-                              data-happy-desktop-ui="media-kind"
-                          >
-                              <Badge label={label} variant="neutral" />
-                          </span>
-                      ))(kindLabel()!)
-                    : null}
-                {item().duration
-                    ? ((duration) => (
-                          <span
-                              className="happy-media-gallery__duration"
-                              data-happy-desktop-ui="media-duration"
-                          >
-                              {duration}
-                          </span>
-                      ))(item().duration!)
-                    : null}
-            </span>
-            {hasFooter() ? (
-                <span className="happy-media-gallery__footer" data-happy-desktop-ui="media-footer">
-                    {item().name
-                        ? ((name) => (
-                              <span
-                                  className="happy-media-gallery__name"
-                                  data-happy-desktop-ui="media-name"
-                              >
-                                  {name}
-                              </span>
-                          ))(item().name)
-                        : null}
-                    {item().size
-                        ? ((size) => (
-                              <span
-                                  className="happy-media-gallery__size"
-                                  data-happy-desktop-ui="media-size"
-                              >
-                                  {size}
-                              </span>
-                          ))(item().size)
-                        : null}
-                </span>
+                        {item.thumbnailUrl ? (
+                            <img
+                                alt={item.name ?? ""}
+                                className="h-full w-full object-cover"
+                                data-happy-desktop-ui="media-image"
+                                src={item.thumbnailUrl}
+                            />
+                        ) : (
+                            <span
+                                className="absolute inset-0 flex items-center justify-center text-muted-foreground"
+                                data-happy-desktop-ui="media-glyph"
+                            >
+                                <Glyph className="size-6" />
+                            </span>
+                        )}
+                        {kindLabel ? (
+                            <Badge
+                                className="absolute top-2 left-2"
+                                data-happy-desktop-ui="media-kind"
+                                variant="secondary"
+                            >
+                                {kindLabel}
+                            </Badge>
+                        ) : null}
+                        {item.duration ? (
+                            <Badge
+                                className="absolute right-2 bottom-2"
+                                data-happy-desktop-ui="media-duration"
+                                variant="secondary"
+                            >
+                                <span className="tabular-nums">{item.duration}</span>
+                            </Badge>
+                        ) : null}
+                    </div>
+                </AspectRatio>
+            </ItemHeader>
+            {item.name !== undefined || item.size !== undefined ? (
+                <ItemContent className="min-w-0" data-happy-desktop-ui="media-footer">
+                    {item.name ? (
+                        <ItemTitle className="max-w-full" data-happy-desktop-ui="media-name">
+                            <span className="min-w-0 truncate">{item.name}</span>
+                        </ItemTitle>
+                    ) : null}
+                    {item.size ? (
+                        <ItemDescription data-happy-desktop-ui="media-size">
+                            {item.size}
+                        </ItemDescription>
+                    ) : null}
+                </ItemContent>
             ) : null}
-        </button>
+        </Item>
     );
 }
+
 /**
- * C-038 MediaGallery — files/media grid. An equal-track grid of tiles; each
- * tile is a 4:3 thumbnail (data-URI image or a centered file-glyph medallion)
- * with an optional kind badge (video/gif) and duration chip overlay, plus a
- * name + size footer. Product data (thumbnails, sizes, durations) arrives via
- * props; the component never loads a network asset.
+ * C-038 MediaGallery — files/media grid: equal tracks of tiles, each a 4:3
+ * thumbnail (a picture, or the kind's glyph on the muted fill) with an optional
+ * kind and duration badge, over its name and size. Product data (thumbnails,
+ * sizes, durations) arrives via props; the component never loads a network
+ * asset of its own.
  */
 export function MediaGallery(props: MediaGalleryProps) {
-    const [local] = partitionComponentProps(props, [
-        "className",
-        "columns",
-        "data-testid",
-        "empty",
-        "items",
-        "onOpen",
-        "style",
-    ]);
-    const columns = () => local.columns ?? 4;
-    const isEmpty = () => local.items.length === 0 && local.empty !== undefined;
+    const columns = props.columns ?? 4;
+    const isEmpty = props.items.length === 0 && props.empty !== undefined;
     return (
         <div
-            className={["happy-media-gallery", local.className].filter(Boolean).join(" ")}
+            className={cn("grid gap-3", props.className)}
             data-happy-desktop-ui="media-gallery"
-            data-testid={local["data-testid"]}
+            data-testid={props["data-testid"]}
             style={{
-                ...local.style,
-                gridTemplateColumns: `repeat(${columns()}, minmax(0, 1fr))`,
+                ...props.style,
+                gridTemplateColumns: `repeat(${String(columns)}, minmax(0, 1fr))`,
             }}
         >
-            {!isEmpty() ? (
-                local.items.map((item) => (
-                    <MediaTile key={item.id} item={item} onOpen={local.onOpen} />
-                ))
-            ) : (
-                <div className="happy-media-gallery__empty" data-happy-desktop-ui="media-empty">
-                    {local.empty}
+            {isEmpty ? (
+                <div className="col-span-full min-w-0" data-happy-desktop-ui="media-empty">
+                    {props.empty}
                 </div>
+            ) : (
+                props.items.map((item) => (
+                    <MediaTile item={item} key={item.id} onOpen={props.onOpen} />
+                ))
             )}
         </div>
     );

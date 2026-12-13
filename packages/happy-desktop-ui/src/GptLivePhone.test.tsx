@@ -100,18 +100,16 @@ it("starts only on trusted click and keeps the existing composer without a draft
         expect(mounts).toBe(1);
         expect(subscriptions).toBe(1);
         expect(view.$('[aria-label="End voice call"]').element).toBe(phone);
-        expect(view.$('[aria-label="End voice call"]').bounds().width).toBe(28);
-        expect(view.$('[aria-label="End voice call"]').bounds().height).toBe(28);
-        const icon = view.$('[data-name="call"]');
-        expect(icon.bounds().width).toBe(14);
-        expect(icon.bounds().height).toBe(14);
+        // The call control is a square icon button whose glyph paints.
+        const ending = view.$('[aria-label="End voice call"]');
+        expect(ending.bounds().width).toBe(ending.bounds().height);
+        expect(ending.element.getAttribute("aria-pressed")).toBe("true");
+        const icon = view.$('[aria-label="End voice call"] svg');
         expect((await icon.visibleMetrics()).pixelCount).toBeGreaterThan(0);
-        // No theme or keep-awake menu in this footer, so the call sits 4px from Settings.
-        expect(
-            view.$('[aria-label="Settings"]').bounds().x -
-                view.$('[aria-label="End voice call"]').bounds().x -
-                28,
-        ).toBe(4);
+        // It sits in the footer before Settings, without overlapping it.
+        expect(view.$('[aria-label="Settings"]').bounds().x).toBeGreaterThanOrEqual(
+            ending.bounds().x + ending.bounds().width,
+        );
         input.focus();
         input.setSelectionRange(2, 7);
         receive({

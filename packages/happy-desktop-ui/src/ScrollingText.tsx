@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { cn } from "./lib/utils";
 
 export interface ScrollingTextProps {
     readonly children: ReactNode;
@@ -36,7 +37,20 @@ export function ScrollingText(props: ScrollingTextProps) {
     };
     return (
         <div
-            className={["happy-scrolling-text", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                // The bar is hidden (the no-scrollbar utility the stock
+                // CommandList uses): the line is one row of transcript type,
+                // and the fade on a side that still hides text is the
+                // affordance. The fades are alpha masks, so the row keeps
+                // whatever surface sits behind it.
+                "no-scrollbar block min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain whitespace-nowrap",
+                edges.start && edges.end
+                    ? "mask-[linear-gradient(to_right,transparent_0,black_24px,black_calc(100%-24px),transparent_100%)]"
+                    : edges.start
+                      ? "mask-[linear-gradient(to_right,transparent_0,black_24px)]"
+                      : "has-data-typing:mask-[linear-gradient(to_right,black_calc(100%-24px),transparent_100%)] data-fade-end:mask-[linear-gradient(to_right,black_calc(100%-24px),transparent_100%)]",
+                props.className,
+            )}
             data-fade-end={edges.end ? "" : undefined}
             data-fade-start={edges.start ? "" : undefined}
             data-happy-desktop-ui={props["data-happy-desktop-ui"]}
@@ -56,7 +70,9 @@ export function ScrollingText(props: ScrollingTextProps) {
             }}
             style={props.style}
         >
-            <span className="happy-scrolling-text__content">{props.children}</span>
+            {/* One inline run whose width is its text: a flex box would make
+                each text node an item and collapse the spaces between them. */}
+            <span className="inline-block whitespace-nowrap">{props.children}</span>
         </div>
     );
 }

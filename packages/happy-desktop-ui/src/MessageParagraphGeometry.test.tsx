@@ -37,7 +37,7 @@ it("matches text-node paragraph wrapping at every pixel and on width round trips
             height: 1200,
         });
     await view.ready();
-    await document.fonts.load('16px "happy Figtree"');
+    await document.fonts.load('16px "Geist Variable"');
     await document.fonts.ready;
     const paragraphs = [...view.container.querySelectorAll<HTMLElement>(".happy-message__body p")];
     expect(paragraphs).toHaveLength(sources.length);

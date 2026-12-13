@@ -48,11 +48,13 @@ it.each([false, true])(
             { width: 1440, height: 900 },
         );
         await view.ready();
-        const band = view.$('[data-testid="main"] .happy-tabbed-pane__bar').bounds();
-        const left = view.$(".happy-desktop-app-shell__sidebar-controls-rule").bounds();
+        const band = view
+            .$('[data-testid="main"] [data-happy-desktop-ui="tabbed-pane-bar"]')
+            .bounds();
+        const left = view.$('[data-happy-desktop-ui="app-shell-sidebar-controls-rule"]').bounds();
         const rightPart = view.$(
             collapsed
-                ? ".happy-desktop-app-shell__panel-controls"
+                ? '[data-happy-desktop-ui="app-shell-panel-controls"]'
                 : '[data-happy-desktop-ui="app-shell-panel"]',
         );
         const rightOwner = rightPart.element;
@@ -66,8 +68,25 @@ it.each([false, true])(
             0,
             1,
         );
+        // The strip leads the band at its start (after the rule when the
+        // sidebar is folded), and the first tab leads the strip, inset only by
+        // the stock list's own padding.
+        const scroller = view.$(
+            '[data-testid="main"] [data-happy-desktop-ui="tabbed-pane-scroller"]',
+        );
+        expect(scroller.bounds().x).toBe(band.x + (collapsed ? left.x - band.x : 0));
+        const inset = ["tabbed-pane-strip", "tabs"].reduce(
+            (total, name) =>
+                total +
+                parseFloat(
+                    view
+                        .$(`[data-testid="main"] [data-happy-desktop-ui="${name}"]`)
+                        .computedStyle("padding-left"),
+                ),
+            0,
+        );
         const first = view.$('[data-testid="main"] [data-tab-id="first"]').bounds();
-        expect(first.x).toBe(band.x + (collapsed ? left.x - band.x : 0));
+        expect(first.x).toBe(scroller.bounds().x + inset);
         if (!collapsed) {
             expect(left.x).toBe(
                 view.$('[data-happy-desktop-ui="app-shell-sidebar"]').bounds().x +
@@ -106,11 +125,17 @@ it("reserves exactly one trailing slot through loading, hover and close availabi
         expect(lane().bounds()).toEqual(slot);
         await userEvent.unhover(tab().element);
     }
-    const activity = view
-        .$('[data-tab-id="first"] [data-happy-desktop-ui="tab-activity"]')
-        .bounds();
-    const close = view.$('[data-tab-id="first"] [data-happy-desktop-ui="tab-close"]').bounds();
-    expect(activity).toEqual(close);
+    // The close control is laid over the activity's lane rather than beside it.
+    const activity = lane().element.getBoundingClientRect();
+    const close = view
+        .$(
+            '[data-happy-desktop-ui="tab-cell"]:has([data-tab-id="first"]) [data-happy-desktop-ui="tab-close"]',
+        )
+        .element.getBoundingClientRect();
+    expect(close.left).toBeLessThanOrEqual(activity.left);
+    expect(close.right).toBeGreaterThanOrEqual(activity.right);
+    expect(close.top).toBeLessThanOrEqual(activity.top);
+    expect(close.bottom).toBeGreaterThanOrEqual(activity.bottom);
     flushSync(() => update({ busy: false, closable: false }));
     await view.ready();
     expect(tab().bounds()).toEqual(before);

@@ -1,9 +1,11 @@
-import { Icon } from "../../Icon";
+import { RepeatIcon } from "lucide-react";
+import { Badge } from "../../components/ui/badge";
 
 /**
  * CalendarSeriesNote — the note beside the pointer while an occurrence of a
- * series is dragged, saying the whole series moves with it. It stands just
- * below and right of the pointer, in the coordinates of the view it is in.
+ * series is dragged, saying the whole series moves with it: a stock Badge,
+ * standing just below and right of the pointer, in the coordinates of the
+ * view it is in. Absolute: it follows the pointer, which no flow can place.
  */
 export function CalendarSeriesNote(props: {
     /** The view the note is placed in; nothing is drawn until it is known. */
@@ -16,7 +18,7 @@ export function CalendarSeriesNote(props: {
     const rect = props.root.getBoundingClientRect();
     return (
         <span
-            className="happy-calendar-series-note"
+            className="pointer-events-none absolute z-4 flex"
             data-happy-desktop-ui="calendar-series-note"
             role="status"
             style={{
@@ -24,8 +26,10 @@ export function CalendarSeriesNote(props: {
                 top: `${String(Math.round(props.y - rect.top + 16))}px`,
             }}
         >
-            <Icon name="repeat" size={12} />
-            Changes all events in this series
+            <Badge>
+                <RepeatIcon data-icon="inline-start" />
+                Changes all events in this series
+            </Badge>
         </span>
     );
 }

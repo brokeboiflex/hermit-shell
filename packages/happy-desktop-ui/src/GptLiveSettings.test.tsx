@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { ThemeProvider } from "shadcn-theme-provider";
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import {
@@ -11,6 +12,7 @@ import { AppHappyAgentSettingsView } from "../../happy-desktop-app/sources/views
 import "./styles.css";
 import { GptLiveSettings } from "./GptLiveSettings";
 import { createRenderer } from "./testing";
+import { themeOptions } from "./themes";
 
 it("renders the default-off opt-in and preserves switch identity and focus when changed", async () => {
     const store = gptLiveStoreCreate();
@@ -38,23 +40,19 @@ it("renders the default-off opt-in and preserves switch identity and focus when 
 
     expect(window.devicePixelRatio).toBe(2);
     expect(subscriptions).toBe(1);
-    const control = view.$('[role="switch"]').element as HTMLButtonElement;
+    const control = view.$('[role="switch"]').element as HTMLElement;
     expect(control.getAttribute("aria-checked")).toBe("false");
     expect(control.getAttribute("aria-label")).toBe("Enable GPT-Live voice");
     const section = view.$('[data-happy-desktop-ui="happy-agent-settings-section"]');
     expect(section.element.textContent).toContain("Adds a phone beside Settings.");
-    expect(section.computedStyle("display")).toBe("flex");
-    expect(section.computedStyle("gap")).toBe("12px");
-    expect(section.bounds().width).toBe(672);
+    // The switch ends its row; the label leads it.
     const row = view.$('[data-happy-desktop-ui="form-row"]');
     const switchBox = view.$('[role="switch"]').bounds();
-    expect(switchBox.width).toBe(28);
-    expect(switchBox.height).toBe(16);
-    expect(switchBox.x + switchBox.width).toBe(row.bounds().x + row.bounds().width);
+    expect(
+        Math.abs(switchBox.x + switchBox.width - (row.bounds().x + row.bounds().width)),
+    ).toBeLessThanOrEqual(0.5);
     const label = view.$('[data-happy-desktop-ui="form-row-label"]');
-    expect(label.computedStyle("font-size")).toBe("14px");
-    expect(label.computedStyle("line-height")).toBe("20px");
-    expect(label.computedStyle("color")).toBe("rgb(0, 0, 0)");
+    expect(label.bounds().x).toBeLessThan(switchBox.x);
     const ink = await label.visibleMetrics();
     expect(ink.pixelCount).toBeGreaterThan(0);
     expect(ink.bounds.x).toBeGreaterThanOrEqual(0);
@@ -73,13 +71,16 @@ it("renders the default-off opt-in and preserves switch identity and focus when 
     expect(subscriptions).toBe(1);
     expect(store.get().gptLiveEnabled).toBe(true);
     // The shared switch animates its thumb; measure the settled on state.
+    // The stock thumb settles at the track's far end.
     await expect
-        .poll(
-            () =>
-                view.$('[data-happy-desktop-ui="switch-thumb"]').bounds().x -
-                view.$('[data-happy-desktop-ui="switch-track"]').bounds().x,
-        )
-        .toBe(14);
+        .poll(() => {
+            const track = control.getBoundingClientRect();
+            const thumb = control
+                .querySelector('[data-slot="switch-thumb"]')!
+                .getBoundingClientRect();
+            return thumb.left + thumb.width / 2 > track.left + track.width / 2;
+        })
+        .toBe(true);
     await view.screenshot("GptLiveSettings.on.test");
     await userEvent.keyboard(" ");
     await expect.poll(() => control.getAttribute("aria-checked")).toBe("false");
@@ -119,20 +120,24 @@ it("keeps one Voice calls switch on the Voice page that moves the experiment wit
             () => route,
             () => route,
         );
+        // The settings window reads its appearance from the ThemeProvider the
+        // renderer puts around the whole app.
         return (
-            <AppHappyAgentSettingsView
-                appearance={appearance}
-                experiments={experiments}
-                gptLive={voice}
-                happyAgents={directory}
-                onCategorySelect={(next) => {
-                    route = next;
-                    for (const listener of listeners) listener();
-                }}
-                onClose={() => {}}
-                section={section}
-                settings={settings}
-            />
+            <ThemeProvider {...themeOptions}>
+                <AppHappyAgentSettingsView
+                    appearance={appearance}
+                    experiments={experiments}
+                    gptLive={voice}
+                    happyAgents={directory}
+                    onCategorySelect={(next) => {
+                        route = next;
+                        for (const listener of listeners) listener();
+                    }}
+                    onClose={() => {}}
+                    section={section}
+                    settings={settings}
+                />
+            </ThemeProvider>
         );
     }
     const view = createRenderer();
@@ -140,7 +145,7 @@ it("keeps one Voice calls switch on the Voice page that moves the experiment wit
     const category = (name: string) =>
         [
             ...document.querySelectorAll<HTMLButtonElement>(
-                '[data-happy-desktop-ui="sidebar"] button',
+                'button[data-happy-desktop-ui="sidebar-item"]',
             ),
         ].find(
             (node) =>
@@ -157,9 +162,9 @@ it("keeps one Voice calls switch on the Voice page that moves the experiment wit
         await expect
             .poll(() => document.querySelector('[aria-label="Enable GPT-Live voice"]') !== null)
             .toBe(true);
-        const control = view.$('[aria-label="Enable GPT-Live voice"]').element as HTMLButtonElement;
+        const control = view.$('[aria-label="Enable GPT-Live voice"]').element as HTMLElement;
         // Before opt-in the switch reads off, even over an old enabled preference.
-        expect(control.disabled).toBe(false);
+        expect(control.hasAttribute("data-disabled")).toBe(false);
         expect(control.getAttribute("aria-checked")).toBe("false");
         expect(document.querySelector('[aria-label="Voice account"]')).not.toBeNull();
         await userEvent.click(category("Experimental")!);
@@ -177,14 +182,12 @@ it("keeps one Voice calls switch on the Voice page that moves the experiment wit
             .poll(() => {
                 const switchControl = view.$('[aria-label="Enable GPT-Live voice"]').element;
                 const thumb = switchControl
-                    .querySelector('[data-happy-desktop-ui="switch-thumb"]')!
+                    .querySelector('[data-slot="switch-thumb"]')!
                     .getBoundingClientRect();
-                const track = switchControl
-                    .querySelector('[data-happy-desktop-ui="switch-track"]')!
-                    .getBoundingClientRect();
-                return thumb.x - track.x;
+                const track = switchControl.getBoundingClientRect();
+                return thumb.left + thumb.width / 2 > track.left + track.width / 2;
             })
-            .toBe(14);
+            .toBe(true);
         await view.screenshot("GptLiveSettings.experimental-voice.test");
         await userEvent.click(view.$('[aria-label="Enable GPT-Live voice"]').element);
         await expect

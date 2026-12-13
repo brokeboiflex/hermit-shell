@@ -1,12 +1,22 @@
+import { Progress } from "../../components/ui/progress";
 import { DitherChart } from "../../dither/DitherChart";
 import { DitherSparkline } from "../../dither/DitherSparkline";
 import type { DitherColor } from "../../dither/ditherTypes";
+import { cn } from "../../lib/utils";
 import { systemMonitorPercent } from "./systemMonitorFormat";
 const BLOCKS = ["·", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 export const systemMonitorLevel = (
     percent: number | null,
 ): "unavailable" | "calm" | "warm" | "hot" =>
     percent === null ? "unavailable" : percent >= 85 ? "hot" : percent >= 60 ? "warm" : "calm";
+
+/** A level's ink from the shadcn theme tokens. */
+const LEVEL_INK = {
+    calm: "text-chart-1",
+    warm: "text-chart-4",
+    hot: "text-destructive",
+    unavailable: "text-muted-foreground/45",
+} as const;
 
 function monitorColor(value: number | null): DitherColor {
     const level = systemMonitorLevel(value);
@@ -31,7 +41,7 @@ export function SystemMonitorHistoryChart(props: {
         <DitherChart
             label={props.label}
             maximum={props.maximum}
-            className="system-monitor__history-chart"
+            className="min-w-33 flex-1"
             series={[
                 {
                     id: "usage",
@@ -54,35 +64,29 @@ export function SystemMonitorAsciiMeter(props: {
     label: string;
     compact?: boolean;
 }) {
-    const cells = props.compact ? 6 : 16;
     const value = props.value === null ? null : Math.max(0, Math.min(100, props.value));
-    const filled = value === null ? 0 : Math.round((value / 100) * cells);
+    const level = systemMonitorLevel(value);
+    if (props.compact) {
+        return (
+            <Progress
+                aria-label={props.label}
+                className="w-12 flex-none"
+                data-level={level}
+                value={value === null ? 0 : Math.round(value)}
+            />
+        );
+    }
     return (
-        <span
-            className="system-monitor__ascii-meter"
-            data-level={systemMonitorLevel(value)}
-            aria-label={props.label}
-            {...(value === null
-                ? {}
-                : {
-                      role: "meter",
-                      "aria-valuemin": 0,
-                      "aria-valuemax": 100,
-                      "aria-valuenow": Math.round(value),
-                  })}
-        >
-            <span className="system-monitor__meter-track" aria-hidden="true">
-                <span>[</span>
-                <span>{"|".repeat(filled)}</span>
-                <span className="system-monitor__ascii-muted">{"·".repeat(cells - filled)}</span>
-                <span>]</span>
+        <div className="flex w-full items-center gap-3" data-level={level}>
+            <Progress
+                aria-label={props.label}
+                className="min-w-0 flex-1"
+                value={value === null ? 0 : Math.round(value)}
+            />
+            <span className="flex-none text-xs text-muted-foreground tabular-nums">
+                {value === null ? "—" : `${Math.round(value)}%`}
             </span>
-            {props.compact ? null : (
-                <span className="system-monitor__meter-value">
-                    {value === null ? "—" : `${Math.round(value)}%`}
-                </span>
-            )}
-        </span>
+        </div>
     );
 }
 
@@ -101,10 +105,13 @@ export function SystemMonitorProcessSpark(props: {
 
 export function SystemMonitorAsciiCores(props: { values: readonly number[] | null }) {
     return (
-        <div className="system-monitor__cores" role="group" aria-label="Usage per logical core">
+        <div className="flex flex-wrap gap-0.5" role="group" aria-label="Usage per logical core">
             {props.values?.map((usage, index) => (
                 <span
-                    className="system-monitor__core"
+                    className={cn(
+                        "flex max-w-4 min-w-1.5 flex-1 justify-center overflow-hidden font-mono text-base leading-4",
+                        LEVEL_INK[systemMonitorLevel(usage)],
+                    )}
                     data-level={systemMonitorLevel(usage)}
                     key={index}
                     role="meter"

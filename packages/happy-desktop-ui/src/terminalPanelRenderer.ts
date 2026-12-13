@@ -4,8 +4,8 @@ import type {
     TerminalRowSnapshot,
 } from "happy-desktop-state";
 
-const DEFAULT_FOREGROUND = "var(--text)";
-const DEFAULT_BACKGROUND = "var(--surface)";
+const DEFAULT_FOREGROUND = "var(--foreground)";
+const DEFAULT_BACKGROUND = "var(--background)";
 
 /*
  * WTerm keeps the terminal grid outside React and updates its DOM rows in place.
@@ -95,7 +95,8 @@ interface TerminalRowEntry {
 
 function rowEntryCreate(row: TerminalRowSnapshot): TerminalRowEntry {
     const element = document.createElement("div");
-    element.className = "happy-terminal-panel__row";
+    element.className =
+        "happy-terminal-panel__row flex h-[var(--happy-terminal-cell-height,18px)] flex-none whitespace-pre";
     rowElementRender(element, row);
     return { element, row };
 }
@@ -105,7 +106,8 @@ function rowElementRender(element: HTMLDivElement, row: TerminalRowSnapshot): vo
     let previousEnd = 0;
     for (const cell of row.cells) {
         const span = document.createElement("span");
-        span.className = "happy-terminal-panel__cell";
+        span.className =
+            "happy-terminal-panel__cell flex-none whitespace-pre [background:var(--happy-terminal-cell-background)] [color:var(--happy-terminal-cell-foreground)] data-[terminal-link]:cursor-pointer data-[terminal-link]:underline data-[terminal-link]:decoration-primary data-[terminal-link]:underline-offset-2 group-data-[happy-agent-availability]/terminal:[background:transparent] group-data-[happy-agent-availability]/terminal:[color:inherit]";
         span.dataset.column = String(cell.x);
         span.dataset.width = String(cell.width);
         if (cell.inverse) span.dataset.inverse = "";
@@ -117,8 +119,11 @@ function rowElementRender(element: HTMLDivElement, row: TerminalRowSnapshot): vo
         span.style.width = `${cell.width}ch`;
         const foreground = cell.inverse ? (cell.background ?? DEFAULT_BACKGROUND) : cell.foreground;
         const background = cell.inverse ? (cell.foreground ?? DEFAULT_FOREGROUND) : cell.background;
-        if (foreground) span.style.color = foreground;
-        if (background) span.style.background = background;
+        // Colours are handed to the stylesheet rather than set directly, so a
+        // terminal whose Hermit Agent is degraded can drop the ANSI emphasis
+        // there without the inline value outranking it.
+        if (foreground) span.style.setProperty("--happy-terminal-cell-foreground", foreground);
+        if (background) span.style.setProperty("--happy-terminal-cell-background", background);
         if (cell.bold) span.style.fontWeight = "600";
         if (cell.italic) span.style.fontStyle = "italic";
         if (cell.dim) span.style.opacity = "0.6";

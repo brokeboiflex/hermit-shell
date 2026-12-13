@@ -1,11 +1,18 @@
-import { CopyButton } from "./CopyButton";
+import {
+    CodeBlock,
+    CodeBlockActions,
+    CodeBlockContent,
+    CodeBlockCopyButton,
+    CodeBlockHeader,
+    CodeBlockTitle,
+} from "./components/ui/code-block";
 
 export interface SetupPromptProps {
     /** Exactly what the reader is meant to paste into another assistant, copied verbatim. */
     readonly prompt: string;
     /** A short visible excerpt; copying always includes the complete prompt above. */
     readonly preview?: string;
-    /** Names this particular prompt for assistive technology. */
+    /** Names this particular prompt, for example "diagnostic details". */
     readonly label: string;
     readonly "data-testid"?: string;
     /** Told when the prompt has been copied. */
@@ -15,37 +22,35 @@ export interface SetupPromptProps {
 /**
  * C-306 SetupPrompt — one paragraph meant to be handed to another assistant.
  *
- * Where `SetupCommand` is one shell line that must never wrap, this is prose:
- * it wraps up to four lines at the column's measure, stays selectable, and carries one named
- * copy action under it, so the whole paragraph can be taken in one press when
- * nothing inside Happy is able to help.
+ * The code-block example's bounded-height block: a header naming the prompt
+ * with the copy button that takes the whole of it, and the text under it,
+ * wrapped and selectable, scrolling inside its frame past a readable height so
+ * a long diagnostic never pushes the page's action out of the window.
  *
  * Props only: what the prompt says is the flow's business.
  */
 export function SetupPrompt(props: SetupPromptProps) {
+    const title = props.label.charAt(0).toUpperCase() + props.label.slice(1);
     return (
-        <div
-            className="happy-setup-prompt"
-            data-happy-desktop-ui="setup-prompt"
-            data-testid={props["data-testid"]}
-        >
-            <p
+        <CodeBlock data-happy-desktop-ui="setup-prompt" data-testid={props["data-testid"]}>
+            <CodeBlockHeader>
+                <CodeBlockTitle>{title}</CodeBlockTitle>
+                <CodeBlockActions>
+                    <CodeBlockCopyButton
+                        data-happy-desktop-ui="setup-prompt-copy"
+                        onClick={() => props.onCopy?.()}
+                        value={props.prompt}
+                    />
+                </CodeBlockActions>
+            </CodeBlockHeader>
+            <CodeBlockContent
                 aria-label={props.label}
-                className="happy-setup-prompt__text"
+                className="max-h-48 scroll-fade-y"
                 data-happy-desktop-ui="setup-prompt-text"
+                wrap
             >
                 {props.preview ?? props.prompt}
-            </p>
-            <div className="happy-setup-prompt__actions">
-                <CopyButton
-                    caption="Copy"
-                    copiedCaption="Copied"
-                    data-happy-desktop-ui="setup-prompt-copy"
-                    label={`Copy ${props.label}`}
-                    {...(props.onCopy ? { onCopy: props.onCopy } : {})}
-                    text={props.prompt}
-                />
-            </div>
-        </div>
+            </CodeBlockContent>
+        </CodeBlock>
     );
 }

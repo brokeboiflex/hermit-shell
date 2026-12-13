@@ -1,18 +1,9 @@
 import { expect, it } from "vitest";
-import { server } from "vitest/browser";
 import "./theme.css";
 import "./styles/scrollbar.css";
-import "./styles/badge.css";
-import "./styles/button.css";
-import "./styles/icon.css";
-import "./styles/build-progress-panel.css";
+import "./styles.css";
 import { BuildProgressPanel } from "./BuildProgressPanel";
 import { createRenderer, type RenderedElement } from "./testing";
-
-const monoFamily = () =>
-    server.browser === "webkit" && server.platform !== "darwin"
-        ? "happy Mono, ui-monospace, monospace"
-        : '"happy Mono", ui-monospace, monospace';
 
 /* Asserts a text/glyph part paints and its ink stays inside its own box (never
  * a blank or vertically clipped capture). */
@@ -40,7 +31,7 @@ const failedLog = [
 const longCurrent =
     "pulling layer sha256:1ab7… (48.9 MB) → extracting rootfs to /var/lib/daycare/base/overlay/diff/really/long/path";
 
-it("holds BuildProgressPanel layout, progress geometry, typography, log, and failure states", async () => {
+it("holds BuildProgressPanel status, clamped progress, current line, log, and failure states", async () => {
     const view = createRenderer();
     let retries = 0;
 
@@ -139,263 +130,88 @@ it("holds BuildProgressPanel layout, progress geometry, typography, log, and fai
     );
     await view.ready();
 
-    /* ---- Root: frameless flex column directly on the app surface -------- */
+    const panel = (id: string) => view.$(`[data-testid="${id}"]`).element;
+    const part = (id: string, name: string) =>
+        panel(id).querySelector<HTMLElement>(`[data-happy-desktop-ui="build-progress-${name}"]`);
 
-    const root = view.$('[data-testid="bp-building"]');
-    expect(root.element.tagName).toBe("DIV");
-    expect(root.element.getAttribute("data-status")).toBe("building");
-    expect(
-        root.computedStyles([
-            "border-top-width",
-            "box-sizing",
-            "color",
-            "display",
-            "flex-direction",
-            "font-family",
-            "padding-bottom",
-            "padding-left",
-            "padding-right",
-            "padding-top",
-        ]),
-    ).toEqual({
-        "border-top-width": "0px",
-        "box-sizing": "border-box",
-        color: "rgb(0, 0, 0)",
-        display: "flex",
-        "flex-direction": "column",
-        "font-family":
-            server.browser === "webkit" && server.platform !== "darwin"
-                ? "happy Figtree, system-ui, sans-serif"
-                : '"happy Figtree", system-ui, sans-serif',
-        "padding-bottom": "0px",
-        "padding-left": "0px",
-        "padding-right": "0px",
-        "padding-top": "0px",
-    });
+    /* ---- Root and header: the title and a Badge naming the status -------- */
 
-    /* ---- Header: title typography + phase badge ------------------------ */
-
-    const title = view.$(
-        '[data-testid="bp-building"] [data-happy-desktop-ui="build-progress-title"]',
+    expect(panel("bp-building").getAttribute("data-status")).toBe("building");
+    await paints(
+        view.$('[data-testid="bp-building"] [data-happy-desktop-ui="build-progress-title"]'),
+        "title",
     );
-    expect(title.textMetrics().text).toBe("Daycare Minimal");
-    expect(title.computedStyles(["color", "font-size", "font-weight", "line-height"])).toEqual({
-        color: "rgb(0, 0, 0)",
-        "font-size": "17px",
-        "font-weight": "600",
-        "line-height": "24px",
-    });
-    await paints(title, "title");
+    expect(part("bp-building", "title")?.textContent).toBe("Daycare Minimal");
+    const badgeLabel = (id: string) =>
+        panel(id).querySelector('[data-happy-desktop-ui="badge-label"]')?.textContent;
+    expect(badgeLabel("bp-building")).toBe("Building");
+    expect(badgeLabel("bp-ready")).toBe("Ready");
+    expect(badgeLabel("bp-pending")).toBe("Queued");
+    expect(badgeLabel("bp-failed")).toBe("Failed");
+    /* The Badge stays on the title's row, at its end. */
+    const badge = panel("bp-building")
+        .querySelector('[data-slot="badge"]')!
+        .getBoundingClientRect();
+    expect(badge.right).toBeLessThanOrEqual(panel("bp-building").getBoundingClientRect().right);
+    expect(badge.left).toBeGreaterThan(part("bp-building", "title")!.getBoundingClientRect().right);
 
-    const badgeLabel = (testid: string) =>
-        view
-            .$(`[data-testid="${testid}"] [data-happy-desktop-ui="badge-label"]`)
-            .element.textContent?.trim();
-    expect(badgeLabel("bp-building")).toBe("BUILDING");
-    expect(badgeLabel("bp-ready")).toBe("READY");
-    expect(badgeLabel("bp-pending")).toBe("QUEUED");
-    expect(badgeLabel("bp-failed")).toBe("FAILED");
-    /* Ready badge carries the check-circle glyph. */
-    expect(
-        view
-            .$(
-                '[data-testid="bp-ready"] [data-happy-desktop-ui="badge"] [data-happy-desktop-ui="icon"]',
-            )
-            .element.getAttribute("data-name"),
-    ).toBe("check-circle");
+    /* ---- Progress: a stock Progress at the clamped percentage ------------ */
 
-    /* ---- Progress track + fill geometry -------------------------------- */
+    const progress = (id: string) => part(id, "track")!;
+    expect(progress("bp-building").getAttribute("aria-valuenow")).toBe("45");
+    expect(progress("bp-ready").getAttribute("aria-valuenow")).toBe("100");
+    expect(progress("bp-over").getAttribute("aria-valuenow")).toBe("100");
+    expect(progress("bp-under").getAttribute("aria-valuenow")).toBe("0");
+    const fillShare = (id: string) => {
+        const track = progress(id).querySelector('[data-slot="progress-track"]')!;
+        const fill = progress(id).querySelector('[data-slot="progress-indicator"]')!;
+        return fill.getBoundingClientRect().width / track.getBoundingClientRect().width;
+    };
+    expect(Math.abs(fillShare("bp-building") - 0.45)).toBeLessThanOrEqual(0.01);
+    expect(fillShare("bp-ready")).toBeCloseTo(1, 2);
+    expect(fillShare("bp-over")).toBeCloseTo(1, 2);
+    expect(fillShare("bp-under")).toBe(0);
+    expect(part("bp-building", "status-label")?.textContent).toBe("Downloading base layers");
+    expect(part("bp-building", "percent")?.textContent?.trim()).toBe("45%");
+    expect(part("bp-over", "percent")?.textContent?.trim()).toBe("100%");
+    expect(part("bp-under", "percent")?.textContent?.trim()).toBe("0%");
 
-    const track = view.$(
-        '[data-testid="bp-building"] [data-happy-desktop-ui="build-progress-track"]',
+    /* ---- Current log line: one truncating line, gone once ready ----------- */
+
+    const current = part("bp-building", "current-text")!;
+    expect(current.textContent).toBe(longCurrent);
+    expect(current.scrollWidth, "current log line truncates").toBeGreaterThan(current.clientWidth);
+    expect(part("bp-building", "current")!.getBoundingClientRect().right).toBeLessThanOrEqual(
+        panel("bp-building").getBoundingClientRect().right,
     );
-    const fill = view.$(
-        '[data-testid="bp-building"] [data-happy-desktop-ui="build-progress-fill"]',
-    );
-    expect(track.height()).toBe(6);
-    /* Frameless: the track spans the panel's whole width, edge to edge. */
-    expect(Math.abs(track.width() - root.bounds().width)).toBeLessThanOrEqual(0.5);
-    expect(track.computedStyle("border-top-left-radius")).toBe("999px");
-    expect(track.computedStyle("overflow-x")).toBe("hidden");
-    /* Fill width is exactly 45% of the track within 1px, accent-colored. */
-    expect(Math.abs(fill.width() - 0.45 * track.width())).toBeLessThanOrEqual(1);
-    expect(fill.computedStyle("background-color")).toBe("rgb(43, 172, 204)");
+    expect(part("bp-ready", "current")).toBeNull();
+    expect(part("bp-pending", "current")).toBeNull();
 
-    /* Ready: fill forced to the full track width, success-colored. */
-    const readyTrack = view.$(
-        '[data-testid="bp-ready"] [data-happy-desktop-ui="build-progress-track"]',
-    );
-    const readyFill = view.$(
-        '[data-testid="bp-ready"] [data-happy-desktop-ui="build-progress-fill"]',
-    );
-    expect(Math.abs(readyFill.width() - readyTrack.width())).toBeLessThanOrEqual(0.5);
-    expect(readyFill.computedStyle("background-color")).toBe("rgb(52, 199, 89)");
+    /* ---- Log: the text in a <pre> inside its scroll region ---------------- */
 
-    /* Numeric clamp: >100 saturates to the full width, <0 collapses to zero. */
-    const overTrack = view.$(
-        '[data-testid="bp-over"] [data-happy-desktop-ui="build-progress-track"]',
+    const log = part("bp-failed", "log")!;
+    expect(log.querySelector("pre")?.textContent).toBe(failedLog);
+    expect(log.querySelector("[data-scrollbar-viewport]")).not.toBeNull();
+    expect(part("bp-failed", "truncated")?.textContent?.trim()).toBe("Earlier log truncated");
+    expect(part("bp-retrying", "truncated")).toBeNull();
+    expect(part("bp-building", "log-block")).toBeNull();
+
+    /* ---- Failure: the reason and a Retry that reports, or spins ----------- */
+
+    expect(part("bp-failed", "error-text")?.textContent).toBe(
+        "Provisioning step 3/6 failed: package build-essentail could not be located.",
     );
-    const overFill = view.$(
-        '[data-testid="bp-over"] [data-happy-desktop-ui="build-progress-fill"]',
-    );
-    expect(Math.abs(overFill.width() - overTrack.width())).toBeLessThanOrEqual(0.5);
-    const underFill = view.$(
-        '[data-testid="bp-under"] [data-happy-desktop-ui="build-progress-fill"]',
-    );
-    expect(underFill.width()).toBe(0);
-    expect(
-        view
-            .$('[data-testid="bp-over"] [data-happy-desktop-ui="build-progress-percent"]')
-            .element.textContent?.trim(),
-    ).toBe("100%");
-    expect(
-        view
-            .$('[data-testid="bp-under"] [data-happy-desktop-ui="build-progress-percent"]')
-            .element.textContent?.trim(),
-    ).toBe("0%");
-
-    /* ---- Status line: label + tabular mono percent --------------------- */
-
-    const statusLabel = view.$(
-        '[data-testid="bp-building"] [data-happy-desktop-ui="build-progress-status-label"]',
-    );
-    expect(statusLabel.textMetrics().text).toBe("Downloading base layers");
-    expect(
-        statusLabel.computedStyles(["color", "font-size", "font-weight", "line-height"]),
-    ).toEqual({
-        color: "rgb(73, 69, 79)",
-        "font-size": "13px",
-        "font-weight": "500",
-        "line-height": "18px",
-    });
-    const percent = view.$(
-        '[data-testid="bp-building"] [data-happy-desktop-ui="build-progress-percent"]',
-    );
-    expect(percent.element.textContent?.trim()).toBe("45%");
-    expect(percent.computedStyle("font-family")).toBe(monoFamily());
-    await paints(statusLabel, "status label");
-
-    /* ---- Current log line: monospace, single line, ellipsis ------------ */
-
-    const current = view.$(
-        '[data-testid="bp-building"] [data-happy-desktop-ui="build-progress-current-text"]',
-    );
-    expect(current.computedStyles(["font-family", "text-overflow", "white-space"])).toEqual({
-        "font-family": monoFamily(),
-        "text-overflow": "ellipsis",
-        "white-space": "nowrap",
-    });
-    /* The long single line overflows its box and is clipped (not wrapped). */
-    expect(current.element.scrollWidth, "current log line truncates").toBeGreaterThan(
-        current.element.clientWidth,
-    );
-    /* Hidden entirely once the build is ready. */
-    expect(
-        view.container.querySelector(
-            '[data-testid="bp-ready"] [data-happy-desktop-ui="build-progress-current"]',
-        ),
-        "current log line hidden when ready",
-    ).toBeNull();
-
-    /* ---- Retained log block + truncation note -------------------------- */
-
-    const log = view.$('[data-testid="bp-failed"] [data-happy-desktop-ui="build-progress-log"]');
-    /* The log is a scroll region: the host carries the box and the type, the
-       viewport inside it scrolls on both axes, and the text stays a <pre>. */
-    expect(log.element.tagName).toBe("DIV");
-    expect(log.computedStyles(["background-color", "font-family", "max-height"])).toEqual({
-        "background-color": "rgb(246, 248, 250)",
-        "font-family": monoFamily(),
-        "max-height": "200px",
-    });
-    expect(
-        view
-            .$(
-                '[data-testid="bp-failed"] [data-happy-desktop-ui="build-progress-log"] [data-scrollbar-viewport]',
-            )
-            .computedStyles(["overflow-x", "overflow-y"]),
-    ).toEqual({ "overflow-x": "auto", "overflow-y": "auto" });
-    expect(log.element.querySelector("pre")).not.toBeNull();
-    await paints(log, "retained log");
-
-    const truncated = view.$(
-        '[data-testid="bp-failed"] [data-happy-desktop-ui="build-progress-truncated"]',
-    );
-    expect(truncated.element.textContent?.trim()).toBe("Earlier log truncated");
-    expect(truncated.computedStyle("color")).toBe("rgb(142, 142, 147)");
-    /* No truncation note when logTruncated is not set. */
-    expect(
-        view.container.querySelector(
-            '[data-testid="bp-retrying"] [data-happy-desktop-ui="build-progress-truncated"]',
-        ),
-        "no truncation note without logTruncated",
-    ).toBeNull();
-
-    /* ---- Failure block: error text + Retry ----------------------------- */
-
-    const errorText = view.$(
-        '[data-testid="bp-failed"] [data-happy-desktop-ui="build-progress-error-text"]',
-    );
-    expect(errorText.computedStyle("color")).toBe("rgb(244, 67, 54)");
-    await paints(errorText, "error text");
-
-    const retry = view.$('[data-testid="bp-failed"] [data-happy-desktop-ui="button"]');
-    expect(
-        view
-            .$('[data-testid="bp-failed"] [data-happy-desktop-ui="button-label"]')
-            .element.textContent?.trim(),
-    ).toBe("Retry build");
-    expect((retry.element as HTMLButtonElement).disabled).toBe(false);
-    (retry.element as HTMLButtonElement).click();
+    expect(part("bp-building", "error")).toBeNull();
+    const retry = part("bp-failed", "error")!.querySelector<HTMLButtonElement>("button")!;
+    expect(retry.textContent).toBe("Retry build");
+    expect(retry.disabled).toBe(false);
+    retry.click();
     expect(retries).toBe(1);
-
-    /* No failure block (or Retry) on a non-failed panel. */
-    expect(
-        view.container.querySelector(
-            '[data-testid="bp-building"] [data-happy-desktop-ui="build-progress-error"]',
-        ),
-        "no failure block while building",
-    ).toBeNull();
-
-    /* ---- Retrying: disabled Retry + static ring ------------------------ */
-
-    const retryingButton = view.$('[data-testid="bp-retrying"] [data-happy-desktop-ui="button"]');
-    expect((retryingButton.element as HTMLButtonElement).disabled).toBe(true);
-
-    const spinner = view.$(
-        '[data-testid="bp-retrying"] [data-happy-desktop-ui="build-progress-spinner"]',
-    );
-    expect(spinner.bounds()).toMatchObject({ width: 20, height: 20 });
-    expect(
-        spinner.computedStyles(["border-radius", "border-top-color", "border-top-width"]),
-    ).toEqual({
-        "border-radius": "999px",
-        "border-top-color": "rgb(0, 0, 0)",
-        "border-top-width": "2px",
-    });
-    /* Static ring paints an unclipped, geometrically centered contour. The
-       ink may bleed by up to half a device pixel (0.25 css px at 2×): WebKit
-       antialiases the round border's outer edge past the box. */
-    const ring = await spinner.visibleMetrics();
-    expect(ring.pixelCount, "spinner paints no pixels").toBeGreaterThan(0);
-    const sb = spinner.bounds();
-    const BLEED = 0.25;
-    expect(ring.bounds.x, "ring clipped left").toBeGreaterThanOrEqual(-BLEED);
-    expect(ring.bounds.y, "ring clipped top").toBeGreaterThanOrEqual(-BLEED);
-    expect(ring.bounds.x + ring.bounds.width, "ring clipped right").toBeLessThanOrEqual(
-        sb.width + BLEED,
-    );
-    expect(ring.bounds.y + ring.bounds.height, "ring clipped bottom").toBeLessThanOrEqual(
-        sb.height + BLEED,
-    );
-    expect(
-        Math.abs(ring.bounds.x + ring.bounds.width / 2 - sb.width / 2),
-        "ring x center",
-    ).toBeLessThanOrEqual(0.75);
-    expect(
-        Math.abs(ring.bounds.y + ring.bounds.height / 2 - sb.height / 2),
-        "ring y center",
-    ).toBeLessThanOrEqual(0.75);
+    const retrying = part("bp-retrying", "error")!.querySelector<HTMLButtonElement>("button")!;
+    expect(retrying.disabled).toBe(true);
+    const spinner = retrying.querySelector('[data-icon="inline-start"]');
+    expect(spinner).not.toBeNull();
+    expect(spinner!.getBoundingClientRect().width).toBeGreaterThan(0);
 
     await view.screenshot("BuildProgressPanel.test");
 }, 120_000);

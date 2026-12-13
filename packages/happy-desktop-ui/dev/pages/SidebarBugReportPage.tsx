@@ -41,7 +41,7 @@ export function SidebarBugReportPage() {
                             <ThemeScope mode={state.mode}>
                                 <div
                                     style={{
-                                        border: "1px solid var(--divider)",
+                                        border: "1px solid var(--border)",
                                         display: "flex",
                                         height: "360px",
                                         overflow: "hidden",

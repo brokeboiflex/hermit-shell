@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { GlobeIcon } from "lucide-react";
 import type { HappyAgentArtifactId, HappyAgentArtifactLive } from "happy-desktop-state";
 import {
     browserFailureDescribe,
@@ -6,7 +7,17 @@ import {
     type BrowserController,
     type BrowserFailure,
 } from "../../BrowserPanel";
-import { EmptyState } from "../../EmptyState";
+import { Button } from "../../components/ui/button";
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../components/ui/empty";
+import { Icon } from "../../Icon";
+import { cn } from "../../lib/utils";
 
 /**
  * What the viewer hands the host's browser for a live artifact's page. Where
@@ -55,12 +66,21 @@ export interface ArtifactLivePageProps {
  * named, never the placeholder files a live artifact carries for clients that
  * predate it. A load that fails is drawn over the guest the way a browser tab
  * draws it, so the guest keeps its process while the page comes back.
+ *
+ * A live page is a site written for a browser, so the slot under it gets the
+ * paper a browser puts under a page that paints none (`--page-canvas`), and
+ * the host's guest fills the slot.
  */
 export function ArtifactLivePage(props: ArtifactLivePageProps) {
     const live = props.live;
     return (
         <div
-            className={["happy-agent-artifact-live", props.className].filter(Boolean).join(" ")}
+            className={cn(
+                "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+                "data-[state=page]:bg-(--page-canvas)",
+                "[&>webview]:flex [&>webview]:min-h-0 [&>webview]:w-full [&>webview]:min-w-0 [&>webview]:flex-1 [&>webview]:border-0",
+                props.className,
+            )}
             data-happy-desktop-ui="happy-agent-artifact-live"
             data-state={props.renderContent ? "page" : "unavailable"}
             data-testid={props["data-testid"]}
@@ -76,20 +96,26 @@ export function ArtifactLivePage(props: ArtifactLivePageProps) {
                     renderContent={props.renderContent}
                 />
             ) : (
-                <>
-                    <EmptyState
-                        description="It runs on the network of the agent that made it, which only the Hermit desktop app can reach. Open it there to see it."
-                        icon="globe"
-                        size="inline"
-                        title="This live page can’t be shown here"
-                    />
-                    <p
-                        className="happy-agent-artifact-live__address"
-                        data-happy-desktop-ui="happy-agent-artifact-live-address"
-                    >
-                        {live.url}
-                    </p>
-                </>
+                <Empty>
+                    <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                            <GlobeIcon />
+                        </EmptyMedia>
+                        <EmptyTitle>This live page can’t be shown here</EmptyTitle>
+                        <EmptyDescription>
+                            It runs on the network of the agent that made it, which only the Hermit
+                            desktop app can reach. Open it there to see it.
+                        </EmptyDescription>
+                    </EmptyHeader>
+                    <EmptyContent>
+                        <p
+                            className="m-0 font-mono text-xs break-all text-muted-foreground select-text"
+                            data-happy-desktop-ui="happy-agent-artifact-live-address"
+                        >
+                            {live.url}
+                        </p>
+                    </EmptyContent>
+                </Empty>
             )}
         </div>
     );
@@ -126,34 +152,45 @@ function ArtifactLiveGuest(props: {
                 browserFailed: (next) => failureSet(next),
             })}
             {page ? (
+                // Covers the blank guest rather than replacing it, so the guest
+                // keeps its size and process while the next attempt loads.
                 <div
-                    className="happy-agent-artifact-live__error"
+                    className="absolute inset-0 flex flex-col bg-background"
                     data-happy-desktop-ui="happy-agent-artifact-live-error"
                     role="alert"
                 >
-                    <EmptyState
-                        {...(controller
-                            ? {
-                                  action: {
-                                      label: "Try again",
-                                      onClick: () =>
-                                          controller.browserLoad(failure?.url ?? props.live.url),
-                                  },
-                              }
-                            : {})}
-                        description={page.description}
-                        icon={page.icon}
-                        size="inline"
-                        title={page.title}
-                    />
-                    {page.code ? (
-                        <p
-                            className="happy-agent-artifact-live__error-code"
-                            data-happy-desktop-ui="happy-agent-artifact-live-error-code"
-                        >
-                            {page.code}
-                        </p>
-                    ) : null}
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <Icon name={page.icon} />
+                            </EmptyMedia>
+                            <EmptyTitle>{page.title}</EmptyTitle>
+                            <EmptyDescription>{page.description}</EmptyDescription>
+                        </EmptyHeader>
+                        {controller || page.code ? (
+                            <EmptyContent>
+                                {controller ? (
+                                    <Button
+                                        onClick={() =>
+                                            controller.browserLoad(failure?.url ?? props.live.url)
+                                        }
+                                        size="sm"
+                                        variant="outline"
+                                    >
+                                        Try again
+                                    </Button>
+                                ) : null}
+                                {page.code ? (
+                                    <p
+                                        className="m-0 font-mono text-xs text-muted-foreground"
+                                        data-happy-desktop-ui="happy-agent-artifact-live-error-code"
+                                    >
+                                        {page.code}
+                                    </p>
+                                ) : null}
+                            </EmptyContent>
+                        ) : null}
+                    </Empty>
                 </div>
             ) : null}
         </>

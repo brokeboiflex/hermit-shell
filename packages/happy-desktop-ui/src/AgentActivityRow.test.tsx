@@ -1,12 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { ConversationToolCall } from "happy-desktop-state";
 import "./theme.css";
-import "./styles/visually-hidden.css";
-import "./styles/icon.css";
-import "./styles/diff-snippet.css";
-import "./styles/agent-activity-row.css";
-import "./styles/avatar.css";
-import "./styles/typed-text.css";
+import "./styles.css";
 import { AgentActivityRow } from "./AgentActivityRow";
 import { avatarPlaceholderIndex } from "./AvatarPlaceholder";
 import { createRenderer } from "./testing";
@@ -151,33 +146,34 @@ it("renders each tool presentation and status with the correct dot tone", async 
         view.$('[data-testid="diff"] [data-happy-desktop-ui="agent-activity-text"]').element
             .textContent,
     ).toBe("a.ts");
-    expect(view.$('[data-testid="diff"] .happy-agent-activity__added').element.textContent).toBe(
-        "+1",
-    );
+    expect(
+        view.$('[data-testid="diff"] [data-happy-desktop-ui="agent-activity-stats"]').element
+            .textContent,
+    ).toContain("+1");
     expect(
         view.container.querySelector('[data-testid="diff"] [data-happy-desktop-ui="diff-snippet"]'),
     ).not.toBeNull();
-    // Success dot is green.
-    expect(
+    // The call's status tone: a success.
+    const tone = (id: string) =>
         view
-            .$('[data-testid="diff"] [data-happy-desktop-ui="agent-activity-dot"]')
-            .computedStyle("background-color"),
-    ).toBe("rgb(52, 199, 89)");
+            .$(`[data-testid="${id}"] [data-happy-desktop-ui="agent-activity-call"]`)
+            .element.getAttribute("data-tone");
+    expect(tone("diff")).toBe("success");
 
     // Exec output is head/tail truncated (14 lines > 10 budget → 10 shown + elide).
     const outputLines = view.container.querySelectorAll(
-        '[data-testid="exec"] .happy-agent-activity__output-line',
+        '[data-testid="exec"] [data-happy-desktop-ui="agent-activity-output"] > div',
     );
     expect(outputLines.length).toBe(10);
     expect(
-        view.container.querySelector('[data-testid="exec"] .happy-agent-activity__output-elide')
-            ?.textContent,
-    ).toBe("… +4 lines");
+        view.$('[data-testid="exec"] [data-happy-desktop-ui="agent-activity-output"]').element
+            .textContent,
+    ).toContain("… +4 lines");
 
     // Generic tool shows a result child row + JSON args.
     expect(
-        view.$('[data-testid="generic"] [data-happy-desktop-ui="agent-activity-child-text"]')
-            .element.textContent,
+        view.$('[data-testid="generic"] [data-happy-desktop-ui="agent-activity-child"]').element
+            .textContent,
     ).toBe("3 tasks");
     expect(
         view.container.querySelector(
@@ -185,12 +181,8 @@ it("renders each tool presentation and status with the correct dot tone", async 
         ),
     ).not.toBeNull();
 
-    // Awaiting approval: warning dot (orange #ff9500) + review row.
-    expect(
-        view
-            .$('[data-testid="await"] [data-happy-desktop-ui="agent-activity-dot"]')
-            .computedStyle("background-color"),
-    ).toBe("rgb(255, 149, 0)");
+    // Awaiting approval: warning tone + review row.
+    expect(tone("await")).toBe("warning");
     expect(
         view.$('[data-testid="await"] [data-happy-desktop-ui="agent-activity-verb"]').element
             .textContent,
@@ -203,15 +195,11 @@ it("renders each tool presentation and status with the correct dot tone", async 
     expect(
         view
             .$('[data-testid="await"] [data-happy-desktop-ui="agent-activity-review-risk"]')
-            .computedStyle("color"),
-    ).toBe("rgb(255, 59, 48)");
+            .element.getAttribute("data-risk"),
+    ).toBe("high");
 
-    // Failed: error dot (red) + verb Failed.
-    expect(
-        view
-            .$('[data-testid="failed"] [data-happy-desktop-ui="agent-activity-dot"]')
-            .computedStyle("background-color"),
-    ).toBe("rgb(255, 59, 48)");
+    // Failed: error tone.
+    expect(tone("failed")).toBe("error");
     expect(
         view.$('[data-testid="failed"] [data-happy-desktop-ui="agent-activity-verb"]').element
             .textContent,
@@ -248,7 +236,7 @@ it("renders MCP tool calls with a server·tool header, capped result rows, and i
 
     // Result is capped at 5 rows with a "… 2 more" overflow note (7 lines total).
     const resultRows = view.container.querySelectorAll(
-        '[data-testid="mcp"] [data-happy-desktop-ui="agent-activity-mcp-result"] [data-happy-desktop-ui="agent-activity-child-text"]',
+        '[data-testid="mcp"] [data-happy-desktop-ui="agent-activity-mcp-result"] [data-happy-desktop-ui="agent-activity-child"]',
     );
     // 5 result rows + 1 overflow row.
     expect(resultRows.length).toBe(6);
@@ -265,7 +253,7 @@ it("renders MCP tool calls with a server·tool header, capped result rows, and i
 
     // Interrupted MCP call collapses its result to a single "Interrupted." row.
     const interruptedRows = view.container.querySelectorAll(
-        '[data-testid="mcp-int"] [data-happy-desktop-ui="agent-activity-mcp-result"] [data-happy-desktop-ui="agent-activity-child-text"]',
+        '[data-testid="mcp-int"] [data-happy-desktop-ui="agent-activity-mcp-result"] [data-happy-desktop-ui="agent-activity-child"]',
     );
     expect(interruptedRows.length).toBe(1);
     expect(interruptedRows[0]?.textContent).toBe("Interrupted.");
@@ -367,7 +355,9 @@ it("seats a verb on the same line whichever motion profile renders it", async ()
     /* And the label box itself is identical between the two, so a row does not
        change height when a tool settles from typing to still. */
     const typedLabel = bounds('[data-testid="typed-line"] .happy-typed-text');
-    const stillLabel = bounds('[data-testid="still-line"] .happy-agent-activity__still-text');
+    const stillLabel = bounds(
+        '[data-testid="still-line"] [data-happy-desktop-ui="agent-activity-changing-text"]:not(.happy-typed-text)',
+    );
     expect(stillLabel.height).toBe(typedLabel.height);
 }, 120_000);
 
@@ -421,7 +411,7 @@ it("names a message's sender with its face, and an unnamed one by the start of i
 
     expect(part("unnamed", "agent-activity-text")?.textContent).toBe("from byf9avtd…");
     const header = part("unnamed", "agent-activity-header") as HTMLButtonElement;
-    expect(header.title).toBe("byf9avtdw66p0lmixwkcut57");
+    expect(header.querySelector("[title]")?.getAttribute("title")).toBe("byf9avtdw66p0lmixwkcut57");
     // The message itself keeps the whole id: the receiving model replies to it.
     header.click();
     await vi.waitFor(() =>
@@ -490,7 +480,7 @@ it("reads a call and a message in their own few words, naming the agents they me
     await vi.waitFor(() =>
         expect(part("described", "agent-activity-text")?.textContent).toBe("Run the UI tests"),
     );
-    expect(part("described", "agent-activity-verb")?.textContent).toBe("");
+    expect(part("described", "agent-activity-verb")?.textContent ?? "").toBe("");
     const call = part("described", "agent-activity-call")!;
     expect(call.dataset.described).toBe("");
     await vi.waitFor(() =>
@@ -504,7 +494,7 @@ it("reads a call and a message in their own few words, naming the agents they me
     expect(part("message", "agent-activity-text")?.textContent).toBe(
         "Tool descriptions finished the daemon work",
     );
-    expect(part("message", "agent-activity-verb")?.textContent).toBe("");
+    expect(part("message", "agent-activity-verb")?.textContent ?? "").toBe("");
     const mention = part("message", "agent-activity-agent-reference")!;
     expect(getComputedStyle(mention).textDecorationLine).toBe("none");
     mention.click();
@@ -625,7 +615,7 @@ it("uses descriptions across rich tools without hiding their bodies or failure s
     for (const [id, overrides] of descriptions) {
         expect(part(id, "text")?.textContent).toBe(overrides.summary ?? `Describe ${id}`);
         if (id !== "failed" && id !== "stopped" && id !== "approval")
-            expect(part(id, "verb")?.textContent, id).toBe("");
+            expect(part(id, "verb")?.textContent ?? "", id).toBe("");
     }
     expect(part("failed", "verb")?.textContent).toBe("Failed");
     expect(part("stopped", "verb")?.textContent).toBe("Stopped");
@@ -831,11 +821,10 @@ it("tells each call as what it did, in words, and keeps the raw call one click a
     const fontOf = (row: string, name = "agent-activity-text") => {
         const label = part(row, name)!;
         const glyphs =
-            label.querySelector(".happy-typed-text, .happy-agent-activity__still-text") ?? label;
+            label.querySelector('[data-happy-desktop-ui="agent-activity-changing-text"]') ?? label;
         return getComputedStyle(glyphs).fontFamily;
     };
     const words = fontOf("read");
-    expect(words).toContain("Figtree");
     for (const row of [
         "edit",
         "create",

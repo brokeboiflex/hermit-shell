@@ -26,8 +26,8 @@ const cell: Record<string, string> = {
 };
 
 const caption: Record<string, string> = {
-    color: "var(--text-secondary)",
-    fontFamily: "var(--happy-font-mono)",
+    color: "var(--muted-foreground)",
+    fontFamily: "var(--font-mono)",
     fontSize: "10px",
     letterSpacing: "0.06em",
     textTransform: "uppercase",
@@ -38,9 +38,9 @@ const card: Record<string, string> = {
     flexDirection: "column",
     gap: "12px",
     padding: "20px 24px",
-    border: "1px solid var(--divider)",
+    border: "1px solid var(--border)",
     borderRadius: "10px",
-    background: "var(--surface)",
+    background: "var(--background)",
 };
 
 const TONES: readonly ShimmerTextTone[] = ["default", "muted", "accent"];
@@ -175,7 +175,7 @@ export function ShimmerTextPage() {
                     </span>
                     <span
                         style={{
-                            fontFamily: "var(--happy-font-mono)",
+                            fontFamily: "var(--font-mono)",
                             fontSize: "12px",
                         }}
                     >

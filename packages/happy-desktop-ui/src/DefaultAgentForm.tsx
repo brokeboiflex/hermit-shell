@@ -1,7 +1,15 @@
 import { type CSSProperties } from "react";
-import { Button } from "./Button";
+import { SparklesIcon } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "./components/ui/field";
+import { Input } from "./components/ui/input";
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupInput,
+    InputGroupText,
+} from "./components/ui/input-group";
 import { partitionComponentProps } from "./componentProps";
-import { TextField } from "./TextField";
 
 /**
  * The exact label of the preset ("feeling lucky") button. The button asks the
@@ -46,7 +54,9 @@ export type DefaultAgentFormProps = {
 
 /**
  * C-064 DefaultAgentForm — the modality-neutral controlled form that names the
- * built-in default agent. It owns only field, hint, preset-action, and
+ * built-in default agent, composed as shadcn's signup-01 form: a FieldGroup of
+ * Fields (FieldLabel, Input or an InputGroup with an "@" InputGroupText,
+ * FieldDescription, FieldError) and an outline Button for the preset. It owns only field, hint, preset-action, and
  * whole-form error presentation; the host chooses where the form lives and may
  * link a pinned submit button through `formId`. Native Enter submission and an
  * external submit button share the same guarded `onSubmit` path.
@@ -78,10 +88,12 @@ export function DefaultAgentForm(props: DefaultAgentFormProps) {
     ]);
     const controlsDisabled = () => local.submitting === true || local.disabled === true;
     const submissionDisabled = () => controlsDisabled() || local.submitDisabled === true;
+    const nameId = `${local.formId}-name`;
+    const usernameId = `${local.formId}-username`;
     return (
         <form
             aria-busy={local.submitting === true ? "true" : undefined}
-            className={["happy-default-agent-form", local.className].filter(Boolean).join(" ")}
+            className={["w-full", local.className].filter(Boolean).join(" ")}
             data-disabled={local.disabled ? "" : undefined}
             data-happy-desktop-ui="default-agent-form"
             data-submitting={local.submitting ? "" : undefined}
@@ -95,68 +107,87 @@ export function DefaultAgentForm(props: DefaultAgentFormProps) {
             }}
             style={local.style}
         >
-            <p
-                className="happy-default-agent-form__description"
-                data-happy-desktop-ui="default-agent-description"
-            >
-                {local.description ??
-                    "This agent is the built-in identity that runs your workspace and posts every automated update. Pick a name and handle you’ll recognize."}
-            </p>
-            <TextField
-                autoComplete="name"
-                data-testid="default-agent-name"
-                disabled={controlsDisabled()}
-                error={local.nameError}
-                fullWidth
-                label={local.nameLabel ?? "Display name"}
-                name="default-agent-name"
-                onValueChange={local.onNameChange}
-                placeholder={local.namePlaceholder ?? "Hermit"}
-                required
-                value={local.name}
-            />
-            <TextField
-                autoComplete="username"
-                data-testid="default-agent-username"
-                disabled={controlsDisabled()}
-                error={local.usernameError}
-                fullWidth
-                hint={
-                    local.usernameHint ??
-                    "3–32 characters: lowercase letters, digits, underscores, or hyphens."
-                }
-                label={local.usernameLabel ?? "Username"}
-                leadingIcon="at"
-                name="default-agent-username"
-                onValueChange={local.onUsernameChange}
-                placeholder={local.usernamePlaceholder ?? "happy"}
-                required
-                value={local.username}
-            />
-            <div
-                className="happy-default-agent-form__preset"
-                data-happy-desktop-ui="default-agent-preset"
-            >
-                <Button
-                    data-testid="default-agent-lucky"
-                    disabled={controlsDisabled()}
-                    icon="spark"
-                    onClick={() => local.onLucky()}
-                    type="button"
-                    variant="secondary"
+            <FieldGroup>
+                <FieldDescription data-happy-desktop-ui="default-agent-description">
+                    {local.description ??
+                        "This agent is the built-in identity that runs your workspace and posts every automated update. Pick a name and handle you’ll recognize."}
+                </FieldDescription>
+                <Field
+                    data-disabled={controlsDisabled() ? "true" : undefined}
+                    data-invalid={local.nameError ? "true" : undefined}
+                    data-testid="default-agent-name"
                 >
-                    {DEFAULT_AGENT_LUCKY_LABEL}
-                </Button>
-            </div>
-            {local.formError ? (
-                <p
-                    className="happy-default-agent-form__error"
-                    data-happy-desktop-ui="default-agent-error"
-                    role="alert"
+                    <FieldLabel htmlFor={nameId}>{local.nameLabel ?? "Display name"}</FieldLabel>
+                    <Input
+                        aria-invalid={local.nameError ? true : undefined}
+                        autoComplete="name"
+                        disabled={controlsDisabled()}
+                        id={nameId}
+                        name="default-agent-name"
+                        onChange={(event) => local.onNameChange(event.currentTarget.value)}
+                        placeholder={local.namePlaceholder ?? "Hermit"}
+                        required
+                        value={local.name}
+                    />
+                    {local.nameError ? (
+                        <FieldError data-happy-desktop-ui="text-field-error">
+                            {local.nameError}
+                        </FieldError>
+                    ) : null}
+                </Field>
+                <Field
+                    data-disabled={controlsDisabled() ? "true" : undefined}
+                    data-invalid={local.usernameError ? "true" : undefined}
+                    data-testid="default-agent-username"
                 >
-                    {local.formError}
-                </p>
-            ) : null}
+                    <FieldLabel htmlFor={usernameId}>
+                        {local.usernameLabel ?? "Username"}
+                    </FieldLabel>
+                    <InputGroup>
+                        <InputGroupInput
+                            aria-invalid={local.usernameError ? true : undefined}
+                            autoComplete="username"
+                            disabled={controlsDisabled()}
+                            id={usernameId}
+                            name="default-agent-username"
+                            onChange={(event) => local.onUsernameChange(event.currentTarget.value)}
+                            placeholder={local.usernamePlaceholder ?? "happy"}
+                            required
+                            value={local.username}
+                        />
+                        <InputGroupAddon>
+                            <InputGroupText>@</InputGroupText>
+                        </InputGroupAddon>
+                    </InputGroup>
+                    {local.usernameError ? (
+                        <FieldError data-happy-desktop-ui="text-field-error">
+                            {local.usernameError}
+                        </FieldError>
+                    ) : (
+                        <FieldDescription>
+                            {local.usernameHint ??
+                                "3–32 characters: lowercase letters, digits, underscores, or hyphens."}
+                        </FieldDescription>
+                    )}
+                </Field>
+                <Field orientation="horizontal" data-happy-desktop-ui="default-agent-preset">
+                    <Button
+                        data-testid="default-agent-lucky"
+                        disabled={controlsDisabled()}
+                        onClick={() => local.onLucky()}
+                        type="button"
+                        variant="outline"
+                    >
+                        <SparklesIcon data-icon="inline-start" />
+                        {DEFAULT_AGENT_LUCKY_LABEL}
+                    </Button>
+                </Field>
+                {local.formError ? (
+                    <FieldError data-happy-desktop-ui="default-agent-error" role="alert">
+                        {local.formError}
+                    </FieldError>
+                ) : null}
+            </FieldGroup>
         </form>
     );
 }

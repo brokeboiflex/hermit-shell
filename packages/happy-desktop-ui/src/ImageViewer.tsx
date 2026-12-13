@@ -1,3 +1,11 @@
+import {
+    CircleAlertIcon,
+    ExpandIcon,
+    ImageIcon,
+    ScanIcon,
+    ZoomInIcon,
+    ZoomOutIcon,
+} from "lucide-react";
 import { partitionComponentProps } from "./componentProps";
 import {
     useCallback,
@@ -11,10 +19,18 @@ import {
     type ReactNode,
     type RefCallback,
 } from "react";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
-import { Spinner } from "./Spinner";
-import { Ionicon, Octicon } from "./vectorIcons/VectorIcon";
+import { Button } from "./components/ui/button";
+import { ButtonGroup, ButtonGroupText } from "./components/ui/button-group";
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "./components/ui/empty";
+import { Separator } from "./components/ui/separator";
+import { Spinner } from "./components/ui/spinner";
+import { cn } from "./lib/utils";
 
 /** What the viewer is looking at, once the caller has resolved the picture. */
 export type ImageViewerContent =
@@ -698,19 +714,30 @@ export function ImageViewer(props: ImageViewerProps) {
         );
     };
 
+    const immersive = local.tone === "immersive";
     return (
         <div
             {...rest}
-            className={["happy-image-viewer", local.className].filter(Boolean).join(" ")}
+            className={cn("relative flex h-full min-h-0 min-w-0 flex-1 flex-col", local.className)}
             data-happy-desktop-ui="image-viewer"
             data-testid={local["data-testid"]}
-            data-tone={local.tone === "immersive" ? "immersive" : undefined}
+            data-tone={immersive ? "immersive" : undefined}
             style={local.style}
         >
+            {/* The room the picture hangs in: one centred child, clipped at the
+                frame edge so a magnified picture is looked through this box
+                rather than spilling past it. A panel paints it muted; immersive
+                paints nothing, because whatever hosts it is already the room,
+                and there its focus is the host's to show. */}
             <div
                 aria-busy={local.content.type === "url" && live.status === "loading"}
                 aria-label={`${local.name}, image`}
-                className="happy-image-viewer__frame"
+                className={cn(
+                    "flex min-h-0 min-w-0 flex-1 touch-none items-center justify-center overflow-hidden outline-none data-dragging:cursor-grabbing data-pannable:cursor-grab",
+                    immersive
+                        ? undefined
+                        : "bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                )}
                 data-dragging={dragging ? "" : undefined}
                 data-happy-desktop-ui="image-viewer-frame"
                 data-pannable={pannable ? "" : undefined}
@@ -757,66 +784,86 @@ export function ImageViewer(props: ImageViewerProps) {
                     state={natural === displayed.natural ? displayed : { ...displayed, natural }}
                 />
             </div>
-            <div className="happy-image-viewer__tools" data-happy-desktop-ui="image-viewer-tools">
-                {local.actions}
-                <Button
-                    aria-label="Zoom out"
-                    disabled={!showing || scale <= zoomFloor + SCALE_EPSILON}
-                    iconOnly
-                    onClick={() => zoomBy(-1)}
-                    size="small"
-                    variant="ghost"
-                >
-                    <Octicon name="zoom-out" size={14} />
-                </Button>
-                <span
-                    className="happy-image-viewer__zoom"
-                    data-happy-desktop-ui="image-viewer-zoom"
-                >
-                    {displayed.status === "ready" ? `${String(Math.round(scale * 100))}%` : "—"}
-                </span>
-                <Button
-                    aria-label="Zoom in"
-                    disabled={!showing || scale >= ZOOM_MAX - SCALE_EPSILON}
-                    iconOnly
-                    onClick={() => zoomBy(1)}
-                    size="small"
-                    variant="ghost"
-                >
-                    <Octicon name="zoom-in" size={14} />
-                </Button>
-                <span className="happy-image-viewer__divider" />
-                <Button
-                    aria-label="Fit to view"
-                    aria-pressed={live.view.kind === "fit"}
-                    disabled={!showing}
-                    iconOnly
-                    onClick={fitToView}
-                    size="small"
-                    variant="ghost"
-                >
-                    <Ionicon name="scan-outline" size={14} />
-                </Button>
-                <Button
-                    aria-label="Actual size"
-                    aria-pressed={
-                        live.view.kind === "manual" && Math.abs(scale - 1) < SCALE_EPSILON
-                    }
-                    disabled={!showing}
-                    iconOnly
-                    onClick={actualSize}
-                    size="small"
-                    variant="ghost"
-                >
-                    <Ionicon name="expand-outline" size={14} />
-                </Button>
+            {/* A real row beneath the frame rather than a floating overlay, so it
+                never sits on the artwork and the frame's box is the whole of
+                what the picture is measured against. */}
+            <div
+                className={cn(
+                    "flex h-12 flex-none items-center justify-center gap-2 px-3",
+                    immersive ? undefined : "border-t",
+                )}
+                data-happy-desktop-ui="image-viewer-tools"
+            >
+                {local.actions ? (
+                    <>
+                        {local.actions}
+                        {/* As the separator example sets it: the row gives the
+                            height, the vertical separator stretches to it. */}
+                        <div className="flex h-4">
+                            <Separator orientation="vertical" />
+                        </div>
+                    </>
+                ) : null}
+                <ButtonGroup aria-label="Zoom">
+                    <Button
+                        aria-label="Zoom out"
+                        disabled={!showing || scale <= zoomFloor + SCALE_EPSILON}
+                        onClick={() => zoomBy(-1)}
+                        size="icon-sm"
+                        variant="outline"
+                    >
+                        <ZoomOutIcon />
+                    </Button>
+                    <ButtonGroupText data-happy-desktop-ui="image-viewer-zoom">
+                        {/* Tabular digits, so the percentage does not shuffle
+                            its own width while a pinch runs through it. */}
+                        <span className="min-w-10 text-center text-xs tabular-nums">
+                            {displayed.status === "ready"
+                                ? `${String(Math.round(scale * 100))}%`
+                                : "—"}
+                        </span>
+                    </ButtonGroupText>
+                    <Button
+                        aria-label="Zoom in"
+                        disabled={!showing || scale >= ZOOM_MAX - SCALE_EPSILON}
+                        onClick={() => zoomBy(1)}
+                        size="icon-sm"
+                        variant="outline"
+                    >
+                        <ZoomInIcon />
+                    </Button>
+                </ButtonGroup>
+                <ButtonGroup aria-label="View">
+                    <Button
+                        aria-label="Fit to view"
+                        aria-pressed={live.view.kind === "fit"}
+                        disabled={!showing}
+                        onClick={fitToView}
+                        size="icon-sm"
+                        variant="outline"
+                    >
+                        <ScanIcon />
+                    </Button>
+                    <Button
+                        aria-label="Actual size"
+                        aria-pressed={
+                            live.view.kind === "manual" && Math.abs(scale - 1) < SCALE_EPSILON
+                        }
+                        disabled={!showing}
+                        onClick={actualSize}
+                        size="icon-sm"
+                        variant="outline"
+                    >
+                        <ExpandIcon />
+                    </Button>
+                </ButtonGroup>
             </div>
             {/* Said out loud, never drawn: the magnification a command settled
                 on is the one fact about the picture a reader cannot see for
                 themselves, and the only one worth interrupting them with. */}
             <span
                 aria-live="polite"
-                className="happy-image-viewer__announcement"
+                className="sr-only"
                 data-happy-desktop-ui="image-viewer-announcement"
                 role="status"
             >
@@ -851,18 +898,12 @@ function ImageViewerStage(props: {
         return <ImageViewerFailure detail={props.content.message} name={props.name} />;
     if (props.content.type === "unavailable")
         return (
-            <div
-                className="happy-image-viewer__notice"
+            <ImageViewerNotice
                 data-happy-desktop-ui="image-viewer-unavailable"
-            >
-                <Icon name="image" size={20} />
-                <span className="happy-image-viewer__notice-title">
-                    {props.name} has no preview
-                </span>
-                <span className="happy-image-viewer__notice-detail">
-                    This file is not a picture Hermit can show.
-                </span>
-            </div>
+                detail="This file is not a picture Hermit can show."
+                media={<ImageIcon />}
+                title={`${props.name} has no preview`}
+            />
         );
     const { natural, status } = props.state;
     if (status === "error")
@@ -888,7 +929,10 @@ function ImageViewerStage(props: {
             {status === "loading" ? <ImageViewerOpening name={props.name} /> : null}
             <img
                 alt={props.name}
-                className="happy-image-viewer__image"
+                // What transparency looks like, and only where the picture
+                // actually is: the checker rides the element, so it marks the
+                // file's own empty pixels rather than the room around it.
+                className="block max-h-none max-w-none flex-none bg-muted bg-[repeating-conic-gradient(var(--border)_0%_25%,var(--muted)_0%_50%)] bg-size-[16px_16px] select-none [-webkit-user-drag:none]"
                 data-happy-desktop-ui="image-viewer-image"
                 draggable={false}
                 onError={props.onError}
@@ -935,7 +979,7 @@ function ImageViewerThumbnail(props: {
     return (
         <img
             alt={props.name}
-            className="happy-image-viewer__thumbnail"
+            className="block max-h-full max-w-full flex-none object-contain select-none [-webkit-user-drag:none]"
             data-happy-desktop-ui="image-viewer-thumbnail"
             draggable={false}
             onError={props.onError}
@@ -958,6 +1002,37 @@ function ImageViewerThumbnail(props: {
     );
 }
 
+/**
+ * Every state that cannot show the picture says so the same way, as a stock
+ * Empty: a failed decode and an unsupported format read as one kind of answer
+ * rather than two broken ones.
+ */
+function ImageViewerNotice({
+    "data-happy-desktop-ui": slot,
+    detail,
+    media,
+    noticeRef,
+    title,
+}: {
+    "data-happy-desktop-ui": string;
+    detail?: string;
+    media: ReactNode;
+    noticeRef?: RefCallback<HTMLDivElement>;
+    title: string;
+}) {
+    // Taken apart rather than read through `props`: a props object with a ref
+    // among its members is one nothing else may be read from during render.
+    return (
+        <Empty data-happy-desktop-ui={slot} ref={noticeRef}>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">{media}</EmptyMedia>
+                <EmptyTitle>{title}</EmptyTitle>
+                {detail ? <EmptyDescription>{detail}</EmptyDescription> : null}
+            </EmptyHeader>
+        </Empty>
+    );
+}
+
 function ImageViewerOpening({
     name,
     noticeRef,
@@ -966,29 +1041,22 @@ function ImageViewerOpening({
     noticeRef?: RefCallback<HTMLDivElement>;
 }) {
     return (
-        <div
-            className="happy-image-viewer__notice"
+        <ImageViewerNotice
             data-happy-desktop-ui="image-viewer-loading"
-            ref={noticeRef}
-        >
-            <Spinner size={16} />
-            <span className="happy-image-viewer__notice-title">Opening {name}…</span>
-        </div>
+            media={<Spinner />}
+            noticeRef={noticeRef}
+            title={`Opening ${name}…`}
+        />
     );
 }
 
 function ImageViewerFailure(props: { detail: string; name: string }) {
     return (
-        <div
-            className="happy-image-viewer__notice"
+        <ImageViewerNotice
             data-happy-desktop-ui="image-viewer-error"
-            data-tone="danger"
-        >
-            <Icon name="close" size={20} />
-            <span className="happy-image-viewer__notice-title">
-                {props.name} could not be opened
-            </span>
-            <span className="happy-image-viewer__notice-detail">{props.detail}</span>
-        </div>
+            detail={props.detail}
+            media={<CircleAlertIcon />}
+            title={`${props.name} could not be opened`}
+        />
     );
 }

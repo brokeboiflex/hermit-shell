@@ -1,9 +1,13 @@
-import { partitionComponentProps } from "./componentProps";
+import { FileDiffIcon, ListIcon, ListTreeIcon, SearchIcon } from "lucide-react";
 import { type CSSProperties } from "react";
-import { FileTree, type FileTreeNode, type FileTreeProps } from "./FileTree";
+import { partitionComponentProps } from "./componentProps";
+import { Button } from "./components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "./components/ui/input-group";
+import { SidebarContent, SidebarHeader } from "./components/ui/sidebar";
+import { Spinner } from "./components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
 import { compactCount, changeCountLabel } from "./countText";
-import { Icon } from "./Icon";
-import { SearchField } from "./TitleBar";
+import { FileTreeMenu, FileTreeSidebar, type FileTreeNode, type FileTreeProps } from "./FileTree";
 import { SegmentedControl } from "./SegmentedControl";
 /** Which files the listing is about: only what changed, or the whole checkout. */
 export type FileBrowserScope = "changed" | "all";
@@ -64,17 +68,11 @@ const SCOPES: { value: FileBrowserScope; label: string }[] = [
     { value: "changed", label: "Changes" },
 ];
 /**
- * C-168 FileBrowser — the file listing of a workspace panel.
- *
- * One 32px control row and a scrolling `FileTree` beneath it. The row carries
- * the one-layer All Files / Changes choice. Changes adds diff totals and the
- * flat List / Tree choice; All Files is always a lazy tree.
- *
- * Every exclusive control in the row is one layer: no enclosing track, and
- * only the selected option carries the shared selection fill and outline. No
- * rule separates the row from the files. A panel this narrow is read as one
- * column, and each hairline drawn across it cuts that column into pieces that
- * have to be reassembled by eye.
+ * C-168 FileBrowser — the file listing of a workspace panel, as shadcn's
+ * sidebar-11 block lists a checkout: a Sidebar whose header carries the
+ * All Files / Changes choice (with the count and line totals, the List / Tree
+ * choice and "read every change" for Changes) and sidebar-16's search field,
+ * and whose content is the FileTree menu, which does its own scrolling.
  *
  * Props only — the caller supplies the nodes and every handler; the browser
  * never fetches.
@@ -116,145 +114,154 @@ export function FileBrowser(props: FileBrowserProps) {
     ]);
     const added = local.addedLines !== undefined && local.addedLines > 0;
     const deleted = local.deletedLines !== undefined && local.deletedLines > 0;
+    const label = local.scope === "all" ? "All files" : "Changed files";
+    const searchLabel =
+        local.searchPlaceholder ?? (local.scope === "all" ? "Search all files" : "Search changes");
+    // A row that cannot open says why in the header, where it can be read,
+    // rather than only in a tooltip on a row that takes no pointer.
+    const note = local.note ?? local.fileActionsUnavailable;
     return (
-        <section
-            aria-label={local.scope === "all" ? "All files" : "Changed files"}
-            className={["happy-file-browser", local.className].filter(Boolean).join(" ")}
+        <FileTreeSidebar
+            aria-label={label}
+            className={local.className}
             data-happy-desktop-ui="file-browser"
             data-testid={local["data-testid"]}
-            style={local.style}
+            role="region"
+            {...(local.style === undefined ? {} : { style: local.style })}
         >
-            <div
-                className="happy-file-browser__controls"
-                data-happy-desktop-ui="file-browser-controls"
-            >
-                <SegmentedControl
-                    aria-label="Files shown"
-                    className="happy-file-browser__scopes"
-                    onChange={(scope) => local.onScopeChange?.(scope as FileBrowserScope)}
-                    segments={SCOPES.map((scope) => ({
-                        ...scope,
-                        ...(local.scopeUnavailable?.[scope.value] === undefined
-                            ? {}
-                            : {
-                                  disabled: true,
-                                  title: local.scopeUnavailable[scope.value],
-                              }),
-                    }))}
-                    size="compact"
-                    value={local.scope}
-                />
-                {local.scope === "changed" ? (
-                    <>
-                        <span
-                            className="happy-file-browser__summary"
-                            data-happy-desktop-ui="file-browser-summary"
-                        >
-                            <span className="happy-file-browser__count">
-                                {local.count === undefined
-                                    ? undefined
-                                    : `${compactCount(local.count)} ${local.count === 1 ? "file" : "files"}`}
-                            </span>
-                            {added || deleted ? (
-                                <span className="happy-file-browser__lines">
-                                    {added ? (
-                                        <span
-                                            aria-hidden="true"
-                                            className="happy-file-browser__added"
-                                        >{`+${compactCount(local.addedLines ?? 0)}`}</span>
-                                    ) : null}
-                                    {deleted ? (
-                                        <span
-                                            aria-hidden="true"
-                                            className="happy-file-browser__deleted"
-                                        >{`−${compactCount(local.deletedLines ?? 0)}`}</span>
-                                    ) : null}
-                                    {/* Out of flow, so the pair keeps the row's spacing. */}
-                                    <span className="happy-visually-hidden">
-                                        {changeCountLabel(
-                                            local.addedLines ?? 0,
-                                            local.deletedLines ?? 0,
-                                        )}
-                                    </span>
-                                </span>
-                            ) : null}
-                        </span>
-                        <div className="happy-file-browser__layouts" role="group">
-                            <button
-                                aria-label="List files"
-                                aria-pressed={local.layout === "flat"}
-                                className="happy-file-browser__layout"
-                                data-active={local.layout === "flat" ? "" : undefined}
-                                data-happy-desktop-ui="file-browser-layout"
-                                onClick={() => local.onLayoutChange?.("flat")}
-                                type="button"
-                            >
-                                <Icon name="files" size={14} />
-                            </button>
-                            <button
-                                aria-label="Nest files into directories"
-                                aria-pressed={local.layout === "tree"}
-                                className="happy-file-browser__layout"
-                                data-active={local.layout === "tree" ? "" : undefined}
-                                data-happy-desktop-ui="file-browser-layout"
-                                onClick={() => local.onLayoutChange?.("tree")}
-                                type="button"
-                            >
-                                <Icon name="branch" size={14} />
-                            </button>
-                        </div>
-                        {/* Reading the change as a whole, rather than a file at
-                            a time. It sits with the listing it is about; where
-                            nothing has changed there is nothing to read, so the
-                            control is not offered. */}
-                        {local.onReviewOpen && (local.count ?? 0) > 0 ? (
-                            <button
-                                aria-label="Read every change in one scroll"
-                                className="happy-file-browser__review"
-                                data-happy-desktop-ui="file-browser-review"
-                                data-testid="file-browser-review"
-                                onClick={() => local.onReviewOpen?.()}
-                                type="button"
-                            >
-                                <Icon name="file-diff" size={14} />
-                            </button>
-                        ) : null}
-                    </>
-                ) : null}
-            </div>
-            {/* Directly above the rows it narrows, so the thing being typed
-                into and the thing changing under it read as one. The scope
-                choice stays at the top, because it says what this listing is
-                rather than which part of it is showing. */}
-            {local.onSearchQueryChange ? (
-                <div
-                    className="happy-file-browser__search"
-                    data-busy={local.searching ? "" : undefined}
-                    data-happy-desktop-ui="file-browser-search"
-                >
-                    <SearchField
-                        onChange={(query) => local.onSearchQueryChange?.(query)}
-                        placeholder={
-                            local.searchPlaceholder ??
-                            (local.scope === "all" ? "Search all files" : "Search changes")
-                        }
-                        shortcutHint={false}
-                        value={local.searchQuery ?? ""}
+            <SidebarHeader data-happy-desktop-ui="file-browser-controls">
+                <div className="flex flex-wrap items-center gap-2">
+                    <SegmentedControl
+                        aria-label="Files shown"
+                        onChange={(scope) => local.onScopeChange?.(scope as FileBrowserScope)}
+                        segments={SCOPES.map((scope) => ({
+                            ...scope,
+                            ...(local.scopeUnavailable?.[scope.value] === undefined
+                                ? {}
+                                : {
+                                      disabled: true,
+                                      title: local.scopeUnavailable[scope.value],
+                                  }),
+                        }))}
+                        size="compact"
+                        value={local.scope}
                     />
+                    {local.scope === "changed" ? (
+                        <>
+                            <span
+                                className="flex min-w-0 items-center gap-1.5 text-xs tabular-nums text-sidebar-foreground/70"
+                                data-happy-desktop-ui="file-browser-summary"
+                            >
+                                <span className="truncate">
+                                    {local.count === undefined
+                                        ? undefined
+                                        : `${compactCount(local.count)} ${local.count === 1 ? "file" : "files"}`}
+                                </span>
+                                {added || deleted ? (
+                                    <span className="flex shrink-0 items-center gap-1.5 font-mono">
+                                        {added ? (
+                                            <span
+                                                aria-hidden="true"
+                                                className="text-(--git-added-text)"
+                                            >{`+${compactCount(local.addedLines ?? 0)}`}</span>
+                                        ) : null}
+                                        {deleted ? (
+                                            <span
+                                                aria-hidden="true"
+                                                className="text-(--git-removed-text)"
+                                            >{`−${compactCount(local.deletedLines ?? 0)}`}</span>
+                                        ) : null}
+                                        <span className="sr-only">
+                                            {changeCountLabel(
+                                                local.addedLines ?? 0,
+                                                local.deletedLines ?? 0,
+                                            )}
+                                        </span>
+                                    </span>
+                                ) : null}
+                            </span>
+                            <span className="ms-auto flex shrink-0 items-center gap-1">
+                                <ToggleGroup
+                                    aria-label="How changed files are listed"
+                                    onValueChange={(next) => {
+                                        const value = next[0] as FileBrowserLayout | undefined;
+                                        if (value !== undefined && value !== local.layout)
+                                            local.onLayoutChange?.(value);
+                                    }}
+                                    size="sm"
+                                    value={[local.layout]}
+                                >
+                                    <ToggleGroupItem
+                                        aria-label="List files"
+                                        data-happy-desktop-ui="file-browser-layout"
+                                        value="flat"
+                                    >
+                                        <ListIcon />
+                                    </ToggleGroupItem>
+                                    <ToggleGroupItem
+                                        aria-label="Nest files into directories"
+                                        data-happy-desktop-ui="file-browser-layout"
+                                        value="tree"
+                                    >
+                                        <ListTreeIcon />
+                                    </ToggleGroupItem>
+                                </ToggleGroup>
+                                {/* Reading the change as a whole, rather than a
+                                        file at a time. Where nothing has changed
+                                        there is nothing to read, so the control is
+                                        not offered. */}
+                                {local.onReviewOpen && (local.count ?? 0) > 0 ? (
+                                    <Button
+                                        aria-label="Read every change in one scroll"
+                                        data-happy-desktop-ui="file-browser-review"
+                                        data-testid="file-browser-review"
+                                        onClick={() => local.onReviewOpen?.()}
+                                        size="icon-sm"
+                                        variant="ghost"
+                                    >
+                                        <FileDiffIcon />
+                                    </Button>
+                                ) : null}
+                            </span>
+                        </>
+                    ) : null}
                 </div>
-            ) : null}
-            {local.note ? (
-                <div className="happy-file-browser__note" data-happy-desktop-ui="file-browser-note">
-                    {local.note}
-                </div>
-            ) : null}
-            {/* The tree does its own scrolling here, because a checkout listing
-                draws only the rows on screen and nothing outside it can know
-                how tall the rest would have been. */}
-            <div className="happy-file-browser__body" data-happy-desktop-ui="file-browser-body">
-                <FileTree
+                {/* Directly above the rows it narrows, so the thing being
+                        typed into and the thing changing under it read as one. */}
+                {local.onSearchQueryChange ? (
+                    <InputGroup
+                        data-busy={local.searching ? "" : undefined}
+                        data-happy-desktop-ui="file-browser-search"
+                    >
+                        <InputGroupInput
+                            aria-label={searchLabel}
+                            onChange={(event) =>
+                                local.onSearchQueryChange?.(event.currentTarget.value)
+                            }
+                            placeholder={searchLabel}
+                            value={local.searchQuery ?? ""}
+                        />
+                        <InputGroupAddon>
+                            {local.searching ? <Spinner /> : <SearchIcon />}
+                        </InputGroupAddon>
+                    </InputGroup>
+                ) : null}
+                {note ? (
+                    <p
+                        className="px-2 text-xs text-sidebar-foreground/70"
+                        data-happy-desktop-ui="file-browser-note"
+                    >
+                        {note}
+                    </p>
+                ) : null}
+            </SidebarHeader>
+            {/* The tree does its own scrolling here, because a checkout
+                    listing draws only the rows on screen and nothing outside it
+                    can know how tall the rest would have been. */}
+            <SidebarContent data-happy-desktop-ui="file-browser-body">
+                <FileTreeMenu
                     emptyLabel={local.emptyLabel}
-                    label={local.scope === "all" ? "All files" : "Changed files"}
+                    label={label}
                     loading={local.loading}
                     loadingLabel={local.loadingLabel}
                     nodes={local.nodes}
@@ -271,7 +278,7 @@ export function FileBrowser(props: FileBrowserProps) {
                     selectedId={local.selectedId}
                     virtualize
                 />
-            </div>
-        </section>
+            </SidebarContent>
+        </FileTreeSidebar>
     );
 }

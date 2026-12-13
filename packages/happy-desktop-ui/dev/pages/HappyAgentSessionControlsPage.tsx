@@ -29,7 +29,7 @@ export function HappyAgentSessionControlsPage() {
                 number="01"
                 stage="surface"
             >
-                <div style={{ width: "620px", padding: "12px", background: "var(--surface)" }}>
+                <div style={{ width: "620px", padding: "12px", background: "var(--background)" }}>
                     <HappyAgentSessionControls
                         menus={happyAgentMenus}
                         onEffortChange={() => undefined}
@@ -46,7 +46,7 @@ export function HappyAgentSessionControlsPage() {
                 number="02"
                 stage="surface"
             >
-                <div style={{ width: "620px", padding: "12px", background: "var(--surface)" }}>
+                <div style={{ width: "620px", padding: "12px", background: "var(--background)" }}>
                     <HappyAgentSessionControls
                         fields={["permission", "tier"]}
                         menuPlacement="above"
@@ -66,7 +66,7 @@ export function HappyAgentSessionControlsPage() {
                 number="03"
                 stage="surface"
             >
-                <div style={{ width: "620px", padding: "12px", background: "var(--surface)" }}>
+                <div style={{ width: "620px", padding: "12px", background: "var(--background)" }}>
                     <HappyAgentSessionControls
                         fields={["permission", "tier"]}
                         menuPlacement="above"
@@ -89,7 +89,7 @@ export function HappyAgentSessionControlsPage() {
                 number="04"
                 stage="surface"
             >
-                <div style={{ width: "620px", padding: "12px", background: "var(--surface)" }}>
+                <div style={{ width: "620px", padding: "12px", background: "var(--background)" }}>
                     <HappyAgentSessionControls
                         disabled
                         menus={happyAgentMenus}
@@ -107,7 +107,7 @@ export function HappyAgentSessionControlsPage() {
                 number="05"
                 stage="surface"
             >
-                <div style={{ width: "320px", padding: "12px", background: "var(--surface)" }}>
+                <div style={{ width: "320px", padding: "12px", background: "var(--background)" }}>
                     <HappyAgentControlMenu
                         items={[
                             { kind: "item", id: "vscode", label: "VS Code", iconUrl: APP_ICON },
@@ -126,7 +126,7 @@ export function HappyAgentSessionControlsPage() {
                 number="06"
                 stage="surface"
             >
-                <div style={{ width: "320px", padding: "12px", background: "var(--surface)" }}>
+                <div style={{ width: "320px", padding: "12px", background: "var(--background)" }}>
                     <HappyAgentControlMenu
                         items={[
                             { kind: "item", id: "vscode", label: "VS Code", iconUrl: APP_ICON },
@@ -149,7 +149,7 @@ export function HappyAgentSessionControlsPage() {
                 number="08"
                 stage="surface"
             >
-                <div style={{ width: "620px", padding: "12px", background: "var(--surface)" }}>
+                <div style={{ width: "620px", padding: "12px", background: "var(--background)" }}>
                     <HappyAgentSessionControls
                         menus={{
                             ...happyAgentMenus,
@@ -174,7 +174,7 @@ export function HappyAgentSessionControlsPage() {
                 number="09"
                 stage="surface"
             >
-                <div style={{ width: "620px", padding: "12px", background: "var(--surface)" }}>
+                <div style={{ width: "620px", padding: "12px", background: "var(--background)" }}>
                     <HappyAgentSessionControls
                         menus={{
                             ...happyAgentMenus,
@@ -193,7 +193,7 @@ export function HappyAgentSessionControlsPage() {
             </Specimen>
 
             <Specimen
-                detail="one control opened to its Menu popover"
+                detail="press the control: its stock dropdown menu opens below it, the current option check-marked"
                 label="Open control menu"
                 number="07"
                 stage="surface"
@@ -203,7 +203,7 @@ export function HappyAgentSessionControlsPage() {
                         width: "320px",
                         height: "220px",
                         padding: "12px",
-                        background: "var(--surface)",
+                        background: "var(--background)",
                     }}
                 >
                     <HappyAgentControlMenu

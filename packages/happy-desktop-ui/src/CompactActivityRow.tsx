@@ -1,6 +1,15 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemMedia,
+    ItemTitle,
+} from "./components/ui/item";
+import { Spinner } from "./components/ui/spinner";
 import { Icon, type IconName } from "./Icon";
-import { Spinner } from "./Spinner";
+import { cn } from "./lib/utils";
 
 export type CompactActivityRowProps = {
     readonly icon: IconName;
@@ -10,7 +19,7 @@ export type CompactActivityRowProps = {
     readonly accessibleLabel: string;
     readonly preparing?: boolean;
     readonly preparingLabel?: string;
-    /** Freezes the preparing spinner for deterministic fixtures. */
+    /** @deprecated The stock Spinner has no parked frames; kept so fixtures compile. */
     readonly spinnerFrame?: number;
     readonly trailing?: ReactNode;
     readonly onClick?: () => void;
@@ -20,83 +29,85 @@ export type CompactActivityRowProps = {
     readonly style?: CSSProperties;
 };
 
+/** Items of one line, read as one phrase: each set apart by a middle dot. */
+function dotted(parts: readonly ReactNode[]): ReactNode {
+    return parts.map((part, index) => (
+        <Fragment key={index}>
+            {index > 0 ? <span aria-hidden="true"> · </span> : null}
+            {part}
+        </Fragment>
+    ));
+}
+
 /**
- * The compact two-line activity grammar shared by Agent rows and the activity
- * monitor. Product-specific rows provide only their verb, arguments, and facts.
+ * The compact two-line activity grammar of the activity panel, as a stock Item:
+ * the kind's glyph (a spinner while the work is still being prepared), the verb
+ * and its arguments as the title, and the facts beneath as the description.
+ * Product-specific rows provide only their verb, arguments, and facts.
  */
 export function CompactActivityRow(props: CompactActivityRowProps) {
-    const className = ["happy-delegated-agent", props.className].filter(Boolean).join(" ");
-    const rowContent = (
+    const content = (
         <>
-            <span
-                aria-hidden="true"
-                className="happy-delegated-agent__glyph"
-                data-happy-desktop-ui="compact-activity-glyph"
-            >
+            <ItemMedia data-happy-desktop-ui="compact-activity-glyph" variant="icon">
                 {props.preparing ? (
-                    <Spinner
-                        frame={props.spinnerFrame}
-                        label={props.preparingLabel ?? `${props.verb} is preparing`}
-                        size={12}
-                        tone="muted"
-                        variant="circle"
-                    />
+                    <Spinner aria-label={props.preparingLabel ?? `${props.verb} is preparing`} />
                 ) : (
-                    <Icon name={props.icon} size={12} />
+                    <Icon name={props.icon} />
                 )}
-            </span>
-            <span className="happy-delegated-agent__content">
-                <span className="happy-delegated-agent__primary">
-                    <span className="happy-delegated-agent__verb">{props.verb}</span>
-                    <span className="happy-delegated-agent__arguments">
-                        {props.arguments.map((argument, index) => (
-                            <Fragment key={index}>
-                                {index > 0 ? <span aria-hidden="true">·</span> : null}
-                                <span className="happy-delegated-agent__argument">{argument}</span>
-                            </Fragment>
-                        ))}
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+                <ItemTitle className="max-w-full" data-happy-desktop-ui="compact-activity-title">
+                    <span className="shrink-0">{props.verb}</span>
+                    <span
+                        className="min-w-0 truncate font-normal text-muted-foreground"
+                        data-happy-desktop-ui="compact-activity-arguments"
+                    >
+                        {dotted(props.arguments)}
                     </span>
-                </span>
-                <span className="happy-delegated-agent__meta">
-                    {props.meta.map((fact, index) => (
-                        <Fragment key={index}>
-                            {index > 0 ? <span aria-hidden="true">·</span> : null}
-                            <span>{fact}</span>
-                        </Fragment>
-                    ))}
-                </span>
-            </span>
+                </ItemTitle>
+                <ItemDescription data-happy-desktop-ui="compact-activity-meta">
+                    <span className="block truncate">{dotted(props.meta)}</span>
+                </ItemDescription>
+            </ItemContent>
         </>
     );
     return (
         <div
-            className={className}
+            className={cn(
+                "flex w-full min-w-0 items-center gap-2",
+                // In a transcript the glyph keeps the 30px text column: the
+                // row's 20px plus the Item's own inset.
+                props.placement === "panel" ? undefined : "pr-5 pl-5",
+                props.className,
+            )}
             data-happy-desktop-ui="compact-activity-row"
             data-placement={props.placement ?? "transcript"}
             data-testid={props["data-testid"]}
             style={props.style}
         >
             {props.onClick ? (
-                <button
+                <Item
                     aria-label={props.accessibleLabel}
-                    className="happy-delegated-agent__row"
-                    data-interactive=""
+                    className="min-w-0 flex-1"
                     onClick={props.onClick}
-                    type="button"
+                    render={<button type="button" />}
+                    size="xs"
                 >
-                    {rowContent}
-                </button>
+                    {content}
+                </Item>
             ) : (
-                <div
+                <Item
                     aria-label={props.accessibleLabel}
-                    className="happy-delegated-agent__row"
+                    className="min-w-0 flex-1"
                     role="group"
+                    size="xs"
                 >
-                    {rowContent}
-                </div>
+                    {content}
+                    {props.trailing ? <ItemActions>{props.trailing}</ItemActions> : null}
+                </Item>
             )}
-            {props.trailing ? (
-                <span className="happy-delegated-agent__trailing">{props.trailing}</span>
+            {props.onClick && props.trailing ? (
+                <span className="flex shrink-0 items-center">{props.trailing}</span>
             ) : null}
         </div>
     );

@@ -46,14 +46,7 @@ function LiveTransfer() {
         else setMainActive(id);
     };
     return (
-        <div
-            style={{
-                border: "1px solid var(--divider)",
-                display: "flex",
-                height: "300px",
-                width: "720px",
-            }}
-        >
+        <div className="flex h-75 w-180 border">
             <TransferZone
                 icon="panel-collapse"
                 id={MAIN_ZONE}
@@ -82,7 +75,7 @@ function LiveTransfer() {
                 icon="panel-expand"
                 id={SIDE_ZONE}
                 label="Open in the side panel"
-                style={{ borderLeft: "1px solid var(--divider)", flex: "0 0 280px" }}
+                className="flex-[0_0_280px] border-l"
             >
                 <TabbedPane
                     activeId={sideActive}
@@ -107,14 +100,7 @@ function LiveTransfer() {
 
 function Region(props: { label: string; state?: "armed" | "over" }) {
     return (
-        <div
-            style={{
-                border: "1px solid var(--divider)",
-                display: "flex",
-                height: "160px",
-                width: "260px",
-            }}
-        >
+        <div className="flex h-40 w-65 border">
             <TransferZone id={`static-${props.label}`} label="Open here" state={props.state}>
                 <EmptyState icon="files" size="panel" title="A region" />
             </TransferZone>

@@ -5,7 +5,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
-import { lottieLocalWasmPlugin } from "./vite/lottiePlugin";
+import { happyThemePlugin, lottieLocalWasmPlugin } from "./vite";
 import { testDepthBrowsers, testDepthRead } from "happy-desktop-gym/test-depth";
 
 const depth = testDepthRead(process.env.HAPPY_TEST_DEPTH);
@@ -17,8 +17,11 @@ export default defineConfig({
         tailwindcss(),
         react(),
         babel({ presets: [reactCompilerPreset()] }),
+        happyThemePlugin(),
         lottieLocalWasmPlugin(),
     ],
+    // The vendored shadcn files (src/components/ui, src/lib) import through `@/`, as the CLI writes them.
+    resolve: { alias: { "@": resolve(import.meta.dirname, "src") } },
     build: {
         lib: {
             entry: resolve(import.meta.dirname, "src/index.ts"),
@@ -30,7 +33,6 @@ export default defineConfig({
         },
     },
     test: {
-        setupFiles: ["./src/testing/browserSetup.ts"],
         exclude: [...configDefaults.exclude, "eslint/**"],
         // Optical tests take several black/white Retina captures per fixture.
         // Three browsers run concurrently, so the 15s Vitest default is too

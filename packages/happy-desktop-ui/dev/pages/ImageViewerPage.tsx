@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
-import { Button } from "../../src/Button";
+import { ExternalLinkIcon } from "lucide-react";
+import { Button } from "../../src/components/ui/button";
 import { ImageViewer } from "../../src/ImageViewer";
-import { Ionicon } from "../../src/vectorIcons/VectorIcon";
 import { ComponentPage, DimensionRule, Specimen } from "../kit";
 
 /** The component plan this page documents. The selector and the page header read the same value. */
@@ -41,15 +41,11 @@ const transparent = svg(
 
 function frame(children: ReactNode, height = 360, width = 560) {
     return (
+        // The host region the viewer fills: the page's own background inside
+        // a hairline, as a file panel or preview window draws it.
         <div
-            style={{
-                background: "var(--surface)",
-                border: "1px solid var(--divider)",
-                borderRadius: "10px",
-                height: `${String(height)}px`,
-                overflow: "hidden",
-                width: `${String(width)}px`,
-            }}
+            className="flex overflow-hidden rounded-xl border bg-background"
+            style={{ height: `${String(height)}px`, width: `${String(width)}px` }}
         >
             {children}
         </div>
@@ -60,11 +56,11 @@ export function ImageViewerPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="One picture, looked at properly: a frame that fills its region and a 40px tool bar that states the magnification and changes it. Pinch or Cmd-wheel magnifies under the pointer, a scroll or a drag moves a magnified picture, and 0, 1, +, - and the arrows do the same from the keyboard."
+            summary="One picture, looked at properly: a frame that fills its region and a 48px tool bar of stock ButtonGroups that states the magnification and changes it. Pinch or Cmd-wheel magnifies under the pointer, a scroll or a drag moves a magnified picture, and 0, 1, +, - and the arrows do the same from the keyboard."
             title="ImageViewer"
         >
             <Specimen
-                detail="Opens fitted · 40px tool bar · drag to pan once magnified"
+                detail="Opens fitted · 48px tool bar · drag to pan once magnified"
                 label="Larger than the frame"
                 number="01"
                 stage="surface"
@@ -73,7 +69,7 @@ export function ImageViewerPage() {
                     {frame(
                         <ImageViewer content={{ type: "url", url: wide }} name="relay-field.svg" />,
                     )}
-                    <DimensionRule label="560 × 360 px region · 40 px tool bar" />
+                    <DimensionRule label="560 × 360 px region · 48 px tool bar" />
                 </div>
             </Specimen>
 
@@ -107,17 +103,13 @@ export function ImageViewerPage() {
                 {frame(
                     <ImageViewer
                         actions={
-                            <>
-                                <Button
-                                    aria-label="Open in a new window"
-                                    iconOnly
-                                    size="small"
-                                    variant="ghost"
-                                >
-                                    <Ionicon name="open-outline" size={14} />
-                                </Button>
-                                <span className="happy-image-viewer__divider" />
-                            </>
+                            <Button
+                                aria-label="Open in a new window"
+                                size="icon-sm"
+                                variant="ghost"
+                            >
+                                <ExternalLinkIcon />
+                            </Button>
                         }
                         content={{ type: "url", url: wide }}
                         name="relay-field.svg"
@@ -132,15 +124,11 @@ export function ImageViewerPage() {
                 number="05"
                 stage="surface"
             >
-                <div className="happy-theme-dark" style={{ display: "flex" }}>
+                {/* A dark-scoped room, as the full-window viewer sets it. */}
+                <div className="dark flex">
                     <div
-                        style={{
-                            background: "var(--surface-high)",
-                            display: "flex",
-                            height: "280px",
-                            overflow: "hidden",
-                            width: "560px",
-                        }}
+                        className="flex overflow-hidden bg-background text-foreground"
+                        style={{ height: "280px", width: "560px" }}
                     >
                         <ImageViewer
                             content={{ type: "url", url: wide }}

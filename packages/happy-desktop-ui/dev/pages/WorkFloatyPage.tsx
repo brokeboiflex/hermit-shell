@@ -161,7 +161,7 @@ export function WorkFloatyPage() {
                             activeId="files"
                             closePresentation="overlay"
                             onSelect={() => undefined}
-                            style={{ width: 340, borderLeft: "1px solid var(--divider)" }}
+                            style={{ width: 340, borderLeft: "1px solid var(--border)" }}
                             tabSizing="content"
                             tabs={[
                                 { id: "files", label: "Files", icon: "files", closable: false },

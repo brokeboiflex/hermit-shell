@@ -1,7 +1,7 @@
 import { useCallback, type CSSProperties } from "react";
 import type { ComposerCommand } from "happy-desktop-state";
+import { Command, CommandGroup, CommandItem, CommandList } from "./components/ui/command";
 import { Icon, type IconName } from "./Icon";
-import { ScrollArea } from "./Scrollbar";
 
 export type CommandPickerItem = {
     id: string;
@@ -16,6 +16,8 @@ export type CommandPickerProps = {
     items: readonly CommandPickerItem[];
     /** The highlighted row; the owner moves it with the arrow keys. */
     activeId?: string;
+    /** The pointer travelled over another row, which the owner highlights in turn. */
+    onActiveChange?: (id: string) => void;
     /** Section heading above the rows (default "Commands"). */
     label?: string;
     onSelect: (id: string) => void;
@@ -25,88 +27,80 @@ export type CommandPickerProps = {
 };
 
 /**
- * C-152 CommandPicker — the slash-command popover for the composer. It is the
- * same kind of surface as the mention picker beside it, not a ⌘K palette: no
- * search field of its own (the draft is the query), no scrim, and one 32px row
- * per command under a quiet section heading, so a dozen of them read as a short
- * menu rather than a page of cards. It spans the composer it belongs to, and
- * each row is one line: glyph, command, then what it does in secondary ink.
- * Props only — the owner filters, highlights, and commits.
+ * C-152 CommandPicker — the slash-command list for the composer, on shadcn's
+ * Command (cmdk), used as its docs use it: one CommandGroup under a heading,
+ * one CommandItem per command with its glyph, the command, and what it does
+ * in muted ink. No search field of its own (the draft is the query) and no
+ * scrim; the composer hosts it.
+ *
+ * Props only — the owner filters, highlights, and commits. cmdk is therefore
+ * told not to filter (`shouldFilter={false}`), its selection is the owner's
+ * `activeId` (`value`), which cmdk's own pointer handling must not move
+ * (`disablePointerSelection`): keys go to the composer's textarea, never into
+ * this list, and Enter is the owner's to dispatch. Pointer travel over a row
+ * asks the owner to highlight it (`onActiveChange`), so hovering highlights the
+ * row under the pointer as stock cmdk does. A click on a row selects it.
  */
 export function CommandPicker(props: CommandPickerProps) {
     // Focus stays in the composer textarea while the owner moves this visual
     // highlight. Attach a stable ref only to the active row so each keyboard
     // move brings that row into the nearest visible part of the scrollport
-    // without moving DOM focus away from the draft.
-    const activeRowRef = useCallback((element: HTMLButtonElement | null) => {
+    // without moving DOM focus away from the draft. (cmdk scrolls only after
+    // its own key handling, which never runs here.)
+    const activeRowRef = useCallback((element: HTMLDivElement | null) => {
         element?.scrollIntoView({ block: "nearest" });
     }, []);
+    const label = props.label ?? "Commands";
     return (
-        <div
-            aria-label={props.label ?? "Commands"}
-            className={["happy-command-picker", props.className].filter(Boolean).join(" ")}
+        <Command
+            className={props.className}
             data-happy-desktop-ui="command-picker"
             data-testid={props["data-testid"]}
-            role="listbox"
+            disablePointerSelection
+            label={label}
+            shouldFilter={false}
             style={props.style}
+            value={props.activeId ?? ""}
         >
-            {/* The card holds the frame; this scrollport owns scrolling with no
-                spacing of its own, and the list inside it owns the padding. */}
-            <ScrollArea
-                className="happy-command-picker__scroll"
-                data-happy-desktop-ui="command-picker-scroll"
-                viewportClassName="happy-command-picker__scroll-viewport"
-            >
-                <div
-                    className="happy-command-picker__list"
-                    data-happy-desktop-ui="command-picker-list"
-                >
-                    <div
-                        className="happy-command-picker__header"
-                        data-happy-desktop-ui="command-picker-header"
-                    >
-                        {props.label ?? "Commands"}
-                    </div>
+            <CommandList data-happy-desktop-ui="command-picker-list" label={label}>
+                <CommandGroup data-happy-desktop-ui="command-picker-group" heading={label}>
                     {props.items.map((item) => {
                         const active = item.id === props.activeId;
                         return (
-                            <button
-                                aria-selected={active ? "true" : "false"}
-                                className="happy-command-picker__row"
+                            <CommandItem
                                 data-active={active ? "" : undefined}
                                 data-command-id={item.id}
                                 data-happy-desktop-ui="command-picker-row"
                                 key={item.id}
-                                onClick={() => props.onSelect(item.id)}
+                                // cmdk owns onPointerMove. Pointer travel, not
+                                // pointer presence: a list that scrolled under a
+                                // resting cursor has not been pointed at.
+                                onPointerMoveCapture={() => {
+                                    if (!active) props.onActiveChange?.(item.id);
+                                }}
+                                onSelect={() => props.onSelect(item.id)}
                                 ref={active ? activeRowRef : undefined}
-                                role="option"
-                                type="button"
+                                value={item.id}
                             >
+                                <Icon name={item.icon} />
                                 <span
-                                    aria-hidden="true"
-                                    className="happy-command-picker__icon"
-                                    data-happy-desktop-ui="command-picker-icon"
-                                >
-                                    <Icon name={item.icon} size={16} />
-                                </span>
-                                <span
-                                    className="happy-command-picker__slash"
+                                    className="shrink-0 whitespace-nowrap"
                                     data-happy-desktop-ui="command-picker-slash"
                                 >
                                     {item.slash}
                                 </span>
                                 <span
-                                    className="happy-command-picker__description"
+                                    className="min-w-0 flex-1 truncate text-muted-foreground"
                                     data-happy-desktop-ui="command-picker-description"
                                 >
                                     {item.description}
                                 </span>
-                            </button>
+                            </CommandItem>
                         );
                     })}
-                </div>
-            </ScrollArea>
-        </div>
+                </CommandGroup>
+            </CommandList>
+        </Command>
     );
 }
 
@@ -119,14 +113,20 @@ type CommandMeta = { description: string; icon: IconName };
 const COMMAND_META: Record<string, CommandMeta> = {
     model: { description: "Choose the model and provider", icon: "spark" },
     effort: { description: "Change the reasoning level", icon: "zap" },
-    permissions: { description: "Choose filesystem and shell access", icon: "shield" },
+    permissions: {
+        description: "Choose filesystem and shell access",
+        icon: "shield",
+    },
     fast: { description: "Toggle fastest inference", icon: "zap" },
     usage: { description: "Token usage for the session", icon: "clock" },
     tasks: { description: "Show the session task list", icon: "tasks" },
     agents: { description: "Monitor delegated subagents", icon: "users" },
     goal: { description: "Show the persistent goal", icon: "star" },
     ps: { description: "List running background terminals", icon: "terminal" },
-    compact: { description: "Summarize older messages to free context", icon: "filter" },
+    compact: {
+        description: "Summarize older messages to free context",
+        icon: "filter",
+    },
     abort: { description: "Stop the current response", icon: "close" },
 };
 
