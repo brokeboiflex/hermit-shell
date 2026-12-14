@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
+import type { HappyAgentMessageDelivery } from "../../happyAgent/happyAgentTypes.js";
 import type { HappyAgentSurfaceType } from "../../surfaces/surfaceTypes.js";
 import { type MessageAudience, type UserError } from "../../types.js";
 
@@ -200,6 +201,8 @@ export type ComposerOutput =
           readonly commandId: string;
           readonly arguments?: string;
           readonly revision?: number;
+          /** Queue behind the running turn (the default) or steer into it. */
+          readonly delivery?: HappyAgentMessageDelivery;
       }
     | {
           readonly type: "shellCommandSubmitted";
@@ -213,6 +216,8 @@ export type ComposerOutput =
           readonly text: string;
           readonly attachments: readonly ComposerAttachment[];
           readonly revision: number;
+          /** Queue behind the running turn (the default) or steer into it. */
+          readonly delivery: HappyAgentMessageDelivery;
           readonly audience?: MessageAudience;
           readonly agentUserIds: readonly string[];
       };
@@ -251,7 +256,8 @@ export interface ComposerState extends ComposerSnapshot {
     agentUserRemove(agentUserId: string): void;
     /** Runs one offered slash command and clears the draft that opened it. */
     commandInvoke(commandId: string): void;
-    textSubmit(): void;
+    /** Submits the draft, queued behind the running turn unless `delivery` steers it. */
+    textSubmit(delivery?: HappyAgentMessageDelivery): void;
     composerInput(event: ComposerInput): void;
 }
 
@@ -526,7 +532,7 @@ export function composerStoreCreate(
             output({ type: "commandInvoked", scopeId, commandId });
         },
 
-        textSubmit(): void {
+        textSubmit(delivery: HappyAgentMessageDelivery = "queue"): void {
             const previous = get();
             if (
                 previous.submission.status === "pending" ||
@@ -547,6 +553,7 @@ export function composerStoreCreate(
                         ? {}
                         : { arguments: commandInvocation.arguments }),
                     revision: previous.revision,
+                    delivery,
                 });
                 return;
             }
@@ -571,6 +578,7 @@ export function composerStoreCreate(
                 text: previous.text,
                 attachments: previous.attachments,
                 revision: previous.revision,
+                delivery,
                 audience: previous.audience,
                 agentUserIds: previous.audience === "agents" ? previous.agentUserIds : [],
             });

@@ -8,6 +8,7 @@ import type {
     HappyAgentClient,
     HappyAgentEvent,
     MessageBlock,
+    MessageDelivery,
     MessageError,
     MessageFailure,
     MessageMode,
@@ -507,6 +508,7 @@ export interface SessionState {
      * answered before this connection saw it is not here.
      */
     answeredUserInputs: readonly HappyAgentAnsweredUserInput[];
+    /** Every person's message the agent has not taken up yet, queued or steering, oldest first. */
     pendingSteeringMessages: readonly {
         message: { id: string; blocks: readonly MessageBlock[] };
     }[];
@@ -935,6 +937,13 @@ export interface SendMessageInput {
         | SendMessageToolCallRequest
     )[];
     text: string;
+    /**
+     * `"queue"` (the default) waits for the running turn to finish and is
+     * answered in a turn of its own, one queued message per turn. `"steer"`
+     * joins the running turn at its next boundary. On an idle agent both start
+     * a turn at once.
+     */
+    delivery?: MessageDelivery;
 }
 
 /**

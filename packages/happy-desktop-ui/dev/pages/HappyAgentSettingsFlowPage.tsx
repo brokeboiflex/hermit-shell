@@ -165,6 +165,8 @@ function General(props: { pickerOpen?: boolean }) {
             avatarsAnimated={false}
             onAvatarsAnimatedChange={noop}
             chatWallpaper="none"
+            chatWallpaperSync
+            onChatWallpaperSyncChange={noop}
             onChatWallpaperChange={noop}
             titleShimmerEnabled
         />

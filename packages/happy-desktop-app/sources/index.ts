@@ -75,6 +75,7 @@ export {
     terminalSocketUrl,
 } from "./browserTerminalConnection";
 export { terminalDriverCreate } from "./terminalDriver";
+export { chatWallpaperImageShrink } from "./chatWallpaperImage";
 export { ghosttyEmulatorCreate, type TerminalEmulator } from "./ghosttyTerminal";
 export { happyAgentWelcomeSlides } from "./onboarding/happyAgentWelcomeSlides";
 export { reactFrameSubscribe } from "./reactFrameSubscribe";

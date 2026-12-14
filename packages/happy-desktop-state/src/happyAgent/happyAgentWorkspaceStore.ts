@@ -145,6 +145,7 @@ import type {
     HappyAgentGroupId,
     HappyAgentFailureSwitchTarget,
     HappyAgentMenusSnapshot,
+    HappyAgentMessageDelivery,
     HappyAgentModelSelection,
     HappyAgentPermissionMode,
     HappyAgentProjectCompute,
@@ -1948,7 +1949,8 @@ export interface HappyAgentWorkspaceStore {
     // Composer actions for the open conversation (no draft lives in React).
     composerTextUpdate(text: string): void;
     composerFocusUpdate(focused: boolean): void;
-    composerTextSubmit(): void;
+    /** Submits the open draft, queued behind the running turn unless `delivery` steers it. */
+    composerTextSubmit(delivery?: HappyAgentMessageDelivery): void;
     composerCommandInvoke(commandId: string): void;
     /**
      * Attaches picked, pasted, or dropped files to the addressed draft. Small
@@ -5065,6 +5067,7 @@ export function happyAgentWorkspaceStoreCreate(
         commandId: string,
         argumentsValue: string | undefined,
         revision: number | undefined,
+        delivery?: HappyAgentMessageDelivery,
     ): void => {
         const run = () =>
             withChatStore((store) => {
@@ -5077,7 +5080,7 @@ export function happyAgentWorkspaceStoreCreate(
                             new Error(`/${commandId} does not accept arguments.`),
                         );
                     return writeGuard(openGroupConversationRefusal(), () =>
-                        store.slashCommandInvoke(provided, argumentsValue),
+                        store.slashCommandInvoke(provided, argumentsValue, delivery),
                     );
                 }
                 if (argumentsValue !== undefined)
@@ -5386,7 +5389,6 @@ export function happyAgentWorkspaceStoreCreate(
                                 const state = target?.get();
                                 if (!target || state?.session.type !== "ready")
                                     throw new Error("The conversation is not ready.");
-                                const steering = state.runStatus === "running";
                                 await target.voiceMessageSendConfirmed(
                                     event.text,
                                     state.session.value.permissionMode,
@@ -5397,7 +5399,8 @@ export function happyAgentWorkspaceStoreCreate(
                                     source: "voice",
                                     model: activityModel(state.session.value),
                                     hasAttachment: false,
-                                    steering,
+                                    // A voice draft is queued, never steered.
+                                    steering: false,
                                 });
                             });
                             return;
@@ -5430,45 +5433,59 @@ export function happyAgentWorkspaceStoreCreate(
                                         event.text,
                                         event.attachments,
                                     );
-                                    const steering = store.get().runStatus === "running";
-                                    await store.messageSend(text, images, () => {
-                                        // Refused after it left the composer,
-                                        // as a send racing the start of a drain
-                                        // is: the words come back, unless
-                                        // something newer has been written.
-                                        const returnedComposer =
-                                            (openId === conversationId ? composer : undefined) ??
-                                            composerSubmissions.get(conversationId)?.composer ??
-                                            created;
-                                        const returnedDraft = returnedComposer.getState();
-                                        if (
-                                            returnedDraft.text.length > 0 ||
-                                            returnedDraft.attachments.length > 0 ||
-                                            returnedDraft.submission.status === "pending" ||
-                                            returnedDraft.voiceDraft
-                                        )
-                                            return;
-                                        returnedComposer.getState().composerInput({
-                                            type: "submissionReturned",
-                                            text: event.text,
-                                            attachments: event.attachments.map(
-                                                happyAgentComposerAttachmentPreviewRenew,
-                                            ),
-                                        });
-                                        if (returnedComposer.getState().text !== event.text) return;
-                                        attachmentsRemember(
-                                            conversationAttachments,
-                                            conversationId,
-                                            returnedComposer,
-                                        );
-                                        void withAddressedChat(conversationId, (returnedStore) =>
-                                            returnedStore.draftSet(
-                                                event.text,
-                                                nextDraftUpdatedAt(),
-                                                draftOrigin,
-                                            ),
-                                        ).catch(() => undefined);
-                                    });
+                                    const chatState = store.get();
+                                    const steering =
+                                        (event.delivery === "steer" ||
+                                            chatState.pendingUserInputs.length > 0) &&
+                                        chatState.runStatus === "running";
+                                    await store.messageSend(
+                                        text,
+                                        images,
+                                        () => {
+                                            // Refused after it left the composer,
+                                            // as a send racing the start of a drain
+                                            // is: the words come back, unless
+                                            // something newer has been written.
+                                            const returnedComposer =
+                                                (openId === conversationId
+                                                    ? composer
+                                                    : undefined) ??
+                                                composerSubmissions.get(conversationId)?.composer ??
+                                                created;
+                                            const returnedDraft = returnedComposer.getState();
+                                            if (
+                                                returnedDraft.text.length > 0 ||
+                                                returnedDraft.attachments.length > 0 ||
+                                                returnedDraft.submission.status === "pending" ||
+                                                returnedDraft.voiceDraft
+                                            )
+                                                return;
+                                            returnedComposer.getState().composerInput({
+                                                type: "submissionReturned",
+                                                text: event.text,
+                                                attachments: event.attachments.map(
+                                                    happyAgentComposerAttachmentPreviewRenew,
+                                                ),
+                                            });
+                                            if (returnedComposer.getState().text !== event.text)
+                                                return;
+                                            attachmentsRemember(
+                                                conversationAttachments,
+                                                conversationId,
+                                                returnedComposer,
+                                            );
+                                            void withAddressedChat(
+                                                conversationId,
+                                                (returnedStore) =>
+                                                    returnedStore.draftSet(
+                                                        event.text,
+                                                        nextDraftUpdatedAt(),
+                                                        draftOrigin,
+                                                    ),
+                                            ).catch(() => undefined);
+                                        },
+                                        event.delivery,
+                                    );
                                     // Keep the persisted draft until every attachment
                                     // has arrived and this conversation accepts the send.
                                     // A draft edited during the upload owns its own text.
@@ -5508,7 +5525,13 @@ export function happyAgentWorkspaceStoreCreate(
                             void withChatStore((store) =>
                                 store.draftSet("", nextDraftUpdatedAt(), draftOrigin),
                             ).catch(() => undefined);
-                        commandRun(created, event.commandId, event.arguments, event.revision);
+                        commandRun(
+                            created,
+                            event.commandId,
+                            event.arguments,
+                            event.revision,
+                            event.delivery,
+                        );
                         return;
                     case "mentionQueryUpdated": {
                         const requestGeneration = ++mentionGeneration;
@@ -8568,7 +8591,8 @@ export function happyAgentWorkspaceStoreCreate(
         composerTextUpdate: (text) => (groupComposer ?? composer)?.getState().textUpdate(text),
         composerFocusUpdate: (focused) =>
             (groupComposer ?? composer)?.getState().focusUpdate(focused),
-        composerTextSubmit: () => (groupComposer ?? composer)?.getState().textSubmit(),
+        composerTextSubmit: (delivery) =>
+            (groupComposer ?? composer)?.getState().textSubmit(delivery),
         composerCommandInvoke: (commandId) =>
             (groupComposer ?? composer)?.getState().commandInvoke(commandId),
         composerAttachmentsAdd(files) {

@@ -9767,9 +9767,9 @@ function HappyAgentGroupComposer(props: {
                     }
                     onComposerAttachmentsSelect={(files) => workspace.composerAttachmentsAdd(files)}
                     onComposerFocusChange={(focused) => workspace.composerFocusUpdate(focused)}
-                    onComposerSend={() => {
+                    onComposerSend={(delivery) => {
                         if (!modelsNotConfigured && props.happyAgentOnline())
-                            workspace.composerTextSubmit();
+                            workspace.composerTextSubmit(delivery);
                     }}
                     onComposerValueChange={(value) => workspace.composerTextUpdate(value)}
                 />
@@ -10616,9 +10616,9 @@ function HappyAgentConversationSurface(props: {
                     }
                     onComposerAttachmentsSelect={(files) => workspace.composerAttachmentsAdd(files)}
                     onComposerFocusChange={(focused) => workspace.composerFocusUpdate(focused)}
-                    onComposerSend={() => {
+                    onComposerSend={(delivery) => {
                         if (!modelsNotConfigured && props.happyAgentOnline())
-                            workspace.composerTextSubmit();
+                            workspace.composerTextSubmit(delivery);
                     }}
                     onComposerValueChange={(value) => workspace.composerTextUpdate(value)}
                     running={conversation.running}

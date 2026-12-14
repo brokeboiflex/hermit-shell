@@ -215,10 +215,7 @@ export function projectSession(input: SessionProjectionInput): SessionState {
                     entry,
                 ): entry is TranscriptMessage & {
                     message: Extract<Message, { role: "user" }>;
-                } =>
-                    entry.message.role === "user" &&
-                    entry.message.status === "pending" &&
-                    entry.message.delivery === "steer",
+                } => entry.message.role === "user" && entry.message.status === "pending",
             )
             .map((entry) => ({
                 message: { id: entry.message.id, blocks: entry.message.content },
@@ -1633,10 +1630,9 @@ function messageElementsProject(
                           profile: reader.userProfiles?.get(message.metadata.userId),
                       }),
                 ...(senderAgent === undefined ? {} : { senderAgent }),
-                delivery:
-                    message.status === "pending" && message.delivery === "steer"
-                        ? "pending_steering"
-                        : "sent",
+                // Queued or steering, a message the agent has not taken up yet
+                // waits below the live status until its turn takes it.
+                delivery: message.status === "pending" ? "pending_steering" : "sent",
                 text,
                 attachments: message.content
                     .filter(

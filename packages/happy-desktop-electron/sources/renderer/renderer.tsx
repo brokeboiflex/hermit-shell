@@ -17,6 +17,7 @@ import {
     happyAgentRouterCreate,
     happyAgentRouterConnectionChanged,
     reactFrameSubscribe,
+    chatWallpaperImageShrink,
     type AppHappyAgentDaemonStore,
     type AppHappyAgentUpdateStore,
     type AppHappyAgentReleaseNotesStore,
@@ -29,6 +30,9 @@ import {
     HAPPY_AGENT_DEFAULT_THINKING_LEVEL,
     appearanceStoreCreate,
     appearanceStoreOwnedCreate,
+    chatWallpaperSyncCreate,
+    CHAT_WALLPAPER_SYNCED_IMAGE_MAX_LENGTH,
+    type ChatWallpaperSync,
     keepAwakeStoreOwnedCreate,
     type KeepAwakeStore,
     commandPaletteStoreCreate,
@@ -1312,6 +1316,8 @@ if (mediaPreviewBridge) {
     /** Window-owned stores shared by every independently retained connection UI. */
     interface DesktopShellStores {
         readonly appearance: AppearanceStore;
+        /** Shares the appearance's chat wallpaper through every connected Hermit Agent. */
+        readonly chatWallpaperSync: ChatWallpaperSync;
         readonly powerSaving: DesktopPowerSaving;
         readonly daemon?: AppHappyAgentDaemonStore;
     }
@@ -1373,38 +1379,93 @@ if (mediaPreviewBridge) {
         // Appearance is chosen for the window and shared by all connection UIs.
         // Mode and palette are the ThemeProvider's, kept in the window's storage.
         shell ??= ((): DesktopShellStores => {
+            // Made right after the appearance, whose output it receives.
+            let wallpaperSync: ChatWallpaperSync | undefined;
             const { store: created, writer } = appearanceStoreOwnedCreate({
                 scrollbarVisibility: preferences.initialScrollbarVisibility,
                 avatarsAnimated: desktopAvatarsAnimated.read(),
                 chatWallpaper: desktopChatWallpaper.read(),
                 chatWallpaperImage: desktopChatWallpaper.imageRead(),
+                chatWallpaperSync: desktopChatWallpaper.syncRead(),
+                onOutput: (output) => {
+                    if (output.type === "chatWallpaperSelected")
+                        wallpaperSync?.wallpaperChosen(output.wallpaper, output.image);
+                    else wallpaperSync?.enabledUpdate(output.enabled);
+                },
+            });
+            const initialAppearance = created.get();
+            wallpaperSync = chatWallpaperSyncCreate({
+                enabled: initialAppearance.chatWallpaperSync,
+                initial:
+                    initialAppearance.chatWallpaper === "custom" &&
+                    initialAppearance.chatWallpaperImage !== undefined
+                        ? { wallpaper: "custom", image: initialAppearance.chatWallpaperImage }
+                        : { wallpaper: initialAppearance.chatWallpaper },
+                persistence: desktopChatWallpaper.syncPersistence,
+                imageShrink: (image) =>
+                    chatWallpaperImageShrink(image, CHAT_WALLPAPER_SYNCED_IMAGE_MAX_LENGTH),
+                received: (choice) => writer.chatWallpaperReceived(choice),
             });
             appearanceReceive = (next) =>
                 writer.configReceived({ scrollbarVisibility: next.scrollbarVisibility });
-            // The picture is large, so it is written only when it changes, not
-            // read back from storage to compare on every appearance change.
-            let wallpaperImageKept = created.get().chatWallpaperImage;
+            // Keep the last values this window wrote or adopted so an unrelated
+            // appearance change never clobbers another window's storage write.
+            let wallpaperKept = initialAppearance.chatWallpaper;
+            let wallpaperSyncKept = initialAppearance.chatWallpaperSync;
+            let wallpaperImageKept = initialAppearance.chatWallpaperImage;
             created.subscribe(() => {
                 const snapshot = created.get();
                 preferences.scrollbarVisibilityChanged(snapshot.scrollbarVisibility);
                 if (snapshot.avatarsAnimated !== desktopAvatarsAnimated.read())
                     desktopAvatarsAnimated.write(snapshot.avatarsAnimated);
-                if (snapshot.chatWallpaper !== desktopChatWallpaper.read())
-                    desktopChatWallpaper.write(snapshot.chatWallpaper);
                 if (snapshot.chatWallpaperImage !== wallpaperImageKept) {
                     wallpaperImageKept = snapshot.chatWallpaperImage;
                     if (wallpaperImageKept !== undefined)
                         desktopChatWallpaper.imageWrite(wallpaperImageKept);
                 }
+                if (snapshot.chatWallpaper !== wallpaperKept) {
+                    wallpaperKept = snapshot.chatWallpaper;
+                    desktopChatWallpaper.write(wallpaperKept);
+                }
+                if (snapshot.chatWallpaperSync !== wallpaperSyncKept) {
+                    wallpaperSyncKept = snapshot.chatWallpaperSync;
+                    desktopChatWallpaper.syncWrite(wallpaperSyncKept);
+                }
             });
+            appDisposers.push(
+                desktopChatWallpaper.subscribe((change) => {
+                    if (change === "sync") {
+                        const nextSync = desktopChatWallpaper.syncRead();
+                        wallpaperSyncKept = nextSync;
+                        writer.chatWallpaperSyncReceived(nextSync);
+                        wallpaperSync?.enabledUpdate(nextSync);
+                        return;
+                    }
+                    if (change === "wallpaper") {
+                        const nextWallpaper = desktopChatWallpaper.read();
+                        const nextImage = desktopChatWallpaper.imageRead();
+                        if (nextWallpaper === "custom" && nextImage === undefined) return;
+                        wallpaperKept = nextWallpaper;
+                        if (nextWallpaper === "custom") wallpaperImageKept = nextImage;
+                        writer.chatWallpaperReceived(
+                            nextWallpaper === "custom"
+                                ? { wallpaper: "custom", image: nextImage }
+                                : { wallpaper: nextWallpaper },
+                        );
+                        return;
+                    }
+                    wallpaperSync?.persistedChoiceReload();
+                }),
+            );
             const store = browserLocal ? undefined : desktopDaemonStoreCreate(desktopBridge);
             return {
                 appearance: created,
+                chatWallpaperSync: wallpaperSync,
                 powerSaving: desktopPowerSavingCreate(desktopBridge),
                 ...(store ? { daemon: store } : {}),
             };
         })();
-        const { appearance, daemon, powerSaving } = shell;
+        const { appearance, chatWallpaperSync, daemon, powerSaving } = shell;
         const debug = desktopDebugStoreCreate(desktopBridge);
         const livePerformance = desktopBridge.debugMetricsEnabled
             ? desktopMetricsStoreCreate()
@@ -1534,10 +1595,12 @@ if (mediaPreviewBridge) {
                 const attentionStop = attentionFollow(id, source);
                 const projectsVisibilityStop = projectsVisibilityFollow(id, source);
                 const modelStop = modelPreferences.get(id)?.connectionFollow(source);
+                const chatWallpaperStop = chatWallpaperSync.connectionFollow(id, source);
                 return () => {
                     attentionStop();
                     projectsVisibilityStop();
                     modelStop?.();
+                    chatWallpaperStop();
                 };
             },
             conversationOpen: (happyAgentId, location) =>

@@ -94,6 +94,7 @@ import type {
     HappyAgentGroupsSubscriptionOptions,
     HappyAgentSessionSubscriptionOptions,
     HappyAgentTeammate,
+    SendMessageInput,
     ServerCompatibility,
     TaskOwner,
     TaskGroup,
@@ -5431,7 +5432,8 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 );
                 return mutationId;
             }
-            const input = typeof message === "string" ? { text: message } : message;
+            const input: SendMessageInput =
+                typeof message === "string" ? { text: message } : message;
             const mode = modeOf(
                 config,
                 agentDrafts.get(sessionId),
@@ -5462,10 +5464,10 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                                   : `[tool:${block.name}]`,
                           )
                           .join("");
-            // Always steer: a message sent mid-run interrupts the run rather
-            // than waiting behind it, and on an idle agent the daemon treats
-            // steer and queue identically.
-            const delivery = "steer" as const;
+            // Queued by default: a message sent mid-run waits for the running
+            // turn and is answered in a turn of its own. Steering joins the
+            // running turn instead. On an idle agent the two are identical.
+            const delivery = input.delivery ?? "queue";
             let confirmSend!: () => void;
             const confirmed = new Promise<void>((resolve) => {
                 confirmSend = resolve;

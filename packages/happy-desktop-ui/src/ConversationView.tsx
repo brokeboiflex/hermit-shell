@@ -498,17 +498,19 @@ function conversationRowClassNameQueued(
 }
 
 /**
- * Splits off the queued steering waiting at the end of the transcript.
+ * Splits off the queued messages waiting at the end of the transcript.
  *
- * Steering is the one thing in a conversation that has not happened yet: the
- * reader typed it while the agent was working and it will be handed over at the
- * next boundary. Ordered among the rows above the live status, it reads as
- * something already said and answers the wrong question — the reader looks at
- * their own words sitting above "Thinking" and cannot tell whether the turn has
- * seen them. Below that line it reads as what it is, next in the queue.
+ * A queued message is the one thing in a conversation that has not happened
+ * yet: the reader typed it while the agent was working, and it will be handed
+ * over when the running turn ends (one queued message per turn) or, steered,
+ * at the turn's next boundary. Ordered among the rows above the live status,
+ * it reads as something already said and answers the wrong question — the
+ * reader looks at their own words sitting above "Thinking" and cannot tell
+ * whether the turn has seen them. Below that line it reads as what it is, next
+ * in the queue.
  *
- * Only a run of them at the very tail moves. Steering that was already applied
- * is ordinary history and stays where it happened.
+ * Only a run of them at the very tail moves. A message the agent already took
+ * up is ordinary history and stays where it happened.
  */
 function conversationPendingSteering(entries: readonly ConversationEntry[]): {
     readonly transcript: readonly ConversationEntry[];

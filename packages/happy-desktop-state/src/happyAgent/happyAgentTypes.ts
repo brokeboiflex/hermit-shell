@@ -409,6 +409,13 @@ export interface SubagentSummary {
     readonly totalTokens?: number;
 }
 
+/**
+ * How a message sent while the agent works reaches it. `"queue"` waits for the
+ * running turn to finish and is answered in a turn of its own, one queued
+ * message per turn. `"steer"` joins the running turn at its next boundary.
+ */
+export type HappyAgentMessageDelivery = "queue" | "steer";
+
 export interface HappyAgentQueuedMessage {
     readonly id: string;
     /** Flattened text of the queued user turn, shown as a preview in the composer. */

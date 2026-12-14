@@ -85,6 +85,13 @@ export type HappyAgentGeneralSettingsProps = {
     /** A picture file chosen as the wallpaper; absent where the host keeps no picture. */
     onChatWallpaperImageChoose?: (file: File) => void;
     /**
+     * Sync wallpaper: the chat wallpaper is shared with the person's other
+     * devices through their Hermit Agents. Absent where the host shares
+     * nothing, which offers no control.
+     */
+    chatWallpaperSync?: boolean;
+    onChatWallpaperSyncChange?: (enabled: boolean) => void;
+    /**
      * Whether the sidebar leaves out every connection's Projects section. Absent
      * where the host keeps no such choice, which offers no control.
      */
@@ -255,6 +262,7 @@ const linkOpenSegments = [
  */
 export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps) {
     const idPrefix = useId();
+    const wallpaperSyncId = `${idPrefix}-chat-wallpaper-sync`;
     const shimmerId = `${idPrefix}-title-shimmer`;
     const avatarsId = `${idPrefix}-avatars-animated`;
     const projectsId = `${idPrefix}-projects-hidden`;
@@ -303,9 +311,29 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                                 value={props.chatWallpaper}
                             />
                         }
-                        description="Shown behind every chat on this computer"
+                        description={
+                            props.chatWallpaperSync === true && props.onChatWallpaperSyncChange
+                                ? "Shown behind every chat on this computer and your synced devices"
+                                : "Shown behind every chat on this computer"
+                        }
                         label="Chat wallpaper"
                         orientation="vertical"
+                    />
+                ) : null}
+                {props.chatWallpaper && props.onChatWallpaperSyncChange ? (
+                    <SettingsField
+                        control={
+                            <Switch
+                                aria-label="Sync wallpaper"
+                                checked={props.chatWallpaperSync === true}
+                                id={wallpaperSyncId}
+                                onCheckedChange={props.onChatWallpaperSyncChange}
+                                size="sm"
+                            />
+                        }
+                        description="Use the same wallpaper on your other computers and your phone"
+                        htmlFor={wallpaperSyncId}
+                        label="Sync wallpaper"
                     />
                 ) : null}
                 <SettingsField

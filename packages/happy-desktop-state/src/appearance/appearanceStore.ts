@@ -2,7 +2,9 @@ import type { ChatWallpaper } from "./chatWallpaper.js";
 
 /**
  * The appearance surface: the window's scrollbar visibility behavior, whether
- * avatar placeholders move, and the picture behind every chat.
+ * avatar placeholders move, the picture behind every chat, and whether that
+ * picture is shared with the person's other devices (`chatWallpaperSync.ts`
+ * does the sharing).
  *
  * Light, dark and system, and the colour palette, are not here: the
  * `ThemeProvider` from shadcn-theme-provider around the app owns both, keeps
@@ -29,7 +31,26 @@ export interface AppearanceSnapshot {
     readonly chatWallpaper: ChatWallpaper;
     /** The person's own picture, as an image URL; kept after another wallpaper is chosen. */
     readonly chatWallpaperImage?: string;
+    /**
+     * Sync wallpaper: whether this window shares its chat wallpaper with the
+     * person's other devices through their Hermit Agents, and takes theirs.
+     * Kept by this window, on unless turned off.
+     */
+    readonly chatWallpaperSync: boolean;
 }
+
+/**
+ * What the person did to the appearance, told to the store's creator after
+ * the store has changed. A wallpaper taken from another device is not output.
+ */
+export type AppearanceOutput =
+    | {
+          readonly type: "chatWallpaperSelected";
+          readonly wallpaper: ChatWallpaper;
+          /** The picture shown, present exactly when the wallpaper is `custom`. */
+          readonly image?: string;
+      }
+    | { readonly type: "chatWallpaperSyncUpdated"; readonly enabled: boolean };
 
 export interface AppearanceStore {
     get(): AppearanceSnapshot;
@@ -40,12 +61,24 @@ export interface AppearanceStore {
     chatWallpaperSelect(wallpaper: ChatWallpaper): void;
     /** Keeps a picture of the person's own, as an image URL, and chooses it. */
     chatWallpaperImageUpdate(image: string): void;
+    /** Turns Sync wallpaper on or off for this window. */
+    chatWallpaperSyncUpdate(enabled: boolean): void;
     [Symbol.dispose](): void;
 }
 
 /** Private input from the host that owns the desktop config document. */
 export interface AppearanceWriter {
     configReceived(config: { readonly scrollbarVisibility: ScrollbarVisibility }): void;
+    /**
+     * A wallpaper the person chose on another device, which this window now
+     * shows. `custom` without its picture is ignored.
+     */
+    chatWallpaperReceived(choice: {
+        readonly wallpaper: ChatWallpaper;
+        readonly image?: string;
+    }): void;
+    /** Sync wallpaper changed in another window on this machine. */
+    chatWallpaperSyncReceived(enabled: boolean): void;
 }
 
 export interface AppearanceStoreOptions {
@@ -57,6 +90,10 @@ export interface AppearanceStoreOptions {
     readonly chatWallpaper?: ChatWallpaper;
     /** The person's own picture kept from before, as an image URL. */
     readonly chatWallpaperImage?: string;
+    /** Initial Sync wallpaper; defaults to on. */
+    readonly chatWallpaperSync?: boolean;
+    /** Receives what the person did; defaults to nothing. */
+    readonly onOutput?: (output: AppearanceOutput) => void;
 }
 
 /** Creates an appearance store whose config no host delivers. */
@@ -72,6 +109,8 @@ export function appearanceStoreOwnedCreate(options: AppearanceStoreOptions = {})
     readonly store: AppearanceStore;
     readonly writer: AppearanceWriter;
 } {
+    const output = options.onOutput ?? ((): void => undefined);
+
     const listeners = new Set<() => void>();
     let scrollbarVisibility: ScrollbarVisibility = options.scrollbarVisibility ?? "automatic";
     let avatarsAnimated = options.avatarsAnimated ?? true;
@@ -80,11 +119,13 @@ export function appearanceStoreOwnedCreate(options: AppearanceStoreOptions = {})
         options.chatWallpaper === "custom" && chatWallpaperImage === undefined
             ? "none"
             : (options.chatWallpaper ?? "none");
+    let chatWallpaperSync = options.chatWallpaperSync ?? true;
     const resolve = (): AppearanceSnapshot => ({
         scrollbarVisibility,
         avatarsAnimated,
         chatWallpaper,
         ...(chatWallpaperImage === undefined ? {} : { chatWallpaperImage }),
+        chatWallpaperSync,
     });
     let snapshot = resolve();
     let disposed = false;
@@ -96,7 +137,8 @@ export function appearanceStoreOwnedCreate(options: AppearanceStoreOptions = {})
             snapshot.scrollbarVisibility === next.scrollbarVisibility &&
             snapshot.avatarsAnimated === next.avatarsAnimated &&
             snapshot.chatWallpaper === next.chatWallpaper &&
-            snapshot.chatWallpaperImage === next.chatWallpaperImage
+            snapshot.chatWallpaperImage === next.chatWallpaperImage &&
+            snapshot.chatWallpaperSync === next.chatWallpaperSync
         )
             return;
         snapshot = next;
@@ -121,11 +163,23 @@ export function appearanceStoreOwnedCreate(options: AppearanceStoreOptions = {})
             if (next === "custom" && chatWallpaperImage === undefined) return;
             chatWallpaper = next;
             publish();
+            output(
+                next === "custom" && chatWallpaperImage !== undefined
+                    ? { type: "chatWallpaperSelected", wallpaper: next, image: chatWallpaperImage }
+                    : { type: "chatWallpaperSelected", wallpaper: next },
+            );
         },
         chatWallpaperImageUpdate(image) {
             chatWallpaperImage = image;
             chatWallpaper = "custom";
             publish();
+            output({ type: "chatWallpaperSelected", wallpaper: "custom", image });
+        },
+        chatWallpaperSyncUpdate(enabled) {
+            if (chatWallpaperSync === enabled) return;
+            chatWallpaperSync = enabled;
+            publish();
+            output({ type: "chatWallpaperSyncUpdated", enabled });
         },
         [Symbol.dispose]() {
             disposed = true;
@@ -135,6 +189,19 @@ export function appearanceStoreOwnedCreate(options: AppearanceStoreOptions = {})
     const writer: AppearanceWriter = {
         configReceived(config) {
             scrollbarVisibility = config.scrollbarVisibility;
+            publish();
+        },
+        chatWallpaperReceived(choice) {
+            if (choice.wallpaper === "custom") {
+                if (choice.image === undefined) return;
+                chatWallpaperImage = choice.image;
+            }
+            chatWallpaper = choice.wallpaper;
+            publish();
+        },
+        chatWallpaperSyncReceived(enabled) {
+            if (chatWallpaperSync === enabled) return;
+            chatWallpaperSync = enabled;
             publish();
         },
     };

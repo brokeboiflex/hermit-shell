@@ -6,7 +6,7 @@ import {
     type ReactNode,
     type Ref,
 } from "react";
-import type { ChatWallpaper } from "happy-desktop-state";
+import { chatWallpaperDataUrlValid, type ChatWallpaper } from "happy-desktop-state";
 import type { ThemeMode } from "./themes";
 import { chatWallpaperUrls } from "./assets";
 import { AvatarsAnimatedContext } from "./AvatarPlaceholder";
@@ -131,17 +131,57 @@ export function ThemeScope({ ref, ...props }: ThemeScopeProps) {
     );
 }
 
+/**
+ * Formats a validated URL as a CSS `url("…")` token so characters like `"`,
+ * `\`, or newlines can never break out into additional CSS declarations.
+ */
+export function chatWallpaperCssUrl(url: string): string {
+    const escaped = url
+        .replaceAll("\\", "\\\\")
+        .replaceAll('"', '\\"')
+        .replaceAll("\n", "\\a ")
+        .replaceAll("\r", "\\d ")
+        .replaceAll("\f", "\\c ");
+    return `url("${escaped}")`;
+}
+
+/**
+ * Validates a custom wallpaper URL before it reaches CSS: `data:` URLs must be
+ * strict base64 JPEG/PNG/WebP (never SVG or CSS breakout); non-data URLs must
+ * be local/app URLs without control characters.
+ */
+export function chatWallpaperSafeImageUrl(url: string | undefined): string | undefined {
+    if (url === undefined || url.length === 0) return undefined;
+    if (url.startsWith("data:")) return chatWallpaperDataUrlValid(url) ? url : undefined;
+    for (let index = 0; index < url.length; index++) {
+        const code = url.charCodeAt(index);
+        if (code < 0x20 || code === 0x7f) return undefined;
+    }
+    if (
+        url.startsWith("http://") ||
+        url.startsWith("https://") ||
+        url.startsWith("file://") ||
+        url.startsWith("blob:") ||
+        url.startsWith("/")
+    )
+        return url;
+    return undefined;
+}
+
 /** The wallpaper actually painted and its image, or nothing for the plain surface. */
 function chatWallpaperPainted(
     wallpaper: ChatWallpaper | undefined,
     image: string | undefined,
 ): { wallpaper: Exclude<ChatWallpaper, "none">; url: string } | undefined {
     if (wallpaper === undefined || wallpaper === "none") return undefined;
-    if (wallpaper === "custom") return image === undefined ? undefined : { wallpaper, url: image };
+    if (wallpaper === "custom") {
+        const safe = chatWallpaperSafeImageUrl(image);
+        return safe === undefined ? undefined : { wallpaper, url: safe };
+    }
     return { wallpaper, url: chatWallpaperUrls[wallpaper] };
 }
 
 function scopeStyle(wallpaper: { url: string } | undefined): CSSProperties | undefined {
     if (!wallpaper) return undefined;
-    return { "--happy-chat-wallpaper-image": `url("${wallpaper.url}")` } as CSSProperties;
+    return { "--happy-chat-wallpaper-image": chatWallpaperCssUrl(wallpaper.url) } as CSSProperties;
 }

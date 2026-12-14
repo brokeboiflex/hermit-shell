@@ -41,6 +41,8 @@ interface Projection<T> {
     readonly online: boolean;
     readonly saving: boolean;
     readonly ownerConfirmed: boolean;
+    readonly ownerGeneration: number;
+    readonly bootstrapGeneration: number;
     readonly readError?: UserError;
     readonly saveError?: UserError;
 }
@@ -63,6 +65,7 @@ interface ConnectionRecord<T> {
     support: "unknown" | "supported" | "unsupported";
     owner?: string | null;
     ownerGeneration: number;
+    bootstrapGeneration: number;
     device: T;
     settings: Map<string, StoredUserSetting>;
     writes: Map<string, HappyAgentUserSettingsWrite>;
@@ -110,6 +113,7 @@ export function happyAgentUserSettingsCreate<T>(options: Options<T>) {
         return {
             support: "unknown",
             ownerGeneration: 0,
+            bootstrapGeneration: 0,
             device: options.empty,
             settings: new Map(),
             writes: new Map(),
@@ -215,6 +219,8 @@ export function happyAgentUserSettingsCreate<T>(options: Options<T>) {
             online: followers.get(connectionId)?.online ?? false,
             saving: record.writes.size > 0,
             ownerConfirmed: followers.get(connectionId)?.ownerConfirmed ?? false,
+            ownerGeneration: record.ownerGeneration,
+            bootstrapGeneration: record.bootstrapGeneration,
             ...(record.readError ? { readError: record.readError } : {}),
             ...(record.saveError ? { saveError: record.saveError } : {}),
         };
@@ -243,6 +249,8 @@ export function happyAgentUserSettingsCreate<T>(options: Options<T>) {
                 previous.online === next.online &&
                 previous.saving === next.saving &&
                 previous.ownerConfirmed === next.ownerConfirmed &&
+                previous.ownerGeneration === next.ownerGeneration &&
+                previous.bootstrapGeneration === next.bootstrapGeneration &&
                 previous.readError === next.readError &&
                 previous.saveError === next.saveError &&
                 options.equal(previous.choices, next.choices))
@@ -321,6 +329,7 @@ export function happyAgentUserSettingsCreate<T>(options: Options<T>) {
         }
         const wasSupported = record.support === "supported";
         record.support = "supported";
+        record.bootstrapGeneration++;
         record.settings.clear();
         for (const setting of settings) settingTake(record, setting);
         const migrated =
@@ -544,7 +553,7 @@ export function happyAgentUserSettingsCreate<T>(options: Options<T>) {
         },
         choicesRead: (connectionId: string): T =>
             snapshot.connections.get(connectionId)?.choices ?? options.empty,
-        choicesUpdate(connectionId: string, chosen: T): void {
+        choicesUpdate(connectionId: string, chosen: T, updatedAt?: number): void {
             if (connectionId.length === 0) return;
             const record = recordEnsure(connectionId);
             const current = choicesOf(record);
@@ -556,12 +565,29 @@ export function happyAgentUserSettingsCreate<T>(options: Options<T>) {
                     next = options.encode(chosen);
                 for (const key of new Set([...previous.keys(), ...next.keys()])) {
                     const value = next.get(key) ?? null;
-                    if (JSON.stringify(previous.get(key) ?? null) !== JSON.stringify(value))
-                        writeQueue(record, key, value);
+                    if (JSON.stringify(previous.get(key) ?? null) !== JSON.stringify(value)) {
+                        const storedUpdatedAt = record.settings.get(key)?.updatedAt ?? 0;
+                        const writeUpdatedAt =
+                            updatedAt === undefined
+                                ? undefined
+                                : Math.min(
+                                      Number.MAX_SAFE_INTEGER,
+                                      Math.max(0, Math.trunc(updatedAt), storedUpdatedAt),
+                                  );
+                        writeQueue(record, key, value, writeUpdatedAt);
+                    }
                 }
             }
             commit(connectionId);
             flushStart(connectionId);
+        },
+        /** Discards every queued unsent write across all followed connections. */
+        pendingWritesCancel(): void {
+            for (const [connectionId, record] of records) {
+                if (record.writes.size === 0) continue;
+                record.writes.clear();
+                commit(connectionId);
+            }
         },
         /**
          * Erases everything kept for one connection: its last known settings,

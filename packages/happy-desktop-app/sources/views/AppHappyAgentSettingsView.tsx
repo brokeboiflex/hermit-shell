@@ -1482,6 +1482,10 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                     onChatWallpaperChange={(wallpaper) =>
                         props.appearance.chatWallpaperSelect(wallpaper)
                     }
+                    chatWallpaperSync={appearance.chatWallpaperSync}
+                    onChatWallpaperSyncChange={(enabled) =>
+                        props.appearance.chatWallpaperSyncUpdate(enabled)
+                    }
                     onChatWallpaperImageChoose={(file) => {
                         void chatWallpaperImageRead(file).then(
                             (image) => props.appearance.chatWallpaperImageUpdate(image),

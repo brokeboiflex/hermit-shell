@@ -779,6 +779,8 @@ export function HappyAgentSettingsBlueprintPage() {
                             avatarsAnimated={false}
                             onAvatarsAnimatedChange={noop}
                             chatWallpaper="none"
+                            chatWallpaperSync
+                            onChatWallpaperSyncChange={noop}
                             onChatWallpaperChange={noop}
                             titleShimmerEnabled={false}
                         />
@@ -1473,6 +1475,8 @@ export function HappyAgentSettingsBlueprintPage() {
                         avatarsAnimated={false}
                         onAvatarsAnimatedChange={noop}
                         chatWallpaper="none"
+                        chatWallpaperSync
+                        onChatWallpaperSyncChange={noop}
                         onChatWallpaperChange={noop}
                         titleShimmerEnabled={false}
                         unavailable="Hermit Agent is offline. Showing the last synced defaults."

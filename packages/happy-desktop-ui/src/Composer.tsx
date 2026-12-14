@@ -13,6 +13,7 @@ import {
     type MouseEvent as ReactMouseEvent,
     type ReactNode,
 } from "react";
+import type { HappyAgentMessageDelivery } from "happy-desktop-state";
 import {
     ArrowUpIcon,
     AtSignIcon,
@@ -433,11 +434,16 @@ export type ComposerProps = {
     modelControl?: ReactNode;
     /** Optional controlled accessory rendered below the composer card. */
     footerControl?: ReactNode;
-    onSend: () => unknown;
+    /**
+     * Sends the draft. Enter and the send control queue it: written while the
+     * agent works, it waits for the running turn and gets a turn of its own.
+     * Cmd+Enter (Ctrl+Enter) steers it into the running turn instead.
+     */
+    onSend: (delivery: HappyAgentMessageDelivery) => unknown;
     /**
      * Ends the agent's current inference. With `running`, it takes over the send
      * control while the draft is empty; typing gives the control back to sending,
-     * because a message written during a run steers it rather than stopping it.
+     * because a message written during a run queues behind it rather than stopping it.
      * Escape in the text control calls it too, whatever the draft holds.
      */
     onStop?: () => void;
@@ -963,11 +969,11 @@ export function Composer(props: ComposerProps) {
         event.currentTarget.value = "";
         textareaEl.current?.focus();
     };
-    const send = () => {
+    const send = (delivery: HappyAgentMessageDelivery) => {
         if (!canSend()) return;
         closePopovers();
         restoreFocusAfterSend.current = true;
-        void props.onSend();
+        void props.onSend(delivery);
         queueMicrotask(() => {
             const textarea = textareaEl.current;
             if (!textarea || textarea.disabled || textarea.readOnly) return;
@@ -1079,7 +1085,7 @@ export function Composer(props: ComposerProps) {
         }
         if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            send();
+            send(event.metaKey || event.ctrlKey ? "steer" : "queue");
         }
     };
     const onInput = (event: FormEvent<HTMLTextAreaElement>) => {
@@ -1314,7 +1320,7 @@ export function Composer(props: ComposerProps) {
             data-action="send"
             disabled={!canSend()}
             focusableWhenDisabled={inGroupFocusable}
-            onClick={send}
+            onClick={() => send("queue")}
             size="icon-xs"
             variant="default"
         >

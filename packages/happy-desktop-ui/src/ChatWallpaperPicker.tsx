@@ -4,6 +4,7 @@ import { chatWallpaperUrls } from "./assets";
 import { Button } from "./Button";
 import { Field, FieldContent, FieldLabel, FieldTitle } from "./components/ui/field";
 import { RadioGroup, RadioGroupItem } from "./components/ui/radio-group";
+import { chatWallpaperCssUrl, chatWallpaperSafeImageUrl } from "./ThemeScope";
 
 export type ChatWallpaperPickerProps = {
     /** What the choices choose, for anyone who cannot see them. */
@@ -39,14 +40,18 @@ const labels: Record<ChatWallpaper, string> = {
  */
 function swatchStyle(wallpaper: ChatWallpaper, url: string | undefined): CSSProperties | undefined {
     if (url === undefined) return undefined;
-    if (wallpaper === "custom")
+    if (wallpaper === "custom") {
+        const safe = chatWallpaperSafeImageUrl(url);
+        if (safe === undefined) return undefined;
         return {
-            backgroundImage: `linear-gradient(var(--happy-chat-wallpaper-veil), var(--happy-chat-wallpaper-veil)), url("${url}")`,
+            backgroundImage: `linear-gradient(var(--happy-chat-wallpaper-veil), var(--happy-chat-wallpaper-veil)), ${chatWallpaperCssUrl(safe)}`,
             backgroundPosition: "center",
             backgroundSize: "cover",
         };
+    }
+    const token = chatWallpaperCssUrl(url);
     return {
-        backgroundImage: `url("${url}"), url("${url}")`,
+        backgroundImage: `${token}, ${token}`,
         backgroundRepeat: "repeat",
         backgroundSize: "120px 120px",
     };
@@ -62,8 +67,9 @@ function swatchStyle(wallpaper: ChatWallpaper, url: string | undefined): CSSProp
 export function ChatWallpaperPicker(props: ChatWallpaperPickerProps) {
     const file = useRef<HTMLInputElement>(null);
     const idBase = useId();
+    const safeImage = chatWallpaperSafeImageUrl(props.image);
     const choices = CHAT_WALLPAPERS.filter(
-        (wallpaper) => wallpaper !== "custom" || props.image !== undefined,
+        (wallpaper) => wallpaper !== "custom" || safeImage !== undefined,
     );
     return (
         <div

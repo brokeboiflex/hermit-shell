@@ -44,6 +44,7 @@ import type {
     HappyAgentGoal,
     HappyAgentImageInput,
     HappyAgentMenusSnapshot,
+    HappyAgentMessageDelivery,
     HappyAgentContextGauge,
     HappyAgentModel,
     HappyAgentModelCatalog,
@@ -712,11 +713,15 @@ export interface HappyAgentChatStore {
      * Sends a message the moment it is handed over, resolving once it is on its
      * way. `refused` is called if the host then refuses it outright, so it was
      * never delivered and its row has gone: the caller can put its words back.
+     * Sent while the agent works, a `"queue"` message (the default) waits for
+     * the running turn and gets a turn of its own; `"steer"` joins the running
+     * turn at its next boundary.
      */
     messageSend(
         text: string,
         images?: readonly HappyAgentImageInput[],
         refused?: (error: UserError) => void,
+        delivery?: HappyAgentMessageDelivery,
     ): Promise<void>;
     /** Exact-text human confirmation from voice. Never routes text into a pending question. */
     voiceMessageSendConfirmed(
@@ -728,7 +733,11 @@ export interface HappyAgentChatStore {
      * it resolved, since a conversation created a moment ago has not read its
      * own catalog yet.
      */
-    slashCommandInvoke(command: HappyAgentSlashCommand, argumentsValue?: string): Promise<void>;
+    slashCommandInvoke(
+        command: HappyAgentSlashCommand,
+        argumentsValue?: string,
+        delivery?: HappyAgentMessageDelivery,
+    ): Promise<void>;
     draftSet(draft: string, updatedAt: number, origin: string): Promise<void>;
     draftAppendConfirmed(text: string, updatedAt: number): Promise<void>;
     runAbort(): Promise<void>;
@@ -1539,17 +1548,29 @@ export function happyAgentChatStoreCreate(
                     );
                 if (current.session.value.permissionMode !== permissionMode)
                     throw new Error("The access mode changed. Review the message again.");
-                const steered = runStatus === "running";
+                const midRun = runStatus === "running";
                 await deps.connectActions.sendMessageConfirmed(sessionId, text, (id) => {
-                    if (steered) steeringSendId = id;
+                    if (midRun) steeringSendId = id;
                 });
-                output({ type: "messageSent", sessionId, steered });
+                // A confirmed voice draft is queued, never steered.
+                output({ type: "messageSent", sessionId, steered: false });
             }),
-        messageSend: (text, images, refused) =>
+        messageSend: (text, images, refused, delivery = "queue") =>
             rejecting(async () => {
                 if (!arrived()) await arrivalWait();
-                const pendingQuestion = store.getState().pendingUserInputs[0];
-                const steered = runStatus === "running";
+                const current = store.getState();
+                const pendingQuestion =
+                    current.pendingUserInputs[0] ??
+                    (current.session.type === "ready"
+                        ? current.session.value.pendingUserInputs[0]
+                        : undefined);
+                // When the agent waits on a question or permission request, the
+                // reply must steer into that paused turn so the resumed turn
+                // sees it instead of leaving it queued behind the turn.
+                const effectiveDelivery: HappyAgentMessageDelivery =
+                    pendingQuestion !== undefined ? "steer" : delivery;
+                const midRun = runStatus === "running";
+                const steered = effectiveDelivery === "steer" && midRun;
                 const mutationId = deps.connectActions.sendMessage(
                     sessionId,
                     images && images.length > 0
@@ -1563,10 +1584,11 @@ export function happyAgentChatStoreCreate(
                                       data: image.data,
                                   })),
                               ],
+                              delivery: effectiveDelivery,
                           }
-                        : text,
+                        : { text, delivery: effectiveDelivery },
                     (id) => {
-                        if (steered) steeringSendId = id;
+                        if (midRun) steeringSendId = id;
                     },
                 );
                 if (images && images.length > 0) sentImagesRemember(mutationId, images);
@@ -1613,7 +1635,7 @@ export function happyAgentChatStoreCreate(
                     });
                 output({ type: "messageSent", sessionId, steered });
             }),
-        slashCommandInvoke: (command, argumentsValue) =>
+        slashCommandInvoke: (command, argumentsValue, delivery = "queue") =>
             rejecting(() => {
                 // A skill is not a command the daemon runs on its own: it is a
                 // document the model has to read before it acts. So invoking one
@@ -1625,7 +1647,19 @@ export function happyAgentChatStoreCreate(
                 // invocation and the model reads the ask beside the loaded document.
                 const name = command.name;
                 if (command.kind === "skill") {
-                    const steered = runStatus === "running";
+                    const current = store.getState();
+                    const pendingQuestion =
+                        current.pendingUserInputs[0] ??
+                        (current.session.type === "ready"
+                            ? current.session.value.pendingUserInputs[0]
+                            : undefined);
+                    // When the agent waits on a question or permission request,
+                    // invoking a skill must steer into that paused turn so the
+                    // resumed turn sees it instead of leaving it queued behind.
+                    const effectiveDelivery: HappyAgentMessageDelivery =
+                        pendingQuestion !== undefined ? "steer" : delivery;
+                    const midRun = runStatus === "running";
+                    const steered = effectiveDelivery === "steer" && midRun;
                     const text =
                         argumentsValue === undefined || argumentsValue.trim().length === 0
                             ? `/${name}`
@@ -1643,9 +1677,10 @@ export function happyAgentChatStoreCreate(
                                         arguments: { name },
                                     },
                                 ],
+                                delivery: effectiveDelivery,
                             },
                             (id) => {
-                                if (steered) steeringSendId = id;
+                                if (midRun) steeringSendId = id;
                             },
                         ),
                     );

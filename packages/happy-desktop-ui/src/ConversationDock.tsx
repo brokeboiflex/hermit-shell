@@ -1,5 +1,9 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import type { ComposerMentionSubject, ComposerSnapshot } from "happy-desktop-state";
+import type {
+    ComposerMentionSubject,
+    ComposerSnapshot,
+    HappyAgentMessageDelivery,
+} from "happy-desktop-state";
 import { Trash2Icon } from "lucide-react";
 import { Banner } from "./Banner";
 import { commandPickerItems } from "./CommandPicker";
@@ -70,7 +74,7 @@ export type ConversationDockProps = {
     onComposerAttachmentRemove?: (attachmentId: string) => void;
     onComposerAttachmentsSelect?: (files: File[]) => void;
     onComposerFocusChange?: (focused: boolean) => void;
-    onComposerSend: () => void;
+    onComposerSend: (delivery: HappyAgentMessageDelivery) => void;
     onComposerValueChange: (value: string) => void;
     running?: boolean;
     /** Agents this conversation delegated to are still working. */
@@ -235,9 +239,9 @@ export function ConversationDock(props: ConversationDockProps) {
         }
         props.onComposerAttachmentRemove?.(attachmentId);
     };
-    const composerSend = () => {
+    const composerSend = (delivery: HappyAgentMessageDelivery) => {
         setPreview(null);
-        props.onComposerSend();
+        props.onComposerSend(delivery);
     };
     const commandSelect = (commandId: string) => {
         const command = composer.capabilities.commands.find(
@@ -322,7 +326,7 @@ export function ConversationDock(props: ConversationDockProps) {
                         action={
                             props.disabled || props.submitDisabled
                                 ? undefined
-                                : { label: "Retry", onClick: composerSend }
+                                : { label: "Retry", onClick: () => composerSend("queue") }
                         }
                         data-testid="conversation-submission-error"
                         tone="danger"
