@@ -170,9 +170,10 @@ export type HappyAgentDevicePairPreview =
     | { readonly kind: "unchanged" }
     | { readonly kind: "done" }
     | { readonly kind: "pending"; readonly waitingFor: readonly MeshNodeId[] }
+    | { readonly kind: "settingsFile" }
     | {
           readonly kind: "outOfReach";
-          /** Names of devices where this change can be made (paired phones, or the out-of-reach computer). */
+          /** Names of devices where this change can be made (paired phones or computers covering every changing end). */
           readonly actors: readonly string[];
       };
 
@@ -189,6 +190,12 @@ export interface HappyAgentDevicesStore {
     subscribe(listener: () => void): () => void;
     /** Requests a desired control state for computer pair `(a, b)` via `PUT /v0/mesh/links`. */
     linkWantRequest(a: MeshNodeId, b: MeshNodeId, want: LinkWant): void;
+    /**
+     * Unlinks `nodeId` from every computer pair touching it, unlinking peer↔peer pairs
+     * first and awaiting them before unlinking self↔peer so reach over `nodeId` is kept
+     * while remote unlinks run.
+     */
+    deviceUnlinkAllRequest(nodeId: MeshNodeId): void;
     /** Retries the last failed change for `(a, b)` reusing the same idempotency key. */
     linkWantRetry(a: MeshNodeId, b: MeshNodeId): void;
     /** Clears a failed or out-of-reach notice for pair `(a, b)`. */
@@ -603,9 +610,7 @@ export function happyAgentDeviceMapDerive(
                 setU.add(v);
             };
             for (const link of allComputerLinks) {
-                const active =
-                    link.current !== "none" ||
-                    (link.pending !== null && link.pending.want !== "none");
+                const active = link.current !== "none" || link.pending !== null;
                 if (!active) continue;
                 addEdge(link.a, link.b);
                 addEdge(link.b, link.a);
@@ -697,7 +702,10 @@ export function happyAgentDeviceMapDerive(
     }
 
     const mapComputerLinks = allComputerLinks.filter(
-        (link) => connectedComputerIds.has(link.a) && connectedComputerIds.has(link.b),
+        (link) =>
+            (link.current !== "none" || link.pending !== null) &&
+            connectedComputerIds.has(link.a) &&
+            connectedComputerIds.has(link.b),
     );
 
     const phoneLinks: HappyAgentDevicePhoneLink[] = [];
@@ -777,31 +785,44 @@ export function happyAgentDevicePairPreview(
     }
     const online = (id: MeshNodeId): boolean =>
         id === selfId || compById.get(id)?.status === "online";
-    const nameOf = (id: MeshNodeId): string => compById.get(id)?.name ?? id;
 
     const allPhones: readonly HappyAgentDevicePhoneTile[] = [
         ...map.phones,
         ...map.unlinked.filter((tile): tile is HappyAgentDevicePhoneTile => tile.kind === "phone"),
     ];
-    const actorsFor = (outOfReachIds: readonly MeshNodeId[]): readonly string[] => {
+    const computerControls = (source: MeshNodeId, target: MeshNodeId): boolean => {
+        if (source === target) return true;
+        const [lA, lB] = source < target ? [source, target] : [target, source];
+        const link = map.computerLinks.find((l) => l.a === lA && l.b === lB);
+        if (!link) return false;
+        return source === lA ? link.aControlsB : link.bControlsA;
+    };
+    const actorsFor = (changingIds: readonly MeshNodeId[]): readonly string[] => {
+        if (changingIds.length === 0) return [];
         const names: string[] = [];
         const add = (name: string) => {
             if (!names.includes(name)) names.push(name);
         };
-        // Any phone paired with both ends (or with the out-of-reach end(s)) can perform the change.
+        // Only suggest phones paired with every end that changes.
         for (const phone of allPhones) {
-            if (outOfReachIds.every((id) => phone.computerNodeIds.includes(id))) {
+            if (changingIds.every((id) => phone.computerNodeIds.includes(id))) {
                 add(phone.name);
             }
         }
-        for (const id of outOfReachIds) {
-            if (id !== selfId) add(nameOf(id));
+        // Only suggest computers (other than self) that cover every end that changes.
+        for (const comp of allComputers) {
+            if (comp.nodeId === null || comp.nodeId === selfId) continue;
+            const compId = comp.nodeId;
+            if (changingIds.every((id) => computerControls(compId, id))) {
+                add(comp.name);
+            }
         }
         return names;
     };
 
-    if (cWant === current && existing?.pending === null) return { kind: "unchanged" };
-    if (cWant === current && existing?.pending !== null) return { kind: "done" };
+    const pending = existing?.pending ?? null;
+    if (cWant === current && pending === null) return { kind: "unchanged" };
+    if (cWant === current && pending !== null) return { kind: "done" };
 
     // Case 1: direct pair involving self.
     if (selfId !== null && (c1 === selfId || c2 === selfId)) {
@@ -809,7 +830,10 @@ export function happyAgentDevicePairPreview(
         const peerComp = compById.get(peer);
         if (cWant === "none") {
             if (peerComp?.fromSettingsFile) {
-                return { kind: "outOfReach", actors: [nameOf(peer)] };
+                return { kind: "settingsFile" };
+            }
+            if (!online(peer)) {
+                return { kind: "pending", waitingFor: [peer] };
             }
             return { kind: "done" };
         }
@@ -820,10 +844,15 @@ export function happyAgentDevicePairPreview(
         const selfFirst = c1 === selfId;
         const wantSelfControlsPeer =
             cWant === "both" || (selfFirst ? cWant === "aControlsB" : cWant === "bControlsA");
+        const wantPeerControlsSelf =
+            cWant === "both" || (selfFirst ? cWant === "bControlsA" : cWant === "aControlsB");
         const currentSelfControlsPeer = selfFirst ? currentAcontrolsB : currentBcontrolsA;
+        const currentPeerControlsSelf = selfFirst ? currentBcontrolsA : currentAcontrolsB;
         const peerNeedsChange = currentSelfControlsPeer !== wantSelfControlsPeer;
+        const selfNeedsChange = currentPeerControlsSelf !== wantPeerControlsSelf;
         if (peerNeedsChange && !currentSelfControlsPeer) {
-            return { kind: "outOfReach", actors: actorsFor([peer]) };
+            const changingIds: MeshNodeId[] = [...(selfNeedsChange ? [selfId] : []), peer];
+            return { kind: "outOfReach", actors: actorsFor(changingIds) };
         }
         if (peerNeedsChange && !online(peer)) {
             return { kind: "pending", waitingFor: [peer] };
@@ -838,20 +867,18 @@ export function happyAgentDevicePairPreview(
     const online2 = online(c2);
 
     if (cWant === "none") {
-        const outOfReach: MeshNodeId[] = [];
-        const waitingFor: MeshNodeId[] = [];
-        if (!reach1) outOfReach.push(c1);
-        else if (!online1) waitingFor.push(c1);
-        if (!reach2) outOfReach.push(c2);
-        else if (!online2) waitingFor.push(c2);
-        if (outOfReach.length > 0) return { kind: "outOfReach", actors: actorsFor(outOfReach) };
+        if (!reach1 || !reach2) {
+            return { kind: "outOfReach", actors: actorsFor([c1, c2]) };
+        }
+        const waitingFor: MeshNodeId[] = [...(!online1 ? [c1] : []), ...(!online2 ? [c2] : [])];
         if (waitingFor.length > 0) return { kind: "pending", waitingFor };
         return { kind: "done" };
     }
 
     if (current === "none") {
-        const outOfReach = [...(!reach1 ? [c1] : []), ...(!reach2 ? [c2] : [])];
-        if (outOfReach.length > 0) return { kind: "outOfReach", actors: actorsFor(outOfReach) };
+        if (!reach1 || !reach2) {
+            return { kind: "outOfReach", actors: actorsFor([c1, c2]) };
+        }
         const waitingFor = [...(!online1 ? [c1] : []), ...(!online2 ? [c2] : [])];
         if (waitingFor.length > 0) return { kind: "pending", waitingFor };
         return { kind: "done" };
@@ -861,17 +888,14 @@ export function happyAgentDevicePairPreview(
     const want1Controls2 = cWant === "both" || cWant === "aControlsB";
     const needs1 = currentBcontrolsA !== want2Controls1;
     const needs2 = currentAcontrolsB !== want1Controls2;
-    const outOfReach: MeshNodeId[] = [];
-    const waitingFor: MeshNodeId[] = [];
-    if (needs1) {
-        if (!reach1) outOfReach.push(c1);
-        else if (!online1) waitingFor.push(c1);
+    const changingIds: MeshNodeId[] = [...(needs1 ? [c1] : []), ...(needs2 ? [c2] : [])];
+    if ((needs1 && !reach1) || (needs2 && !reach2)) {
+        return { kind: "outOfReach", actors: actorsFor(changingIds) };
     }
-    if (needs2) {
-        if (!reach2) outOfReach.push(c2);
-        else if (!online2) waitingFor.push(c2);
-    }
-    if (outOfReach.length > 0) return { kind: "outOfReach", actors: actorsFor(outOfReach) };
+    const waitingFor: MeshNodeId[] = [
+        ...(needs1 && !online1 ? [c1] : []),
+        ...(needs2 && !online2 ? [c2] : []),
+    ];
     if (waitingFor.length > 0) return { kind: "pending", waitingFor };
     return { kind: "done" };
 }
@@ -1009,11 +1033,11 @@ export function happyAgentDevicesStoreCreate(
         want: LinkWant,
         idempotencyKey: string,
         key: string,
-    ): void => {
+    ): Promise<void> => {
         const generation = (requestGeneration.get(key) ?? 0) + 1;
         requestGeneration.set(key, generation);
         requestSet(key, { kind: "pending", a, b, want, idempotencyKey });
-        void deps.client.setMeshLinks({ a, b, want, idempotencyKey }).then(
+        return deps.client.setMeshLinks({ a, b, want, idempotencyKey }).then(
             (response) => {
                 if (disposed || requestGeneration.get(key) !== generation) return;
                 if (response.failed !== null) {
@@ -1058,6 +1082,34 @@ export function happyAgentDevicesStoreCreate(
         );
     };
 
+    const requestLink = (a: MeshNodeId, b: MeshNodeId, want: LinkWant): Promise<void> => {
+        if (disposed || a === b) return Promise.resolve();
+        const canonical = happyAgentDeviceLinkCanonical(a, b, want);
+        const existing = store.getState().requests.get(canonical.key);
+        if (existing?.kind === "pending" && existing.want === canonical.want) {
+            return Promise.resolve();
+        }
+        const idempotencyKey =
+            existing?.kind === "failed" && existing.want === canonical.want
+                ? existing.idempotencyKey
+                : globalThis.crypto.randomUUID();
+        const done = submit(
+            canonical.a,
+            canonical.b,
+            canonical.want,
+            idempotencyKey,
+            canonical.key,
+        );
+        deps.onOutput?.({
+            type: "linkWantRequested",
+            a: canonical.a,
+            b: canonical.b,
+            want: canonical.want,
+            idempotencyKey,
+        });
+        return done;
+    };
+
     return {
         get: () => store.getState(),
         subscribe(listener) {
@@ -1083,29 +1135,38 @@ export function happyAgentDevicesStoreCreate(
             };
         },
         linkWantRequest(a, b, want) {
-            if (disposed || a === b) return;
-            const canonical = happyAgentDeviceLinkCanonical(a, b, want);
-            const existing = store.getState().requests.get(canonical.key);
-            if (existing?.kind === "pending" && existing.want === canonical.want) return;
-            const idempotencyKey =
-                existing?.kind === "failed" && existing.want === canonical.want
-                    ? existing.idempotencyKey
-                    : globalThis.crypto.randomUUID();
-            submit(canonical.a, canonical.b, canonical.want, idempotencyKey, canonical.key);
-            deps.onOutput?.({
-                type: "linkWantRequested",
-                a: canonical.a,
-                b: canonical.b,
-                want: canonical.want,
-                idempotencyKey,
-            });
+            void requestLink(a, b, want);
+        },
+        deviceUnlinkAllRequest(nodeId) {
+            if (disposed) return;
+            const currentMap = store.getState().map;
+            if (currentMap.kind !== "ready") return;
+            const selfId = currentMap.self?.nodeId ?? null;
+            const touching = currentMap.computerLinks.filter(
+                (link) => link.a === nodeId || link.b === nodeId,
+            );
+            if (touching.length === 0) return;
+            const peerToPeer = touching.filter(
+                (link) => selfId === null || (link.a !== selfId && link.b !== selfId),
+            );
+            const selfToPeer = touching.filter(
+                (link) => selfId !== null && (link.a === selfId || link.b === selfId),
+            );
+            void Promise.all(peerToPeer.map((link) => requestLink(link.a, link.b, "none"))).then(
+                () => {
+                    if (disposed) return;
+                    for (const link of selfToPeer) {
+                        void requestLink(link.a, link.b, "none");
+                    }
+                },
+            );
         },
         linkWantRetry(a, b) {
             if (disposed || a === b) return;
             const key = happyAgentDeviceLinkKey(a, b);
             const existing = store.getState().requests.get(key);
             if (existing?.kind !== "failed") return;
-            submit(existing.a, existing.b, existing.want, existing.idempotencyKey, key);
+            void submit(existing.a, existing.b, existing.want, existing.idempotencyKey, key);
             deps.onOutput?.({
                 type: "linkWantRetried",
                 a: existing.a,
@@ -1141,6 +1202,7 @@ export const happyAgentDevicesStoreNoop: HappyAgentDevicesStore = {
     get: () => INITIAL,
     subscribe: () => () => undefined,
     linkWantRequest: () => undefined,
+    deviceUnlinkAllRequest: () => undefined,
     linkWantRetry: () => undefined,
     linkWantDismiss: () => undefined,
     [Symbol.dispose]: () => undefined,

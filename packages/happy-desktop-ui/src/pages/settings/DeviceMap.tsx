@@ -16,7 +16,7 @@ import {
     XIcon,
     ZapIcon,
 } from "lucide-react";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -154,6 +154,7 @@ export type DeviceMapPairPreview =
     | { readonly kind: "unchanged" }
     | { readonly kind: "done" }
     | { readonly kind: "pending"; readonly waitingNames: readonly string[] }
+    | { readonly kind: "settingsFile" }
     | { readonly kind: "outOfReach"; readonly actors: readonly string[] };
 
 export type DeviceMapState =
@@ -251,10 +252,25 @@ interface PlacedArrow {
     readonly phoneLink?: DeviceMapPhoneLink;
 }
 
+type PopoverAnchor =
+    | { readonly kind: "arrow"; readonly key: string }
+    | { readonly kind: "tile"; readonly tileId: string }
+    | { readonly kind: "unlinked"; readonly tileId: string };
+
 type OpenPopover =
     | { readonly kind: "none" }
-    | { readonly kind: "computer-pair"; readonly a: string; readonly b: string }
-    | { readonly kind: "phone-pair"; readonly phoneTileId: string; readonly computerNodeId: string }
+    | {
+          readonly kind: "computer-pair";
+          readonly a: string;
+          readonly b: string;
+          readonly anchor: PopoverAnchor;
+      }
+    | {
+          readonly kind: "phone-pair";
+          readonly phoneTileId: string;
+          readonly computerNodeId: string;
+          readonly anchor: PopoverAnchor;
+      }
     | { readonly kind: "tile-settings"; readonly tileId: string };
 
 const PLATFORM_NAMES: Record<DeviceMapPlatform, string> = {
@@ -331,9 +347,9 @@ function waitListJoin(names: readonly string[]): string {
 }
 
 /**
- * Computes deterministic tile rectangles inside a stage of width `stageWidth`.
- * Phones sit in one row above, `self` sits at the centre, and other computers
- * sit in first-seen slots around the centre so existing tiles keep their places.
+ * Computes deterministic, non-overlapping tile rectangles inside a stage of width `stageWidth`.
+ * Phones wrap into centered rows above, `self` sits at the centre, and other computers use side
+ * slots only when three tiles comfortably fit across; extra tiles wrap cleanly into rows below.
  */
 function layoutTiles(
     stageWidth: number,
@@ -347,103 +363,111 @@ function layoutTiles(
     readonly tileH: number;
 } {
     const narrow = stageWidth < 560;
-    const tileW = narrow ? 156 : 204;
-    const tileH = 68;
     const padX = 16;
+    const tileW = stageWidth < 380 ? Math.max(140, stageWidth - 2 * padX) : narrow ? 164 : 204;
+    const tileH = 68;
+    const minGap = narrow ? 16 : 24;
     const rects = new Map<string, Rect>();
     const cx = stageWidth / 2;
 
-    const hasPhones = phones.length > 0;
-    const phoneY = 18;
-    if (hasPhones) {
-        const gap = Math.min(
-            24,
-            Math.max(
-                10,
-                (stageWidth - 2 * padX - phones.length * tileW) / Math.max(1, phones.length - 1),
-            ),
-        );
-        const rowW = phones.length * tileW + Math.max(0, phones.length - 1) * gap;
+    const maxPerRow = Math.max(1, Math.floor((stageWidth - 2 * padX + minGap) / (tileW + minGap)));
+    const sideSlotsFit = stageWidth >= 3 * tileW + 2 * minGap + 2 * padX;
+
+    const placeCenteredRow = (
+        items: readonly { readonly id: string }[],
+        rowTop: number,
+        preferredGap: number,
+    ): void => {
+        if (items.length === 0) return;
+        const maxGap =
+            items.length > 1
+                ? (stageWidth - 2 * padX - items.length * tileW) / (items.length - 1)
+                : 0;
+        const gap = items.length > 1 ? Math.max(minGap, Math.min(preferredGap, maxGap)) : 0;
+        const rowW = items.length * tileW + Math.max(0, items.length - 1) * gap;
         const startX = Math.max(padX, (stageWidth - rowW) / 2);
-        phones.forEach((phone, index) => {
-            rects.set(phone.id, {
+        items.forEach((item, index) => {
+            rects.set(item.id, {
                 x: Math.round(startX + index * (tileW + gap)),
-                y: phoneY,
+                y: Math.round(rowTop),
                 w: tileW,
                 h: tileH,
             });
         });
-    }
+    };
+
+    const placeWrappedRows = (
+        items: readonly { readonly id: string }[],
+        startTop: number,
+        rowGap: number,
+        preferredGap: number,
+    ): number => {
+        let top = startTop;
+        for (let i = 0; i < items.length; i += maxPerRow) {
+            placeCenteredRow(items.slice(i, i + maxPerRow), top, preferredGap);
+            top += tileH + rowGap;
+        }
+        return items.length === 0 ? startTop : top - rowGap;
+    };
+
+    const hasPhones = phones.length > 0;
+    const phonesBottom = hasPhones ? placeWrappedRows(phones, 18, 18, 24) : 0;
 
     const n = computers.length;
-    const hasUpperRow = n >= 4;
-    const selfCy = hasPhones ? (hasUpperRow ? 206 : 184) : hasUpperRow ? 148 : n === 0 ? 96 : 84;
+    const selfTop = hasPhones ? phonesBottom + (narrow ? 68 : 80) : n === 0 ? 52 : 34;
+    const selfCy = selfTop + tileH / 2;
 
     if (self) {
         rects.set(self.id, {
             x: Math.round(cx - tileW / 2),
-            y: Math.round(selfCy - tileH / 2),
+            y: Math.round(selfTop),
             w: tileW,
             h: tileH,
         });
     }
 
-    const maxDx = Math.max(tileW * 0.72, (stageWidth - tileW) / 2 - padX);
-    const dxWide = Math.min(narrow ? 168 : 244, maxDx);
-    const dxSide = Math.min(narrow ? 174 : 268, maxDx);
-    const dyLower = narrow ? 120 : 126;
-    const dyBottom = narrow ? 228 : 248;
+    const row1Top = selfTop + tileH + (narrow ? 64 : 74);
+    const computerRowGap = narrow ? 56 : 64;
 
     if (n === 1) {
-        const comp = computers[0]!;
-        rects.set(comp.id, {
-            x: Math.round(cx - tileW / 2),
-            y: Math.round(selfCy + dyLower - tileH / 2),
+        placeCenteredRow(computers, row1Top, 24);
+    } else if (n === 2 && maxPerRow >= 2) {
+        placeCenteredRow(computers, row1Top, narrow ? 96 : 284);
+    } else if (n === 3 && maxPerRow >= 2) {
+        placeCenteredRow(computers.slice(0, 2), row1Top, narrow ? 96 : 284);
+        placeCenteredRow(computers.slice(2, 3), row1Top + tileH + computerRowGap, 24);
+    } else if (n >= 4 && sideSlotsFit) {
+        const maxDx = (stageWidth - tileW) / 2 - padX;
+        const dxSide = Math.min(268, maxDx);
+        const row2Top = row1Top + tileH + computerRowGap;
+        placeCenteredRow(computers.slice(0, 2), row1Top, 284);
+        placeCenteredRow(computers.slice(2, 3), row2Top, 24);
+        const sideLeft = computers[3]!;
+        rects.set(sideLeft.id, {
+            x: Math.round(cx - dxSide - tileW / 2),
+            y: Math.round(selfTop),
             w: tileW,
             h: tileH,
         });
-    } else if (n === 2) {
-        const positions = [
-            { x: cx - dxWide, y: selfCy + dyLower },
-            { x: cx + dxWide, y: selfCy + dyLower },
-        ];
-        computers.forEach((comp, i) => {
-            const p = positions[i]!;
-            rects.set(comp.id, {
-                x: Math.round(p.x - tileW / 2),
-                y: Math.round(p.y - tileH / 2),
+        if (computers[4]) {
+            const sideRight = computers[4];
+            rects.set(sideRight.id, {
+                x: Math.round(cx + dxSide - tileW / 2),
+                y: Math.round(selfTop),
                 w: tileW,
                 h: tileH,
             });
-        });
-    } else if (n >= 3) {
-        const fixedSlots: readonly { readonly x: number; readonly y: number }[] = [
-            { x: cx - dxWide, y: selfCy + dyLower },
-            { x: cx + dxWide, y: selfCy + dyLower },
-            { x: cx, y: selfCy + dyBottom },
-            { x: cx - dxSide, y: selfCy },
-            { x: cx + dxSide, y: selfCy },
-        ];
-        computers.forEach((comp, i) => {
-            let p: { readonly x: number; readonly y: number };
-            if (i < fixedSlots.length) {
-                p = fixedSlots[i]!;
-            } else {
-                const extraIndex = i - fixedSlots.length;
-                const extraCount = n - fixedSlots.length;
-                const angle = ((extraIndex + 0.5) / Math.max(1, extraCount)) * Math.PI;
-                p = {
-                    x: cx + Math.cos(angle) * dxSide,
-                    y: selfCy + dyBottom + 88 + Math.sin(angle) * 28,
-                };
-            }
-            rects.set(comp.id, {
-                x: Math.round(p.x - tileW / 2),
-                y: Math.round(p.y - tileH / 2),
-                w: tileW,
-                h: tileH,
-            });
-        });
+        }
+        if (n > 5) {
+            placeWrappedRows(
+                computers.slice(5),
+                row2Top + tileH + computerRowGap,
+                computerRowGap,
+                24,
+            );
+        }
+    } else if (n > 0) {
+        placeWrappedRows(computers, row1Top, computerRowGap, narrow ? 48 : 120);
     }
 
     let maxBottom = self ? selfCy + tileH / 2 + 24 : 200;
@@ -734,22 +758,44 @@ function pullBack(
  */
 export function DeviceMap(props: DeviceMapProps) {
     const { state } = props;
-    const stageRef = useRef<HTMLDivElement | null>(null);
     const [stageWidth, setStageWidth] = useState(720);
     const [pickedTileId, setPickedTileId] = useState<string | null>(null);
     const [popover, setPopover] = useState<OpenPopover>(() => {
         if (props.initialOpenPair?.kind === "computer") {
-            return {
-                kind: "computer-pair",
-                a: props.initialOpenPair.a,
-                b: props.initialOpenPair.b,
-            };
+            const [c1, c2] =
+                props.initialOpenPair.a < props.initialOpenPair.b
+                    ? [props.initialOpenPair.a, props.initialOpenPair.b]
+                    : [props.initialOpenPair.b, props.initialOpenPair.a];
+            const key = `${c1}\0${c2}`;
+            const hasLink =
+                state.kind === "ready" && state.computerLinks.some((l) => l.a === c1 && l.b === c2);
+            const inUnlinked =
+                state.kind === "ready"
+                    ? state.unlinked.find(
+                          (t) => t.kind === "computer" && (t.nodeId === c1 || t.nodeId === c2),
+                      )
+                    : undefined;
+            const anchor: PopoverAnchor = hasLink
+                ? { kind: "arrow", key }
+                : inUnlinked
+                  ? { kind: "unlinked", tileId: inUnlinked.id }
+                  : { kind: "tile", tileId: c2 };
+            return { kind: "computer-pair", a: c1, b: c2, anchor };
         }
         if (props.initialOpenPair?.kind === "phone") {
+            const phoneTileId = props.initialOpenPair.phoneTileId;
+            const computerNodeId = props.initialOpenPair.computerNodeId;
+            const key = `${phoneTileId}\0${computerNodeId}`;
+            const hasLink =
+                state.kind === "ready" &&
+                state.phoneLinks.some(
+                    (l) => l.phoneTileId === phoneTileId && l.computerNodeId === computerNodeId,
+                );
             return {
                 kind: "phone-pair",
-                phoneTileId: props.initialOpenPair.phoneTileId,
-                computerNodeId: props.initialOpenPair.computerNodeId,
+                phoneTileId,
+                computerNodeId,
+                anchor: hasLink ? { kind: "arrow", key } : { kind: "tile", tileId: phoneTileId },
             };
         }
         if (props.initialOpenTileId) {
@@ -761,9 +807,9 @@ export function DeviceMap(props: DeviceMapProps) {
         props.initialOpenPair?.kind === "computer" ? (props.initialOpenPair.want ?? null) : null,
     );
 
-    // eslint-disable-next-line happy-react/no-layout-effect -- Measure stage container width with ResizeObserver so positioned tiles and the SVG arrow layer share one pixel coordinate space.
-    useLayoutEffect(() => {
-        const el = stageRef.current;
+    // Keep callback ref identity stable so React only attaches/detaches ResizeObserver
+    // when the stage div mounts or unmounts (e.g. transitioning from loading to ready).
+    const stageRef = useCallback((el: HTMLDivElement | null) => {
         if (!el || typeof ResizeObserver === "undefined") return;
         const measure = () => {
             const next = Math.round(el.getBoundingClientRect().width);
@@ -855,18 +901,18 @@ export function DeviceMap(props: DeviceMapProps) {
     const onlyThisDevice =
         state.phones.length === 0 && state.computers.length === 0 && state.unlinked.length === 0;
 
-    const openComputerPair = (a: string, b: string) => {
+    const openComputerPair = (a: string, b: string, anchor: PopoverAnchor) => {
         const [c1, c2] = a < b ? [a, b] : [b, a];
         const existing = state.computerLinks.find((l) => l.a === c1 && l.b === c2);
         setPickedTileId(null);
         setDraftWant(existing?.pending?.want ?? existing?.current ?? "none");
-        setPopover({ kind: "computer-pair", a: c1, b: c2 });
+        setPopover({ kind: "computer-pair", a: c1, b: c2, anchor });
     };
 
-    const openPhonePair = (phoneTileId: string, computerNodeId: string) => {
+    const openPhonePair = (phoneTileId: string, computerNodeId: string, anchor: PopoverAnchor) => {
         setPickedTileId(null);
         setDraftWant(null);
-        setPopover({ kind: "phone-pair", phoneTileId, computerNodeId });
+        setPopover({ kind: "phone-pair", phoneTileId, computerNodeId, anchor });
     };
 
     const openTileSettings = (tileId: string) => {
@@ -899,18 +945,53 @@ export function DeviceMap(props: DeviceMapProps) {
         }
         if (first.kind === "computer" && tile.kind === "computer") {
             if (first.nodeId !== null && tile.nodeId !== null) {
-                openComputerPair(first.nodeId, tile.nodeId);
+                const [c1, c2] =
+                    first.nodeId < tile.nodeId
+                        ? [first.nodeId, tile.nodeId]
+                        : [tile.nodeId, first.nodeId];
+                const existingArrow = arrows.find(
+                    (ar) => ar.computerLink?.a === c1 && ar.computerLink?.b === c2,
+                );
+                openComputerPair(
+                    c1,
+                    c2,
+                    existingArrow
+                        ? { kind: "arrow", key: existingArrow.key }
+                        : { kind: "tile", tileId: tile.id },
+                );
             } else {
                 setPickedTileId(null);
             }
             return;
         }
         if (first.kind === "phone" && tile.kind === "computer" && tile.nodeId !== null) {
-            openPhonePair(first.id, tile.nodeId);
+            const existingArrow = arrows.find(
+                (ar) =>
+                    ar.phoneLink?.phoneTileId === first.id &&
+                    ar.phoneLink?.computerNodeId === tile.nodeId,
+            );
+            openPhonePair(
+                first.id,
+                tile.nodeId,
+                existingArrow
+                    ? { kind: "arrow", key: existingArrow.key }
+                    : { kind: "tile", tileId: tile.id },
+            );
             return;
         }
         if (first.kind === "computer" && first.nodeId !== null && tile.kind === "phone") {
-            openPhonePair(tile.id, first.nodeId);
+            const existingArrow = arrows.find(
+                (ar) =>
+                    ar.phoneLink?.phoneTileId === tile.id &&
+                    ar.phoneLink?.computerNodeId === first.nodeId,
+            );
+            openPhonePair(
+                tile.id,
+                first.nodeId,
+                existingArrow
+                    ? { kind: "arrow", key: existingArrow.key }
+                    : { kind: "tile", tileId: tile.id },
+            );
             return;
         }
         // Two phones cannot link with each other; switch selection to the new phone.
@@ -1119,14 +1200,10 @@ export function DeviceMap(props: DeviceMapProps) {
                             {/* Midpoint interactive controls & popovers for each arrow */}
                             {arrows.map((arrow) => {
                                 const isOpen =
-                                    (popover.kind === "computer-pair" &&
-                                        arrow.computerLink !== undefined &&
-                                        popover.a === arrow.computerLink.a &&
-                                        popover.b === arrow.computerLink.b) ||
-                                    (popover.kind === "phone-pair" &&
-                                        arrow.phoneLink !== undefined &&
-                                        popover.phoneTileId === arrow.phoneLink.phoneTileId &&
-                                        popover.computerNodeId === arrow.phoneLink.computerNodeId);
+                                    (popover.kind === "computer-pair" ||
+                                        popover.kind === "phone-pair") &&
+                                    popover.anchor.kind === "arrow" &&
+                                    popover.anchor.key === arrow.key;
                                 return (
                                     <div
                                         className="absolute -translate-x-1/2 -translate-y-1/2"
@@ -1144,11 +1221,13 @@ export function DeviceMap(props: DeviceMapProps) {
                                                     openComputerPair(
                                                         arrow.computerLink.a,
                                                         arrow.computerLink.b,
+                                                        { kind: "arrow", key: arrow.key },
                                                     );
                                                 } else if (arrow.phoneLink) {
                                                     openPhonePair(
                                                         arrow.phoneLink.phoneTileId,
                                                         arrow.phoneLink.computerNodeId,
+                                                        { kind: "arrow", key: arrow.key },
                                                     );
                                                 }
                                             }}
@@ -1175,7 +1254,7 @@ export function DeviceMap(props: DeviceMapProps) {
                                                         {arrow.dashed ? (
                                                             <>
                                                                 <ClockIcon data-icon="inline-start" />
-                                                                <span className="whitespace-nowrap">
+                                                                <span className="max-w-48 truncate">
                                                                     {arrow.pendingLabel ??
                                                                         "Pending"}
                                                                 </span>
@@ -1245,22 +1324,10 @@ export function DeviceMap(props: DeviceMapProps) {
                                 const settingsOpen =
                                     popover.kind === "tile-settings" && popover.tileId === tile.id;
                                 const pairOpenOnTile =
-                                    (popover.kind === "computer-pair" &&
-                                        tile.kind === "computer" &&
-                                        tile.nodeId === popover.b &&
-                                        !arrows.some(
-                                            (a) =>
-                                                a.computerLink?.a === popover.a &&
-                                                a.computerLink?.b === popover.b,
-                                        )) ||
-                                    (popover.kind === "phone-pair" &&
-                                        tile.id === popover.phoneTileId &&
-                                        !arrows.some(
-                                            (a) =>
-                                                a.phoneLink?.phoneTileId === popover.phoneTileId &&
-                                                a.phoneLink?.computerNodeId ===
-                                                    popover.computerNodeId,
-                                        ));
+                                    (popover.kind === "computer-pair" ||
+                                        popover.kind === "phone-pair") &&
+                                    popover.anchor.kind === "tile" &&
+                                    popover.anchor.tileId === tile.id;
                                 return (
                                     <div
                                         className="absolute transition-[left,top] duration-300 ease-out"
@@ -1465,10 +1532,8 @@ export function DeviceMap(props: DeviceMapProps) {
                                             popover.tileId === tile.id;
                                         const isComputerPair =
                                             popover.kind === "computer-pair" &&
-                                            tile.kind === "computer" &&
-                                            tile.nodeId !== null &&
-                                            (popover.a === tile.nodeId ||
-                                                popover.b === tile.nodeId);
+                                            popover.anchor.kind === "unlinked" &&
+                                            popover.anchor.tileId === tile.id;
                                         return (
                                             <Fragment key={tile.id}>
                                                 {index > 0 ? <ItemSeparator /> : null}
@@ -1513,6 +1578,10 @@ export function DeviceMap(props: DeviceMapProps) {
                                                                             openComputerPair(
                                                                                 state.self.nodeId,
                                                                                 tile.nodeId,
+                                                                                {
+                                                                                    kind: "unlinked",
+                                                                                    tileId: tile.id,
+                                                                                },
                                                                             );
                                                                         } else {
                                                                             props.onAddDeviceOpen?.(
@@ -1652,13 +1721,14 @@ function ComputerPairPopoverContent(props: {
 }) {
     const existing = props.state.computerLinks.find((l) => l.a === props.a && l.b === props.b);
     const current: DeviceMapLinkWant = existing?.current ?? "none";
-    const chosen: DeviceMapLinkWant = props.draftWant ?? existing?.pending?.want ?? current;
+    const pending = existing?.pending ?? null;
+    const chosen: DeviceMapLinkWant = props.draftWant ?? pending?.want ?? current;
     const nameA = props.nameOf(props.a);
     const nameB = props.nameOf(props.b);
 
     const preview: DeviceMapPairPreview = props.previewComputerPair
         ? props.previewComputerPair(props.a, props.b, chosen)
-        : chosen === current && existing?.pending === null
+        : chosen === current && pending === null
           ? { kind: "unchanged" }
           : { kind: "done" };
 
@@ -1679,7 +1749,8 @@ function ComputerPairPopoverContent(props: {
         props.linkable &&
         !props.blocked &&
         preview.kind !== "unchanged" &&
-        preview.kind !== "outOfReach";
+        preview.kind !== "outOfReach" &&
+        preview.kind !== "settingsFile";
 
     return (
         <PopoverContent className="w-80" data-happy-desktop-ui="device-map-pair-popover">
@@ -1731,15 +1802,20 @@ function ComputerPairPopoverContent(props: {
                         <ClockIcon data-icon="inline-start" />
                         Waits for {waitListJoin(preview.waitingNames)} to come online
                     </Badge>
+                ) : preview.kind === "settingsFile" ? (
+                    <Alert>
+                        <TriangleAlertIcon />
+                        <AlertDescription>
+                            Change this in this computer’s settings file (happy.toml).
+                        </AlertDescription>
+                    </Alert>
                 ) : preview.kind === "outOfReach" ? (
                     <Alert>
                         <TriangleAlertIcon />
                         <AlertDescription>
-                            Change this on{" "}
                             {preview.actors.length > 0
-                                ? listJoin(preview.actors)
-                                : "your phone or the other computer"}
-                            .
+                                ? `Change this on ${listJoin(preview.actors)}.`
+                                : "Change this on each computer, or on a phone linked to both."}
                         </AlertDescription>
                     </Alert>
                 ) : (

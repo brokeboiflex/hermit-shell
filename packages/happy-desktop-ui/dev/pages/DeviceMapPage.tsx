@@ -286,6 +286,152 @@ const fourComputerState: Extract<DeviceMapState, { kind: "ready" }> = {
     inReachNodeIds: ["mac", "pc", "mini", "nas"],
 };
 
+const workLaptopOnline: DeviceMapComputerTile = {
+    kind: "computer",
+    id: "work",
+    nodeId: "work",
+    self: false,
+    name: "Work MacBook",
+    platform: "darwin",
+    status: "online",
+    since: NOW - 40 * MINUTE,
+    wakeable: false,
+    removable: true,
+    fromSettingsFile: false,
+    directlyLinked: true,
+    reportedByPhones: ["Work iPhone"],
+};
+
+const renderBoxOnline: DeviceMapComputerTile = {
+    kind: "computer",
+    id: "render",
+    nodeId: "render",
+    self: false,
+    name: "Render Box",
+    platform: "linux",
+    status: "online",
+    since: NOW - 4 * HOUR,
+    wakeable: true,
+    removable: true,
+    fromSettingsFile: false,
+    directlyLinked: true,
+    reportedByPhones: ["Steve’s iPhone", "Pixel 9"],
+};
+
+const workPhone: DeviceMapPhoneTile = {
+    kind: "phone",
+    id: "phone:p-work",
+    phoneId: "p-work",
+    selfDeviceId: null,
+    name: "Work iPhone",
+    platform: "ios",
+    computerNodeIds: ["mac", "work"],
+};
+
+const pixelLinked: DeviceMapPhoneTile = {
+    kind: "phone",
+    id: "phone:p-pixel",
+    phoneId: "p-pixel",
+    selfDeviceId: null,
+    name: "Pixel 9",
+    platform: "android",
+    computerNodeIds: ["mac", "render"],
+};
+
+const crowdedSixThreeState: Extract<DeviceMapState, { kind: "ready" }> = {
+    kind: "ready",
+    linkable: true,
+    self: selfMac,
+    phones: [iphone, workPhone, pixelLinked],
+    computers: [
+        gamingPcOnline,
+        macMiniOnline,
+        linuxServerOnline,
+        workLaptopOnline,
+        renderBoxOnline,
+    ],
+    unlinked: [],
+    computerLinks: [
+        ...fullMeshLinks,
+        {
+            kind: "computer",
+            key: "mac\0nas",
+            a: "mac",
+            b: "nas",
+            aControlsB: true,
+            bControlsA: false,
+            current: "aControlsB",
+            pending: null,
+        },
+        {
+            kind: "computer",
+            key: "mac\0work",
+            a: "mac",
+            b: "work",
+            aControlsB: true,
+            bControlsA: true,
+            current: "both",
+            pending: null,
+        },
+        {
+            kind: "computer",
+            key: "mac\0render",
+            a: "mac",
+            b: "render",
+            aControlsB: true,
+            bControlsA: false,
+            current: "aControlsB",
+            pending: null,
+        },
+        {
+            kind: "computer",
+            key: "nas\0render",
+            a: "nas",
+            b: "render",
+            aControlsB: false,
+            bControlsA: true,
+            current: "bControlsA",
+            pending: null,
+        },
+    ],
+    phoneLinks: [
+        ...fullPhoneLinks,
+        {
+            kind: "phone",
+            key: "phone:p-work\0mac",
+            phoneTileId: "phone:p-work",
+            computerNodeId: "mac",
+            removableHere: false,
+            selfDeviceId: null,
+        },
+        {
+            kind: "phone",
+            key: "phone:p-work\0work",
+            phoneTileId: "phone:p-work",
+            computerNodeId: "work",
+            removableHere: false,
+            selfDeviceId: null,
+        },
+        {
+            kind: "phone",
+            key: "phone:p-pixel\0mac",
+            phoneTileId: "phone:p-pixel",
+            computerNodeId: "mac",
+            removableHere: false,
+            selfDeviceId: null,
+        },
+        {
+            kind: "phone",
+            key: "phone:p-pixel\0render",
+            phoneTileId: "phone:p-pixel",
+            computerNodeId: "render",
+            removableHere: false,
+            selfDeviceId: null,
+        },
+    ],
+    inReachNodeIds: ["mac", "pc", "mini", "nas", "work", "render"],
+};
+
 function fixturePreview(a: string, b: string, want: DeviceMapLinkWant): DeviceMapPairPreview {
     if (a === "mac" && b === "studio") {
         return { kind: "outOfReach", actors: ["Steve’s iPhone", "Studio PC"] };
@@ -309,6 +455,7 @@ interface Screen {
     readonly initialOpenPair?: DeviceMapProps["initialOpenPair"];
     readonly initialOpenTileId?: string;
     readonly height?: number;
+    readonly containerWidth?: number;
 }
 
 const screens: readonly Screen[] = [
@@ -409,6 +556,21 @@ const screens: readonly Screen[] = [
         ],
         height: 960,
     },
+    {
+        name: "crowded-six-computers-three-phones",
+        label: "Crowded (6 computers + 3 phones)",
+        detail: "Three phones above and five other computers around this Mac without overlap",
+        state: crowdedSixThreeState,
+        height: 920,
+    },
+    {
+        name: "narrow-480",
+        label: "Narrow stage (480px, 6 computers + 3 phones)",
+        detail: "Side slots omitted and rows wrapped cleanly when the stage is 480px wide",
+        state: crowdedSixThreeState,
+        height: 1180,
+        containerWidth: 512,
+    },
 ];
 
 export function DeviceMapPage() {
@@ -444,28 +606,36 @@ export function DeviceMapPage() {
                                 </Banner>
                             ) : null}
                             <HappyAgentSettingsSection rows="cards" title="Device map">
-                                <DeviceMap
-                                    {...(screen.initialOpenPair
-                                        ? { initialOpenPair: screen.initialOpenPair }
-                                        : {})}
-                                    {...(screen.initialOpenTileId
-                                        ? { initialOpenTileId: screen.initialOpenTileId }
-                                        : {})}
-                                    {...(screen.notices ? { notices: screen.notices } : {})}
-                                    now={NOW}
-                                    onAddDeviceOpen={noop}
-                                    onDeviceUnlinkAll={noop}
-                                    onDeviceWake={noop}
-                                    onLinkWantDismiss={noop}
-                                    onLinkWantRequest={noop}
-                                    onLinkWantRetry={noop}
-                                    onPhoneRemoveRequest={noop}
-                                    previewComputerPair={fixturePreview}
-                                    state={screen.state}
-                                    {...(screen.unavailable === undefined
-                                        ? {}
-                                        : { unavailable: screen.unavailable })}
-                                />
+                                <div
+                                    style={
+                                        screen.containerWidth
+                                            ? { width: `${screen.containerWidth}px` }
+                                            : undefined
+                                    }
+                                >
+                                    <DeviceMap
+                                        {...(screen.initialOpenPair
+                                            ? { initialOpenPair: screen.initialOpenPair }
+                                            : {})}
+                                        {...(screen.initialOpenTileId
+                                            ? { initialOpenTileId: screen.initialOpenTileId }
+                                            : {})}
+                                        {...(screen.notices ? { notices: screen.notices } : {})}
+                                        now={NOW}
+                                        onAddDeviceOpen={noop}
+                                        onDeviceUnlinkAll={noop}
+                                        onDeviceWake={noop}
+                                        onLinkWantDismiss={noop}
+                                        onLinkWantRequest={noop}
+                                        onLinkWantRetry={noop}
+                                        onPhoneRemoveRequest={noop}
+                                        previewComputerPair={fixturePreview}
+                                        state={screen.state}
+                                        {...(screen.unavailable === undefined
+                                            ? {}
+                                            : { unavailable: screen.unavailable })}
+                                    />
+                                </div>
                             </HappyAgentSettingsSection>
                         </HappyAgentSettingsShell>
                     </FullScreenSpecimen>

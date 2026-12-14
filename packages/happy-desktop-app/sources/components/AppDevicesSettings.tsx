@@ -107,7 +107,7 @@ export function AppDevicesSettings(props: {
     const openAddDialog = (side: HappyAgentMeshLinkingSide = "phone") => {
         if (!props.online()) return;
         mesh.linkingOpen(side);
-        if (side === "phone") mobileConnectorStore.pairingOpen();
+        if (mesh.get().linking?.side === "phone") mobileConnectorStore.pairingOpen();
         else mobileConnectorStore.pairingClose();
     };
 
@@ -120,7 +120,7 @@ export function AppDevicesSettings(props: {
         const next: HappyAgentMeshLinkingSide =
             side === "phone" ? "phone" : side === "show" ? "invite" : "join";
         mesh.linkingSideSelect(next);
-        if (next === "phone") {
+        if (mesh.get().linking?.side === "phone") {
             if (props.online()) mobileConnectorStore.pairingOpen();
         } else {
             mobileConnectorStore.pairingClose();
@@ -157,9 +157,7 @@ export function AppDevicesSettings(props: {
                         mesh.nodeRemoveRequest(nodeId);
                         return;
                     }
-                    for (const link of touching) {
-                        devicesStore.linkWantRequest(link.a, link.b, "none");
-                    }
+                    devicesStore.deviceUnlinkAllRequest(nodeId);
                 }}
                 onDeviceWake={(nodeId) => {
                     if (props.online()) mesh.nodeWake(nodeId);
@@ -301,6 +299,7 @@ function previewProject(
     switch (preview.kind) {
         case "unchanged":
         case "done":
+        case "settingsFile":
             return preview;
         case "pending":
             return {
