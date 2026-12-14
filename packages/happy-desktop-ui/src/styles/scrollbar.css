@@ -122,7 +122,10 @@
 }
 
 /* Two selectors' weight, as the grid this replaced had, so a scrollport's own
-   class cannot undo the column its viewport fills. */
+   class cannot undo the column its viewport fills. Horizontal-only scrollports
+   size to their content's block height rather than flex-shrinking it: under
+   column flex, WebKit keeps the pre-scrollbar height and clips the bottom 8px
+   of overflowing code or table content. */
 .happy-scroll-area[data-scrollbar-host] {
     display: flex;
     position: relative;
@@ -132,8 +135,19 @@
     overflow: hidden;
 }
 
+.happy-scroll-area[data-scrollbar-host][data-scrollbar-axes="horizontal"] {
+    display: block;
+    overflow: visible;
+}
+
 .happy-scroll-area[data-scrollbar-host] > [data-scrollbar-viewport] {
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
+}
+
+.happy-scroll-area[data-scrollbar-host][data-scrollbar-axes="horizontal"]
+    > [data-scrollbar-viewport] {
+    flex: none;
+    min-height: auto;
 }

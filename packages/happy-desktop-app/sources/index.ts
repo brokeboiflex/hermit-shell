@@ -77,6 +77,7 @@ export {
 export { terminalDriverCreate } from "./terminalDriver";
 export { ghosttyEmulatorCreate, type TerminalEmulator } from "./ghosttyTerminal";
 export { happyAgentWelcomeSlides } from "./onboarding/happyAgentWelcomeSlides";
+export { reactFrameSubscribe } from "./reactFrameSubscribe";
 export { AppGptLivePhone } from "./gptLive/AppGptLivePhone";
 export { gptLiveMediaOpen } from "./gptLive/gptLiveMedia";
 export { gptLiveBrowserTransport } from "./gptLive/gptLiveBrowserTransport";

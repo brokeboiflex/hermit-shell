@@ -3334,18 +3334,29 @@ export function MessageList(props: MessageListProps) {
         nativeReaderMoveAdopt(element);
         visibleRowsReport(element);
         endAwayUpdate(element);
+        const actualWidth = messageListViewportWidth(element);
         const actualHeight = messageListViewportHeight(element);
         const geometry =
             pendingViewportGeometry.current ??
-            (Math.abs(actualHeight - viewportGeometry.current.height) > 1 / 64
-                ? { width: messageListViewportWidth(element), height: actualHeight }
+            (Math.abs(actualWidth - viewportGeometry.current.width) > 1 / 64 ||
+            Math.abs(actualHeight - viewportGeometry.current.height) > 1 / 64
+                ? { width: actualWidth, height: actualHeight }
                 : undefined);
         if (geometry) {
             const version = rowSizeModel.version;
+            const widthChanged = Math.abs(geometry.width - viewportGeometry.current.width) > 1 / 64;
             viewportGeometryCommit(geometry.width, geometry.height);
+            if (widthChanged) markdownTablesSolve(true);
             if (rowSizeModel.version !== version) return;
         }
         geometryExtentCommit();
+        const settledWidth = messageListViewportWidth(element);
+        if (Math.abs(settledWidth - viewportGeometry.current.width) > 1 / 64) {
+            const version = rowSizeModel.version;
+            viewportGeometryCommit(settledWidth, viewportGeometry.current.height);
+            markdownTablesSolve(true);
+            if (rowSizeModel.version !== version) return;
+        }
         if (geometryPlacementPending.current) {
             geometryPlacementPending.current = false;
             geometryFollowInset.current = Math.min(

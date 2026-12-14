@@ -3398,8 +3398,12 @@ const FEED_SIDEBAR_ITEM: SidebarItem = {
  * content area instead of taking the window away.
  */
 export function AppHappyAgentView(props: AppHappyAgentViewProps) {
+    // Frame-coalesced like the workspace store so synchronous catalog updates
+    // triggered during a discrete input event (such as the first draft character
+    // flipping a row's draft indicator) never re-render the shell synchronously
+    // inside the keystroke.
     const directory = useSyncExternalStore(
-        props.happyAgents.subscribe,
+        reactFrameSubscribe(props.happyAgents),
         props.happyAgents.get,
         props.happyAgents.get,
     );

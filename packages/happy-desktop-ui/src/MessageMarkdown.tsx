@@ -667,6 +667,33 @@ const MarkdownParagraph = ({
         </p>
     );
 };
+/**
+ * WebKit's column-flex scrollports can add a classic horizontal scrollbar to a
+ * newly mounted `overflow-x: auto` child without re-expanding its `height: auto`
+ * host, leaving the viewport taller than its own parent by the 8px scrollbar
+ * track. Nudging the child's min-height once whenever that mismatch appears
+ * flushes the host's block height before paint; engines without the mismatch do
+ * nothing.
+ */
+function horizontalScrollportSettle(viewport: HTMLElement): void {
+    const host = viewport.parentElement;
+    const child = viewport.firstElementChild;
+    if (!host || !(child instanceof HTMLElement)) return;
+    if (viewport.offsetHeight === host.offsetHeight) return;
+    child.style.minHeight = `${String(viewport.clientHeight)}px`;
+    void host.offsetHeight;
+    child.style.minHeight = "";
+}
+
+function horizontalScrollportSettleRef(viewport: HTMLDivElement | null): (() => void) | void {
+    if (!viewport) return;
+    const settle = () => horizontalScrollportSettle(viewport);
+    settle();
+    const observer = new ResizeObserver(settle);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+}
+
 const MarkdownPre = ({
     children,
     node,
@@ -697,8 +724,9 @@ const MarkdownPre = ({
             <ScrollArea
                 axes="horizontal"
                 viewportClassName="happy-message__code-block-viewport overflow-x-auto overflow-y-hidden"
+                viewportRef={horizontalScrollportSettleRef}
             >
-                <pre {...props} className="m-0 max-w-full">
+                <pre {...props} className="m-0 w-max min-w-full">
                     <MarkdownInPreContext.Provider value>{children}</MarkdownInPreContext.Provider>
                 </pre>
             </ScrollArea>
@@ -774,6 +802,7 @@ const MarkdownDiv = ({
             }
             data-happy-desktop-ui={failed ? "message-code-block" : "message-math-block"}
             viewportClassName="overflow-x-auto overflow-y-hidden"
+            viewportRef={horizontalScrollportSettleRef}
         >
             <MathFormula display source={source} />
         </ScrollArea>
@@ -797,19 +826,23 @@ type MarkdownTableSolve = {
     readonly apply: (measure: number) => void;
 };
 const markdownTablesPending = new Set<MarkdownTableSolve>();
+const markdownTablesMounted = new Set<MarkdownTableSolve>();
 /**
  * Read all newly mounted table measures before writing any column widths.
  * Scroll-height and marker readers flush this batch before measuring; standalone
  * tables use their ResizeObserver. Both paths solve before the first paint.
+ * Pass `recheck = true` when a scrollport's width changed in-place (for example
+ * WebKit popping in a vertical scrollbar on a streaming message) so mounted
+ * tables re-solve to the narrower measure in the same layout pass.
  */
-export function markdownTablesSolve(): void {
-    if (markdownTablesPending.size === 0) return;
-    const pending = [...markdownTablesPending];
+export function markdownTablesSolve(recheck = false): void {
+    const targets = recheck ? [...markdownTablesMounted] : [...markdownTablesPending];
+    if (targets.length === 0) return;
     markdownTablesPending.clear();
-    const measures = pending.map(({ viewport }) =>
+    const measures = targets.map(({ viewport }) =>
         Number.parseFloat(getComputedStyle(viewport).width),
     );
-    for (const [index, table] of pending.entries()) table.apply(measures[index]!);
+    for (const [index, table] of targets.entries()) table.apply(measures[index]!);
 }
 /**
  * A table wraps its cells at column widths solved by `markdownTableLayoutAt`,
@@ -847,9 +880,11 @@ const MarkdownTable = ({
                 .entries())
                 col.style.width = `${String(layout.columnWidths[index] ?? 0)}px`;
             table.dataset.layout = "solved";
+            horizontalScrollportSettle(viewport);
         };
         const pending: MarkdownTableSolve = { viewport, apply };
         markdownTablesPending.add(pending);
+        markdownTablesMounted.add(pending);
         const observer = new ResizeObserver((entries) => {
             markdownTablesPending.delete(pending);
             apply(entries.at(-1)?.contentBoxSize[0]?.inlineSize ?? 0);
@@ -863,6 +898,7 @@ const MarkdownTable = ({
         });
         return () => {
             markdownTablesPending.delete(pending);
+            markdownTablesMounted.delete(pending);
             observer.disconnect();
             unsubscribe();
         };
@@ -873,6 +909,7 @@ const MarkdownTable = ({
             className={cn("happy-message__table-scroll max-w-full", BLOCK_STACK[place])}
             data-happy-desktop-ui="message-table-scroll"
             viewportClassName="happy-message__table-scroll-viewport overflow-x-auto overflow-y-hidden"
+            viewportRef={horizontalScrollportSettleRef}
         >
             <table
                 {...props}

@@ -87,7 +87,7 @@ export type MathInlineBox = {
  */
 let measureHost: HTMLDivElement | undefined;
 const inlineBoxes = new Map<string, MathInlineBox>();
-const displayHeights = new Map<string, number>();
+const displayBoxes = new Map<string, { readonly width: number; readonly height: number }>();
 const MEASURE_CAPACITY = 2_048;
 let fontsRequested = false;
 let measuredBeforeFonts = false;
@@ -133,7 +133,7 @@ function mathFontsRequest(): void {
     void Promise.all(loads).then(() => {
         if (!measuredBeforeFonts) return;
         inlineBoxes.clear();
-        displayHeights.clear();
+        displayBoxes.clear();
         for (const listener of fontListeners) listener();
     });
 }
@@ -147,7 +147,7 @@ export function mathFontsSubscribe(listener: () => void): () => void {
 /** Forgets measured geometry; the text model calls this when body fonts change. */
 export function mathLayoutClear(): void {
     inlineBoxes.clear();
-    displayHeights.clear();
+    displayBoxes.clear();
 }
 
 function bounded<T>(map: Map<string, T>, key: string, value: T): T {
@@ -205,18 +205,24 @@ export function mathInlineBoxMeasure(
 }
 
 /**
- * Height of `html` (a rendered display formula). A display formula never
- * wraps — it scrolls — so its height does not depend on the measure.
+ * Natural width and height of `html` (a rendered display formula). A display
+ * formula never wraps — it scrolls — so its box does not depend on the measure,
+ * and its width tells the layout model whether the horizontal scrollport adds a
+ * classic scrollbar track.
  */
-export function mathDisplayHeightMeasure(
+export function mathDisplayBoxMeasure(
     source: string,
     html: string,
     font: { readonly family: string; readonly size: number; readonly lineHeight: number },
-): number {
-    const hit = displayHeights.get(source);
+): { readonly width: number; readonly height: number } {
+    const hit = displayBoxes.get(source);
     if (hit !== undefined) return hit;
     const host = measureHostGet();
-    if (!host) return font.lineHeight * Math.max(1, source.split("\n").length);
+    if (!host)
+        return {
+            width: source.length * font.size * 0.5,
+            height: font.lineHeight * Math.max(1, source.split("\n").length),
+        };
     mathFontsRequest();
     const block = document.createElement("div");
     Object.assign(block.style, {
@@ -229,7 +235,20 @@ export function mathDisplayHeightMeasure(
     formula.innerHTML = html;
     block.append(formula);
     host.append(block);
-    const height = formula.getBoundingClientRect().height;
+    const rect = formula.getBoundingClientRect();
+    const box = { width: rect.width, height: rect.height };
     block.remove();
-    return bounded(displayHeights, source, height);
+    return bounded(displayBoxes, source, box);
+}
+
+/**
+ * Height of `html` (a rendered display formula). A display formula never
+ * wraps — it scrolls — so its height does not depend on the measure.
+ */
+export function mathDisplayHeightMeasure(
+    source: string,
+    html: string,
+    font: { readonly family: string; readonly size: number; readonly lineHeight: number },
+): number {
+    return mathDisplayBoxMeasure(source, html, font).height;
 }

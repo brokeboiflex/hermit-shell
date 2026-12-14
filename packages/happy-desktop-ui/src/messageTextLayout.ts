@@ -22,7 +22,7 @@ import {
     type RichInlineLineRange,
 } from "@chenglou/pretext/rich-inline";
 import {
-    mathDisplayHeightMeasure,
+    mathDisplayBoxMeasure,
     mathFontsSubscribe,
     mathFormulaRender,
     mathInlineBoxMeasure,
@@ -70,6 +70,8 @@ const PARAGRAPH_LINE = MESSAGE_PLAIN_LINE_HEIGHT;
  */
 const CODE_LINE = 20;
 const CODE_PADDING = 9;
+/** `.happy-message__body pre code` inline `px-3` padding on both sides. */
+const CODE_INLINE_PADDING = 24;
 /** `.happy-message__body--markdown code`: 14px mono with 5px of inline padding each side. */
 const INLINE_CODE_FONT = `14px ${MONO_FAMILY}`;
 /** `.happy-message__body > * + *` stacking, and the wider margin around `pre`. */
@@ -105,6 +107,36 @@ const TASK_CHECKBOX_INLINE = 22;
 /** Default layout quantum; table scrollports still expose integer client widths. */
 const INLINE_MEASURE_EPSILON = 1 / 64;
 let inlineLayoutUnit = INLINE_MEASURE_EPSILON;
+let horizontalScrollbarHeight = 0;
+/**
+ * Layout height a classic horizontal scrollbar adds to an overflowing
+ * `overflow-x: auto; overflow-y: hidden` scrollport. Overlay scrollbars
+ * (macOS Firefox, headless Chromium with `--hide-scrollbars`) report 0;
+ * WebKit and real Electron reserve the `--happy-scrollbar-track` lane.
+ */
+function horizontalScrollbarHeightMeasure(): void {
+    if (typeof document === "undefined" || !document.documentElement) {
+        horizontalScrollbarHeight = 0;
+        return;
+    }
+    const probe = document.createElement("div");
+    probe.setAttribute("data-scrollbar-viewport", "");
+    probe.setAttribute("data-scrollbar-axes", "horizontal");
+    probe.style.cssText =
+        "position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;width:100px;overflow-x:auto;overflow-y:hidden;padding:0;border:0;";
+    const inner = document.createElement("div");
+    inner.style.cssText = "width:200px;height:20px;";
+    probe.append(inner);
+    document.documentElement.append(probe);
+    try {
+        horizontalScrollbarHeight = Math.max(
+            0,
+            probe.getBoundingClientRect().height - inner.getBoundingClientRect().height,
+        );
+    } finally {
+        probe.remove();
+    }
+}
 /** Browser layout rounds CSS lengths before wrapping. Native zoom changes
  * that quantum in CSS pixels independently of the display's pixel ratio.
  * Measure the engine's unit, never a transcript row or an inferred zoom. */
@@ -132,6 +164,7 @@ function inlineLayoutResolutionWatch(): void {
         "change",
         () => {
             inlineLayoutUnitMeasure();
+            horizontalScrollbarHeightMeasure();
             fontGenerationAdvance();
             inlineLayoutResolutionWatch();
         },
@@ -246,6 +279,7 @@ function watchFonts() {
     if (fontsWatched || typeof document === "undefined" || !document.fonts) return;
     fontsWatched = true;
     inlineLayoutUnitMeasure();
+    horizontalScrollbarHeightMeasure();
     inlineLayoutResolutionWatch();
     /* Canvas measurement does not reliably initiate a webfont request. Ask for
        both owned variable faces explicitly; `document.fonts.ready` alone can
@@ -1199,49 +1233,52 @@ function markdownInlineRuns(
     for (const child of children)
         markdownInlineItemsAppend(child, style, runs, cache, footnotes, measure, false, tableCell);
     /* Adjacent DOM text nodes that share a font (e.g. `<a>safe link</a>,`)
-       shape together across the element boundary while still rounding each DOM
-       run's sliced width independently in Blink. Apply the boundary pair
+       shape together across the element boundary in Blink and Gecko while
+       still rounding each DOM run's sliced width independently in Blink.
+       WebKit shapes each inline element's text independently and does not
+       apply pair kerning across element boundaries. Apply the boundary pair
        kerning to the left node's closing word and recompute its Blink rounding
-       against the kerned width. */
-    for (const run of runs) {
-        for (let index = 0; index < run.length - 1; index += 1) {
-            const leftItem = run[index]!;
-            const rightItem = run[index + 1]!;
-            if (
-                leftItem.font !== rightItem.font ||
-                leftItem.break === "never" ||
-                rightItem.break === "never" ||
-                leftItem.math !== undefined ||
-                rightItem.math !== undefined ||
-                leftItem.keepsLine === true ||
-                rightItem.keepsLine === true
-            )
-                continue;
-            const leftChar = leftItem.text.at(-1);
-            const rightChar = rightItem.text[0];
-            if (
-                leftChar === undefined ||
-                rightChar === undefined ||
-                leftChar <= " " ||
-                rightChar <= " "
-            )
-                continue;
-            const kern = pairKerning(leftItem.font, leftChar, rightChar);
-            if (kern === 0) continue;
-            const runWidth = blinkRunWidth.get(leftItem);
-            const oldRounding = blinkRunRounding.get(leftItem);
-            if (runWidth !== undefined && oldRounding !== undefined) {
-                const kernedWidth = runWidth + kern;
-                const newRounding = Math.ceil(kernedWidth * 64) / 64 - kernedWidth;
-                leftItem.extraWidth =
-                    (leftItem.extraWidth ?? 0) + kern + (newRounding - oldRounding);
-                blinkRunRounding.set(leftItem, newRounding);
-                blinkRunWidth.set(leftItem, kernedWidth);
-            } else {
-                leftItem.extraWidth = (leftItem.extraWidth ?? 0) + kern;
+       against the kerned width when not in WebKit. */
+    if (!WEBKIT_INLINE_SLICE)
+        for (const run of runs) {
+            for (let index = 0; index < run.length - 1; index += 1) {
+                const leftItem = run[index]!;
+                const rightItem = run[index + 1]!;
+                if (
+                    leftItem.font !== rightItem.font ||
+                    leftItem.break === "never" ||
+                    rightItem.break === "never" ||
+                    leftItem.math !== undefined ||
+                    rightItem.math !== undefined ||
+                    leftItem.keepsLine === true ||
+                    rightItem.keepsLine === true
+                )
+                    continue;
+                const leftChar = leftItem.text.at(-1);
+                const rightChar = rightItem.text[0];
+                if (
+                    leftChar === undefined ||
+                    rightChar === undefined ||
+                    leftChar <= " " ||
+                    rightChar <= " "
+                )
+                    continue;
+                const kern = pairKerning(leftItem.font, leftChar, rightChar);
+                if (kern === 0) continue;
+                const runWidth = blinkRunWidth.get(leftItem);
+                const oldRounding = blinkRunRounding.get(leftItem);
+                if (runWidth !== undefined && oldRounding !== undefined) {
+                    const kernedWidth = runWidth + kern;
+                    const newRounding = Math.ceil(kernedWidth * 64) / 64 - kernedWidth;
+                    leftItem.extraWidth =
+                        (leftItem.extraWidth ?? 0) + kern + (newRounding - oldRounding);
+                    blinkRunRounding.set(leftItem, newRounding);
+                    blinkRunWidth.set(leftItem, kernedWidth);
+                } else {
+                    leftItem.extraWidth = (leftItem.extraWidth ?? 0) + kern;
+                }
             }
         }
-    }
     /* The rounding above is the whole run's, which is right while the run sits
        on one line. A run that wraps ends on a fragment of its own, and when
        nothing follows it in its line box (the paragraph's end, or a hard
@@ -1873,11 +1910,41 @@ function mermaidBlockHeight(
     return dimensions === null ? sourceHeight : mermaidDiagramNaturalHeight(dimensions, measure);
 }
 
+function codeLineExpandTabs(line: string): string {
+    if (!line.includes("\t")) return line;
+    let expanded = "";
+    let column = 0;
+    for (const char of line) {
+        if (char === "\t") {
+            const spaces = 8 - (column % 8);
+            expanded += " ".repeat(spaces);
+            column += spaces;
+        } else {
+            expanded += char;
+            column += 1;
+        }
+    }
+    return expanded;
+}
+function codeBlockOverflows(value: string, measure: number): boolean {
+    if (horizontalScrollbarHeight <= 0 || value.length === 0) return false;
+    const limit = Math.max(0, measure - CODE_INLINE_PADDING);
+    for (const line of value.split("\n")) {
+        if (line.length === 0) continue;
+        if (
+            canvasTextWidth(INLINE_CODE_FONT, codeLineExpandTabs(line)) >
+            limit + INLINE_MEASURE_EPSILON
+        )
+            return true;
+    }
+    return false;
+}
 /** Source text: one 20px line per source line inside the frame's 9px insets. */
-function codeBlock(value: string, codeMargins: boolean): Block {
+function codeBlock(value: string, measure: number, codeMargins: boolean): Block {
     const lines = Math.max(1, value.split("\n").length);
+    const scrollbar = codeBlockOverflows(value, measure) ? horizontalScrollbarHeight : 0;
     return {
-        height: CODE_PADDING * 2 + lines * CODE_LINE,
+        height: CODE_PADDING * 2 + lines * CODE_LINE + scrollbar,
         marginTop: codeMargins ? CODE_GAP : 0,
         marginBottom: codeMargins ? CODE_GAP : 0,
     };
@@ -1933,22 +2000,31 @@ function markdownBlockHeight(
                 marginTop: codeMargins ? CODE_GAP : 0,
                 marginBottom: codeMargins ? CODE_GAP : 0,
             };
-        return codeBlock(node.value, codeMargins);
+        return codeBlock(node.value, measure, codeMargins);
     }
     if (node.type === "math") {
         const rendered = mathFormulaRender(node.value, true);
         /* An unparseable display formula renders as a code block of its source. */
-        if (rendered.kind === "failed") return codeBlock(node.value, codeMargins);
-        return flow(
-            mathDisplayHeightMeasure(node.value, rendered.html, {
-                family: UI_FAMILY,
-                lineHeight: PARAGRAPH_LINE,
-                size: PARAGRAPH_SIZE,
-            }),
-        );
+        if (rendered.kind === "failed") return codeBlock(node.value, measure, codeMargins);
+        const box = mathDisplayBoxMeasure(node.value, rendered.html, {
+            family: UI_FAMILY,
+            lineHeight: PARAGRAPH_LINE,
+            size: PARAGRAPH_SIZE,
+        });
+        const scrollbar =
+            horizontalScrollbarHeight > 0 && box.width > measure + INLINE_MEASURE_EPSILON
+                ? horizontalScrollbarHeight
+                : 0;
+        return flow(box.height + scrollbar);
     }
-    if (node.type === "table")
-        return flow(markdownTableLayout(node, measure, cache, footnotes).height);
+    if (node.type === "table") {
+        const layout = markdownTableLayout(node, measure, cache, footnotes);
+        const scrollbar =
+            horizontalScrollbarHeight > 0 && layout.width > measure + INLINE_MEASURE_EPSILON
+                ? horizontalScrollbarHeight
+                : 0;
+        return flow(layout.height + scrollbar);
+    }
     if (node.type === "thematicBreak") return flow(RULE_HEIGHT);
     if (node.type === "blockquote")
         return flow(

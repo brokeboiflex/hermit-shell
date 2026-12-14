@@ -13,6 +13,7 @@ import {
 import { happyAgentHistoryCreate, type HappyAgentRouterHistory } from "./happyAgentHistory";
 import { happyAgentRoutePathParse } from "./happyAgentRoute";
 import { useSyncExternalStore } from "react";
+import { reactFrameSubscribe } from "../reactFrameSubscribe";
 import { HappyAgentOnboardingBoundary } from "../components/HappyAgentOnboardingBoundary";
 import {
     happyAgentBotAttention,
@@ -202,7 +203,7 @@ function HappyAgentRoot() {
 
 function HappyAgentRootContent({ context }: { readonly context: HappyAgentRouterContext }) {
     const directory = useSyncExternalStore(
-        context.happyAgents.subscribe,
+        reactFrameSubscribe(context.happyAgents),
         context.happyAgents.get,
         context.happyAgents.get,
     );

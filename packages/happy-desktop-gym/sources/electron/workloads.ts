@@ -252,6 +252,7 @@ interface ScrollStabilityFrame {
     readonly listIdentityPreserved: boolean;
     readonly modelAnchorIndex?: number;
     readonly modelAnchorOffset?: number;
+    readonly modelAnchorRowHeight?: number;
     readonly panelWidth?: number;
     readonly rowOverlapCount: number;
     readonly scrollHeight: number;
@@ -1666,6 +1667,22 @@ async function changedFileSelectionBarrier(
             throw new Error(`Changed-file virtual row did not mount for ${path}.`);
         await row.click();
     }
+    // Modified Markdown files default to their rendered diff view (no Pierre
+    // `diffs-container`). Switch to Unified when needed so the Pierre plain-to-
+    // highlight selection barrier runs against the actual diff renderer.
+    const expectedFileName = path.split("/").at(-1) ?? path;
+    const activeDiff = page.locator(
+        `[data-happy-desktop-ui="changed-file-diff"][aria-label*="${expectedFileName}"]:visible`,
+    );
+    await activeDiff.waitFor({ state: "visible", timeout: 20_000 });
+    const currentMode = await activeDiff.getAttribute("data-mode");
+    if (currentMode !== "unified" && currentMode !== "split") {
+        const unifiedButton = activeDiff.locator(
+            '[data-happy-desktop-ui="changed-file-diff-bar"] [data-happy-desktop-ui="segmented-control-segment"][data-value="unified"]',
+        );
+        await unifiedButton.waitFor({ state: "visible", timeout: 10_000 });
+        await unifiedButton.click();
+    }
     const started = performance.now();
     const observation = await diffSelectionStabilityObserve(page, path);
     const before = observation.selectionSamples[0];
@@ -1756,6 +1773,15 @@ async function diffSelectionStabilityObserve(
                         renderer === undefined ||
                         candidateRoot === null ||
                         candidateRoot === undefined
+                    )
+                        return;
+                    // Wait for the cold worker-backed Shiki highlight pass to settle
+                    // before staging the native selection; plain-fill lines carry no
+                    // token color styles and are replaced once the worker responds.
+                    if (
+                        candidateRoot.querySelector(
+                            "[data-code] [data-line][data-line-index] span[style]",
+                        ) === null
                     )
                         return;
                     let target:
@@ -2505,7 +2531,14 @@ function composerTypingProbeInstall(): void {
         if (hook && original) {
             hook.onCommitFiberRoot = function (id, root, ...rest) {
                 try {
-                    const target = pending ?? background[phase];
+                    // Only attribute commits made while a key event is actively
+                    // dispatching (`handlerStartedAt !== undefined`); a stream
+                    // rAF commit that fires in the idle IPC gap between keydown
+                    // and beforeinput/input belongs to background stream work.
+                    const target =
+                        pending !== undefined && pending.handlerStartedAt !== undefined
+                            ? pending
+                            : background[phase];
                     target.commits += 1;
                     target.renderMs += root.current.actualDuration ?? 0;
                     visit(root.current.child, target.rendered);
@@ -3303,7 +3336,14 @@ async function transcriptScrollSequence(
                 historyScrollHeightAfter: list.scrollHeight,
             };
         }, requestedFraction);
-        if (Math.abs(measurement.scrollTop - measurement.maxScrollTop * requestedFraction) > 8) {
+        // When scrolled to the bottom (`requestedFraction === 1`), a concurrent
+        // stream can grow `scrollHeight` during the rAF while MessageList follows
+        // the live bottom edge; compare against the current bottom offset then.
+        const targetScrollTop =
+            requestedFraction === 1
+                ? Math.max(0, measurement.scrollHeight - measurement.clientHeight)
+                : measurement.maxScrollTop * requestedFraction;
+        if (Math.abs(measurement.scrollTop - targetScrollTop) > 8) {
             throw new Error(
                 `The transcript did not reach the requested scroll position: ${JSON.stringify(measurement)}.`,
             );
@@ -3803,6 +3843,7 @@ async function scrollStabilityCapture(
                                     modelAnchorRow === undefined
                                         ? undefined
                                         : modelPoint - modelAnchorRow.top,
+                                modelAnchorRowHeight: modelAnchorRow?.height,
                                 panelWidth: panel?.getBoundingClientRect().width ?? 0,
                                 rowOverlapCount,
                                 scrollHeight: list.scrollHeight,
@@ -3967,13 +4008,24 @@ function scrollStabilityPhaseBuild(
     const modelAnchorStable =
         anchorContract !== "model" ||
         (first?.modelAnchorIndex !== undefined &&
-            frames.every(
-                (frame) =>
-                    frame.modelAnchorIndex === first.modelAnchorIndex &&
-                    frame.modelAnchorOffset !== undefined &&
-                    first.modelAnchorOffset !== undefined &&
-                    Math.abs(frame.modelAnchorOffset - first.modelAnchorOffset) <= 2,
-            ));
+            frames.every((frame) => {
+                if (
+                    frame.modelAnchorIndex !== first.modelAnchorIndex ||
+                    frame.modelAnchorOffset === undefined ||
+                    frame.modelAnchorRowHeight === undefined ||
+                    first.modelAnchorOffset === undefined
+                )
+                    return false;
+                /* MessageList holds the anchor row at `Math.min(itemOffset, size)`:
+                   a wider viewport that shrinks a tall row shorter than its saved
+                   offset holds its lower edge there, then restores the saved offset
+                   when width returns. */
+                const expectedOffset = Math.min(
+                    first.modelAnchorOffset,
+                    frame.modelAnchorRowHeight,
+                );
+                return Math.abs(frame.modelAnchorOffset - expectedOffset) <= 2;
+            }));
     const listWidths = frames.map((frame) => frame.clientWidth);
     const listHeights = frames.map((frame) => frame.clientHeight);
     const panelWidths = frames.flatMap((frame) =>
@@ -4006,7 +4058,9 @@ function scrollStabilityPhaseBuild(
         anchorContract !== "model" ||
         frames.every(
             (frame) =>
-                frame.modelAnchorIndex !== undefined && frame.modelAnchorOffset !== undefined,
+                frame.modelAnchorIndex !== undefined &&
+                frame.modelAnchorOffset !== undefined &&
+                frame.modelAnchorRowHeight !== undefined,
         );
     const stable =
         frames.length >= 2 &&
@@ -6128,9 +6182,16 @@ async function waitForSessionUiReady(page: Page, route: string, sessionId?: stri
                 { timeout: 20_000 },
             );
         }
-        await page
-            .locator('[data-happy-desktop-ui="conversation-view"]:visible')
-            .waitFor({ state: "visible", timeout: 20_000 });
+        // RetainedViews keeps inactive chats mounted under React `<Activity mode="hidden">`
+        // and may briefly hold the previous view `inert` while the next view becomes ready.
+        // Target the exact active, non-inert view rather than taking `.first()`.
+        const activeView =
+            sessionId === undefined
+                ? page.locator('[data-happy-desktop-ui="conversation-view"]:visible')
+                : page.locator(
+                      `[data-happy-desktop-ui="retained-view"][data-view-id="${sessionId}"]:not([inert]) [data-happy-desktop-ui="conversation-view"]:visible`,
+                  );
+        await activeView.waitFor({ state: "visible", timeout: 20_000 });
     } catch (error) {
         throw new Error(
             `Session UI did not mount for ${route} at ${page.url()}: ` +

@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from "react";
+import { reactFrameSubscribe } from "happy-desktop-app";
 import { SplashCover } from "happy-desktop-ui";
 import type { DesktopRuntimeSnapshot, LocalOnboardingSnapshot } from "../shared/desktopContract";
 import type { LocalOnboardingStore } from "./localOnboardingStore";
@@ -141,7 +142,7 @@ export function DesktopBootGate(props: {
         props.runtime.get,
     );
     const directory = useSyncExternalStore(
-        props.happyAgents.subscribe,
+        reactFrameSubscribe(props.happyAgents),
         props.happyAgents.get,
         props.happyAgents.get,
     );

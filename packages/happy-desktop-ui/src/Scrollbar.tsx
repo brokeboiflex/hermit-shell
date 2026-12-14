@@ -35,6 +35,7 @@ export function ScrollArea(props: ScrollAreaProps) {
         <div
             {...hostProps}
             className={["happy-scroll-area", className].filter(Boolean).join(" ")}
+            data-scrollbar-axes={axes}
             data-scrollbar-host=""
         >
             <div

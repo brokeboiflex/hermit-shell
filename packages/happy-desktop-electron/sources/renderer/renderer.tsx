@@ -16,6 +16,7 @@ import {
     happyAgentRouterSubtasksForget,
     happyAgentRouterCreate,
     happyAgentRouterConnectionChanged,
+    reactFrameSubscribe,
     type AppHappyAgentDaemonStore,
     type AppHappyAgentUpdateStore,
     type AppHappyAgentReleaseNotesStore,
@@ -537,7 +538,7 @@ function DesktopOnboardingGate(props: {
     const snapshot = useSyncExternalStore(props.store.subscribe, props.store.get, props.store.get);
     // The machine being set up, once its Happy Agent has said who it is.
     const node = useSyncExternalStore(
-        props.happyAgents.subscribe,
+        reactFrameSubscribe(props.happyAgents),
         () =>
             props.happyAgents.get().happyAgents.find((entry) => entry.id === LOCAL_HAPPY_AGENT_ID)
                 ?.node,
@@ -794,7 +795,7 @@ function DesktopRenderer(props: DesktopRendererProps) {
 
 function DesktopScreens(props: DesktopRendererProps) {
     const directory = useSyncExternalStore(
-        props.happyAgents.subscribe,
+        reactFrameSubscribe(props.happyAgents),
         props.happyAgents.get,
         props.happyAgents.get,
     );
@@ -1009,7 +1010,7 @@ function DesktopProtocolGate(props: {
     happyAgents: HappyAgentDirectoryStore;
 }) {
     const directory = useSyncExternalStore(
-        props.happyAgents.subscribe,
+        reactFrameSubscribe(props.happyAgents),
         props.happyAgents.get,
         props.happyAgents.get,
     );
@@ -1104,7 +1105,7 @@ function DesktopRuntimeContent(
 ) {
     const { hostedUpdate, snapshot } = props;
     const directory = useSyncExternalStore(
-        props.happyAgents.subscribe,
+        reactFrameSubscribe(props.happyAgents),
         props.happyAgents.get,
         props.happyAgents.get,
     );

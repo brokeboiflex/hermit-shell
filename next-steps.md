@@ -92,16 +92,13 @@ the repo rule and adopt `ScrollArea`.
 
 Verified against detached `origin/main` (`46d31df6`) in `main-baseline`:
 
-- `long-chat-scroll` (Electron gym): fails on `46d31df6` with identical `perKeystroke.commits: 1.02` (`MessageList: 0.01`, `ConversationEntryView: 0.1`, `Tabs: 0.02`, `AppShell: 0.02`, `Sidebar: 0.01`) during concurrent SSE streaming.
-- `mixed-replay` (Electron gym): fails on `46d31df6` at `waitForSessionUiReady` (`strict mode violation: locator('[data-happy-desktop-ui="conversation-view"]') resolved to 2 elements` under React `<Activity>`); `MessageList` parked-resize clamping (`Math.min(focus.itemOffset, size)`) is unchanged from `main` when a 256-line row shrinks below `itemOffset` across a 288–340px toggle.
 - `mobile-pairing-method` (Electron gym): fails on `46d31df6` with identical `Timeout 30000ms exceeded` waiting for `getByRole('button', { name: 'Connect phone' })` (`happy_integration = false`).
-- WebKit `+8px` horizontal-scrollbar delta (`MessageMarkdownTable`, `ConversationRowGeometry`, `ConversationAnsweredQuestionGeometry`): fails on `46d31df6` identically (`MessageMarkdownTable.test.tsx` 15/20 failed, `fits at 360px: predicted 152px, painted 160.000px`; `ConversationRowGeometry.test.tsx` 2/14 failed, `rich-with-identity` +8px and `preview-channels-agent` +32px across 4 tables; `ConversationAnsweredQuestionGeometry.test.tsx` 6/46 failed, `model=964, paint=972` at width 180px).
 
 ## Remaining items before merge / release
 
-### 1. WebKit regressions fixed; pre-existing WebKit scrollbar delta remains
+### 1. WebKit geometry and pre-existing main failures fixed
 
-Both branch-only WebKit regressions are fixed and verified across WebKit, Chromium, and Firefox: `MessageParagraphGeometry.test.tsx` (1/1) via WebKit `endsMidWord` positive-delta retreat in `src/messageTextLayout.ts`, and the WebKit 26.5 `WebCore::Style::Color::resolvedColor` crash (`Chrome.geometry.test.tsx` 3/3, `AgentActivityRow.test.tsx` 8/8, `MessageReferences.test.tsx` 8/8, `HappyAgentUserInputPrompt.test.tsx` 3/3, and `ConversationAnsweredQuestionGeometry.test.tsx` 46/46 executed without crash) by providing resolved `--shimmer-color` tokens in `src/theme.css` for shadcn's `@utility shimmer`. Only the pre-existing `+8px` WebKit horizontal-scrollbar delta above remains.
+Both branch-only WebKit regressions and the three pre-existing `main` failures (`long-chat-scroll`, `mixed-replay`, and the WebKit `+8px` horizontal-scrollbar delta across `MessageMarkdownTable`, `ConversationRowGeometry`, `ConversationAnsweredQuestionGeometry`, and `ConversationStreamingGeometry`) are fixed and verified across WebKit, Chromium, Firefox, and hidden Electron gyms (`long-chat-scroll` 2/2, `mixed-replay` 2/2).
 
 ### 2. Tooling follow-ups (non-blocking)
 
