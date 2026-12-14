@@ -634,16 +634,18 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
         mobileConnectorStore.get,
         mobileConnectorStore.get,
     );
-    // A way of pairing this Happy Agent reports off is not offered. The local
-    // desktop pairs through the guided setup, which goes through the relay, so
-    // with the relay off it has no way left. With none, Connect a phone is left out.
+    // A way of pairing this Happy Agent reports off is not offered. With neither
+    // left, Connect a phone is left out. When only the relay is off, pairing
+    // opens straight into the direct code dialog rather than the relay-backed
+    // guided setup.
     const relayOff = happyIntegration.status === "disabled";
     const directOff = appMobileDirectOff(mobileConnector.connector);
-    const pairingOff = relayOff && (directOff || happyIntegrationStore.mobileSetup !== undefined);
+    const pairingOff = relayOff && directOff;
     // Connect a phone directly: only the direct code, for a linked computer.
     const directOnly = relayLinked && !directOff;
+    const directDialogOnly = (relayLinked || relayOff) && !directOff;
     const directOnlyOpen =
-        directOnly &&
+        directDialogOnly &&
         mobileConnector.pairingOpen &&
         !happyIntegration.pairingOpen &&
         happyIntegration.setup === undefined;
@@ -991,22 +993,23 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                         if (!happyAgentOnline() || pairingOff) return;
                         // Every pairing page opens on the default; a pick lasts only on it.
                         methodStore.methodReset();
-                        // A linked computer's relay link is left exactly as it is.
-                        if (directOnly) mobileConnectorOwned?.pairingOpen();
+                        // A linked computer's relay link stays as it is; when the
+                        // relay is off, pairing opens straight onto Direct.
+                        if (directDialogOnly) mobileConnectorOwned?.pairingOpen();
                         // The local desktop walks through getting the app first.
                         else if (mobileSetup) mobileSetup.start();
                         else happyIntegrationStore.happyIntegrationPairingOpen();
                     }}
                     // Pairing opens in a dialog over the rows: only the direct
-                    // code for a linked computer, else Direct | Relay.
+                    // code for a linked computer or when the relay is off, else Direct | Relay.
                     {...(directOnlyOpen && sessionClock
                         ? {
                               pairingOptions: appMobilePairingOptions({
                                   layout: "dialog",
                                   method: "direct",
-                                  directOnly: true,
+                                  ...(directOnly ? { directOnly: true } : {}),
                                   onMethodSelect: pairingMethodSelect,
-                                  relay: { kind: "connected" },
+                                  relay: relayLinked ? { kind: "connected" } : { kind: "disabled" },
                                   direct: mobileConnectorStore,
                                   snapshot: mobileConnector,
                                   clock: sessionClock,

@@ -57,6 +57,12 @@ import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group";
 import { Separator } from "../../components/ui/separator";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Spinner } from "../../components/ui/spinner";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "../../components/ui/tooltip";
 import { relativeTime } from "../../relativeTime";
 
 /** Desired control state for one pair of computers `(a, b)`. */
@@ -363,15 +369,26 @@ function layoutTiles(
     readonly tileH: number;
 } {
     const narrow = stageWidth < 560;
-    const padX = 16;
-    const tileW = stageWidth < 380 ? Math.max(140, stageWidth - 2 * padX) : narrow ? 164 : 204;
-    const tileH = 68;
-    const minGap = narrow ? 16 : 24;
+    const padX = stageWidth < 460 ? 12 : 16;
+    const minGap = narrow ? 16 : 20;
+    const sideMinGap = 48;
+    const wantsSideSlots = computers.length >= 4;
+    const wantsThreeAcross = phones.length >= 3 || wantsSideSlots;
+    const threeGap = wantsSideSlots ? sideMinGap : minGap;
+    const maxTileForThree = Math.floor((stageWidth - 2 * padX - 2 * threeGap) / 3);
+    const threeAcrossFit = wantsThreeAcross && maxTileForThree >= 196;
+    const maxTileForTwo = Math.floor((stageWidth - 2 * padX - minGap) / 2);
+    const tileW = threeAcrossFit
+        ? Math.min(236, maxTileForThree)
+        : maxTileForTwo >= 168
+          ? Math.min(256, maxTileForTwo)
+          : Math.min(256, Math.max(160, stageWidth - 2 * padX));
+    const tileH = 74;
     const rects = new Map<string, Rect>();
     const cx = stageWidth / 2;
 
     const maxPerRow = Math.max(1, Math.floor((stageWidth - 2 * padX + minGap) / (tileW + minGap)));
-    const sideSlotsFit = stageWidth >= 3 * tileW + 2 * minGap + 2 * padX;
+    const sideSlotsFit = wantsSideSlots && stageWidth >= 3 * tileW + 2 * sideMinGap + 2 * padX;
 
     const placeCenteredRow = (
         items: readonly { readonly id: string }[],
@@ -432,15 +449,15 @@ function layoutTiles(
     if (n === 1) {
         placeCenteredRow(computers, row1Top, 24);
     } else if (n === 2 && maxPerRow >= 2) {
-        placeCenteredRow(computers, row1Top, narrow ? 96 : 284);
+        placeCenteredRow(computers, row1Top, narrow ? 64 : 220);
     } else if (n === 3 && maxPerRow >= 2) {
-        placeCenteredRow(computers.slice(0, 2), row1Top, narrow ? 96 : 284);
+        placeCenteredRow(computers.slice(0, 2), row1Top, narrow ? 64 : 220);
         placeCenteredRow(computers.slice(2, 3), row1Top + tileH + computerRowGap, 24);
     } else if (n >= 4 && sideSlotsFit) {
         const maxDx = (stageWidth - tileW) / 2 - padX;
-        const dxSide = Math.min(268, maxDx);
+        const dxSide = Math.min(tileW + 64, maxDx);
         const row2Top = row1Top + tileH + computerRowGap;
-        placeCenteredRow(computers.slice(0, 2), row1Top, 284);
+        placeCenteredRow(computers.slice(0, 2), row1Top, 220);
         placeCenteredRow(computers.slice(2, 3), row2Top, 24);
         const sideLeft = computers[3]!;
         rects.set(sideLeft.id, {
@@ -813,7 +830,7 @@ export function DeviceMap(props: DeviceMapProps) {
         if (!el || typeof ResizeObserver === "undefined") return;
         const measure = () => {
             const next = Math.round(el.getBoundingClientRect().width);
-            if (next >= 280) setStageWidth(next);
+            if (next >= 180) setStageWidth(next);
         };
         measure();
         const observer = new ResizeObserver(measure);
@@ -1313,182 +1330,222 @@ export function DeviceMap(props: DeviceMapProps) {
                             })}
 
                             {/* Device tiles (phones + self + connected computers) */}
-                            {[
-                                ...(state.self ? [state.self] : []),
-                                ...state.phones,
-                                ...state.computers,
-                            ].map((tile) => {
-                                const rect = rects.get(tile.id);
-                                if (!rect) return null;
-                                const selected = pickedTileId === tile.id;
-                                const settingsOpen =
-                                    popover.kind === "tile-settings" && popover.tileId === tile.id;
-                                const pairOpenOnTile =
-                                    (popover.kind === "computer-pair" ||
-                                        popover.kind === "phone-pair") &&
-                                    popover.anchor.kind === "tile" &&
-                                    popover.anchor.tileId === tile.id;
-                                return (
-                                    <div
-                                        className="absolute transition-[left,top] duration-300 ease-out"
-                                        data-device-id={tile.id}
-                                        data-happy-desktop-ui="device-map-tile"
-                                        data-self={
-                                            tile.kind === "computer" && tile.self
-                                                ? "true"
-                                                : undefined
-                                        }
-                                        key={tile.id}
-                                        style={{
-                                            left: `${rect.x}px`,
-                                            top: `${rect.y}px`,
-                                            width: `${rect.w}px`,
-                                        }}
-                                    >
+                            <TooltipProvider delay={300}>
+                                {[
+                                    ...(state.self ? [state.self] : []),
+                                    ...state.phones,
+                                    ...state.computers,
+                                ].map((tile) => {
+                                    const rect = rects.get(tile.id);
+                                    if (!rect) return null;
+                                    const selected = pickedTileId === tile.id;
+                                    const settingsOpen =
+                                        popover.kind === "tile-settings" &&
+                                        popover.tileId === tile.id;
+                                    const pairOpenOnTile =
+                                        (popover.kind === "computer-pair" ||
+                                            popover.kind === "phone-pair") &&
+                                        popover.anchor.kind === "tile" &&
+                                        popover.anchor.tileId === tile.id;
+                                    const statusLine = tileStatusLine(tile, props.now, blocked);
+                                    const tileAccessibleName = `${tile.name}, ${statusLine}`;
+                                    return (
                                         <div
-                                            className={
-                                                selected
-                                                    ? "flex items-center rounded-xl bg-card ring-2 ring-primary"
-                                                    : tile.kind === "computer" && tile.self
-                                                      ? "flex items-center rounded-xl bg-card ring-1 ring-primary/40"
-                                                      : "flex items-center rounded-xl bg-card ring-1 ring-border"
+                                            className="absolute transition-[left,top] duration-300 ease-out"
+                                            data-device-id={tile.id}
+                                            data-happy-desktop-ui="device-map-tile"
+                                            data-self={
+                                                tile.kind === "computer" && tile.self
+                                                    ? "true"
+                                                    : undefined
                                             }
+                                            key={tile.id}
+                                            style={{
+                                                left: `${rect.x}px`,
+                                                top: `${rect.y}px`,
+                                                width: `${rect.w}px`,
+                                                height: `${rect.h}px`,
+                                            }}
                                         >
-                                            <Item className="w-full" size="xs">
-                                                <ItemMedia variant="icon">
-                                                    <PlatformIcon platform={tile.platform} />
-                                                </ItemMedia>
-                                                <ItemContent className="min-w-0">
-                                                    <ItemTitle className="w-full">
-                                                        <Button
-                                                            aria-pressed={selected}
-                                                            className="max-w-full"
-                                                            onClick={() => handleTilePick(tile)}
-                                                            size="xs"
-                                                            variant="ghost"
-                                                        >
-                                                            <span className="truncate">
-                                                                {tile.name}
-                                                            </span>
-                                                        </Button>
-                                                    </ItemTitle>
-                                                    <ItemDescription>
-                                                        <span className="block w-full truncate">
-                                                            {tileStatusLine(
-                                                                tile,
-                                                                props.now,
-                                                                blocked,
-                                                            )}
-                                                        </span>
-                                                    </ItemDescription>
-                                                </ItemContent>
-                                                <ItemActions>
-                                                    <Popover
-                                                        onOpenChange={(nextOpen) => {
-                                                            if (!nextOpen) closePopover();
-                                                            else openTileSettings(tile.id);
-                                                        }}
-                                                        open={settingsOpen || pairOpenOnTile}
-                                                    >
-                                                        <PopoverTrigger
-                                                            render={
-                                                                <Button
-                                                                    aria-label={`Settings for ${tile.name}`}
-                                                                    size="icon-xs"
-                                                                    variant="ghost"
-                                                                >
-                                                                    <Settings2Icon />
-                                                                </Button>
+                                            <Tooltip
+                                                open={
+                                                    settingsOpen || pairOpenOnTile
+                                                        ? false
+                                                        : undefined
+                                                }
+                                            >
+                                                <TooltipTrigger
+                                                    render={
+                                                        <div
+                                                            className={
+                                                                selected
+                                                                    ? "flex h-full items-center rounded-xl bg-card ring-2 ring-primary"
+                                                                    : tile.kind === "computer" &&
+                                                                        tile.self
+                                                                      ? "flex h-full items-center rounded-xl bg-card ring-1 ring-primary/40"
+                                                                      : "flex h-full items-center rounded-xl bg-card ring-1 ring-border"
                                                             }
                                                         />
-                                                        {settingsOpen ? (
-                                                            <TileSettingsPopoverContent
-                                                                blocked={blocked}
-                                                                now={props.now}
-                                                                onAddDeviceOpen={() => {
-                                                                    closePopover();
-                                                                    props.onAddDeviceOpen?.(
-                                                                        "phone",
-                                                                    );
-                                                                }}
-                                                                onDeviceUnlinkAll={(nodeId) => {
-                                                                    props.onDeviceUnlinkAll?.(
-                                                                        nodeId,
-                                                                    );
-                                                                    closePopover();
-                                                                }}
-                                                                onDeviceWake={(nodeId) => {
-                                                                    props.onDeviceWake?.(nodeId);
-                                                                    closePopover();
-                                                                }}
-                                                                onPhoneRemoveRequest={(
-                                                                    deviceId,
-                                                                ) => {
-                                                                    props.onPhoneRemoveRequest?.(
-                                                                        deviceId,
-                                                                    );
-                                                                    closePopover();
-                                                                }}
-                                                                tile={tile}
+                                                    }
+                                                >
+                                                    <Item className="w-full" size="xs">
+                                                        <ItemMedia
+                                                            className="self-center"
+                                                            variant="icon"
+                                                        >
+                                                            <PlatformIcon
+                                                                platform={tile.platform}
                                                             />
-                                                        ) : pairOpenOnTile &&
-                                                          popover.kind === "computer-pair" ? (
-                                                            <ComputerPairPopoverContent
-                                                                a={popover.a}
-                                                                b={popover.b}
-                                                                blocked={blocked}
-                                                                draftWant={draftWant}
-                                                                linkable={state.linkable}
-                                                                nameOf={nameOf}
-                                                                onApply={(want) => {
-                                                                    props.onLinkWantRequest?.(
-                                                                        popover.a,
-                                                                        popover.b,
-                                                                        want,
-                                                                    );
-                                                                    closePopover();
+                                                        </ItemMedia>
+                                                        <ItemContent className="min-w-0">
+                                                            <Button
+                                                                aria-label={tileAccessibleName}
+                                                                aria-pressed={selected}
+                                                                className="-mx-1.5 w-[calc(100%+0.75rem)]"
+                                                                onClick={() => handleTilePick(tile)}
+                                                                size="sm"
+                                                                variant="ghost"
+                                                            >
+                                                                <span className="line-clamp-2 w-full text-left text-xs leading-[14px] font-medium whitespace-normal break-words">
+                                                                    {tile.name}
+                                                                </span>
+                                                            </Button>
+                                                            <ItemDescription>
+                                                                <span className="line-clamp-2 block w-full px-1 text-left leading-[15px]">
+                                                                    {statusLine}
+                                                                </span>
+                                                            </ItemDescription>
+                                                        </ItemContent>
+                                                        <ItemActions>
+                                                            <Popover
+                                                                onOpenChange={(nextOpen) => {
+                                                                    if (!nextOpen) closePopover();
+                                                                    else openTileSettings(tile.id);
                                                                 }}
-                                                                onCancel={closePopover}
-                                                                onDraftWantChange={setDraftWant}
-                                                                previewComputerPair={
-                                                                    props.previewComputerPair
+                                                                open={
+                                                                    settingsOpen || pairOpenOnTile
                                                                 }
-                                                                state={state}
-                                                            />
-                                                        ) : pairOpenOnTile &&
-                                                          popover.kind === "phone-pair" ? (
-                                                            <PhonePairPopoverContent
-                                                                blocked={blocked}
-                                                                computerNodeId={
-                                                                    popover.computerNodeId
-                                                                }
-                                                                nameOf={nameOf}
-                                                                onClose={closePopover}
-                                                                onOpenAddPhone={() => {
-                                                                    closePopover();
-                                                                    props.onAddDeviceOpen?.(
-                                                                        "phone",
-                                                                    );
-                                                                }}
-                                                                onPhoneRemoveRequest={(
-                                                                    deviceId,
-                                                                ) => {
-                                                                    props.onPhoneRemoveRequest?.(
-                                                                        deviceId,
-                                                                    );
-                                                                    closePopover();
-                                                                }}
-                                                                phoneTileId={popover.phoneTileId}
-                                                                state={state}
-                                                            />
-                                                        ) : null}
-                                                    </Popover>
-                                                </ItemActions>
-                                            </Item>
+                                                            >
+                                                                <PopoverTrigger
+                                                                    render={
+                                                                        <Button
+                                                                            aria-label={`Settings for ${tile.name}`}
+                                                                            size="icon-xs"
+                                                                            variant="ghost"
+                                                                        >
+                                                                            <Settings2Icon />
+                                                                        </Button>
+                                                                    }
+                                                                />
+                                                                {settingsOpen ? (
+                                                                    <TileSettingsPopoverContent
+                                                                        blocked={blocked}
+                                                                        now={props.now}
+                                                                        onAddDeviceOpen={() => {
+                                                                            closePopover();
+                                                                            props.onAddDeviceOpen?.(
+                                                                                "phone",
+                                                                            );
+                                                                        }}
+                                                                        onDeviceUnlinkAll={(
+                                                                            nodeId,
+                                                                        ) => {
+                                                                            props.onDeviceUnlinkAll?.(
+                                                                                nodeId,
+                                                                            );
+                                                                            closePopover();
+                                                                        }}
+                                                                        onDeviceWake={(nodeId) => {
+                                                                            props.onDeviceWake?.(
+                                                                                nodeId,
+                                                                            );
+                                                                            closePopover();
+                                                                        }}
+                                                                        onPhoneRemoveRequest={(
+                                                                            deviceId,
+                                                                        ) => {
+                                                                            props.onPhoneRemoveRequest?.(
+                                                                                deviceId,
+                                                                            );
+                                                                            closePopover();
+                                                                        }}
+                                                                        tile={tile}
+                                                                    />
+                                                                ) : pairOpenOnTile &&
+                                                                  popover.kind ===
+                                                                      "computer-pair" ? (
+                                                                    <ComputerPairPopoverContent
+                                                                        a={popover.a}
+                                                                        b={popover.b}
+                                                                        blocked={blocked}
+                                                                        draftWant={draftWant}
+                                                                        linkable={state.linkable}
+                                                                        nameOf={nameOf}
+                                                                        onApply={(want) => {
+                                                                            props.onLinkWantRequest?.(
+                                                                                popover.a,
+                                                                                popover.b,
+                                                                                want,
+                                                                            );
+                                                                            closePopover();
+                                                                        }}
+                                                                        onCancel={closePopover}
+                                                                        onDraftWantChange={
+                                                                            setDraftWant
+                                                                        }
+                                                                        previewComputerPair={
+                                                                            props.previewComputerPair
+                                                                        }
+                                                                        state={state}
+                                                                    />
+                                                                ) : pairOpenOnTile &&
+                                                                  popover.kind === "phone-pair" ? (
+                                                                    <PhonePairPopoverContent
+                                                                        blocked={blocked}
+                                                                        computerNodeId={
+                                                                            popover.computerNodeId
+                                                                        }
+                                                                        nameOf={nameOf}
+                                                                        onClose={closePopover}
+                                                                        onOpenAddPhone={() => {
+                                                                            closePopover();
+                                                                            props.onAddDeviceOpen?.(
+                                                                                "phone",
+                                                                            );
+                                                                        }}
+                                                                        onPhoneRemoveRequest={(
+                                                                            deviceId,
+                                                                        ) => {
+                                                                            props.onPhoneRemoveRequest?.(
+                                                                                deviceId,
+                                                                            );
+                                                                            closePopover();
+                                                                        }}
+                                                                        phoneTileId={
+                                                                            popover.phoneTileId
+                                                                        }
+                                                                        state={state}
+                                                                    />
+                                                                ) : null}
+                                                            </Popover>
+                                                        </ItemActions>
+                                                    </Item>
+                                                </TooltipTrigger>
+                                                <TooltipContent>
+                                                    <div className="flex flex-col gap-0.5">
+                                                        <span className="font-medium">
+                                                            {tile.name}
+                                                        </span>
+                                                        <span className="opacity-80">
+                                                            {statusLine}
+                                                        </span>
+                                                    </div>
+                                                </TooltipContent>
+                                            </Tooltip>
                                         </div>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
+                            </TooltipProvider>
 
                             {/* Centre CTA when only this computer exists */}
                             {onlyThisDevice && state.linkable ? (

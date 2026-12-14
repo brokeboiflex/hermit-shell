@@ -280,6 +280,16 @@ transcript up, and requires the jump-to-latest button to shimmer while the
 agent works and to show the plain arrow, on the same pixels, after Stop. It
 writes `jump-shimmer.json`, working/idle screenshots, and a video.
 
+`mobile-pairing-method` opens Settings › Mobile access and clicks `Connect phone`.
+With the Gym's default `happy_integration = false`, it proves Direct pairing
+opens by default with a live QR code, copy action, and expiry countdown, that
+Relay UI (the `Direct | Relay` switch, Relay slot, `Use Relay` fallback, and
+`Happy server` row) stays absent rather than hanging, and that closing and
+reopening returns cleanly to a fresh Direct code. When Relay is also enabled on
+the Agent, it additionally proves switching methods in place without moving the
+page, resetting the pick on reopen, and `Use Relay` reaching a settled Relay
+state. It writes `mobile-pairing-method.json`, screenshots, and a video.
+
 `window-zoom` sweeps the window's zoom over 80, 90, 100, 110, 125 and 150%,
 each reached as the View menu does it and again after a reload (which keeps the
 zoom but not the menu's report of it), with the sidebar open and folded, in a

@@ -307,7 +307,7 @@ const renderBoxOnline: DeviceMapComputerTile = {
     id: "render",
     nodeId: "render",
     self: false,
-    name: "Render Box",
+    name: "Render Node C",
     platform: "linux",
     status: "online",
     since: NOW - 4 * HOUR,
@@ -344,7 +344,7 @@ const crowdedSixThreeState: Extract<DeviceMapState, { kind: "ready" }> = {
     self: selfMac,
     phones: [iphone, workPhone, pixelLinked],
     computers: [
-        gamingPcOnline,
+        gamingPcOffline,
         macMiniOnline,
         linuxServerOnline,
         workLaptopOnline,
@@ -455,6 +455,7 @@ interface Screen {
     readonly initialOpenPair?: DeviceMapProps["initialOpenPair"];
     readonly initialOpenTileId?: string;
     readonly height?: number;
+    readonly windowWidth?: number;
     readonly containerWidth?: number;
 }
 
@@ -564,6 +565,14 @@ const screens: readonly Screen[] = [
         height: 920,
     },
     {
+        name: "window-760",
+        label: "760px window (6 computers + 3 phones)",
+        detail: "Long names like Workshop Windows PC and Render Node C stay readable at 760px",
+        state: crowdedSixThreeState,
+        windowWidth: 760,
+        height: 1120,
+    },
+    {
         name: "narrow-480",
         label: "Narrow stage (480px, 6 computers + 3 phones)",
         detail: "Side slots omitted and rows wrapped cleanly when the stage is 480px wide",
@@ -582,15 +591,16 @@ export function DeviceMapPage() {
         >
             {screens.map((screen, index) => {
                 const number = String(index + 1).padStart(2, "0");
+                const width = screen.windowWidth ?? 1100;
                 const height = screen.height ?? 760;
                 return (
                     <FullScreenSpecimen
                         detail={screen.detail}
                         key={screen.name}
-                        label={`${screen.label} 1100 × ${height}`}
+                        label={`${screen.label} ${width} × ${height}`}
                         number={number}
                         screen={`${number}-${screen.name}`}
-                        window={{ width: 1100, height }}
+                        window={{ width, height }}
                     >
                         <HappyAgentSettingsShell
                             activeCategoryId="devices"
