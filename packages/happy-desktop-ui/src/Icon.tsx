@@ -18,6 +18,7 @@ import {
     ChevronUpIcon,
     CircleAlertIcon,
     CircleCheckIcon,
+    CircleIcon,
     CircleQuestionMarkIcon,
     ClockIcon,
     CloudIcon,
@@ -45,8 +46,10 @@ import {
     HistoryIcon,
     HouseIcon,
     ImageIcon,
+    ImportIcon,
     InboxIcon,
     LinkIcon,
+    ListChecksIcon,
     ListIcon,
     Loader2Icon,
     LocateIcon,
@@ -70,6 +73,7 @@ import {
     PlusIcon,
     PuzzleIcon,
     QrCodeIcon,
+    Redo2Icon,
     RepeatIcon,
     ReplyIcon,
     SearchIcon,
@@ -87,6 +91,7 @@ import {
     SunIcon,
     TerminalIcon,
     Trash2Icon,
+    Undo2Icon,
     UnfoldVerticalIcon,
     UnlinkIcon,
     UsersIcon,
@@ -114,6 +119,7 @@ export type IconName =
     | "send"
     | "check"
     | "check-circle"
+    | "circle"
     | "copy"
     | "chevron-down"
     | "chevron-left"
@@ -190,7 +196,11 @@ export type IconName =
     | "width-center"
     | "full-screen"
     | "vault"
-    | "folder-open";
+    | "folder-open"
+    | "undo"
+    | "redo"
+    | "import"
+    | "list-checks";
 
 export type IconProps = {
     name: IconName;
@@ -241,6 +251,7 @@ const glyphs: Record<IconName, LucideIcon> = {
     send: SendIcon,
     check: CheckIcon,
     "check-circle": CircleCheckIcon,
+    circle: CircleIcon,
     copy: CopyIcon,
     "chevron-down": ChevronDownIcon,
     "chevron-left": ChevronLeftIcon,
@@ -347,6 +358,10 @@ const glyphs: Record<IconName, LucideIcon> = {
     pulse: ActivityIcon,
     // What happened on the installation.
     feed: ActivityIcon,
+    undo: Undo2Icon,
+    redo: Redo2Icon,
+    import: ImportIcon,
+    "list-checks": ListChecksIcon,
 };
 
 export const iconNames = Object.keys(glyphs) as IconName[];

@@ -1247,3 +1247,26 @@ export {
     type GenUiRenderDocument,
     type GenUiSecretPrefill,
 } from "./genUi/genUiRender";
+export {
+    HarnessPlanCard,
+    type HarnessPlanCardEntry,
+    type HarnessPlanCardEntryPriority,
+    type HarnessPlanCardEntryStatus,
+    type HarnessPlanCardProps,
+} from "./HarnessPlanCard";
+export { HarnessActionBar, type HarnessActionBarProps } from "./HarnessActionBar";
+export {
+    HarnessRewindDialog,
+    type HarnessRewindAllowedScopes,
+    type HarnessRewindCheckpointOption,
+    type HarnessRewindDialogProps,
+    type HarnessRewindFileCoverage,
+    type HarnessRewindPreview,
+    type HarnessRewindScope,
+} from "./HarnessRewindDialog";
+export {
+    HarnessExternalSessionsDialog,
+    type HarnessExternalSessionHarnessOption,
+    type HarnessExternalSessionItem,
+    type HarnessExternalSessionsDialogProps,
+} from "./HarnessExternalSessionsDialog";

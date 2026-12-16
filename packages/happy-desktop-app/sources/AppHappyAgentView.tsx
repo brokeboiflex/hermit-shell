@@ -90,6 +90,8 @@ import type {
     HappyAgentFileSearch,
     HappyAgentFileViewMode,
     HappyAgentReview,
+    HappyAgentHarnessSnapshot,
+    HappyAgentHarnessStore,
     HappyAgentHost,
     HappyAgentIntegrationStore,
     HappyAgentGroupId,
@@ -189,6 +191,7 @@ import {
     HAPPY_AGENT_TASKS_VERSION,
     HAPPY_AGENT_TASK_CREATE_VERSION,
     happyAgentInboxStoreNoop,
+    happyAgentHarnessStoreNoop,
     happyAgentNavigationOrderApply,
     happyAgentAvailabilityProject,
     happyAgentNavigationOrderStoreNoop,
@@ -315,6 +318,10 @@ import {
     type HappyAgentSurfaceView,
     HappyAgentProjectSettingsDialog,
     HappyAgentSessionControls,
+    HarnessActionBar,
+    HarnessExternalSessionsDialog,
+    HarnessPlanCard,
+    HarnessRewindDialog,
     type HappyAgentUserInputAnswerMap,
     HappyAgentUsagePanel,
     HappyAgentDevicesPanel,
@@ -5128,22 +5135,36 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 be a control. Being outside the screen is also what lets a task
                 being written survive the route notifications underneath it. */}
                         {active?.session?.workspace ? (
-                            <HappyAgentWindowDialogs
-                                projects={active.projects}
-                                happyAgentOnline={activeHappyAgentOnline}
-                                onTaskOpen={(task) => {
-                                    active.session?.workspace.taskBrowseClose();
-                                    props.onChatSelect(
-                                        active.id,
-                                        task.workspaceId,
-                                        task.conversation.id,
-                                    );
-                                }}
-                                workspace={active.session.workspace}
-                                {...(activeAvailability?.refusal === undefined
-                                    ? {}
-                                    : { unavailable: activeAvailability.refusal })}
-                            />
+                            <>
+                                <HappyAgentWindowDialogs
+                                    projects={active.projects}
+                                    happyAgentOnline={activeHappyAgentOnline}
+                                    onTaskOpen={(task) => {
+                                        active.session?.workspace.taskBrowseClose();
+                                        props.onChatSelect(
+                                            active.id,
+                                            task.workspaceId,
+                                            task.conversation.id,
+                                        );
+                                    }}
+                                    workspace={active.session.workspace}
+                                    {...(activeAvailability?.refusal === undefined
+                                        ? {}
+                                        : { unavailable: activeAvailability.refusal })}
+                                />
+                                <HappyAgentHarnessDialogs
+                                    happyAgentOnline={activeHappyAgentOnline}
+                                    harnesses={happyAgentWorkspaceHarnesses(
+                                        active.session.workspace,
+                                    )}
+                                    {...(activeAvailability?.admitting === false
+                                        ? { restarting: true }
+                                        : {})}
+                                    {...(activeAvailability?.refusal === undefined
+                                        ? {}
+                                        : { unavailable: activeAvailability.refusal })}
+                                />
+                            </>
                         ) : null}
                         {/* Making a Surface is the sidebar's, so it belongs to the window
                 like the dialogs above, on whatever route is showing. */}
@@ -9678,6 +9699,12 @@ function HappyAgentGroupComposer(props: {
     chiefOfStaffName?: string;
 }) {
     const workspace = props.workspace;
+    const harnesses = happyAgentWorkspaceHarnesses(workspace);
+    const canImportSessions = useSyncExternalStore(
+        harnesses.subscribe,
+        () => happyAgentHarnessCanImportSessions(harnesses.get()),
+        () => happyAgentHarnessCanImportSessions(harnesses.get()),
+    );
     const draftMenus = props.draftMenus;
     const modelsNotConfigured =
         draftMenus?.modelOptions.length === 0 && draftMenus.currentAccount !== "hidden";
@@ -9726,28 +9753,43 @@ function HappyAgentGroupComposer(props: {
                         ) : undefined
                     }
                     composerFooterControl={
-                        draftMenus ? (
+                        draftMenus !== undefined || canImportSessions ? (
                             <ComposerFooterBar
                                 leading={
-                                    <HappyAgentSessionControls
-                                        disabled={modelsNotConfigured}
-                                        fields={["permission", "tier"]}
-                                        menuPlacement="above"
-                                        variant="ghost"
-                                        menus={draftMenus}
-                                        onEffortChange={(effort?: HappyAgentThinkingLevel) =>
-                                            workspace.sessionEffortUpdate(effort)
-                                        }
-                                        onModelChange={(selection: HappyAgentModelSelection) =>
-                                            workspace.sessionModelUpdate(selection)
-                                        }
-                                        onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
-                                            workspace.sessionPermissionModeUpdate(mode)
-                                        }
-                                        onServiceTierChange={(tier?: HappyAgentServiceTier) =>
-                                            workspace.sessionServiceTierUpdate(tier)
-                                        }
-                                    />
+                                    <>
+                                        {draftMenus !== undefined ? (
+                                            <HappyAgentSessionControls
+                                                disabled={modelsNotConfigured}
+                                                fields={["permission", "tier"]}
+                                                menuPlacement="above"
+                                                variant="ghost"
+                                                menus={draftMenus}
+                                                onEffortChange={(
+                                                    effort?: HappyAgentThinkingLevel,
+                                                ) => workspace.sessionEffortUpdate(effort)}
+                                                onModelChange={(
+                                                    selection: HappyAgentModelSelection,
+                                                ) => workspace.sessionModelUpdate(selection)}
+                                                onPermissionModeChange={(
+                                                    mode: HappyAgentPermissionMode,
+                                                ) => workspace.sessionPermissionModeUpdate(mode)}
+                                                onServiceTierChange={(
+                                                    tier?: HappyAgentServiceTier,
+                                                ) => workspace.sessionServiceTierUpdate(tier)}
+                                            />
+                                        ) : null}
+                                        <HappyAgentHarnessActionBar
+                                            conversationId={null}
+                                            disabled={
+                                                props.unavailable !== undefined ||
+                                                props.restarting === true
+                                            }
+                                            happyAgentOnline={props.happyAgentOnline}
+                                            harnesses={harnesses}
+                                            readOnly={false}
+                                            running={false}
+                                        />
+                                    </>
                                 }
                             />
                         ) : undefined
@@ -10341,6 +10383,16 @@ function HappyAgentConversationSurface(props: {
         inlineStore.get,
         inlineStore.get,
     );
+    // Only whether this conversation currently holds a live harness plan is
+    // read here, so plan entry updates, toggles, previews, and dialogs never
+    // re-render the transcript or composer, while leaving ConversationView's
+    // notice slot absent whenever neither a notice nor a plan is shown.
+    const harnesses = happyAgentWorkspaceHarnesses(workspace);
+    const hasHarnessPlan = useSyncExternalStore(
+        harnesses.subscribe,
+        () => happyAgentHarnessHasPlan(harnesses.get(), conversation.conversationId),
+        () => happyAgentHarnessHasPlan(harnesses.get(), conversation.conversationId),
+    );
     // A session that is still being read is not a reason to unmount this
     // surface: the composer is already live, the header already carries the
     // title the list knew, and the transcript fills in underneath. Only a
@@ -10484,6 +10536,18 @@ function HappyAgentConversationSurface(props: {
                     }),
           })
         : undefined;
+    const conversationNotice: ReactNode =
+        props.notice === undefined && !hasHarnessPlan ? undefined : (
+            <>
+                {props.notice}
+                {hasHarnessPlan ? (
+                    <HappyAgentHarnessPlanNotice
+                        conversationId={conversation.conversationId}
+                        harnesses={harnesses}
+                    />
+                ) : null}
+            </>
+        );
     return (
         <ConversationView
             references={references}
@@ -10502,6 +10566,12 @@ function HappyAgentConversationSurface(props: {
             dock={
                 <HappyAgentComposerDock
                     composer={conversation.composer}
+                    composerAboveControl={
+                        <HappyAgentHarnessActionError
+                            conversationId={conversation.conversationId}
+                            harnesses={harnesses}
+                        />
+                    }
                     disabled={composerDisabled}
                     {...(!props.readOnly && modelsNotConfigured
                         ? { disabledNote: MODELS_NOT_CONFIGURED_NOTE }
@@ -10564,6 +10634,18 @@ function HappyAgentConversationSurface(props: {
                                             if (props.happyAgentOnline())
                                                 workspace.sessionServiceTierUpdate(tier);
                                         }}
+                                    />
+                                    <HappyAgentHarnessActionBar
+                                        conversationId={conversation.conversationId}
+                                        disabled={
+                                            sendRefusal !== undefined ||
+                                            props.restarting === true ||
+                                            props.writeRefusal !== undefined
+                                        }
+                                        happyAgentOnline={props.happyAgentOnline}
+                                        harnesses={harnesses}
+                                        readOnly={props.readOnly}
+                                        running={conversation.running}
                                     />
                                 </>
                             }
@@ -10669,7 +10751,7 @@ function HappyAgentConversationSurface(props: {
                 : {})}
             {...(conversation.retrying === undefined ? {} : { retrying: conversation.retrying })}
             loading={!conversation.ready}
-            {...(props.notice === undefined ? {} : { notice: props.notice })}
+            {...(conversationNotice === undefined ? {} : { notice: conversationNotice })}
             scrollPosition={conversation.scrollPosition}
             onScrollPositionChange={(position) => {
                 workspace.conversationScrollUpdate(
@@ -10920,6 +11002,265 @@ function HappyAgentWindowDialogs(props: {
                 : null}
         </>
     );
+}
+
+function happyAgentWorkspaceHarnesses(workspace: HappyAgentWorkspaceStore): HappyAgentHarnessStore {
+    const candidate = workspace.harnesses as Partial<HappyAgentHarnessStore> | undefined;
+    return candidate !== undefined &&
+        typeof candidate.get === "function" &&
+        typeof candidate.subscribe === "function"
+        ? (candidate as HappyAgentHarnessStore)
+        : happyAgentHarnessStoreNoop;
+}
+
+function happyAgentHarnessHasPlan(
+    snapshot: HappyAgentHarnessSnapshot,
+    conversationId: string,
+): boolean {
+    return (
+        snapshot.supported &&
+        snapshot.sessionId === conversationId &&
+        snapshot.plan !== null &&
+        snapshot.plan.entries.length > 0
+    );
+}
+
+function happyAgentHarnessCanImportSessions(snapshot: HappyAgentHarnessSnapshot): boolean {
+    return snapshot.supported && snapshot.harnesses.some((entry) => entry.externalSessions);
+}
+
+function happyAgentHarnessActionError(
+    snapshot: HappyAgentHarnessSnapshot,
+    conversationId: string,
+): string | null {
+    return snapshot.supported && snapshot.sessionId === conversationId
+        ? snapshot.actionError
+        : null;
+}
+
+function happyAgentHarnessAllowedScopes(
+    snapshot: HappyAgentHarnessSnapshot,
+    targetCheckpointId: string | null,
+): { readonly conversation: boolean; readonly files: boolean } {
+    if (targetCheckpointId !== null) {
+        const checkpoint = snapshot.checkpoints.find((entry) => entry.id === targetCheckpointId);
+        if (checkpoint === undefined) {
+            return { conversation: false, files: false };
+        }
+        return {
+            conversation: checkpoint.canRewindConversation,
+            files: checkpoint.canRewindFiles,
+        };
+    }
+    if (snapshot.activeTurnIndex >= 0 && snapshot.capabilities !== null) {
+        return {
+            conversation: snapshot.capabilities.rewind.conversation,
+            files: snapshot.capabilities.rewind.files,
+        };
+    }
+    return { conversation: false, files: false };
+}
+
+/** Live harness execution plan card, subscribed independently of the transcript. */
+function HappyAgentHarnessPlanNotice(props: {
+    conversationId: string;
+    harnesses: HappyAgentHarnessStore;
+}) {
+    const snapshot = useSyncExternalStore(
+        props.harnesses.subscribe,
+        props.harnesses.get,
+        props.harnesses.get,
+    );
+    if (
+        !snapshot.supported ||
+        snapshot.sessionId !== props.conversationId ||
+        snapshot.plan === null ||
+        snapshot.plan.entries.length === 0
+    ) {
+        return null;
+    }
+    const plan = snapshot.plan;
+    return (
+        <HarnessPlanCard
+            entries={plan.entries}
+            expanded={snapshot.planExpanded}
+            {...(plan.explanation === undefined ? {} : { explanation: plan.explanation })}
+            onToggleExpanded={() => props.harnesses.planExpandedToggle()}
+        />
+    );
+}
+
+/** Dismissible alert for failed top-level harness actions (redo, fork). */
+function HappyAgentHarnessActionError(props: {
+    conversationId: string;
+    harnesses: HappyAgentHarnessStore;
+}) {
+    const actionError = useSyncExternalStore(
+        props.harnesses.subscribe,
+        () => happyAgentHarnessActionError(props.harnesses.get(), props.conversationId),
+        () => happyAgentHarnessActionError(props.harnesses.get(), props.conversationId),
+    );
+    if (actionError === null) return null;
+    return (
+        <Banner
+            data-testid="harness-action-error"
+            icon="alert"
+            onDismiss={() => props.harnesses.actionErrorClear()}
+            title="Action failed"
+            tone="danger"
+        >
+            {actionError}
+        </Banner>
+    );
+}
+
+/** Capability-gated harness controls in the composer footer row. */
+function HappyAgentHarnessActionBar(props: {
+    conversationId: string | null;
+    disabled: boolean;
+    happyAgentOnline: () => boolean;
+    harnesses: HappyAgentHarnessStore;
+    readOnly: boolean;
+    running: boolean;
+}) {
+    const snapshot = useSyncExternalStore(
+        props.harnesses.subscribe,
+        props.harnesses.get,
+        props.harnesses.get,
+    );
+    if (!snapshot.supported || props.readOnly) return null;
+    const sessionMatched =
+        props.conversationId !== null && snapshot.sessionId === props.conversationId;
+    if (props.conversationId !== null && !sessionMatched) return null;
+    const canRewind =
+        sessionMatched &&
+        snapshot.activeTurnIndex >= 0 &&
+        snapshot.capabilities !== null &&
+        (snapshot.capabilities.rewind.conversation || snapshot.capabilities.rewind.files);
+    const canRedo = sessionMatched && snapshot.canRedo && snapshot.capabilities?.redo === true;
+    const canFork = sessionMatched && snapshot.capabilities?.fork === true;
+    const canImportSessions = snapshot.harnesses.some((entry) => entry.externalSessions);
+    return (
+        <HarnessActionBar
+            canFork={canFork}
+            canImportSessions={canImportSessions}
+            canRedo={canRedo}
+            canRewind={canRewind}
+            disabled={props.disabled}
+            forkPending={snapshot.forkPending}
+            onFork={() => {
+                if (!props.disabled && props.happyAgentOnline()) props.harnesses.forkExecute();
+            }}
+            onImportSessions={() => {
+                if (!props.disabled && props.happyAgentOnline())
+                    props.harnesses.externalSessionsDialogOpen();
+            }}
+            onRedo={() => {
+                if (!props.disabled && props.happyAgentOnline()) props.harnesses.redoExecute();
+            }}
+            onRewind={() => {
+                if (!props.disabled && props.happyAgentOnline()) props.harnesses.rewindDialogOpen();
+            }}
+            redoPending={snapshot.redoPending}
+            running={props.running}
+        />
+    );
+}
+
+/** Window-level modals for checkpoint rewind and external harness session import. */
+function HappyAgentHarnessDialogs(props: {
+    happyAgentOnline: () => boolean;
+    harnesses: HappyAgentHarnessStore;
+    restarting?: boolean;
+    unavailable?: string;
+}) {
+    const snapshot = useSyncExternalStore(
+        props.harnesses.subscribe,
+        props.harnesses.get,
+        props.harnesses.get,
+    );
+    if (!snapshot.supported) return null;
+    const availabilityRefusal =
+        props.unavailable ??
+        (props.restarting === true
+            ? "Hermit Agent is restarting and can’t accept new actions right now."
+            : null);
+    const controlsDisabled = props.unavailable !== undefined || props.restarting === true;
+    if (snapshot.rewindDialog.open) {
+        const dialog = snapshot.rewindDialog;
+        const allowedScopes = happyAgentHarnessAllowedScopes(snapshot, dialog.targetCheckpointId);
+        const canRewindBeforeTurnZero =
+            snapshot.activeTurnIndex >= 0 &&
+            snapshot.capabilities !== null &&
+            (snapshot.capabilities.rewind.conversation || snapshot.capabilities.rewind.files);
+        return (
+            <HarnessRewindDialog
+                allowedScopes={allowedScopes}
+                canRedoAfterRewind={snapshot.activeCheckpointId !== null}
+                canRewindBeforeTurnZero={canRewindBeforeTurnZero}
+                checkpoints={snapshot.checkpoints}
+                disabled={controlsDisabled}
+                error={dialog.error ?? availabilityRefusal}
+                executing={dialog.executing}
+                onClose={() => props.harnesses.rewindDialogClose()}
+                onConfirm={() => {
+                    if (!controlsDisabled && props.happyAgentOnline())
+                        props.harnesses.rewindExecute();
+                }}
+                onSelectScope={(scope) => {
+                    if (props.unavailable === undefined && props.happyAgentOnline())
+                        props.harnesses.rewindScopeUpdate(scope);
+                }}
+                onSelectTarget={(checkpointId, turnIndex) => {
+                    if (props.unavailable === undefined && props.happyAgentOnline())
+                        props.harnesses.rewindTargetSelect(checkpointId, turnIndex);
+                }}
+                preview={dialog.preview}
+                previewLoading={dialog.previewLoading}
+                scope={dialog.scope}
+                targetCheckpointId={dialog.targetCheckpointId}
+                targetTurnIndex={dialog.targetTurnIndex}
+            />
+        );
+    }
+    if (snapshot.externalSessionsDialog.open) {
+        const dialog = snapshot.externalSessionsDialog;
+        const importableHarnesses = snapshot.harnesses.filter((entry) => entry.externalSessions);
+        const errorTitle =
+            dialog.error === null && availabilityRefusal !== null
+                ? props.unavailable !== undefined
+                    ? "Hermit Agent unavailable"
+                    : "Hermit Agent restarting"
+                : undefined;
+        return (
+            <HarnessExternalSessionsDialog
+                disabled={controlsDisabled}
+                error={dialog.error ?? availabilityRefusal}
+                {...(errorTitle === undefined ? {} : { errorTitle })}
+                harnesses={importableHarnesses}
+                hasMore={dialog.nextCursor !== null}
+                importingSessionId={dialog.importingSessionId}
+                loading={dialog.loading}
+                loadingMore={dialog.loadingMore}
+                onClose={() => props.harnesses.externalSessionsDialogClose()}
+                onImport={(sessionId) => {
+                    if (!controlsDisabled && props.happyAgentOnline())
+                        props.harnesses.externalSessionImport(sessionId);
+                }}
+                onLoadMore={() => {
+                    if (props.unavailable === undefined && props.happyAgentOnline())
+                        props.harnesses.externalSessionsLoadMore();
+                }}
+                onSelectHarness={(harnessId) => {
+                    if (props.unavailable === undefined && props.happyAgentOnline())
+                        props.harnesses.externalSessionsHarnessSelect(harnessId);
+                }}
+                selectedHarnessId={dialog.selectedHarnessId}
+                sessions={dialog.sessions}
+            />
+        );
+    }
+    return null;
 }
 
 /**

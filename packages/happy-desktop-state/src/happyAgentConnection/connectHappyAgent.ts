@@ -199,6 +199,19 @@ function eventDebugOf(event: HappyAgentEvent): unknown {
                 },
             };
         }
+        case "agent.diff.updated": {
+            const { diff, ...payload } = event.payload;
+            return {
+                ...event,
+                payload: {
+                    ...payload,
+                    diff: {
+                        ...(diff.turnId === undefined ? {} : { turnId: diff.turnId }),
+                        diffLength: diff.diff.length,
+                    },
+                },
+            };
+        }
         default:
             return event;
     }
@@ -3108,6 +3121,9 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                     background(reloadViewerProfile());
                 }
                 return;
+            case "agent.checkpoints.updated":
+            case "agent.plan.updated":
+            case "agent.diff.updated":
             case "secret.created":
             case "secret.updated":
             case "secret.attached":
@@ -6868,6 +6884,9 @@ function agentIdOfEvent(event: HappyAgentEvent): string | undefined {
         case "agent.context.updated":
         case "agent.draft.updated":
         case "agent.slash_commands.updated":
+        case "agent.checkpoints.updated":
+        case "agent.plan.updated":
+        case "agent.diff.updated":
         case "run.started":
         case "run.boundary":
         case "run.finished":

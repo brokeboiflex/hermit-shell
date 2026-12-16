@@ -146,6 +146,10 @@ import {
     happyAgentBibleFilesStoreCreate,
     type HappyAgentBibleFilesStore,
 } from "./happyAgentBibleFilesStore.js";
+import {
+    happyAgentHarnessStoreCreate,
+    type HappyAgentHarnessStore,
+} from "./happyAgentHarnessStore.js";
 import { happyAgentArtifactsCreate, type HappyAgentArtifacts } from "../artifacts/artifacts.js";
 import {
     happyAgentFeedCreate,
@@ -246,6 +250,21 @@ export interface HappyAgentWorkspaceClient {
      * files. Undefined exactly where `bible` is. Materialized on first access.
      */
     bibleFiles(): HappyAgentBibleFilesStore | undefined;
+    /**
+     * Native harness capabilities, turn checkpoints, rewind, redo, fork, live
+     * execution plan and turn diff, and external session import for this Happy
+     * Agent. Materialized on first access and shared; a daemon without
+     * `capabilities.harnesses` reports `supported: false` through the store.
+     */
+    harnesses(): HappyAgentHarnessStore;
+    /**
+     * Follows session-open requests emitted when a harness fork or external
+     * session import creates a new agent. Calling the returned function releases
+     * the listener so disposed surfaces are never pinned by this client.
+     */
+    harnessSessionOpenSubscribe(
+        listener: (sessionId: HappyAgentSessionId, groupId?: HappyAgentGroupId) => void,
+    ): () => void;
     /** The one host-owned identity work is authored as. */
     profile(): HappyAgentProfileStore | undefined;
     /**
@@ -685,6 +704,10 @@ export function happyAgentWorkspaceClientCreate(
     let meshTransferStore: HappyAgentMeshTransferStore | undefined;
     let bibleStore: HappyAgentBibleStore | undefined;
     let bibleFilesStore: HappyAgentBibleFilesStore | undefined;
+    let harnessStore: HappyAgentHarnessStore | undefined;
+    const harnessSessionOpenListeners = new Set<
+        (sessionId: HappyAgentSessionId, groupId?: HappyAgentGroupId) => void
+    >();
     const bibleOf = (): HappyAgentBibleStore | undefined => {
         if (!happyAgentHealthCapability(deps.connection.sync.health(), "bible")) return undefined;
         bibleStore ??= happyAgentBibleStoreCreate({
@@ -1084,6 +1107,26 @@ export function happyAgentWorkspaceClientCreate(
             });
             return bibleFilesStore;
         },
+        harnesses() {
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
+            harnessStore ??= happyAgentHarnessStoreCreate({
+                client: deps.client,
+                sync: deps.connection.sync,
+                onSessionOpen: (sessionId, groupId) => {
+                    for (const listener of harnessSessionOpenListeners) {
+                        listener(sessionId, groupId);
+                    }
+                },
+            });
+            return harnessStore;
+        },
+        harnessSessionOpenSubscribe(listener) {
+            if (disposed) return () => undefined;
+            harnessSessionOpenListeners.add(listener);
+            return () => {
+                harnessSessionOpenListeners.delete(listener);
+            };
+        },
         profile() {
             if (disposed) throw new Error("The Hermit Agent client is disposed.");
             if (!deps.profileSource || !deps.profileActions || !deps.profilePhotoCodec)
@@ -1316,6 +1359,9 @@ export function happyAgentWorkspaceClientCreate(
             bibleFilesStore = undefined;
             bibleStore?.[Symbol.dispose]();
             bibleStore = undefined;
+            harnessStore?.[Symbol.dispose]();
+            harnessStore = undefined;
+            harnessSessionOpenListeners.clear();
             profileStore?.[Symbol.dispose]();
             profileStore = undefined;
             providersStore?.[Symbol.dispose]();

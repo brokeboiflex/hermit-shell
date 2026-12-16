@@ -1100,7 +1100,7 @@ export function ConversationView(props: ConversationViewProps) {
 
             {props.notice ? (
                 <div
-                    className="flex flex-none flex-col px-4 pt-3"
+                    className="flex flex-none flex-col gap-2 px-4 pt-3"
                     data-happy-desktop-ui="conversation-notice"
                 >
                     {props.notice}

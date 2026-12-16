@@ -70,6 +70,7 @@ export * from "./happyAgent/happyAgentDevicesStore.js";
 export * from "./happyAgent/happyAgentMeshTransferStore.js";
 export * from "./happyAgent/happyAgentBibleStore.js";
 export * from "./happyAgent/happyAgentBibleFilesStore.js";
+export * from "./happyAgent/happyAgentHarnessStore.js";
 export * from "./happyAgent/happyAgentInboxStore.js";
 export * from "./artifacts/artifactTypes.js";
 export { happyAgentArtifactBackground } from "./artifacts/artifactProject.js";

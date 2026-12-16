@@ -100,6 +100,10 @@ import {
     type HappyAgentViewPlacement,
 } from "./happyAgentPanelStore.js";
 import {
+    happyAgentHarnessStoreNoop,
+    type HappyAgentHarnessStore,
+} from "./happyAgentHarnessStore.js";
+import {
     happyAgentSessionDraftStoreOwnedCreate,
     type HappyAgentSessionDraftSnapshot,
     type HappyAgentSessionDraftStore,
@@ -1519,6 +1523,13 @@ export interface HappyAgentWorkspaceStore {
      */
     readonly panel: HappyAgentPanelStore;
     /**
+     * Native harness capabilities, checkpoints, rewind/redo/fork, live plan and
+     * diff, and external session import for this Happy Agent. The workspace keeps
+     * it focused on the addressed session and local project/worktree context, and
+     * opens newly forked or imported sessions through workspace navigation.
+     */
+    readonly harnesses: HappyAgentHarnessStore;
+    /**
      * The sections Changes splits secondary files into, one list for every
      * listing. A store of its own because editing a tier's patterns is typed a
      * keystroke at a time and has nothing to do with the rest of the workspace;
@@ -2450,6 +2461,26 @@ export function happyAgentWorkspaceStoreCreate(
         floatyMemoryRead: () => client.memory.floatyOpenedRead(),
         floatyMemoryWrite: (keys) => client.memory.floatyOpenedWrite(keys),
     });
+    const harnesses: HappyAgentHarnessStore =
+        (typeof client.harnesses === "function" ? client.harnesses() : undefined) ??
+        happyAgentHarnessStoreNoop;
+    const unsubscribeHarnessSessionOpen =
+        typeof client.harnessSessionOpenSubscribe === "function"
+            ? client.harnessSessionOpenSubscribe((sessionId, groupId) => {
+                  if (disposed) return;
+                  if (groupId !== undefined) {
+                      output({
+                          type: "conversationOpenRequested",
+                          location: { sessionId, groupId },
+                      });
+                      return;
+                  }
+                  void list.sessionLocationRead(sessionId).then((location) => {
+                      if (!disposed && location)
+                          output({ type: "conversationOpenRequested", location });
+                  });
+              })
+            : undefined;
 
     const listeners = new Set<() => void>();
     let active = false;
@@ -3403,6 +3434,7 @@ export function happyAgentWorkspaceStoreCreate(
         );
         if (groupAccess.writeRefusal !== panel.get().terminalRefusal)
             panel.scopeApply(addressedGroupId, openId, groupAccess.writeRefusal);
+        harnessFocusSync();
         // The panel's file is not a second thing to keep in step: it is the one
         // member of the strip placed there, found rather than mirrored.
         const panelFile = fileTabs.find((tab) => tab.placement === "panel");
@@ -5746,6 +5778,7 @@ export function happyAgentWorkspaceStoreCreate(
         // address in this same call stack — before the chat handle is acquired, so
         // a terminal is never briefly attributed to the conversation just left.
         panel.scopeApply(addressedGroupId, conversationId, openGroupWorkRefusal());
+        harnessFocusSync(conversationId);
         // The panel's viewer showed a file out of the conversation being left,
         // named by a path that only means anything in that session's checkout.
         if (conversationId !== openId) panelFileTabClose();
@@ -5887,6 +5920,58 @@ export function happyAgentWorkspaceStoreCreate(
                     };
         }
         return undefined;
+    };
+
+    /**
+     * Resolves a ready, present local project or worktree id and working directory
+     * for harness discovery/import. Bots, tasks, and unavailable/missing checkouts
+     * return nulls so external session import falls back to unfiltered discovery.
+     */
+    const harnessWorkspaceResolve = (
+        groupId: HappyAgentGroupId | undefined,
+        sessionId: HappyAgentSessionId | undefined,
+    ): { readonly workspaceId: string | null; readonly workspaceCwd: string | null } => {
+        const projects = list.get().projects;
+        if (projects.type !== "ready") return { workspaceId: null, workspaceCwd: null };
+        const usable = (candidate: {
+            readonly id: HappyAgentGroupId;
+            readonly path: string;
+            readonly lifecycle: { readonly phase: string };
+            readonly writeRefusal?: string;
+        }): { readonly workspaceId: string | null; readonly workspaceCwd: string | null } =>
+            candidate.lifecycle.phase === "ready" &&
+            candidate.writeRefusal === undefined &&
+            candidate.path.trim() !== ""
+                ? { workspaceId: candidate.id, workspaceCwd: candidate.path }
+                : { workspaceId: null, workspaceCwd: null };
+        if (groupId !== undefined) {
+            for (const project of projects.value) {
+                if (project.id === groupId) return usable(project);
+                for (const worktree of project.worktrees) {
+                    if (worktree.id === groupId) return usable(worktree);
+                }
+            }
+            return { workspaceId: null, workspaceCwd: null };
+        }
+        if (sessionId !== undefined) {
+            for (const project of projects.value) {
+                if (project.conversations.some((entry) => entry.id === sessionId)) {
+                    return usable(project);
+                }
+                for (const worktree of project.worktrees) {
+                    if (worktree.conversations.some((entry) => entry.id === sessionId)) {
+                        return usable(worktree);
+                    }
+                }
+            }
+        }
+        return { workspaceId: null, workspaceCwd: null };
+    };
+
+    const harnessFocusSync = (sessionId: HappyAgentSessionId | undefined = openId): void => {
+        const groupId = address.groupId ?? openGroupId;
+        const { workspaceId, workspaceCwd } = harnessWorkspaceResolve(groupId, sessionId);
+        harnesses.sessionFocus(sessionId ?? null, workspaceId, workspaceCwd);
     };
 
     /**
@@ -7406,6 +7491,7 @@ export function happyAgentWorkspaceStoreCreate(
     return {
         get: () => snapshotStore.getState(),
         panel,
+        harnesses,
         changeTiers,
         commandShortcuts,
         toolMediaDocument: () => client.toolMediaDocument(),
@@ -9281,6 +9367,9 @@ export function happyAgentWorkspaceStoreCreate(
             // going away, and a shell nobody can reach again is an orphan.
             unsubscribePanel();
             panel[Symbol.dispose]();
+            if (typeof unsubscribeHarnessSessionOpen === "function")
+                unsubscribeHarnessSessionOpen();
+            harnesses.sessionFocus(null, null, null);
             unsubscribeSnapshot();
             listeners.clear();
         },
