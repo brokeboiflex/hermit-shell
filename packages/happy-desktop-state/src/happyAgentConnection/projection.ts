@@ -89,7 +89,7 @@ export function defaultMode(config: DaemonConfig): MessageMode {
     const known = defaultModes.get(config);
     if (known !== undefined) return known;
     const mode: MessageMode = {
-        effort: config.defaults.effort,
+        effort: config.defaults.effort ?? "",
         modelId: config.defaults.modelId,
         permissionMode: config.defaults.permissionMode,
         providerId: config.defaults.providerId,
@@ -201,7 +201,7 @@ export function projectSession(input: SessionProjectionInput): SessionState {
             (input.mode === null && agent.parentAgentId === null),
         ...(agent.title === null ? {} : { title: agent.title }),
         titleStatus: agent.titleStatus,
-        effort: mode.effort,
+        ...(mode.effort ? { effort: mode.effort } : {}),
         ...(serviceTier === undefined ? {} : { serviceTier }),
         permissionMode: mode.permissionMode,
         modelLocked: false,
@@ -1368,7 +1368,7 @@ function projectAgent(
         ...(agent.archivedAt === null ? {} : { archivedAt: agent.archivedAt }),
         createdAt: agent.createdAt,
         cwd,
-        effort: mode.effort,
+        ...(mode.effort ? { effort: mode.effort } : {}),
         id: agent.id,
         ...(agent.lastActivityAt === undefined ? {} : { lastActivityAt: agent.lastActivityAt }),
         modelId: mode.modelId,

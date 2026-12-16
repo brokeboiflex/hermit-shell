@@ -98,7 +98,7 @@ function modelsOf(
         modelId: option.modelId,
         name: text(option.name),
         efforts: bounded(option.efforts, EFFORT_LIMIT).map((effort) => effort.level),
-        defaultEffort: option.efforts.length > 0 ? option.defaultEffort : null,
+        defaultEffort: option.efforts.length > 0 ? (option.defaultEffort ?? null) : null,
     }));
 }
 

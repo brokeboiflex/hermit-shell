@@ -266,8 +266,10 @@ export interface HappyAgentModel {
     readonly name: string;
     /** The complete, labeled speed menu offered by this model/account, including its default. */
     readonly serviceTierOptions: readonly HappyAgentServiceTierChoice[];
+    /** Every reasoning level this model supports, least to most; empty when it has none. */
     readonly thinkingLevels: readonly HappyAgentThinkingLevel[];
-    readonly defaultThinkingLevel: HappyAgentThinkingLevel;
+    /** The reasoning level this model starts on; absent when it has none. */
+    readonly defaultThinkingLevel?: HappyAgentThinkingLevel;
     /** The hard window in tokens; absent for a custom model whose limit is unknown. */
     readonly contextWindow?: number;
     /**
@@ -877,7 +879,8 @@ export interface HappyAgentModelOption {
     readonly providerType: string;
     /** Every reasoning level this model supports, least to most; empty when it has none. */
     readonly efforts: readonly HappyAgentModelEffortOption[];
-    readonly defaultEffort: HappyAgentThinkingLevel;
+    /** The reasoning level this model starts on; absent when it has none. */
+    readonly defaultEffort?: HappyAgentThinkingLevel;
     /** The effort last chosen for this model on this provider, when one is remembered. */
     readonly rememberedEffort?: HappyAgentThinkingLevel;
     /** The accounts this provider routes through when it is a pool, in failover order. */

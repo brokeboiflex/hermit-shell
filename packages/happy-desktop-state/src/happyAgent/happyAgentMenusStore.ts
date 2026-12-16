@@ -59,6 +59,8 @@ export function happyAgentMenusDerive(
         disabled: boolean,
     ): HappyAgentModelOption => {
         const rememberedEffort = remembered?.(provider.id, model.id);
+        const defaultEffort =
+            model.thinkingLevels.length > 0 ? model.defaultThinkingLevel : undefined;
         const poolMembers = poolMembersOf(provider);
         return {
             providerId: provider.id,
@@ -71,7 +73,7 @@ export function happyAgentMenusDerive(
                 level,
                 label: happyAgentThinkingLabel(level),
             })),
-            defaultEffort: model.defaultThinkingLevel,
+            ...(defaultEffort === undefined ? {} : { defaultEffort }),
             providerType: provider.type,
             ...(rememberedEffort !== undefined && model.thinkingLevels.includes(rememberedEffort)
                 ? { rememberedEffort }
@@ -111,11 +113,15 @@ export function happyAgentMenusDerive(
     }
 
     const currentModel = selectedProvider?.models.find((model) => model.id === selection.modelId);
+    const currentEffort =
+        currentOption !== undefined && currentOption.efforts.length === 0
+            ? undefined
+            : selection.effort;
     const effortOptions: HappyAgentEffortOption[] = (currentModel?.thinkingLevels ?? []).map(
         (level: HappyAgentThinkingLevel): HappyAgentEffortOption => ({
             level,
             label: happyAgentThinkingLabel(level),
-            current: level === selection.effort,
+            current: level === currentEffort,
             isDefault: level === currentModel?.defaultThinkingLevel,
         }),
     );
@@ -147,7 +153,7 @@ export function happyAgentMenusDerive(
         currentModelId: selection.modelId,
         currentAccount,
         ...(currentOption === undefined ? {} : { currentOption }),
-        currentEffort: selection.effort,
+        currentEffort,
         currentPermissionMode: selection.permissionMode,
         currentServiceTier: selection.serviceTier,
     };
@@ -222,10 +228,14 @@ export function happyAgentMenusSelectionProject(
     selection: HappyAgentSelection,
     remembered?: HappyAgentModelEffortRemembered,
 ): HappyAgentMenusSnapshot {
+    const currentEffort =
+        previous.currentOption !== undefined && previous.currentOption.efforts.length === 0
+            ? undefined
+            : selection.effort;
     if (
         previous.currentProviderId === selection.providerId &&
         previous.currentModelId === selection.modelId &&
-        previous.currentEffort === selection.effort &&
+        previous.currentEffort === currentEffort &&
         previous.currentPermissionMode === selection.permissionMode &&
         previous.currentServiceTier === selection.serviceTier
     )
@@ -243,11 +253,11 @@ export function happyAgentMenusSelectionProject(
     return {
         ...previous,
         effortOptions:
-            previous.currentEffort === selection.effort
+            previous.currentEffort === currentEffort
                 ? previous.effortOptions
                 : currentOptionsUpdate(
                       previous.effortOptions,
-                      (option) => option.level === selection.effort,
+                      (option) => option.level === currentEffort,
                   ),
         permissionModeOptions:
             previous.currentPermissionMode === selection.permissionMode
@@ -263,7 +273,7 @@ export function happyAgentMenusSelectionProject(
                       previous.serviceTierOptions,
                       (option) => option.tier === (selection.serviceTier ?? null),
                   ),
-        currentEffort: selection.effort,
+        currentEffort,
         currentPermissionMode: selection.permissionMode,
         currentServiceTier: selection.serviceTier,
     };

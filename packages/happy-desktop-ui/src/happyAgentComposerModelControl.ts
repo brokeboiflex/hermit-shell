@@ -26,11 +26,13 @@ import type {
 import { localDayTime } from "./localTime";
 
 function choiceOf(option: HappyAgentModelOption): ComposerModelChoice {
+    const effort =
+        option.efforts.length > 0 ? (option.rememberedEffort ?? option.defaultEffort) : undefined;
     return {
         id: option.modelId,
         label: option.name,
-        efforts: option.efforts.map((effort) => ({ id: effort.level, label: effort.label })),
-        effort: option.rememberedEffort ?? option.defaultEffort,
+        efforts: option.efforts.map((entry) => ({ id: entry.level, label: entry.label })),
+        ...(effort === undefined ? {} : { effort }),
         disabled: option.disabled,
     };
 }
@@ -130,6 +132,10 @@ export function happyAgentComposerModelControlProps(
             option.modelId === menus.currentModelId,
     );
     const current = menus.currentOption;
+    const effort =
+        current !== undefined && current.efforts.length === 0
+            ? undefined
+            : (menus.currentEffort ?? current?.defaultEffort);
     const accountNotice = accountNoticeOf(menus, handlers.sessionId, handlers.onChiefOfStaffAsk);
     const ask = handlers.onChiefOfStaffAsk;
     return {
@@ -145,7 +151,7 @@ export function happyAgentComposerModelControlProps(
             service: current?.providerType ?? menus.currentProviderId,
             account: menus.currentProviderId,
             model: menus.currentModelId,
-            effort: menus.currentEffort ?? current?.defaultEffort,
+            ...(effort === undefined ? {} : { effort }),
         },
         usageWatch: handlers.usageWatch,
         onSelect: (selection) => {

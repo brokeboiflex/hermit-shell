@@ -580,9 +580,7 @@ function sessionProject(session: SessionState): HappyAgentSession {
         providerId: session.providerId,
         modelId: session.modelId,
         models: [],
-        ...(session.effort === undefined
-            ? {}
-            : { effort: session.effort as HappyAgentThinkingLevel }),
+        ...(session.effort ? { effort: session.effort as HappyAgentThinkingLevel } : {}),
         ...(session.serviceTier === undefined
             ? {}
             : { serviceTier: session.serviceTier as HappyAgentServiceTier }),
@@ -876,9 +874,11 @@ function transcriptSelectionOf(session: SessionState): HappyAgentSelection {
     return {
         providerId: session.providerId,
         modelId: session.modelId,
-        effort: session.effort as HappyAgentThinkingLevel | undefined,
+        ...(session.effort ? { effort: session.effort as HappyAgentThinkingLevel } : {}),
         permissionMode: session.permissionMode as HappyAgentPermissionMode,
-        serviceTier: session.serviceTier as HappyAgentServiceTier | undefined,
+        ...(session.serviceTier === undefined
+            ? {}
+            : { serviceTier: session.serviceTier as HappyAgentServiceTier }),
     };
 }
 
@@ -1498,7 +1498,7 @@ export function happyAgentChatStoreCreate(
                 modelId: next.modelId,
             }),
         ];
-        if (next.effort !== current.effort)
+        if (next.effort !== undefined && next.effort !== current.effort)
             mutations.push(deps.connectActions.setEffort(sessionId, next.effort));
         if (next.serviceTier !== current.serviceTier)
             mutations.push(deps.connectActions.setServiceTier(sessionId, next.serviceTier));

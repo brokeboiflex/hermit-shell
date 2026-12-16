@@ -1399,9 +1399,10 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                                               .find((candidate) => candidate.id === next.modelId);
                                           if (!selected || !happyAgentOnline()) return;
                                           props.settings.defaultModelUpdate(next.modelId);
-                                          props.settings.defaultEffortUpdate(
-                                              next.effort ?? selected.defaultThinkingLevel,
-                                          );
+                                          const effort =
+                                              next.effort ?? selected.defaultThinkingLevel;
+                                          if (effort !== undefined)
+                                              props.settings.defaultEffortUpdate(effort);
                                       },
                                       onEffortChange: (next) => {
                                           if (next && happyAgentOnline())

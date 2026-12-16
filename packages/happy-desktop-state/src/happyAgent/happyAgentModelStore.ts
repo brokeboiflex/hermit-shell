@@ -540,10 +540,14 @@ function preferenceSelection(
         model.serviceTierOptions.some((option) => option.id === preference.serviceTier)
             ? preference.serviceTier
             : undefined;
+    const effort =
+        model.thinkingLevels.length > 0
+            ? (supportedDefaultEffort ?? model.defaultThinkingLevel)
+            : undefined;
     return {
         providerId,
         modelId: model.id,
-        effort: supportedDefaultEffort ?? model.defaultThinkingLevel,
+        ...(effort !== undefined ? { effort } : {}),
         permissionMode,
         ...(serviceTier !== undefined ? { serviceTier } : {}),
     };

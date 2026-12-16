@@ -106,10 +106,14 @@ export function happyAgentSessionSelectionDefault(
                       candidate.models.length > 0,
               );
     const model = declaredModel ?? provider?.models[0];
+    const effort =
+        model !== undefined && model.thinkingLevels.length > 0
+            ? model.defaultThinkingLevel
+            : undefined;
     return {
         providerId: provider?.id ?? catalog.defaultProviderId,
         modelId: model?.id ?? catalog.defaultModelId,
-        ...(model ? { effort: model.defaultThinkingLevel } : {}),
+        ...(effort !== undefined ? { effort } : {}),
         permissionMode: DEFAULT_PERMISSION_MODE,
     };
 }
@@ -142,7 +146,12 @@ export function happyAgentSelectionModelUpdate(
         current.providerId;
     const provider = catalog.providers.find((candidate) => candidate.id === providerId);
     const model = provider?.models.find((candidate) => candidate.id === input.modelId);
-    const effort = input.effort ?? model?.defaultThinkingLevel;
+    const effort =
+        model === undefined
+            ? input.effort
+            : model.thinkingLevels.length === 0
+              ? undefined
+              : (input.effort ?? model.defaultThinkingLevel);
     const tierSupported =
         current.serviceTier === undefined ||
         (provider?.disabledReason === undefined &&

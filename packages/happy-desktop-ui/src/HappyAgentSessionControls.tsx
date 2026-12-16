@@ -321,7 +321,8 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
                     value={menus ? currentModelName(menus) : "…"}
                 />
             );
-        if (field === "effort")
+        if (field === "effort") {
+            if (menus !== undefined && effortItems.length === 0) return null;
             return (
                 <HappyAgentControlMenu
                     data-testid="happy-agent-control-effort"
@@ -335,6 +336,7 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
                     value={menus ? currentEffortLabel(menus) : "…"}
                 />
             );
+        }
         if (field === "permission")
             return (
                 <HappyAgentControlMenu

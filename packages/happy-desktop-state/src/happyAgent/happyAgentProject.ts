@@ -13,6 +13,12 @@ import type {
 
 type ProviderModel = DaemonConfig["providers"][string]["models"][number];
 
+function effortNormalize(value: unknown): HappyAgentThinkingLevel | undefined {
+    return typeof value === "string" && value.length > 0
+        ? (value as HappyAgentThinkingLevel)
+        : undefined;
+}
+
 function modelProject(
     config: DaemonConfig,
     modelId: string,
@@ -20,6 +26,12 @@ function modelProject(
 ): HappyAgentModel | undefined {
     const definition = config.models[modelId];
     if (definition === undefined) return undefined;
+    const thinkingLevels = (reference?.efforts ?? definition.efforts).filter(
+        (level): level is HappyAgentThinkingLevel => typeof level === "string" && level.length > 0,
+    );
+    const rawDefault = effortNormalize(reference?.defaultEffort ?? definition.defaultEffort);
+    const defaultThinkingLevel =
+        rawDefault !== undefined && thinkingLevels.includes(rawDefault) ? rawDefault : undefined;
     return {
         id: modelId,
         name: reference?.name ?? definition.name,
@@ -28,9 +40,8 @@ function modelProject(
             definition.serviceTierOptions ??
             []
         ).map((option) => ({ id: option.id, label: option.label })),
-        thinkingLevels: (reference?.efforts ?? definition.efforts) as HappyAgentThinkingLevel[],
-        defaultThinkingLevel: (reference?.defaultEffort ??
-            definition.defaultEffort) as HappyAgentThinkingLevel,
+        thinkingLevels,
+        ...(defaultThinkingLevel === undefined ? {} : { defaultThinkingLevel }),
         ...(definition.contextWindow === null ? {} : { contextWindow: definition.contextWindow }),
         // An older daemon omits the threshold; the gauge then has no notch to draw rather than a
         // guessed one.
@@ -42,10 +53,11 @@ function modelProject(
 
 /** Projects Happy Agent's `/v0/config` model catalog into the product model vocabulary. */
 export function happyAgentModelCatalogProject(config: DaemonConfig): HappyAgentModelCatalog {
+    const defaultEffort = effortNormalize(config.defaults.effort);
     return {
         defaultModelId: config.defaults.modelId,
         defaultProviderId: config.defaults.providerId,
-        defaultEffort: config.defaults.effort as HappyAgentThinkingLevel,
+        ...(defaultEffort === undefined ? {} : { defaultEffort }),
         models: Object.keys(config.models).flatMap((modelId) => {
             const model = modelProject(config, modelId);
             return model === undefined ? [] : [model];

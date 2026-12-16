@@ -155,7 +155,9 @@ export function happyAgentVoiceSettingsStoreCreate(
                 : happyAgentMenusDerive(catalog, {
                       providerId: effective.providerId ?? catalog.defaultProviderId,
                       modelId: effective.modelId,
-                      effort: effective.effort as HappyAgentThinkingLevel,
+                      ...(effective.effort
+                          ? { effort: effective.effort as HappyAgentThinkingLevel }
+                          : {}),
                       // The controller only reads; it never asks for access.
                       permissionMode: "read_only",
                       ...(effective.serviceTier === null

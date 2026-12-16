@@ -61,11 +61,20 @@ export function happyAgentConfigurationChanges(
             text: `Provider selection changed: ${before.providerId} → ${after.providerId}`,
         });
     }
-    if (before.effort !== after.effort)
-        changes.push({
-            field: "effort",
-            text: `Effort ${EFFORT_LABELS[before.effort] ?? before.effort} → ${EFFORT_LABELS[after.effort] ?? after.effort}`,
-        });
+    const beforeEffort = before.effort || undefined;
+    const afterEffort = after.effort || undefined;
+    if (beforeEffort !== afterEffort) {
+        if (beforeEffort !== undefined && afterEffort !== undefined)
+            changes.push({
+                field: "effort",
+                text: `Effort ${EFFORT_LABELS[beforeEffort] ?? beforeEffort} → ${EFFORT_LABELS[afterEffort] ?? afterEffort}`,
+            });
+        else if (afterEffort !== undefined)
+            changes.push({
+                field: "effort",
+                text: `Effort ${EFFORT_LABELS[afterEffort] ?? afterEffort}`,
+            });
+    }
     if (before.permissionMode !== after.permissionMode)
         changes.push({
             field: "permissions",

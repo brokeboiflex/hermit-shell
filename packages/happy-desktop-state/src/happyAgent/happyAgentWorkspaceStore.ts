@@ -2386,15 +2386,23 @@ export function happyAgentWorkspaceStoreCreate(
         readonly effort?: HappyAgentThinkingLevel;
     }): HappyAgentActivityModel => {
         const models = client.models.get();
-        const providerType =
+        const provider =
             models.type === "ready" && selection.providerId !== undefined
-                ? models.catalog.providers.find((provider) => provider.id === selection.providerId)
-                      ?.type
+                ? models.catalog.providers.find(
+                      (candidate) => candidate.id === selection.providerId,
+                  )
                 : undefined;
+        const providerType = provider?.type;
+        const model =
+            selection.modelId === undefined
+                ? undefined
+                : provider?.models.find((candidate) => candidate.id === selection.modelId);
+        const effort =
+            model !== undefined && model.thinkingLevels.length === 0 ? undefined : selection.effort;
         return {
             ...(providerType === undefined ? {} : { providerType }),
             ...(selection.modelId === undefined ? {} : { modelId: selection.modelId }),
-            ...(selection.effort === undefined ? {} : { effort: selection.effort }),
+            ...(effort === undefined ? {} : { effort }),
         };
     };
     /**

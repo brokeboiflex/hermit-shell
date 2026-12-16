@@ -3311,7 +3311,9 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         const effort =
             efforts !== undefined && efforts.includes(base.effort)
                 ? base.effort
-                : (defaultEffort ?? base.effort);
+                : efforts !== undefined && efforts.length === 0
+                  ? (defaultEffort ?? "")
+                  : (defaultEffort ?? base.effort);
         const tierSupported =
             base.serviceTier !== null &&
             (reference?.serviceTierOptions !== undefined
