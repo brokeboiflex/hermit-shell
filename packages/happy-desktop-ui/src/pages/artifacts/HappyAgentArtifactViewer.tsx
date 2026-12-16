@@ -772,6 +772,7 @@ function ArtifactContent(props: {
                 // A Gen UI version reads like a reply: one chat-width column on
                 // the page, with room on each side for a card's frame.
                 <ScrollArea
+                    axes="both"
                     className="min-h-0 min-w-0 flex-1"
                     data-testid="happy-agent-artifact-gen-ui"
                     viewportClassName="flex flex-col overflow-auto"

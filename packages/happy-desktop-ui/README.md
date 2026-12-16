@@ -1,79 +1,95 @@
 # happy-desktop-ui
 
-React visuals and product-surface composition for Happy Place, implementing the "Relay" dark
-theme. Leaf components remain props-only. A complete product surface may use `StoreSurface` to
-consume one concrete framework-independent `happy-desktop-state` store directly, without callback shims or
-framework-specific selectors. Colors use Happy's original `--colors-*` roles and typography uses
-the non-color `--happy-*` tokens in `src/theme.css`. The package bundles the OFL-licensed Figtree
-(UI) and JetBrains Mono (code) variable
-fonts so component typography does not depend on host operating-system fonts.
+React visual primitives and product surfaces for Happy (2), built on stock **shadcn/ui**
+(`base-nova`, Base UI `@base-ui/react`, Tailwind CSS v4, Lucide icons, and Geist typography).
+Every component in this package is props-only and store-agnostic: application packages
+(`happy-desktop-app`) subscribe to `happy-desktop-state` stores and pass immutable snapshot
+projections down as props.
 
-Run `pnpm blueprint` from the repository root to open the Blueprint component workbench through
-Portless. Its component selector
-navigates between the specimen pages C-001 (Box) through C-017 (Composer): layout and window
-chrome (AppShell, TitleBar, Rail, Sidebar), chat (ChannelHeader, Message/MessageList, Composer),
-agent surfaces (AgentRunCard, ApprovalCard, EventCard, AgentDesk, DiffSnippet), and the primitives
-they compose (Icon, Button, Avatar, Badge family).
+Core UI tokens live in vendored `src/shadcn.css`; color palettes (`default`, `midnight`,
+`claude`, `vercel`, `t3-chat`, `supabase`) and light/dark/system modes are managed by
+`shadcn-theme-provider` (`src/themes/`); domain-only tokens shadcn has no counterpart for live
+in `src/theme.css`. Default and Midnight UI text uses bundled Geist Variable
+(`@fontsource-variable/geist` via `src/shadcn.css`) with Tailwind's system monospace stack for
+`font-mono`, while `src/themes/index.ts` bundles static `@fontsource/geist` and
+`@fontsource/geist-mono` for the `vercel` palette and `@fontsource/outfit` for the `supabase`
+palette so palette typography works offline across platforms.
+
+Run `pnpm blueprint` from the repository root to open the Blueprint component workbench
+(`dev/Workbench.tsx`) through Portless. Its page selector navigates across the workbench's
+specimen pages (`B-001` through `P-045`): primitives (`Box`, `Icon`, `Button`, `Avatar`,
+`Badge` family), layout and window chrome (`AppShell`, `TitleBar`, `Rail`, `Sidebar`), chat
+(`ChannelHeader`, `Message`, `ComposerPanel`), agent/code/diff surfaces (`AgentActivityRow`,
+`AgentUpdateCard`, `EventCard`, `DiffSnippet`, `ChangedFileDiff`, `ReviewStream`,
+`FileBrowser`, `TerminalPanel`), onboarding, settings, and full-screen product surfaces.
 
 ```tsx
-import { Box, Button } from "happy-desktop-ui";
+import { Box, Button, ScrollArea } from "happy-desktop-ui";
 
 <Box width={320} height={180}>
-    <Button variant="primary" size="medium" width={128}>
-        Continue
-    </Button>
+    <ScrollArea className="h-full">
+        <Button icon="plus" variant="primary" size="medium" width={128}>
+            Continue
+        </Button>
+    </ScrollArea>
 </Box>;
 ```
 
 ## shadcn/ui components
 
-Stock shadcn/ui, exactly as the shadcn CLI writes it with every `shadcn init` default
-(`components.json`: `base-nova`, built on Base UI (`@base-ui/react`), neutral, Lucide icons,
-Geist). `src/components/ui/`, `src/lib/utils.ts` and `src/shadcn.css` (the tokens,
-`@theme inline`, `dark` variant and base layer `shadcn init` generates) are CLI output, byte for
-byte: never edit, format or lint them, and use the components only with their own variants and
-sizes, passing a `className` only for layout placement. Compose with Base UI's `render` prop (there
-is no `asChild`), following shadcn's Base UI examples. They import through `@/` (`src/`), which
-every host that compiles this package's source resolves (tsconfig `paths` and a Vite `@` alias in
-this package, `happy-desktop-app`, the Electron renderer and `happy-desktop-web`). Add or refresh
-components only with the CLI, from this directory:
+Stock shadcn/ui, generated with the shadcn CLI defaults (`components.json`: `base-nova`, Base UI
+`@base-ui/react`, neutral base color, Lucide icons, Geist). `src/components/ui/` (60 installed
+components), `src/hooks/` (`use-mobile.ts`, `use-highlighted-code.ts`), `src/lib/` (`utils.ts`,
+`highlighter.tsx`), and `src/shadcn.css` (Tailwind, `tw-animate-css`, shadcn's
+Tailwind variants, `@fontsource-variable/geist`, `@theme inline`, `:root`/`.dark` tokens, and
+base layer) are vendored CLI output (ignored by `eslint.config.mjs` and the repo `.oxfmtrc.json`,
+which also ignores `components.json`): never hand-format or lint them against app rules, and never
+import `@base-ui/react` directly outside `src/components/ui/`. Use the components with their own
+variants and sizes, passing `className` only for layout placement, and compose with Base UI's
+`render` prop (there is no `asChild`). They import through `@/` (`src/`), which every host that
+compiles this package resolves (tsconfig `paths` and a Vite `@` alias in this package,
+`happy-desktop-app`, the Electron renderer, and `happy-desktop-web`).
+
+When a vendored primitive strictly requires a minimal adjustment, track it as a unified diff in
+`shadcn-patches/`:
+
+- `shadcn-patches/scroll-area-export-primitives.patch` — exports `ScrollAreaRoot`,
+  `ScrollAreaViewport`, `ScrollAreaContent`, and `ScrollAreaCorner` from
+  `src/components/ui/scroll-area.tsx` so `src/Scrollbar.tsx` composes them without importing
+  `@base-ui/react` directly.
+- `shadcn-patches/switch-thumb-raised-like-tabs.patch` — adds `shadow-sm` to the `Switch` thumb
+  in `src/components/ui/switch.tsx`.
+- `shadcn-patches/toggle-group-selected-like-tabs.patch` — gives the default `ToggleGroup` a
+  muted track and tab-like selected item in `src/components/ui/toggle-group.tsx`.
+
+Add or refresh components only with the CLI, from this directory, then re-apply any applicable
+patch from `shadcn-patches/`:
 
 ```sh
 pnpm dlx shadcn@latest add <component> --overwrite --yes
 ```
 
-Re-running `add` for the installed components must change no byte.
+Re-running `add` for installed components and re-applying `shadcn-patches/*.patch` must produce
+no unexpected diff.
 
-## Product state surfaces
+### `ScrollArea` and `ScrollBar`
 
-`StoreSurface` is the React adapter for product-sized UI composition. It reads the vanilla Zustand
-store with `useSyncExternalStore`, owns exactly one subscription, and passes the immutable snapshot
-to a render child. Repeated rows such as messages, identities, avatars, and reactions receive props
-from that one snapshot and create no product-store subscriptions of their own. Message histories
-crossing the long-list threshold are windowed with TanStack Virtual.
+Product scrollports use `ScrollArea` (and `ScrollBar`) from `src/Scrollbar.tsx` (re-exported by
+`src/index.ts`), built on vendored `src/components/ui/scroll-area.tsx`
+(`@base-ui/react/scroll-area`). Overlay bars avoid layout gutter shift when overflow starts or
+stops, an out-of-flow `ScrollAreaContent` probe syncs thumb geometry across async content growth,
+and resting visibility follows `ThemeScope`'s `scrollbarVisibility` (`"automatic" | "always"`,
+propagated to portaled dialogs/popovers via `ScrollbarVisibilityContext`).
 
-```tsx
-import type { ChatStore } from "happy-desktop-state";
-import { Message, MessageList, StoreSurface } from "happy-desktop-ui";
-export function ChatTimeline(props: { store: ChatStore }) {
-    return (
-        <StoreSurface store={props.store}>
-            {(snapshot) => (
-                <MessageList>
-                    {snapshot.messages.map((item) => (
-                        <Message key={item.message.id} {...messagePropsFromProjection(item)} />
-                    ))}
-                </MessageList>
-            )}
-        </StoreSurface>
-    );
-}
-```
+## Product state and virtualization
 
-The adapter does not load data or own transport, authentication, synchronization, persistence, or
-store lifetime. The application creates and retains live stores; Blueprint and browser tests use
-the real deterministic fixture builders from `happy-desktop-state/testing`. When the `store` prop changes,
-the adapter disposes the old subscription and installs one subscription on the replacement.
+All `happy-desktop-ui` components remain props-only and do not own transport, authentication,
+synchronization, persistence, or store subscriptions. Application packages (`happy-desktop-app`)
+retain live `happy-desktop-state` stores, own one coarse `useSyncExternalStore` subscription per
+materialized surface store, and fan immutable snapshot projections out as props to repeated rows.
+Long collections (`MessageList`, `FileTree`, `FeedVirtualList`, `VaultItemList`) window rows with
+`@tanstack/react-virtual`. Blueprint pages and browser tests supply deterministic props directly
+without bootstrapping a live runtime.
 
 ## Dimension tests
 
@@ -107,7 +123,7 @@ it("holds its size", async () => {
         x: 0,
         y: 0,
         width: 128,
-        height: 36,
+        height: 32,
     });
 
     await view.screenshot("Button.test");
@@ -129,11 +145,13 @@ actual rendered pixels and returns
 both the alpha-weighted optical center and visible-pixel bounding box; `opticalCenter()` and
 `visibleBounds()` expose those values individually.
 
-The Playwright measurement implementation lives in `gym/playwright`; this package's testing entry
-point supplies the React mount adapter.
+The Playwright measurement implementation lives in `packages/happy-desktop-gym/sources/playwright`
+(`happy-desktop-gym/playwright`); this package's testing entry point supplies the React mount
+adapter.
 
 `computedStyle(name)` reads one raw browser-computed CSS value. `computedStyles(names)` returns a
 property/value object for comparison; omit `names` to capture every computed property.
 
-Button text uses size- and engine-calibrated optical offsets. Its tests require the painted text
-centroid to land on the button center at the 2× backing-pixel level in every supported browser.
+`Button` wraps stock shadcn `Button` (`small` 28 px, `medium` 32 px, `large` 36 px); its tests
+verify consistent height per size, centered label and leading-icon geometry, icon-only square
+boxes, and real painted ink across every supported browser.

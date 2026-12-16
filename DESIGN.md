@@ -33,10 +33,8 @@ The sidebar enforces this with a seeded chaos test,
 WebKit. It drags random rows, sections, separators, Search and Create at random
 speeds, delivers replies late, twice, out of order, refused or not at all,
 injects name batches mid-drag and after the drop, and checks every element's
-box on every frame. A shorter run in the real app is the gym's `sidebar-drag`
-workload (`happy-desktop-gym/sources/electron/sidebarDragChaos.ts`). Any surface
-that rearranges content proves the same property the same way: per-frame boxes,
-not end states.
+box on every frame. Any surface that rearranges content proves the same property
+the same way: per-frame boxes, not end states.
 
 ## Architecture and ownership
 
@@ -67,56 +65,121 @@ Keep product decisions out of the component. For example, a rail may accept
 items, the selected item ID, optional slots, and an `onItemSelect` callback. It
 must not read the app's feature store or navigate by itself.
 
-## Theme
+## Theme and visual foundation
 
-Happy (2) follows the original Happy app's desktop, neutral visual language.
-It uses the system appearance automatically by default: light mode has white
-and #f5f5f5 grouped surfaces with black primary actions; dark mode has a
-#1e1e1e grouped root, #212121 primary surfaces, and black primary actions. A product surface may offer a
-controlled light/dark override only through the reusable `happy-desktop-ui` theme
-scope, such as the compact appearance control in the feature rail. The override
-must affect one stable application tree and remain fully keyboard accessible; it
-must not create a duplicate themed tree or introduce component-specific colors.
-Happy teal communicates general interactive
-and link states; system blue remains the info colour for the original controls
-that use it. System green, orange, and red carry success, warning, and
-destructive meaning. The tokens live in
-`packages/happy-desktop-ui/src/theme.css` and are the only source of color and
-typography in the system. Its color roles are flattened directly from
-`~/Developer/happy/packages/happy-app/sources/theme.ts` and retain Happy's
-role names (for example `var(--surface)`, `var(--groupped-background)`, and
-`var(--text-link)`); there are no Happy (2) color aliases or base palette
-tokens. A raw hex value in component CSS is a defect.
+Happy (2) is built on stock **shadcn/ui** (`base-nova` style, Base UI
+`@base-ui/react`, Tailwind CSS v4, neutral base color, Lucide icons, Geist
+typography; see `packages/happy-desktop-ui/components.json`).
 
-Core values (see `theme.css` for the full set):
+### Vendored shadcn/ui and patches
 
-| Token group      | Light / dark values                                                                                                                                                     |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Surfaces         | chrome `#fff` / `#212121`, app `#f5f5f5` / `#1e1e1e`, surface `#fff` / `#212121`, raised `#f8f8f8` / `#171717`, inset `#f5f5f5` / `#303030`, code `#f6f8fa` / `#161b22` |
-| Hairlines        | `#eaeaea` / `#292929`                                                                                                                                                   |
-| Text             | `#000` / `#fff`, secondary `#49454f` / `#cac4d0`                                                                                                                        |
-| Interactive/link | teal `#2baccc` in both schemes; original system-blue controls use `#007aff` / `#0a84ff`                                                                                 |
-| Primary action   | black with white text in both schemes                                                                                                                                   |
-| Semantics        | green `#34c759` / `#32d74b`, orange `#ff9500` / `#ff9f0a`, red `#ff3b30` / `#ff453a`                                                                                    |
-| Type             | UI "happy Figtree" (Figtree variable), code "happy Mono" (JetBrains Mono variable)                                                                                      |
-| Radii            | controls 6 px, content 8 px, cards 10 px, large shells 14 px, pills 999                                                                                                 |
+`packages/happy-desktop-ui/src/components/ui/` (60 installed components),
+`packages/happy-desktop-ui/src/hooks/` (`use-mobile.ts`, `use-highlighted-code.ts`),
+`packages/happy-desktop-ui/src/lib/` (`utils.ts`, `highlighter.tsx`), and
+`packages/happy-desktop-ui/src/shadcn.css` are vendored shadcn CLI output
+(ignored by `packages/happy-desktop-ui/eslint.config.mjs` and `.oxfmtrc.json`,
+which also ignores `packages/happy-desktop-ui/components.json`; never
+hand-format or lint them against Happy's app rules). Direct
+`@base-ui/react` imports are forbidden outside `src/components/ui/`. Compose
+shadcn primitives with their own variants and sizes (passing `className` only
+for layout placement) and use Base UI's `render` prop rather than `asChild`.
 
-Text colors are solid (not alpha) so rendering tests can assert exact `rgb()`
-values in every engine. The `prefers-color-scheme` media query is the default
-runtime selector. `ThemeScope` applies `.happy-theme-light`,
-`.happy-theme-dark`, or `.happy-theme-midnight` to a single stable product tree
-when the user selects an explicit appearance; the same classes remain available
-for deterministic blueprint and test fixtures. Midnight is the dark palette
-taken down to a neutral near-black (`#0b0b0b` app, `#121212` surface) with a
-white primary action. The custom appearance is one of those three classes plus
-the person's `customTheme.colors` values from `~/.happy/desktop/config.json`, declared on the
-same scope element (see `docs/custom-theme.md`); it is the only place colors
-outside `theme.css` reach the product, and only through the closed role list
-in `happy-desktop-state`. Permission (`permission-*`), error-box (`box-error-*`),
-and warning-box (`box-warning-*`) roles cannot be overridden. Invalid roles are
-ignored individually; valid roles still apply. The complete config is watched
-live, with per-field fallback and unknown fields preserved on writes. Avatar tone names resolve to solid, direct Happy
-roles; product code never passes raw CSS colors or utility classes for identity.
+When a vendored primitive strictly requires a minimal adjustment, track it as a
+unified diff in `packages/happy-desktop-ui/shadcn-patches/` so refreshing with
+`pnpm dlx shadcn@latest add <component> --overwrite --yes` and re-applying
+`shadcn-patches/` stays reproducible. The tracked patches are:
+
+- `shadcn-patches/scroll-area-export-primitives.patch` — exports
+  `ScrollAreaRoot`, `ScrollAreaViewport`, `ScrollAreaContent`, and
+  `ScrollAreaCorner` from `src/components/ui/scroll-area.tsx` so
+  `src/Scrollbar.tsx` composes them without importing `@base-ui/react`.
+- `shadcn-patches/switch-thumb-raised-like-tabs.patch` — adds `shadow-sm` to
+  the `Switch` thumb in `src/components/ui/switch.tsx`.
+- `shadcn-patches/toggle-group-selected-like-tabs.patch` — gives the default
+  `ToggleGroup` a muted track and tab-like selected item in
+  `src/components/ui/toggle-group.tsx`.
+
+### Stylesheet cascade and tokens
+
+`packages/happy-desktop-ui/src/styles.css` is the single stylesheet root for
+every document that renders `happy-desktop-ui` (Blueprint, UI tests, web, and
+the Electron renderer). It declares
+`@layer theme, base, components, happy-legacy, utilities;`, imports stock
+`src/shadcn.css`, imports domain tokens from `src/theme.css`, and places
+third-party vendor sheets (`katex/dist/katex.min.css`,
+`@blocknote/react/style.css`) plus non-visual Electron window-chrome geometry
+(`src/styles/window-chrome.css`) inside `layer(happy-legacy)` so Tailwind
+utilities always outrank them. There are no per-component legacy stylesheets
+under `src/styles/`.
+
+- **Core UI tokens (`src/shadcn.css`)**: Stock shadcn semantic roles
+  (`--background`, `--foreground`, `--card`, `--popover`, `--primary`,
+  `--secondary`, `--muted`, `--accent`, `--destructive`, `--border`, `--input`,
+  `--ring`, `--sidebar-*`, `--chart-*`, `--radius`) defined in `:root` (light)
+  and `.dark` (dark) with Tailwind's `@theme inline` registrations and
+  `@custom-variant dark (&:is(.dark *))`.
+- **Domain tokens (`src/theme.css`)**: Only tokens shadcn has no counterpart
+  for — `color-scheme` (`light` / `dark` for `light-dark()` surfaces),
+  semantic status colors (`--success`, `--status-warning`, `--status-info`),
+  links and review accents (`--text-link`, `--review-accent`,
+  `--activity-elevated-line`), diff/code/syntax tokens (`--diff-*`, `--code-*`,
+  `--terminal-selection`), git and file-kind colors (`--git-*`, `--file-*`),
+  row tiles and mentions (`--happy-tile-*`, `--happy-mention-*`), collaborator
+  caret/avatar tones (`--avatar-*`), fixed paper/QR/scrim values
+  (`--page-canvas`, `--qr-code-mark`, `--qr-code-ink`, `--overlay-backdrop`),
+  content-column and chrome measures (`--happy-content-measure`,
+  `--happy-content-gutter`, `--happy-content-inline`,
+  `--happy-document-measure`, `--happy-subheader-height`,
+  `--happy-panel-inset`, `--happy-panel-row-padding`,
+  `--happy-z-window-chrome`), scrollbar rest-opacity tokens
+  (`--happy-scrollbar-rest-opacity`, `--happy-scrollbar-rest-percent`), and
+  onboarding sky grain values.
+
+Raw literal colors in component CSS or workbench CSS are defects, enforced by
+ESLint (`happy-theme/no-direct-color`, `happy-theme/theme-color-variables-only`,
+`happy-theme/theme-color-variable-references-only` in `eslint/theme-policy.mjs`).
+Literal color values belong only in `src/theme.css` and `src/themes/*.css`;
+color `var(--token)` references must resolve to tokens declared in
+`src/shadcn.css` or `src/theme.css`.
+
+### Appearance modes, palettes, and `ThemeScope`
+
+Appearance mode (`system`, `light`, `dark`, defaulting to `system`) and color
+palette are managed by `shadcn-theme-provider`'s `ThemeProvider` using
+`themeOptions` from `packages/happy-desktop-ui/src/themes/options.ts`. The
+provider sets `.dark` on `<html>` so every surface — including Base UI portals
+in `document.body` — inherits the active mode without duplicating trees.
+
+Bundled palettes live in `packages/happy-desktop-ui/src/themes/`:
+
+- `default` (`default.css`) — stock shadcn neutral light and dark from `src/shadcn.css`
+- `midnight` (`midnight.css`) — stock light, and a neutral near-black dark (`#121212` background, `#0b0b0b` sidebar, `#ececec` primary)
+- `claude` (`claude.css`) — warm Claude palette
+- `vercel` (`vercel.css`) — high-contrast Vercel palette (uses Geist / Geist Mono)
+- `t3-chat` (`t3-chat.css`) — T3 Chat palette
+- `supabase` (`supabase.css`) — Supabase palette (uses Outfit)
+
+`ThemeScope` (`packages/happy-desktop-ui/src/ThemeScope.tsx`) carries
+non-palette per-window and per-specimen settings: `scrollbarVisibility`
+(`"automatic" | "always"`), `chatWallpaper`, `avatarsAnimated`, and the
+outermost `TooltipProvider`. For Blueprint specimens and tests, `ThemeScope`
+also accepts `mode` to pin `.light` or `.dark` on a single stable subtree
+without touching the host window.
+
+### Typography
+
+Default and Midnight UI typography uses **Geist** (`@fontsource-variable/geist`
+imported by `src/shadcn.css`, binding `--font-sans` to `'Geist Variable', sans-serif`)
+and Tailwind's default system monospace stack for `font-mono` (`--font-mono` is
+not bound to Geist Mono in `src/shadcn.css` or `src/theme.css`).
+`packages/happy-desktop-ui/src/themes/index.ts` bundles static palette fonts so
+they work offline: `@fontsource/geist` (400–700) and `@fontsource/geist-mono`
+(400/500) for the `vercel` palette (`src/themes/vercel.css`), and
+`@fontsource/outfit` (400–700) for the `supabase` palette
+(`src/themes/supabase.css`); `claude` and `t3-chat` use system UI/monospace
+stacks. `src/theme.css` sets `body` to
+`var(--font-sans, "Geist Variable", sans-serif)` so palette `--font-sans`
+overrides take effect while Default stays on Geist Variable.
 
 ## Grid and dimensions
 
@@ -130,34 +193,35 @@ should make declared dimensions easy to inspect.
 
 Current reference dimensions are:
 
-| Element                   | Reference dimension             |
-| ------------------------- | ------------------------------- |
-| Design reference window   | 1280 × 800 px                   |
-| Electron minimum window   | 720 × 640 px                    |
-| App title/navigation row  | 56 px high                      |
-| Feature rail              | 64 px wide                      |
-| Standard sidebar          | `clamp(250px, 30vw, 360px)`     |
-| Inspector sidebar         | `clamp(250px, 30vw, 360px)`     |
-| Main content shell inset  | none; flat shared surfaces      |
-| Main content shell radius | 0 px; panels meet on hairlines  |
-| Content column            | 880 px, centred; 16 px gutter   |
-| Surface header row        | 56 px high                      |
-| Section toolbar           | 48 px high                      |
-| Small button              | 28 px high                      |
-| Medium button             | 36 px high                      |
-| Large button              | 44 px high                      |
-| Modal dialog widths       | 360 / 480 / 640 (small/med/lg)  |
-| Modal overlay gutter      | 24 px safe-area around the card |
-| Blueprint toolbar         | 42 px high                      |
-| Blueprint specimen grid   | 16 px minor / 80 px major       |
+| Element                   | Reference dimension                            |
+| ------------------------- | ---------------------------------------------- |
+| Design reference window   | 1280 × 800 px                                  |
+| Electron minimum window   | 720 × 640 px                                   |
+| App title/navigation row  | 56 px high                                     |
+| Feature rail              | 64 px wide                                     |
+| Standard sidebar          | `clamp(250px, 30%, 360px)` (or resizable)      |
+| Inspector sidebar         | `clamp(250px, 30%, 360px)` (or resizable)      |
+| Main content shell inset  | none; flat shared surfaces                     |
+| Main content shell radius | 0 px; panels meet on hairlines                 |
+| Content column            | 880 px, centred; 16 px gutter                  |
+| Surface header row        | 56 px high                                     |
+| Section toolbar           | 48 px high                                     |
+| Small button              | 28 px high (stock `sm`, `h-7`; `xs` is 24 px)  |
+| Medium button             | 32 px high (stock `default`, `h-8`)            |
+| Large button              | 36 px high (stock `lg`, `h-9`)                 |
+| Modal dialog max widths   | 384 / 512 / 672 px (`sm` / `lg` / `2xl`)       |
+| Modal viewport margin     | 16 px edge margin (`max-w-[calc(100%-2rem)]`)  |
+| Blueprint toolbar         | 48 px high (`h-12`)                            |
+| Blueprint specimen grid   | 16 px minor / 80 px major                      |
 
 The **surface header row** is the 56 px context strip at the top of a main
-surface or a side panel: `ChannelHeader`, `InfoPanel`, and `ThreadPanel` all use
-it so the chat header and its side panels line up on one baseline. The reusable
-`SURFACE_HEADER_HEIGHT` constant is the single source of truth; a panel that
-composes `Toolbar` for its header passes this height. The bare `Toolbar` default
-(48 px) is the lighter **section toolbar** used inside a page body (admin tables,
-settings sections), not at the top of a surface.
+surface or a side panel: `ChannelHeader` and side/inspector panels such as
+`AgentTracePanel` share it so the chat header and its side panels line up on one
+baseline. The reusable `SURFACE_HEADER_HEIGHT` constant (in
+`packages/happy-desktop-ui/src/InfoPanel.tsx`) is the single source of truth; a
+panel that composes `Toolbar` for its header passes this height. The bare
+`Toolbar` default (48 px) is the lighter **section toolbar** used inside a page
+body (admin tables, settings sections), not at the top of a surface.
 
 The **content column** is the one width the main lane is read at. A chat's
 transcript and composer, and every page that takes the lane — the feed,
@@ -181,8 +245,9 @@ monitor (which keeps a wider column of its own), pictures, video, PDFs, code
 and diffs, terminals, and web pages that are not artifacts.
 
 These are defaults and existing contracts, not permission to make every layout
-fixed-size. The navigation and inspector use the same `30vw` clamp as the
-reference Happy desktop app rather than a fixed desktop-only width. Components
+fixed-size. The navigation and inspector default to the same `30%` clamp
+(`clamp(250px, 30%, 360px)`) rather than a fixed desktop-only width, and can be
+resized when collapsible/resizable panels are enabled. Components
 may accept explicit numeric or percentage dimensions when their purpose requires
 them. Prefer integer CSS-pixel positions and sizes.
 At the required 2× device scale, important edges must land on physical pixel
@@ -205,7 +270,7 @@ coordinates and captured pixels must describe the same verified pose; labels or
 stationary frames do not establish that a moving interface renders correctly.
 
 Every moving, resized, or transformed piece of custom UI has this contract,
-including text, font icons, existing sanctioned SVG artwork, controls, and
+including text, icons, existing sanctioned SVG artwork, controls, and
 compound components. Its internal geometry, alignment, glyph size, and visual
 weight stay consistent across supported desktop widths, zoom, and display scales.
 Let content adapt to a sensible window or sidebar width without imposing an
@@ -231,7 +296,7 @@ needs no animation and its carried state clears immediately.
 Existing sanctioned SVG artwork declares its viewport, painted bounds, and stroke
 behavior under supported scaling. Do not impose a global `non-scaling-stroke`
 rule: artwork may intentionally scale as a whole. These motion requirements do
-not change the font icon system or open a new SVG icon path.
+not change the Lucide icon system or open a custom hand-drawn SVG icon path.
 
 Verify representative narrow and wide desktop layouts, including odd sidebar
 widths, at native 80%, 100%, 125%, and 150% zoom. Use the actual component and
@@ -251,28 +316,21 @@ padding, content, and `box-sizing` must resolve to that size. Test fixed,
 content-sized, percentage, full-width, nested, and constrained-container cases
 as applicable.
 
-Every modal-class surface uses one of three widths and one of three sanctioned
-placements. The `Modal` card is `small` (360), `medium` (480), or `large` (640):
-confirmations and pickers are `small`, forms are `medium`, and content-heavy
-detail is `large`. It never sets its own position, scrim, or stacking — it is
-hosted by `ModalOverlay`, the single backdrop that fixes to the app window,
-dims with `--happy-scrim` at `--happy-z-overlay`, and keeps a 24 px minimum
-safe-area gutter. The default `center` placement is for dialogs and forms. The
-`top` placement is only for transient type-ahead surfaces, never forms; it uses
-an adaptive top gutter of
-`min(128px, max(24px, calc(100cqh - 485px)))` so the card sits 128 px from the
-top both in the 1280 × 800 design reference and at the actual 720 × 640
-Electron minimum. The `fill` placement drops the gutter and gives the whole
-window to one immersive surface that paints its own background over the
-dim. It is not a third way to show a card: use it only where looking at
-something is a mode the window enters rather than a panel floating above the
-app, which today means `Lightbox` alone. Such a surface owns its own way out —
-Escape, an explicit close control, and a click on its own empty background —
-because there is no exposed backdrop left to click. Application code composes
-`ModalOverlay` around a `Modal`, `Lightbox`, editor panel, or type-ahead
-instead of hand-rolling per-view scrims. Wire its `onDismiss` to close on a
-backdrop click; omit it for a surface that must not be lost to a stray click,
-such as an editor holding unsaved work.
+Every modal-class surface composes stock shadcn dialogs through `Modal`,
+`Lightbox`, and `ModalOverlay` instead of hand-rolling per-view scrims. `Modal`
+(`packages/happy-desktop-ui/src/Modal.tsx`) uses stock `Dialog` for default
+dialogs — sized `small` (`sm:max-w-sm`, 384 px), `medium` (`sm:max-w-lg`,
+512 px), or `large` (`sm:max-w-2xl`, 672 px), with a `ScrollArea` body when
+content exceeds the viewport height — and stock `AlertDialog` for `tone="danger"`
+destructive confirmations (no close button, never backdrop-dismissed).
+`ModalOverlay` (`packages/happy-desktop-ui/src/ModalOverlay.tsx`) draws no
+scrim of its own; it coordinates backdrop clicks (`onDismiss`), Escape
+(`onEscape`), and `ModalOverlayPresence` closing animations with the hosted
+stock dialog. `center` (default) and `fill` host `Modal` or `Lightbox` in stock
+`Dialog`; `top` hosts transient type-ahead surfaces such as the `⌘K` command
+palette in stock `CommandDialog`. Wire `onDismiss` to close on a backdrop press,
+or omit it for a surface that must not be lost to a stray click, such as an
+editor holding unsaved work.
 
 ## Layout with flexbox
 
@@ -381,32 +439,58 @@ it, a short fade in the surface's own tone marks the edge instead.
 
 ### The scrollbar
 
-Every scrolling surface uses the browser's native scrollbar, painted by the one
-shared rule in `packages/happy-desktop-ui/src/styles/scrollbar.css`. No script
-draws, positions, reveals, or hides any part of it: the browser owns scrolling,
-dragging, paging, momentum, hit testing, and the thumb's size and position.
-Its track is always 8px — 6px of ink plus a 2px clear edge — and neither changes
-size between states or surfaces.
+Every product scrolling surface uses `ScrollArea` from
+`packages/happy-desktop-ui/src/Scrollbar.tsx`, backed by vendored shadcn
+`packages/happy-desktop-ui/src/components/ui/scroll-area.tsx`
+(`@base-ui/react/scroll-area`, with primitive exports tracked in
+`packages/happy-desktop-ui/shadcn-patches/scroll-area-export-primitives.patch`).
+Native scrollbars are suppressed on the viewport and replaced with Base UI
+overlay `ScrollBar` tracks (10 px wide/tall via `w-2.5` / `h-2.5`, `p-px`,
+rounded `bg-border` thumb, `z-10`). Because overlay bars do not reserve layout
+space, overflow starting or ending causes zero layout gutter shift — content
+never narrows or rewraps when scrolling begins.
 
-- Automatic is the default. The thumb is transparent at rest and appears while
-  the pointer is over its scrollport or the scrollport has keyboard focus.
-  Always visible keeps a quiet thumb at rest.
-- Three restrained neutral strengths: 0.32 quiet, 0.50 on the hovered or
-  focused scrollport, and 0.68 while the thumb itself is hovered or dragged.
-  Changes are immediate; a native bar cannot fade.
-- The track is transparent and the thumb is fully rounded, in both appearances.
-- A vertical scrollport keeps its lane (`scrollbar-gutter: stable`) from the
-  start, so overflow beginning or ending never moves, narrows, or rewraps
-  content. Row panels give the lane their trailing inset
-  (`--happy-panel-scroll-trailing-inset`). A scrollport that is only clipped in
-  some state gives the lane back with `scrollbar-gutter: auto`.
-- Never set `scrollbar-width` or `scrollbar-color` where `::-webkit-scrollbar`
-  is supported: Chromium stops honouring the pseudo-elements on any element that
-  sets either. Only engines without them get the standard properties, from the
-  same file.
-- Pierre's code columns live in third-party shadow DOM, which page rules do not
-  reach; the same file is inlined into their stylesheet, so they wear the
-  identical bar.
+- **Automatic** is the default (`ScrollbarVisibility = "automatic"` on
+  `ThemeScope`). `--happy-scrollbar-rest-opacity` is `0` at rest and the track
+  fades to full opacity (`duration-150`) while hovering (`hover`,
+  `data-[hovering]`), actively scrolling (`data-[scrolling]`), or keyboard-
+  focusing the viewport (`peer-focus-visible/scroll-viewport`).
+- **Always visible** (`ScrollbarVisibility = "always"` on `ThemeScope`, or
+  `[data-scrollbar-always]` on an individual surface) sets
+  `--happy-scrollbar-rest-opacity: 1` so bars remain visible at rest.
+- **Portals**: `ThemeScope` propagates the active setting through
+  `ScrollbarVisibilityContext` as well as `data-scrollbar-visibility`.
+  `ScrollArea` writes `data-scrollbar-visibility-fallback="always"` when
+  inherited visibility is `"always"`, so dialogs and popovers portaled into
+  `document.body` match in-tree scrollports without overriding a nested
+  `ThemeScope`.
+- **Async content growth**: `Scrollbar.tsx` mounts a zero-footprint,
+  out-of-flow `ScrollAreaContent` probe with `ResizeObserver` and
+  `MutationObserver` so streaming messages, expanding tree/sidebar sections,
+  and deferred diffs trigger Base UI's thumb recomputation without wrapping
+  caller children.
+- **Documented exceptions**:
+  - Untouched vendored shadcn primitives under
+    `packages/happy-desktop-ui/src/components/ui/` that own internal
+    scrollports (`CodeBlockContent`, `AttachmentGroup`, `CommandList`,
+    `ComboboxList`, `DropdownMenuContent` / `SelectContent`, `SidebarContent`,
+    `Table`), composed directly without editing vendored CLI output.
+  - Third-party Shadow DOM or self-owned virtualizer/editor scrollports that
+    cannot sit inside `ScrollAreaViewport`: Pierre's Shadow DOM `[data-code]`
+    horizontal scrollports (`packages/happy-desktop-ui/src/pierreCodeSurface.ts`),
+    Pierre's virtualizing `CodeView` (`packages/happy-desktop-ui/src/ReviewStream.tsx`),
+    CodeMirror's `.cm-scroller` (`packages/happy-desktop-ui/src/CodeEditor.tsx`),
+    and embedded third-party editor widgets that own internal scroll elements
+    (such as BlockNote's `DocumentEditor` internals; outer document surfaces
+    such as `HappyAgentDocumentSurfacePage` still wrap in `ScrollArea`). Where
+    styled directly (`pierreCodeSurface.ts`, `ReviewStream.tsx`), their bars
+    style against `--border` and `--muted-foreground` and inherit
+    `--happy-scrollbar-rest-percent` (`0%` in Automatic mode, `100%` in Always).
+  - Intentional barless horizontal scrollers (`no-scrollbar` / hidden bar)
+    where another affordance communicates overflow: `ScrollingText` (alpha edge
+    masks), `TabbedPane` (tab strip with optional trailing fade),
+    `SidebarSpaces` (snap pager with space indicator), and `GenUiRenderView`'s
+    horizontal snap strip (chevron controls).
 
 ## Text that does not fit
 
@@ -429,10 +513,11 @@ it.
 The macOS traffic lights sit in the window's top-left corner, inside the 40px
 title band. That corner is a safe area, defined once by
 `--happy-window-controls-width` and `--happy-window-controls-height` in
-`styles/window-chrome.css`. Every header sharing the band takes its leading
-inset from them. A narrow header keeps that inset and drops its secondary text,
-so nothing slides under the lights. Full screen removes the lights but keeps
-the band, so nothing jumps to the window's top edge.
+`packages/happy-desktop-ui/src/styles/window-chrome.css`. Every header sharing
+the band takes its leading inset from them. A narrow header keeps that inset and
+drops its secondary text, so nothing slides under the lights. Full screen
+removes the lights but keeps the band, so nothing jumps to the window's top
+edge.
 
 ## Sentence case
 
@@ -442,26 +527,28 @@ convert them when you touch them.
 
 ## Setup page layout
 
-Every first-run setup screen is the same four bands, in this order, and
-`SetupPage` is the only component that lays them out:
+Every first-run setup screen is laid out by `SetupPage`
+(`packages/happy-desktop-ui/src/SetupPage.tsx`) as a stock shadcn `Card`
+centred in a full-window `ScrollArea` (with an optional onboarding sky backdrop
+and `WindowDragRegion`):
 
-1. **Header** — the scene, title, and subtitle. Its height does not depend on
-   its contents: the scene box is a fixed 96 px square whether or not a page
-   has art and whatever size that art is drawn at, so the title sits at one
-   coordinate across the whole sequence.
-2. **Spacer** — flexible.
-3. **Core** — what the page is for, and its primary action. Nothing else.
-4. **Spacer** — flexible.
-5. **Auxiliary** — everything that is not the point of the page: how a
-   background operation is going, a way to skip an optional step, a footnote.
+1. **Header (`CardHeader`)** — optional 64 px square `LottieScene` stage (when
+   `placement` is `"line"`), `title` (`CardTitle`), and short `copy`
+   (`CardDescription`).
+2. **Content (`CardContent`)** — live `status` (optionally reserved via
+   `statusReserved` so content stays anchored while status updates), optional
+   selectable `command`, and `children` (the step's list, QR code, or form).
+3. **Footer (`CardFooter`)** — the card's primary `action` (or `SetupProgress`
+   while running) and an optional quiet `secondary` way out (such as skipping
+   an optional step).
+4. **Outside the card** — an optional `footnote` line below the card when no
+   `secondary` action is shown, an optional `steps` indicator above the card,
+   and `identity` (top-left) / `help` (bottom-right) pinned to the window
+   corners.
 
-Pass core content as `children` and everything in band five as `auxiliary`. A
-skip control, a progress bar, or a status note in `children` is a defect: it
-puts a secondary control at the same height as the primary one. Help is pinned
-to the window's bottom-right corner through `help`, outside the bands
-entirely.
-
-Moving between two setup screens must change the words, not where they are.
+Keep secondary actions and footnotes in `secondary` and `footnote` rather than
+mixing them into `children`, so every step preserves consistent structure and
+visual hierarchy across the sequence.
 
 ## User-facing errors
 
@@ -506,10 +593,13 @@ and does not inherit this relationship. A fully circular mark (border-radius at 
 its smaller side) is exempt from the nested-radius rule wherever it sits,
 because its curve never runs parallel to the container's corner.
 
-The shared `happy-desktop-ui` renderer audits this contract after every test render in
-Chromium, Firefox, and WebKit. Component fixtures must expose rounded visual
-parts with `data-happy-desktop-ui` so nested geometry is included automatically. A
-test must fail when a nested curve uses an independently selected radius or
+`assertParallelRoundedCorners(root)` from
+`packages/happy-desktop-ui/src/testing/index.ts` audits this contract across
+every rounded `data-happy-desktop-ui` part under `root` when a test explicitly
+calls it (as in `packages/happy-desktop-ui/src/RoundedCorners.test.tsx`).
+Component fixtures should expose rounded visual parts with
+`data-happy-desktop-ui` so nested geometry can be audited directly. A nested-corner
+audit fails when a nested curve uses an independently selected radius or
 asymmetric horizontal and vertical insets, even if a screenshot looks close.
 
 ## Blueprint coverage
@@ -528,17 +618,25 @@ scale, zoom, crop, or otherwise shrink a component to fit the workbench. Expand
 the card or allow the workbench to scroll around the actual target viewport
 instead.
 
-The workbench itself is drawn in the same neutral language as the product: its
-chrome, canvas, specimen frames, controls, and annotations resolve to theme roles
-only — a colour of its own there is as much a defect as one in a component, and
-ESLint holds `dev/**/*.css` to the same contract as component CSS. Drafting ink
-for grids, rules, and ticks is mixed from `--text` so the drawing inverts with
-the appearance instead of being defined twice. A specimen stage paints the real
-Happy surface its component sits on (`app`, `chrome`, or `surface`), so a
-component is always reviewed against its true background and its footprint reads
-as the interruption in the stage grid. The header's appearance control scopes
-`ThemeScope` to the workbench: it defaults to the ambient appearance and pins
-light or dark for review without touching the host application.
+The workbench itself is drawn in the same shadcn token language as the product:
+its chrome, canvas, specimen frames (`Card`), controls, and annotations resolve
+to theme tokens only — a colour of its own there is as much a defect as one in
+a component. `packages/happy-desktop-ui/eslint.config.mjs` enforces
+`happy-theme/no-direct-color`, `happy-theme/theme-color-variables-only`, and
+the layout rules on `dev/**/*.css` (intentionally leaving
+`happy-theme/theme-color-variable-references-only` off there so workbench
+stylesheets can define local `--workbench-*` `color-mix()` ink variables from
+`--foreground`). Drafting ink for grids, rules, and ticks is mixed from
+`--foreground` so the drawing inverts with the appearance instead of being
+defined twice. A specimen stage (`packages/happy-desktop-ui/dev/kit.tsx`)
+paints the real surface its component sits on (`app` via `bg-background`,
+`chrome` via `bg-sidebar`, or `surface` via `bg-card`), so a component is
+always reviewed against its true background and its footprint reads as the
+interruption in the stage grid. The workbench sits under `ThemeProvider`
+(`shadcn-theme-provider`): its header `ToggleGroup` switches `system` (Auto),
+`light`, and `dark` mode on that provider, while `ThemeScope` carries `scheme`
+and `scrollbarVisibility` (and individual specimens may pass `mode` on a nested
+`ThemeScope` to review light and dark side by side).
 
 The blueprint must stay deterministic and screenshot-safe. Avoid entrance
 animations, backdrop-filter compositing, time-dependent content, network-loaded
@@ -607,9 +705,8 @@ covered by tests.
 Text that reads as one line shares one baseline. When a label sits beside other
 text in a row — a quiet button after a message, a tab beside a heading, a count
 after a title — align the row with `align-items: baseline`, never by centring
-boxes of different heights, and drop any optical lift meant to centre the label
-inside its own filled box (`--happy-button-label-y: 0px` for a Button). Check
-the painted baselines match at 2×, not only the DOM boxes.
+boxes of different heights. Check the painted baselines match at 2×, not only
+the DOM boxes.
 
 Measurement precision is finer than the backing-pixel grid. Record DOM and pixel-derived values to
 at least `0.001px`; use `0.05 CSS px` as the default tolerance for a calibrated baseline or
@@ -642,11 +739,12 @@ For every supported text class, tests must independently assert:
 Numbers-only controls need extra care. A digit such as `7` is top-heavy, so forcing every possible
 number's alpha centroid to the box center would move its baseline and make the numeral set look
 unstable. Use lining numerals so `0` through `9` occupy a common vertical figure band, and use
-tabular numerals when counts must keep equal digit advances. Prefer the bundled `happy Mono`
-(JetBrains Mono) for small counters because its lining, tabular digits rasterize consistently in
-all supported engines. Counter tests must cover every digit `0`–`9`, repeated and mixed multi-digit
-values, and a balanced reference such as `1234`; assert a shared baseline and centered full numeral
-bounds for every case, then use the balanced reference for the strict centroid assertion.
+tabular numerals (`tabular-nums`) when counts must keep equal digit advances. Use `font-mono`
+(Tailwind's monospace stack, or Geist Mono under the Vercel palette) or `tabular-nums` for
+counters and numeric readouts so digit widths stay steady across updates. Custom counter tests
+should cover every digit `0`–`9`, repeated and mixed multi-digit values, and a balanced reference
+such as `1234`; assert a shared baseline and centered full numeral bounds for every case, then use
+the balanced reference for the strict centroid assertion.
 
 Measure the real ink bounds in the component coordinate system on every test run. For a measured
 text part `P` inside host `H`, combine the rendered rectangles with `visibleMetrics()` as follows:
@@ -673,16 +771,15 @@ engine's painted figure is correctly centered. Assert the measured baseline prec
 baseline sharing among adjacent text in the same engine; do not move centered ink merely to force
 different engines to report the same raw baseline number.
 
-For a counter, use `0` as an additional calibration glyph because its outer contour is close to
-bilaterally symmetric. Assert its signed horizontal and vertical visible-bounds drift and its signed
-alpha-centroid drift independently, in addition to the shared numeral baseline. Assert discrete
-visible bounds exactly and assert the calibrated alpha-centroid value within `0.05px`; assertion
-messages must retain the signed drift so a failure says whether the ink is high, low, left, or
-right. Run this against the isolated label with the real font, foreground color, OpenType features,
-weight, and styling—never against a combined pill screenshot whose fill would overwhelm the text
-measurement. For the current CountBadge treatment, a `0.05px` font-size sweep established `10.8px`
-as the centered visible-bounds result; `11px` placed the zero's alpha center about `0.08–0.17px`
-high depending on the engine and foreground treatment.
+For a custom numeric counter, use `0` as an additional calibration glyph because its outer contour is
+close to bilaterally symmetric. Assert its signed horizontal and vertical visible-bounds drift and
+its signed alpha-centroid drift independently, in addition to the shared numeral baseline. Assert
+discrete visible bounds exactly and assert the calibrated alpha-centroid value within `0.05px`;
+assertion messages must retain the signed drift so a failure says whether the ink is high, low,
+left, or right. Run this against the isolated label with the real font, foreground color, OpenType
+features, weight, and styling—never against a combined pill screenshot whose fill would overwhelm
+the text measurement. (`CountBadge` itself is a stock shadcn `Badge` rather than a custom-swept
+pill.)
 
 Emoji rendered as text require a separate contract from ordinary letters and numbers. The declared
 UI font usually does not contain color emoji, so the browser falls through the emoji font stack to
@@ -700,21 +797,13 @@ not require different artwork to have identical visible bounds. If exact artwork
 centering must be identical across operating systems rather than only the supported desktop
 browsers, use normalized bundled SVG or PNG assets instead of font fallback emoji.
 
-Keyboard shortcut caps follow the same separation rule. Unicode modifier characters such as `⌘`,
-`⇧`, `⌥`, and `⌃` are not ordinary letters: a mono font may omit them, substitute a platform glyph,
-or draw each with a different em-square scale. Do not put modifier symbols and shortcut letters in
-one undifferentiated text run. Render supported modifiers as normalized Happy (2)-owned SVG artwork in
-fixed symbol slots, and render letters/digits in fixed mono text cells. KeyCap currently uses 9px
-symbol slots, 6.5px text cells, bearing-aware zero-gap adjacency, and exactly 4px padding on both
-sides.
-
-KeyCap tests must inspect each token independently. Assert SVG viewport and visible-ink size,
-unclipped bounds, signed optical center, text font/size/weight, shared text baseline, fixed cell
-advance, ink-to-ink gaps, relative painted height between every modifier and a reference capital,
-and equal outer padding. Cover every supported modifier plus narrow/wide letters,
-digits, short chords (`⌘K`), multi-modifier chords (`⇧⌘P`), and named keys (`ESC`, `ENTER`). A whole
-shortcut centroid cannot prove token parity because the string's content distribution overwhelms a
-small or mis-scaled modifier icon.
+Keyboard shortcut caps (`KeyCap` in `packages/happy-desktop-ui/src/Badge.tsx`)
+render via stock shadcn `Kbd` (`packages/happy-desktop-ui/src/components/ui/kbd.tsx`),
+holding the whole chord directly (e.g. `<Kbd>⌘K</Kbd>`). Because Unicode modifier
+characters such as `⌘`, `⇧`, `⌥`, and `⌃` can resolve through platform fallback
+fonts with different advances or em-square metrics than ASCII letters, verify
+shortcut caps for unclipped bounds and painted ink across supported engines
+rather than relying on a single whole-chord centroid.
 
 Avatar initials are uppercase cap-band text, not arbitrary optical-center targets. Every initials
 run at one size must share the same live DOM baseline and use the same bundled font metrics. Assert
@@ -726,147 +815,79 @@ separately from a nominal zero transform because enabling a transform can change
 
 Avatar image coverage, initials, and presence indicators are three independent paint contracts.
 Measure image clipping against the avatar shape, initials without a presence dot overlapping their
-capture, and the presence circle by itself. Presence bounds must equal its declared 8px/10px box,
-and its alpha centroid must be within `0.05px` of that box center at 2×.
+capture, and the presence circle by itself. Presence bounds (`AvatarBadge`) must equal its declared
+8px/10px/12px box (`sm` / `default` / `lg`), and its alpha centroid must be within `0.05px` of that
+box center at 2×.
 
 Generated raster icons require the same standard: do not center one by its file
 rectangle alone. Assert its visible bounds and optical center inside every
 button, rail item, field, or other container that uses it, since a generated
 asset often carries uneven transparent margins and must be normalized before
-component integration. Font icons are exempt from the centroid rule and follow
-the keyline rule in "Icon systems" below instead.
+component integration. Lucide SVG icons are exempt from the centroid rule and
+follow "Icon systems" below instead.
 
 ## Icon systems
 
-Every icon in Happy (2) is a font glyph from the two families Happy itself
-relies on: **Ionicons** (~1357 glyphs) and **Octicons** (~331 glyphs), ported
-verbatim from Happy's `@expo/vector-icons` usage. Both live in `happy-desktop-ui`, and
-application code never imports an icon font or draws its own glyph; it composes
-one of these components and passes a name, size, and optional color.
+Every standard icon in Happy (2) comes from **Lucide** (`lucide-react`,
+configured via `"iconLibrary": "lucide"` in
+`packages/happy-desktop-ui/components.json`), matching stock shadcn/ui. All
+icon imports stay inside `happy-desktop-ui`; application packages
+(`happy-desktop-app`) never import `lucide-react` directly or draw their own
+glyphs — they compose `happy-desktop-ui` components and pass semantic
+`IconName` values.
 
-**`Icon`** is the curated house vocabulary. Its small `IconName` union is the
-stable set of names product chrome uses, and each name resolves to exactly one
-upstream glyph in one family, so a name renders the same glyph Happy renders.
-Use it for core product chrome.
+- **`Icon` (`packages/happy-desktop-ui/src/Icon.tsx`)**: The curated house
+  vocabulary. Its `IconName` union maps each semantic name used across product
+  chrome (for example `compose` → `SquarePenIcon`, `edit` → `PencilIcon`,
+  `close` → `XIcon`, `sidebar-collapse` → `PanelLeftIcon`,
+  `sidebar-expand` → `PanelLeftDashedIcon`, `panel-collapse` →
+  `PanelRightIcon`, `panel-expand` → `PanelRightDashedIcon`) onto a single
+  stock `lucide-react` component. `Icon` renders an SVG with `shrink-0` (so a
+  tight flex row never distorts it), `size` (default `16`, or overridden by an
+  enclosing shadcn control's `[&_svg]` selectors), optional `color`
+  (`currentColor` by default), `data-icon="inline-start" | "inline-end"` for
+  shadcn controls, and `aria-hidden="true"` unless an `aria-label` (`role="img"`)
+  is supplied.
+- **Direct `lucide-react` imports in `happy-desktop-ui`**: Vendored
+  `src/components/ui/**` and shadcn-composed surfaces inside `happy-desktop-ui`
+  may import `lucide-react` icons directly when a specific glyph is needed
+  without growing the curated `IconName` union.
+- **Gen UI (`packages/happy-desktop-ui/src/genUi/GenUiIcon.tsx`)**: Maps the
+  Gen UI protocol's `GenUiIconName` vocabulary directly onto stock
+  `lucide-react` components as well, so Gen UI shares the same icon substrate
+  as the rest of the app.
 
-**`Ionicon` and `Octicon`** address the same two families by upstream glyph
-name. Reach for these when porting a Happy surface that already names a specific
-glyph, or when the curated `Icon` vocabulary has no equivalent; they give the
-broad coverage the curated set deliberately does not.
+Do not hand-draw glyphs, do not add custom inline-SVG icon components, and do
+not introduce another icon font or icon pack. Adding a curated icon to
+`IconName` means picking the matching upstream `lucide-react` component.
 
-Do not hand-draw an icon, do not add an inline-SVG icon component, and do not
-re-back `Icon` with path data. Adding a name to `IconName` means picking the
-upstream glyph it maps to. How the families are built:
+### Icon semantics, sizing, and verification
 
-**The one exception** is `src/drawnGlyphs.tsx`, the panel affordance behind
-`sidebar-collapse`, `sidebar-expand`, `panel-collapse`, and `panel-expand`.
-Neither family ships an arrow-free panel, and Octicons' `sidebar-collapse` is
-drawn on the full 16 box with a 1.5px stroke where an Ionicons outline uses 1px
-in a 14 × 12 ink box, so it sat visibly heavier and larger than the glyphs
-beside it. Those four names paint shapes drawn to Ionicons' own measured
-metrics instead: a 1px stroke with round joins, a 14 × 12 ink box (outer edges
-at x 1–15, y 2–14), and a 2px outer corner radius, on stroke centrelines that
-land on whole pixels at a 16px box. This file is closed: a missing curated name
-is still answered by picking an upstream glyph, never by drawing another shape
-here.
+Keep icon meanings consistent across the whole product:
 
-- The upstream TrueType fonts are vendored under
-  `packages/happy-desktop-ui/src/assets/fonts/` (`Ionicons.ttf`, `Octicons.ttf`).
-  `@expo/vector-icons` ships no woff2, so the TTFs are used as-is through
-  `@font-face` in `styles/vector-icon.css`; every engine renders them.
-- Each set is addressed by the upstream glyph name through the generated
-  `name → Private Use Area codepoint` maps in `src/vectorIcons/` — do not
-  hand-edit those; regenerate them from the upstream glyphmap so a name renders
-  the exact same glyph Happy renders.
-- A glyph paints as a single PUA character in a square, `currentColor` box that
-  never distorts inside a flex row. `size` sets both the font size and the box.
+- `compose` (`SquarePenIcon`) means creating something new (a conversation, a
+  message); `edit` (`PencilIcon`) means modifying something that already
+  exists. Never swap them to vary a row's look.
+- `close` (`XIcon`) dismisses an affordance; `alert` (`CircleAlertIcon`) marks
+  something wrong; `shield` (`ShieldCheckIcon`) communicates safety.
 
-### Icon slots and optical size
+Lucide balances its icons on a shared 24 px keyline canvas with consistent
+stroke weight and optical padding ([design principles](https://lucide.dev/contribute/icons/design-principles),
+[specification](https://lucide.dev/contribute/icons/specification)). Inside
+shadcn primitives (`Button`, `Badge`, `Menu`, `Tabs`, `InputGroup`), let the
+component's own `[&_svg]` selectors size the glyph and mark leading/trailing
+icons with `data-icon="inline-start"` or `data-icon="inline-end"` rather than
+applying per-call-site nudges. Outside shadcn controls, give icons an explicit
+square `size` in a flex container without compressing them (`shrink-0`).
 
-`Icon` owns centring. Its box is a square flex container that centres the glyph
-on both axes, and the font draws every glyph about the centre of its em square,
-so the ink of every curated name is centred in its box. A container that holds
-an icon gives it a fixed square slot that is itself a centring flex box, such as
-the menu's 16px gutter, and never positions the glyph by a margin, padding,
-baseline, or a nudge of its own.
-
-Centred ink is not enough: icons in one column must also look the same size and
-the same weight. Equal ink boxes do not achieve that. A shape that spends its ink
-at the edges of its box — a framed square, a circle — reads smaller than a bare
-mark of the same box, and a mark scaled up to match a framed shape thickens with
-it. Every curated name therefore sits on a **keyline**, the proportions Lucide
-uses to balance its set ([design language](https://lucide.dev/contribute/icons/design-principles),
-[specification](https://lucide.dev/contribute/icons/specification): a 24px canvas,
-a 2px stroke, at least 1px of padding, and every icon matched in weight to the
-reference `circle` and `square`). Measured from Lucide's own SVGs and mapped to
-the slot, ink included:
-
-| Keyline         | Lucide reference (24 canvas, centrelines)  | Ink / slot | Ink at 16 |
-| --------------- | ------------------------------------------ | ---------- | --------- |
-| Framed shape    | `square` 18 × 18; `square-pen` (`compose`) | 20/24      | 13–14px   |
-| Circle          | `circle` r = 10                            | 22/24      | 14px      |
-| Diagonal object | `pencil` about 2–22 on both axes, one body | 20–22/24   | 13px      |
-| Bare plus       | `plus` 5–19                                | 16/24      | 10.5px    |
-| Bare cross      | `x` 6–18; diagonals drawn shorter          | 14/24      | 9px       |
-
-A diagonal object such as the pencil is not a bare stroke: it has a body, so it
-runs corner to corner like a framed shape rather than stopping at the cross. The
-`edit` pencil is Octicons' `pencil` at the family scale, 13px across; Ionicons'
-pencils fill their narrow body in to one solid bar at 16 and read as a slash.
-
-`compose` means create and `edit` means modify. Starting a conversation, a
-message, or anything else new wears `compose`, the pencil leaving its frame;
-renaming or editing a thing that already exists wears `edit`, the bare pencil.
-Never swap them to vary a row's look.
-
-Lucide's `square-pen` keeps its frame on the centred `square` keyline and lets
-the pen overshoot the top-right corner. Ionicons' `create-outline` instead
-centres frame and pencil together, which sets the frame — the part the eye
-reads — 0.75px left of and 1px below the slot centre. `compose` declares an
-`opticalOffset` of (+0.5, −1)px at 16, applied in em so it follows the box: the
-frame lands on the slot centre and the pencil tip overshoots, as Lucide draws
-it. An offset is a per-name `Icon` declaration for an asymmetric drawing whose
-upstream centring is off its keyline; a call site never nudges a glyph.
-
-The house stroke is the Ionicons outline stroke: 1px at a 16px box, scaling with
-it. Ionicons' outline drawings already sit on these keylines — outer shapes in a
-14px live area, `add-outline` 10px across — so they are used as drawn. A curated
-name whose upstream drawing falls off its keyline declares an `opticalScale` in
-`Icon`'s glyph table: the cross 1.1, so it lands just short of the plus. Octicons
-are drawn edge to edge on a 16 grid with a 1.5px stroke, so `Icon` sets the whole
-family at 14/16, which puts them in the Ionicons live area and takes most of the
-extra weight off. A scaled glyph is laid out at the box's own font size, so its
-baseline lands on the same pixel as every other glyph, and is then scaled about
-the box centre. The box does not change.
-
-The plus and cross are bare strokes with nothing enclosed, so they are the first
-to fade when a box shrinks and the stroke thins below a pixel. They carry a
-`minimumSize` of 16: in a 12 or 14px box they keep their 16px drawing — 10.5px
-and 9px of ink at a 1px stroke — centred in the smaller box. That drawing is the
-one the hover-revealed 12px row actions and tab close buttons have always shown,
-and it is now the same plus and cross a menu row, a button, a dialog, or a
-banner shows. The minimum is resolved in CSS against the font size the box
-actually renders at, so a surface that overrides an icon's box still gets the
-right drawing.
-
-A call site never enlarges an icon's box or font size to compensate for its
-glyph, and never shrinks it to tame one either; it fixes the name in `Icon`
-instead.
-
-Prove a font-icon integration with real ink (non-zero visible pixels, which also
-proves the font actually loaded) and the correct box geometry in the container
-that uses it, across Chromium, Firefox, and WebKit. Where a component or `Icon`
-itself promises a keyline, assert it: the visible ink box against the keyline
-table, the ink box centred in its slot to within 0.25px (offset by its declared
-`opticalOffset`, if any), and the stroke weight
-derived from alpha mass. Assert those as ranges or relations (the cross smaller
-than the plus, the 12px plus equal to the 16px plus), because each platform's
-rasterizer quantizes a font glyph's edges differently. Do **not** assert an ink
-centroid on a font icon: its alpha mass sits where the typeface drew it, so a
-centroid assertion measures the typeface rather than our layout. Optical
-centering still applies to text, avatars, and generated raster assets. Prefer an
-accessible `aria-label` on a standalone, meaningful icon; a decorative icon stays
-`aria-hidden`.
+Prove an icon integration with real painted ink (`pixelCount > 0`) and exact
+box geometry (`width`/`height` matching the slot and staying intact in tight
+flex rows) across Chromium, Firefox, and WebKit. Do **not** assert an ink
+centroid on a Lucide icon: its alpha mass sits where Lucide's keyline canvas
+places it, so a centroid assertion measures upstream artwork rather than our
+layout. Optical centering still applies to text, avatars, and generated raster
+assets. Give standalone, meaningful icons an accessible `aria-label`
+(`role="img"`); keep decorative icons `aria-hidden="true"`.
 
 ## Generated background images
 

@@ -3,7 +3,6 @@ import { flushSync } from "react-dom";
 import { expect, it, onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { CommandPalette } from "./CommandPalette";
 import { CommandPaletteResults } from "./CommandPaletteResults";

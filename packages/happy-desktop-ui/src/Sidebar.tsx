@@ -4220,7 +4220,6 @@ export function Sidebar(props: SidebarProps) {
                 <ScrollArea
                     className="min-h-0 flex-1"
                     data-happy-desktop-ui="sidebar-body"
-                    data-scrollbar-rows=""
                     viewportClassName="flex flex-col overflow-x-hidden overflow-y-auto"
                     viewportRef={floor.ref}
                     viewportProps={{

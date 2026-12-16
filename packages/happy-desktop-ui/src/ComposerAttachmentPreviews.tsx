@@ -13,6 +13,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "./components/ui/h
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "./components/ui/item";
 import { ComposerAttachmentRemoveButton } from "./ComposerAttachmentRemoveButton";
 import type { ImageViewerLoadedImage } from "./ImageViewer";
+import { ScrollArea } from "./Scrollbar";
 
 export type ComposerAttachmentPreviewKind = "comments" | "file" | "image" | "video";
 
@@ -161,7 +162,7 @@ export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProp
                                 data-happy-desktop-ui="composer-attachment-notes"
                                 side="top"
                             >
-                                <div className="max-h-80 overflow-y-auto">
+                                <ScrollArea className="max-h-80">
                                     <ItemGroup>
                                         {item.notes.map((note) => (
                                             <Item key={note.id} size="xs">
@@ -181,7 +182,7 @@ export function ComposerAttachmentPreviews(props: ComposerAttachmentPreviewsProp
                                             </Item>
                                         ))}
                                     </ItemGroup>
-                                </div>
+                                </ScrollArea>
                             </HoverCardContent>
                         </HoverCard>
                     ) : null}

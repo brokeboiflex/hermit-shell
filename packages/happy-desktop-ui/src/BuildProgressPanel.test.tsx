@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { BuildProgressPanel } from "./BuildProgressPanel";
 import { createRenderer, type RenderedElement } from "./testing";

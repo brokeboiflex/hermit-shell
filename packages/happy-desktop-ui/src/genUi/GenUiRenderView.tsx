@@ -28,6 +28,7 @@ import {
 import { Lightbox } from "../Lightbox";
 import { cn } from "../lib/utils";
 import { ModalOverlay } from "../ModalOverlay";
+import { ScrollArea } from "../Scrollbar";
 import { thumbhashDataUrl } from "../thumbhashDataUrl";
 import { genUiLucideIcons } from "./GenUiIcon";
 import { genUiInk, genUiText } from "./genUiTheme";
@@ -597,36 +598,38 @@ function GridView(props: { node: GenUiGrid }) {
     });
     if (node.density === "pairs")
         return (
-            <div
-                className="grid min-w-0 gap-x-4 gap-y-1.5 overflow-x-auto"
-                data-happy-desktop-ui="gen-ui-grid"
-                role="table"
-                style={{
-                    gridTemplateColumns: node.columns
-                        .map((column) => (column.width === "fill" ? "minmax(0, 1fr)" : "auto"))
-                        .join(" "),
-                }}
-            >
-                {node.children.map((child, index) => {
-                    const column = node.columns[index % count];
-                    return (
-                        <div
-                            className={cn(
-                                "flex min-w-0 flex-col justify-center",
-                                column?.align === "end" && "items-end",
-                            )}
-                            key={child.key}
-                            role={
-                                child.type === "text" && child.role === "rowhead"
-                                    ? "rowheader"
-                                    : "cell"
-                            }
-                        >
-                            <Node node={child} />
-                        </div>
-                    );
-                })}
-            </div>
+            <ScrollArea axes="horizontal" className="min-w-0">
+                <div
+                    className="grid min-w-0 gap-x-4 gap-y-1.5"
+                    data-happy-desktop-ui="gen-ui-grid"
+                    role="table"
+                    style={{
+                        gridTemplateColumns: node.columns
+                            .map((column) => (column.width === "fill" ? "minmax(0, 1fr)" : "auto"))
+                            .join(" "),
+                    }}
+                >
+                    {node.children.map((child, index) => {
+                        const column = node.columns[index % count];
+                        return (
+                            <div
+                                className={cn(
+                                    "flex min-w-0 flex-col justify-center",
+                                    column?.align === "end" && "items-end",
+                                )}
+                                key={child.key}
+                                role={
+                                    child.type === "text" && child.role === "rowhead"
+                                        ? "rowheader"
+                                        : "cell"
+                                }
+                            >
+                                <Node node={child} />
+                            </div>
+                        );
+                    })}
+                </div>
+            </ScrollArea>
         );
     const [head, ...body] = node.header ? rows : [undefined, ...rows];
     const cell = (child: GenUiRenderNode, columnIndex: number) => {
@@ -737,7 +740,7 @@ function ScrollView(props: { node: GenUiScroll }) {
             data-shape={node.shape}
         >
             <div
-                className="w-full min-w-0 flex-auto snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
+                className="no-scrollbar w-full min-w-0 flex-auto snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
                 onScroll={(event) => edgesRead(event.currentTarget)}
                 ref={(element) => {
                     scroller.current = element;
@@ -1083,12 +1086,13 @@ function Node(props: { node: GenUiRenderNode }): ReactNode {
                     </CodeBlockHeader>
                     {/* The highlighter is the app's Pierre renderer; it scrolls
                         inside the frame past a readable height. */}
-                    <div
-                        className="max-h-[408px] overflow-auto"
+                    <ScrollArea
+                        axes="both"
+                        className="max-h-[408px]"
                         data-happy-desktop-ui="gen-ui-code-body"
                     >
                         <CodeBlock lang={node.language} text={node.text} />
-                    </div>
+                    </ScrollArea>
                 </CodeBlockFrame>
             );
     }

@@ -6,6 +6,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "./components/ui/card"
 import { cn } from "./lib/utils";
 import { NightSkyShader, type NightSkyShaderMotion } from "./NightSkyShader";
 import { OnboardingSky } from "./OnboardingSky";
+import { ScrollArea } from "./Scrollbar";
 import { WelcomeDeck, type WelcomeSlide } from "./WelcomeDeck";
 /*
  * The same triple the settings surface offers, deliberately reused rather than
@@ -147,9 +148,10 @@ export function WelcomeScreen(props: WelcomeScreenProps) {
                 <OnboardingSky appearance={local.appearance} />
             ) : null}
             {local.decoration}
-            <div
-                className="relative flex min-h-0 flex-1 flex-col overflow-y-auto"
+            <ScrollArea
+                className="relative min-h-0 flex-1"
                 data-happy-desktop-ui="welcome-view"
+                viewportClassName="flex flex-col"
             >
                 <div
                     className="flex flex-[1_0_auto] flex-col items-center px-6 py-16"
@@ -193,7 +195,7 @@ export function WelcomeScreen(props: WelcomeScreenProps) {
                         </Card>
                     </div>
                 </div>
-            </div>
+            </ScrollArea>
 
             {/* A corner of the window rather than the last item of the column:
                 it stays in that corner while a short window scrolls. */}

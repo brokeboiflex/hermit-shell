@@ -10,9 +10,10 @@
  *
  *   theme, base     Tailwind's theme variables, then preflight and shadcn's base.
  *   components      Tailwind's component layer (unused by shadcn).
- *   happy-legacy    Every hand-written stylesheet that predates the move to
- *                   shadcn, and the vendor CSS they import, in their original
- *                   order. Unlayered they would outrank every utility a shadcn
+ *   happy-legacy    Vendor stylesheets (`katex`, `@blocknote/react/style.css`),
+ *                   Electron window-chrome hit-testing (`window-chrome.css`),
+ *                   `Box`'s base rule, and Blueprint's `workbench.css`.
+ *                   Unlayered they would outrank every utility a shadcn
  *                   component is made of; here they sit beneath them.
  *   utilities       Tailwind utilities: what shadcn components are made of.
  */
@@ -42,9 +43,8 @@
 @import "./theme.css";
 
 /* Remaining sheets in the legacy layer, beneath every Tailwind utility:
-   vendor stylesheets, the native scrollbar contract, and Electron's
-   non-visual window-chrome custom properties and portal drag opt-outs. */
-@import "./styles/scrollbar.css" layer(happy-legacy);
+   vendor stylesheets, and Electron's non-visual window-chrome custom
+   properties and portal drag opt-outs. */
 @import "katex/dist/katex.min.css" layer(happy-legacy);
 @import "@blocknote/react/style.css" layer(happy-legacy);
 @import "./styles/window-chrome.css" layer(happy-legacy);

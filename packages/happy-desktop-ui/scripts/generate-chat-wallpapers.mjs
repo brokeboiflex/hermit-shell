@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Writes the coding-monogram chat wallpapers into src/assets/wallpapers/: one
-// seamless tile per pattern, code marks set in the house mono (JetBrains Mono,
-// with its ligatures) and scattered at an even density, each at its own size
-// and tilt. The scatter is seeded, so a run reproduces the same tiles.
+// seamless tile per pattern, code marks set in Geist Mono (with monospace
+// fallback for non-Latin symbols like λ) and scattered at an even density, each
+// at its own size and tilt. The scatter is seeded, so a run reproduces the same
+// tiles.
 //
 // A tile is 960px square, drawn at 2x for a 480 CSS px repeat. Its ink is one
 // neutral grey at low alpha on transparency: over a light surface it reads a
@@ -38,12 +39,9 @@ const PATTERNS = {
 };
 
 const require = createRequire(import.meta.url);
-const fontFile = (subset) =>
-    readFileSync(
-        require.resolve(
-            `@fontsource-variable/jetbrains-mono/files/jetbrains-mono-${subset}-wght-normal.woff2`,
-        ),
-    ).toString("base64");
+const fontFile = readFileSync(
+    require.resolve("@fontsource/geist-mono/files/geist-mono-latin-600-normal.woff2"),
+).toString("base64");
 
 const out = join(import.meta.dirname, "../src/assets/wallpapers");
 mkdirSync(out, { recursive: true });
@@ -52,19 +50,14 @@ const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent("<!doctype html><canvas></canvas>");
 await page.evaluate(
-    async ({ latin, greek }) => {
-        for (const [data, range] of [
-            [latin, "U+0000-00FF"],
-            [greek, "U+0370-03FF"],
-        ]) {
-            const face = new FontFace("happy Mono", `url(data:font/woff2;base64,${data})`, {
-                weight: "100 800",
-                unicodeRange: range,
-            });
-            document.fonts.add(await face.load());
-        }
+    async ({ latin }) => {
+        const face = new FontFace("Geist Mono", `url(data:font/woff2;base64,${latin})`, {
+            weight: "600",
+            unicodeRange: "U+0000-00FF",
+        });
+        document.fonts.add(await face.load());
     },
-    { latin: fontFile("latin"), greek: fontFile("greek") },
+    { latin: fontFile },
 );
 
 for (const [name, pattern] of Object.entries(PATTERNS)) {
@@ -120,7 +113,7 @@ for (const [name, pattern] of Object.entries(PATTERNS)) {
                             context.fill();
                         } else {
                             context.rotate(item.tilt);
-                            context.font = `600 ${item.size.toFixed(1)}px "happy Mono"`;
+                            context.font = `600 ${item.size.toFixed(1)}px "Geist Mono", monospace`;
                             if (ligatures) context.fillText(item.mark, 0, 0);
                             else {
                                 // One character at a time, so no ligature can form.

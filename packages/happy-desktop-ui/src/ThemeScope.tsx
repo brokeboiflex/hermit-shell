@@ -25,6 +25,13 @@ export const ThemeAppearanceContext = createContext<ThemeMode | undefined>(undef
 /** The scheme the nearest ThemeScope is drawn in, for artwork drawn in a light and a dark file. */
 export const ThemeSchemeContext = createContext<"dark" | "light">("light");
 
+/**
+ * The scrollbar visibility the nearest ThemeScope sets, carried through React
+ * context so portaled surfaces (dialogs, popovers in `document.body`) inherit
+ * the same setting as in-tree scrollports.
+ */
+export const ScrollbarVisibilityContext = createContext<ScrollbarVisibility | undefined>(undefined);
+
 /** The scheme the nearest ThemeScope is drawn in: diff and code themes, paired artwork. */
 export function useThemeScheme(): "dark" | "light" {
     return use(ThemeSchemeContext);
@@ -96,35 +103,40 @@ export function ThemeScope({ ref, ...props }: ThemeScopeProps) {
     const pinnedScheme = props.mode === "system" ? (systemDark ? "dark" : "light") : props.mode;
     const scheme = pinnedScheme ?? props.scheme ?? inherited;
     const pinned = use(ThemeAppearanceContext);
+    const inheritedScrollbarVisibility = use(ScrollbarVisibilityContext);
+    const scrollbarVisibility =
+        props.scrollbarVisibility ?? inheritedScrollbarVisibility ?? "automatic";
     return (
         <ThemeScopeNestedContext value>
             <ThemeAppearanceContext value={props.mode ?? pinned}>
                 <ThemeSchemeContext value={scheme}>
-                    <AvatarsAnimatedContext value={props.avatarsAnimated ?? false}>
-                        <div
-                            className={cn(
-                                "happy-theme-scope",
-                                pinnedScheme,
-                                wallpaper &&
-                                    (wallpaper.wallpaper === "custom"
-                                        ? "[&_.happy-conversation]:[background:linear-gradient(var(--happy-chat-wallpaper-veil),var(--happy-chat-wallpaper-veil)),var(--happy-chat-wallpaper-image)_center/cover_no-repeat,var(--background)]"
-                                        : "[&_.happy-conversation]:[background:var(--happy-chat-wallpaper-image)_0_0/480px_480px_repeat,var(--background)]"),
-                                wallpaper &&
-                                    "[&_.happy-conversation_.happy-conversation__dock]:bg-transparent",
-                            )}
-                            data-happy-desktop-ui="theme-scope"
-                            data-chat-wallpaper={wallpaper?.wallpaper}
-                            data-scrollbar-visibility={props.scrollbarVisibility ?? "automatic"}
-                            ref={ref}
-                            style={scopeStyle(wallpaper)}
-                        >
-                            {nested ? (
-                                props.children
-                            ) : (
-                                <TooltipProvider>{props.children}</TooltipProvider>
-                            )}
-                        </div>
-                    </AvatarsAnimatedContext>
+                    <ScrollbarVisibilityContext value={scrollbarVisibility}>
+                        <AvatarsAnimatedContext value={props.avatarsAnimated ?? false}>
+                            <div
+                                className={cn(
+                                    "happy-theme-scope",
+                                    pinnedScheme,
+                                    wallpaper &&
+                                        (wallpaper.wallpaper === "custom"
+                                            ? "[&_.happy-conversation]:[background:linear-gradient(var(--happy-chat-wallpaper-veil),var(--happy-chat-wallpaper-veil)),var(--happy-chat-wallpaper-image)_center/cover_no-repeat,var(--background)]"
+                                            : "[&_.happy-conversation]:[background:var(--happy-chat-wallpaper-image)_0_0/480px_480px_repeat,var(--background)]"),
+                                    wallpaper &&
+                                        "[&_.happy-conversation_.happy-conversation__dock]:bg-transparent",
+                                )}
+                                data-happy-desktop-ui="theme-scope"
+                                data-chat-wallpaper={wallpaper?.wallpaper}
+                                data-scrollbar-visibility={scrollbarVisibility}
+                                ref={ref}
+                                style={scopeStyle(wallpaper)}
+                            >
+                                {nested ? (
+                                    props.children
+                                ) : (
+                                    <TooltipProvider>{props.children}</TooltipProvider>
+                                )}
+                            </div>
+                        </AvatarsAnimatedContext>
+                    </ScrollbarVisibilityContext>
                 </ThemeSchemeContext>
             </ThemeAppearanceContext>
         </ThemeScopeNestedContext>

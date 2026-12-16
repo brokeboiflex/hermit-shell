@@ -47,6 +47,7 @@ import {
 } from "../../../components/ui/select";
 import { Spinner } from "../../../components/ui/spinner";
 import { Switch } from "../../../components/ui/switch";
+import { ScrollArea } from "../../../Scrollbar";
 
 /**
  * A name asked for once: a new folder's, or an entry's new one. The vault's
@@ -185,7 +186,7 @@ export function VaultMoveDialog(props: {
                 label per folder as the radio-group docs lay them out; the folder
                 the item is in now is the docs' disabled row. Nesting is only the
                 indent of the plain column each row sits in. */}
-            <div className="flex max-h-80 flex-col overflow-y-auto">
+            <ScrollArea className="max-h-80" viewportClassName="flex flex-col">
                 <RadioGroup
                     aria-label="Folders"
                     onValueChange={(value) => {
@@ -231,7 +232,7 @@ export function VaultMoveDialog(props: {
                         );
                     })}
                 </RadioGroup>
-            </div>
+            </ScrollArea>
             <DialogFooter>
                 <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
                 <Button disabled={!ready} onClick={submit}>

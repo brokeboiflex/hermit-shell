@@ -9,7 +9,7 @@ import { resolve } from "node:path";
  * composition's caption band, from one cue to the next caption. A hint is a short label with a notch that points at what the
  * take's cue recorded on screen — a sidebar row, a tool row, the phone's row —
  * with a ring around it. Every sprite is drawn once, in Chromium with the
- * app's own Figtree, and then only faded in and out on the take's clock.
+ * app's own Geist font, and then only faded in and out on the take's clock.
  */
 
 const workspace = resolve(import.meta.dirname, "../../..");
@@ -43,13 +43,13 @@ async function pageOpen() {
     const font = await readFile(
         resolve(
             workspace,
-            "packages/happy-desktop-ui/node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2",
+            "packages/happy-desktop-ui/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
         ),
     );
     const style = `
-        @font-face { font-family: Figtree; font-weight: 300 900; src: url(data:font/woff2;base64,${font.toString("base64")}) format("woff2"); }
+        @font-face { font-family: "Geist Variable"; font-weight: 100 900; src: url(data:font/woff2;base64,${font.toString("base64")}) format("woff2"); }
         html, body { margin: 0; background: transparent; }
-        body { font-family: Figtree; -webkit-font-smoothing: antialiased; }
+        body { font-family: "Geist Variable", sans-serif; -webkit-font-smoothing: antialiased; }
         em { font-style: normal; color: ${ACCENT}; }
         .caption { display: inline-block; padding: 10px 18px 14px; color: #fff; font-weight: 650;
             font-size: 40px; line-height: 50px; letter-spacing: -0.005em; white-space: nowrap;

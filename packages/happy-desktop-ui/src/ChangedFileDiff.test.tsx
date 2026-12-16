@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import "./theme.css";
 import "./styles.css";
-import "./styles/scrollbar.css";
 import { ChangedFileDiff } from "./ChangedFileDiff";
 import { createRenderer } from "./testing";
 
@@ -87,9 +86,22 @@ it("keeps the vertical diff bar in a lane at the pane edge", async () => {
     const viewport = root.element.querySelector("[data-scrollbar-viewport]") as HTMLElement;
     const bounds = viewport.getBoundingClientRect();
     expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
-    // The native bar's lane runs down the pane's own trailing edge.
-    if (CSS.supports("selector(::-webkit-scrollbar)"))
-        expect(viewport.offsetWidth - viewport.clientWidth).toBe(8);
+    // Native scrollbars are suppressed; the shadcn overlay bar runs down the pane's trailing edge.
+    expect(viewport.offsetWidth - viewport.clientWidth).toBe(0);
+    await expect
+        .poll(() =>
+            root.element.querySelector<HTMLElement>(
+                '[data-slot="scroll-area-scrollbar"][data-orientation="vertical"]',
+            ),
+        )
+        .not.toBeNull();
+    const scrollbar = root.element.querySelector<HTMLElement>(
+        '[data-slot="scroll-area-scrollbar"][data-orientation="vertical"]',
+    )!;
+    const thumb = scrollbar.querySelector<HTMLElement>('[data-slot="scroll-area-thumb"]')!;
+    expect(thumb).not.toBeNull();
+    expect(getComputedStyle(scrollbar).opacity).toBe("1");
+    expect(scrollbar.getBoundingClientRect().right).toBe(bounds.right);
     expect(bounds.right).toBe(root.element.getBoundingClientRect().right);
     expect(renderer.getBoundingClientRect().right).toBe(bounds.left + viewport.clientWidth);
 });

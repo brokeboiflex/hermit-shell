@@ -1,5 +1,6 @@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip";
 import { cn } from "./lib/utils";
+import { ScrollArea } from "./Scrollbar";
 
 /** One local day of token use, as the grid draws it. */
 export interface UsageActivityDay {
@@ -130,11 +131,13 @@ export function UsageActivityGrid(props: UsageActivityGridProps) {
             months[index + 1] === undefined || months[index + 1]!.column - month.column >= 3,
     );
     return (
-        <div
-            className="flex max-w-full overflow-x-auto overflow-y-hidden"
+        <ScrollArea
+            axes="horizontal"
+            className="max-w-full"
             data-happy-desktop-ui="usage-activity-grid"
             data-variant={variant}
-            ref={scrollToToday}
+            viewportClassName="flex"
+            viewportRef={scrollToToday}
         >
             <div className="flex flex-none gap-1.5">
                 {variant === "year" ? (
@@ -228,6 +231,6 @@ export function UsageActivityGrid(props: UsageActivityGridProps) {
                     </TooltipProvider>
                 </div>
             </div>
-        </div>
+        </ScrollArea>
     );
 }

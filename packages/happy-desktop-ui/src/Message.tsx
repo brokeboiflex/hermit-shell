@@ -1374,9 +1374,11 @@ export function MessageList(props: MessageListProps) {
     const followSentHold = useRef<number | undefined>(undefined);
     const followSeen = useRef(props.followKey);
     const wheelScrollPending = useRef(false);
+    /* Direction of the latest wheel or key input (-1 up, +1 down, 0 neutral/scrollbar). */
+    const wheelDirection = useRef(0);
     /* Scrollbar or keyboard input whose native scroll has not been reported. */
     const nativeInputPending = useRef(false);
-    /* The pointer went down on the native scrollbar and has not come up. */
+    /* The pointer went down on the scrollbar (overlay or native) and has not come up. */
     const scrollbarDragging = useRef(false);
     /* The end, as the maximum scrollTop, when the reader last wheeled or keyed
        down: their animation is headed for it even after streaming moves it. */
@@ -1459,7 +1461,37 @@ export function MessageList(props: MessageListProps) {
             if (top > readerScrollTop.current) return false;
             escapedFromFollow.current = true;
             following.current = false;
+            readerEndTop.current = undefined;
             geometryFollowInset.current = 0;
+        } else if (top < readerScrollTop.current) {
+            readerEndTop.current = undefined;
+        } else if (top > readerScrollTop.current) {
+            // A parked reader carried down to the end resumes following even
+            // when a model/idle commit adopts their native offset before the
+            // scroll event arrives.
+            const viewportHeight = viewportGeometry.current.height || element.clientHeight;
+            const bottomOffset = Math.max(
+                0,
+                element.scrollHeight - top - viewportHeight - geometryFollowInset.current,
+            );
+            const headedEnd = readerEndTop.current;
+            const atEnd =
+                bottomOffset <= FOLLOW_BOTTOM_THRESHOLD ||
+                (headedEnd !== undefined && top >= headedEnd - FOLLOW_BOTTOM_THRESHOLD);
+            if (atEnd) {
+                escapedFromFollow.current = false;
+                following.current = true;
+                readerEndTop.current = undefined;
+                wheelScrollPending.current = false;
+                readerScrollTop.current = top;
+                pendingAnchor.current = undefined;
+                readerAnchor.current = undefined;
+                sparseInsetRelease();
+                virtualOffsetReport.current?.(top, virtualizer.isScrolling);
+                virtualizer.scrollOffset = top;
+                return true;
+            }
+            if (wheelDirection.current === 0) readerEndTop.current = undefined;
         }
         wheelScrollPending.current = false;
         readerScrollTop.current = top;
@@ -3604,7 +3636,7 @@ export function MessageList(props: MessageListProps) {
     useLayoutEffect(() => {
         const element = list.current;
         if (!element) return;
-        let wheelDirection = 0;
+        wheelDirection.current = 0;
         const targetWindow = element.ownerDocument.defaultView!;
         let wheelExpiry: number | undefined;
         const wheelExpiryCancel = () => {
@@ -3616,7 +3648,7 @@ export function MessageList(props: MessageListProps) {
         };
         const onGeometryScrollIntent = () => {
             wheelExpiryCancel();
-            wheelDirection = 0;
+            wheelDirection.current = 0;
             wheelScrollPending.current = false;
             expectedScrollTop.current = undefined;
             readerEndTop.current = undefined;
@@ -3625,7 +3657,7 @@ export function MessageList(props: MessageListProps) {
         const onWheel = (event: WheelEvent) => {
             onGeometryScrollIntent();
             if (event.ctrlKey) return;
-            wheelDirection = Math.sign(event.deltaY) || wheelDirection;
+            wheelDirection.current = Math.sign(event.deltaY) || wheelDirection.current;
             /*
              * The wheel precedes the browser's scroll event. Hand ownership to
              * the reader immediately so a streaming commit in the same frame
@@ -3711,6 +3743,8 @@ export function MessageList(props: MessageListProps) {
             nativeInputExpiry = targetWindow.setTimeout(() => {
                 nativeInputExpiry = undefined;
                 nativeInputPending.current = false;
+                if (wheelDirection.current === 0 && !scrollbarDragging.current)
+                    readerEndTop.current = undefined;
             }, delay);
         };
         const nativeInputBegin = () => {
@@ -3721,18 +3755,40 @@ export function MessageList(props: MessageListProps) {
             if (nativeInputExpiry !== undefined) targetWindow.clearTimeout(nativeInputExpiry);
             nativeInputExpiry = undefined;
             nativeInputPending.current = false;
+            if (wheelDirection.current === 0 && !scrollbarDragging.current)
+                readerEndTop.current = undefined;
         };
-        /* The native bar is part of the scrollport's own box, outside its
-           client area: a press there lands on the scrollport itself, past the
-           width or height its content is laid out in. */
+        /* Detect drags, clicks, and wheel events on either the shadcn ScrollArea
+           overlay bar (a direct sibling of the viewport inside its host, never a
+           nested scrollport inside a message) or a native bar edge press on the
+           viewport itself. */
+        const scrollHost = element.parentElement;
+        const isOwnOverlayScrollbar = (target: EventTarget | null): boolean => {
+            const scrollbar =
+                target instanceof Element
+                    ? target.closest('[data-slot="scroll-area-scrollbar"]')
+                    : null;
+            return scrollbar !== null && scrollbar.parentElement === scrollHost;
+        };
         const onScrollbarPress = (event: PointerEvent) => {
-            if (
-                event.target !== element ||
-                (event.offsetX < element.clientWidth && event.offsetY < element.clientHeight)
-            )
-                return;
+            if (event.button !== 0) return;
+            const onOverlayBar = isOwnOverlayScrollbar(event.target);
+            const onNativeEdge =
+                event.target === element &&
+                (event.offsetX >= element.clientWidth || event.offsetY >= element.clientHeight);
+            if (!onOverlayBar && !onNativeEdge) return;
+            onGeometryScrollIntent();
+            readerEndTop.current = Math.max(0, element.scrollHeight - element.clientHeight);
             scrollbarDragging.current = true;
             nativeInputBegin();
+        };
+        /* Refresh the target end offset before Base UI's pointermove drag handler
+           computes scrollTop so continuous drags during live streaming compare
+           against the live maximum of that drag step rather than a stale
+           pre-growth snapshot. */
+        const onScrollbarMove = () => {
+            if (!scrollbarDragging.current) return;
+            readerEndTop.current = Math.max(0, element.scrollHeight - element.clientHeight);
         };
         const onScrollbarRelease = () => {
             scrollbarDragging.current = false;
@@ -3740,7 +3796,26 @@ export function MessageList(props: MessageListProps) {
         const onWheelInput = (event: WheelEvent) => {
             if (!event.ctrlKey && event.deltaY !== 0) nativeInputBegin();
         };
-        element.addEventListener("pointerdown", onScrollbarPress);
+        /* Base UI's overlay ScrollBar is a sibling of the viewport, so wheel
+           events over that 10px strip do not pass through `element`. Mirror the
+           reader intent/direction/follow-transition bookkeeping in capture phase
+           before Base UI's bubble-phase wheel handler scrolls `element`. */
+        const onOverlayWheel = (event: WheelEvent) => {
+            if (!isOwnOverlayScrollbar(event.target)) return;
+            onWheelInput(event);
+            onWheel(event);
+        };
+        (scrollHost ?? element).addEventListener("pointerdown", onScrollbarPress, {
+            capture: true,
+        });
+        scrollHost?.addEventListener("wheel", onOverlayWheel, {
+            capture: true,
+            passive: false,
+        });
+        targetWindow.addEventListener("pointermove", onScrollbarMove, {
+            capture: true,
+            passive: true,
+        });
         targetWindow.addEventListener("pointerup", onScrollbarRelease, { capture: true });
         targetWindow.addEventListener("pointercancel", onScrollbarRelease, { capture: true });
         targetWindow.addEventListener("blur", onScrollbarRelease);
@@ -3823,29 +3898,39 @@ export function MessageList(props: MessageListProps) {
             readerScrollTop.current = element.scrollTop;
             scrollHeightBaseline.current = currentScrollHeight;
             geometryExtentOffscreenRelease(readerScrollTop.current, viewportHeight);
-            /* A wheel or key animation lands on the end as it was when the
-               reader asked for it; streaming may have moved it since. Landing
+            /* A wheel, key, or scrollbar gesture lands on the end as it was when
+               the reader asked for it; streaming may have moved it since. Landing
                there is reaching the end. */
             const headedEnd = readerEndTop.current;
             const atEnd =
                 bottomOffset <= FOLLOW_BOTTOM_THRESHOLD ||
-                (wheelDirection > 0 &&
+                (scrollDelta > 0 &&
+                    wheelDirection.current >= 0 &&
+                    (wheelDirection.current > 0 ||
+                        scrollbarDragging.current ||
+                        nativeInputPending.current) &&
                     headedEnd !== undefined &&
                     element.scrollTop >= headedEnd - FOLLOW_BOTTOM_THRESHOLD);
-            if (scrollDelta < 0) escapedFromFollow.current = true;
-            else if (
+            if (scrollDelta < 0) {
+                escapedFromFollow.current = true;
+                readerEndTop.current = undefined;
+            } else if (
                 scrollDelta > 0 &&
                 // Geometry compensation must not resume following against an upward wheel.
-                wheelDirection >= 0 &&
+                wheelDirection.current >= 0 &&
                 /* A live end moves between any two scroll events, so changed
                    content blocks only a move nobody asked for: a reader who
                    wheels, keys, or drags down to the end follows it. */
-                (!contentHeightChanged || wheelDirection > 0 || scrollbarDragging.current) &&
+                (!contentHeightChanged ||
+                    wheelDirection.current > 0 ||
+                    scrollbarDragging.current ||
+                    nativeInputPending.current) &&
                 atEnd
             )
                 escapedFromFollow.current = false;
             following.current = !escapedFromFollow.current && atEnd;
-            if (following.current) readerEndTop.current = undefined;
+            if (following.current || (wheelDirection.current === 0 && !atEnd))
+                readerEndTop.current = undefined;
             if (following.current) {
                 sparseInsetRelease();
                 scrollToBottom();
@@ -3874,12 +3959,13 @@ export function MessageList(props: MessageListProps) {
             const editing =
                 event.target instanceof HTMLElement &&
                 event.target.closest("input, textarea, select, [contenteditable]") !== null;
-            wheelDirection = editing || event.defaultPrevented ? 0 : messageListKeyDirection(event);
-            if (wheelDirection !== 0) nativeInputBegin();
+            wheelDirection.current =
+                editing || event.defaultPrevented ? 0 : messageListKeyDirection(event);
+            if (wheelDirection.current !== 0) nativeInputBegin();
             /* Keyboard scrolling animates too, and a follower's next streaming
                commit would write the end and cancel it: like an upward wheel,
                an upward key hands the position to the reader before it moves. */
-            if (wheelDirection < 0 && following.current && element.scrollTop > 0) {
+            if (wheelDirection.current < 0 && following.current && element.scrollTop > 0) {
                 geometryFollowInset.current = 0;
                 escapedFromFollow.current = true;
                 following.current = false;
@@ -3890,7 +3976,7 @@ export function MessageList(props: MessageListProps) {
             }
             const bottomOffset = element.scrollHeight - element.scrollTop - element.clientHeight;
             if (
-                wheelDirection > 0 &&
+                wheelDirection.current > 0 &&
                 bottomOffset <=
                     Math.max(FOLLOW_BOTTOM_THRESHOLD, messageListKeyReach(event, element))
             ) {
@@ -3906,7 +3992,9 @@ export function MessageList(props: MessageListProps) {
                 positionReport();
             } else
                 readerEndTop.current =
-                    wheelDirection > 0 ? element.scrollHeight - element.clientHeight : undefined;
+                    wheelDirection.current > 0
+                        ? element.scrollHeight - element.clientHeight
+                        : undefined;
         };
         element.addEventListener("keydown", onKeyDown);
         element.addEventListener("touchstart", onGeometryScrollIntent, { passive: true });
@@ -3926,6 +4014,7 @@ export function MessageList(props: MessageListProps) {
             // Activity disconnects this lifetime while preserving the row DOM.
             visibleRowsReported.current = undefined;
             wheelExpiryCancel();
+            wheelDirection.current = 0;
             wheelScrollPending.current = false;
             // Activity may have disconnected the ref already. Capture from
             // this listener lifetime's element, and retain the held row point
@@ -3945,7 +4034,11 @@ export function MessageList(props: MessageListProps) {
             element.removeEventListener("keydown", onKeyDown);
             element.removeEventListener("touchstart", onGeometryScrollIntent);
             element.removeEventListener("wheel", onWheel);
-            element.removeEventListener("pointerdown", onScrollbarPress);
+            (scrollHost ?? element).removeEventListener("pointerdown", onScrollbarPress, {
+                capture: true,
+            });
+            scrollHost?.removeEventListener("wheel", onOverlayWheel, { capture: true });
+            targetWindow.removeEventListener("pointermove", onScrollbarMove, { capture: true });
             targetWindow.removeEventListener("pointerup", onScrollbarRelease, { capture: true });
             targetWindow.removeEventListener("pointercancel", onScrollbarRelease, {
                 capture: true,

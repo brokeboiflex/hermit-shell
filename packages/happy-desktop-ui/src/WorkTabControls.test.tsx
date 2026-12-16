@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { CLOSE_SHORTCUT } from "./keyboardShortcut";
 import type { MenuItem } from "./Menu";

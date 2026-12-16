@@ -150,6 +150,16 @@ packages may only compose them and supply product state and event handlers. Its
 rendering-test rules describe how such tests are written when they are asked
 for; they do not override the "Tests" section above.
 
+`happy-desktop-ui` is built on stock shadcn/ui (`base-nova`, Base UI, Tailwind CSS v4,
+Lucide icons, Geist). Vendored CLI output lives in `packages/happy-desktop-ui/src/components/ui/`,
+`packages/happy-desktop-ui/src/hooks/`, `packages/happy-desktop-ui/src/lib/`, and
+`packages/happy-desktop-ui/src/shadcn.css` (ignored by `packages/happy-desktop-ui/eslint.config.mjs`
+and `.oxfmtrc.json`, along with `packages/happy-desktop-ui/components.json`).
+Do not import `@base-ui/react` directly outside `src/components/ui/`. When a vendored
+primitive strictly requires a minimal edit, track it as a unified diff in
+`packages/happy-desktop-ui/shadcn-patches/` so re-adding via the shadcn CLI and re-applying
+patches stays reproducible.
+
 Use flexbox for layout almost all of the time — it is the default for every row,
 column, stack, toolbar, and centered box. Use another mechanism (CSS Grid, and
 only for a genuine two-dimensional grid) solely when flexbox cannot express the
@@ -165,32 +175,63 @@ engines, which is this rule's enforcement. See `DESIGN.md` → "Nothing jumps".
 
 ## Scrollbars
 
-Never use JS-driven scrollbars; always native scrollbars styled with CSS. Every
-scrollport keeps the browser's own bar, painted by the one shared rule in
-`packages/happy-desktop-ui/src/styles/scrollbar.css`. Do not hide a native bar
-to draw a DOM thumb, position a thumb from scroll events or observers, or toggle
-scrollbar visibility from script. See `DESIGN.md` → "The scrollbar".
+Use `ScrollArea` from `packages/happy-desktop-ui/src/Scrollbar.tsx` for product scrollports.
+It wraps vendored shadcn `packages/happy-desktop-ui/src/components/ui/scroll-area.tsx`
+(`@base-ui/react/scroll-area`) to render Base UI overlay scrollbars without consuming layout
+gutter space or shifting content when overflow starts or stops. Do not import `@base-ui/react`
+directly outside `src/components/ui/`; any strictly necessary edit to vendored
+`src/components/ui/**` (such as
+`packages/happy-desktop-ui/shadcn-patches/scroll-area-export-primitives.patch`) must be tracked
+as a minimal unified diff in `packages/happy-desktop-ui/shadcn-patches/`.
+
+Resting bar visibility follows `ScrollbarVisibility` (`"automatic" | "always"`, defaulting to
+`"automatic"`) on `ThemeScope` (`packages/happy-desktop-ui/src/ThemeScope.tsx`), propagated via
+`data-scrollbar-visibility` and `ScrollbarVisibilityContext` so portaled surfaces in
+`document.body` inherit the active setting via `data-scrollbar-visibility-fallback` (and
+individual surfaces can pin always-visible bars with `data-scrollbar-always`).
+
+Documented exceptions are limited to:
+
+- Untouched vendored shadcn primitives under `packages/happy-desktop-ui/src/components/ui/`
+  that own their own internal scrollports (`CodeBlockContent`, `AttachmentGroup`, `CommandList`,
+  `ComboboxList`, `DropdownMenuContent` / `SelectContent`, `SidebarContent`, `Table`), composed
+  directly without modifying vendored CLI output.
+- Third-party Shadow DOM or self-owned virtualizer/editor scrollports that cannot sit inside
+  `ScrollAreaViewport`: Pierre's Shadow DOM `[data-code]` horizontal scrollports
+  (`packages/happy-desktop-ui/src/pierreCodeSurface.ts`), Pierre's virtualizing `CodeView`
+  (`packages/happy-desktop-ui/src/ReviewStream.tsx`), CodeMirror's `.cm-scroller`
+  (`packages/happy-desktop-ui/src/CodeEditor.tsx`), and embedded third-party editor widgets
+  that own internal scroll elements (such as BlockNote's `DocumentEditor` internals; outer
+  document surfaces like `HappyAgentDocumentSurfacePage` still wrap in `ScrollArea`). Where
+  styled directly (`pierreCodeSurface.ts`, `ReviewStream.tsx`), they style against shadcn
+  tokens and inherit `--happy-scrollbar-rest-percent`.
+- Intentional barless horizontal scrollers (`no-scrollbar` / hidden scrollbar) where another
+  affordance communicates overflow: `ScrollingText`, `TabbedPane`, `SidebarSpaces`, and the
+  horizontal snap strip in `GenUiRenderView`.
+
+See `DESIGN.md` → "The scrollbar".
 
 ## Icons
 
-Every icon is a font glyph from the two families Happy itself uses — Ionicons
-and Octicons, vendored under `packages/happy-desktop-ui/src/assets/fonts/` and
-addressed through the generated name maps in `src/vectorIcons/`. Use `Icon` for
-the curated house vocabulary and `Ionicon`/`Octicon` for a specific upstream
-glyph. Adding an icon means picking the upstream glyph a name maps to.
+Standard icons come from **Lucide** (`lucide-react`, configured via `"iconLibrary": "lucide"` in
+`packages/happy-desktop-ui/components.json`), matching stock shadcn/ui.
 
-Do not hand-draw glyphs, do not add an inline-SVG icon component, and do not
-change what backs `Icon`. A font glyph is already box-centered, so never assert
-an ink centroid on one; prove it with real ink and box geometry instead. If you
-believe the icon substrate itself must change, stop and ask — that is a
-product-owner decision, not an implementation detail, and swapping it silently
-red-lined 50 test files for five days once already. See `DESIGN.md` → "Icon
-systems".
+- Use `Icon` from `packages/happy-desktop-ui/src/Icon.tsx` for the curated house vocabulary
+  (`IconName`), which maps each semantic name onto a stock `lucide-react` component with
+  `shrink-0`, `size` (default 16, or sized by a parent shadcn component's `[&_svg]` selectors),
+  `data-icon="inline-start" | "inline-end"`, and `aria-hidden` by default unless `aria-label` is
+  supplied.
+- Inside `happy-desktop-ui`, vendored `src/components/ui/**` and shadcn-composed surfaces may
+  also import `lucide-react` icons directly. Application packages (`happy-desktop-app`) must not
+  import `lucide-react` directly or draw custom icons; visual primitives stay in
+  `happy-desktop-ui`.
+- Gen UI (`packages/happy-desktop-ui/src/genUi/GenUiIcon.tsx`) likewise maps its protocol icon
+  names (`GenUiIconName`) directly onto stock `lucide-react` components.
 
-Exception (authorized by Steve, 2026-11-12): the Gen UI renderer in
-`packages/happy-desktop-ui/src/genUi` draws its glyphs from the shared Gen UI
-icon set bundled in `src/genUi/shared/icons`; the rest of the app stays on
-Ionicons and Octicons.
+Do not hand-draw glyphs or add custom inline-SVG icon components; adding a curated name to
+`IconName` means mapping it to the matching `lucide-react` icon. Prove icon integrations with
+real painted ink and box geometry rather than asserting an ink centroid on an upstream Lucide
+glyph. See `DESIGN.md` → "Icon systems".
 
 ## Generated images
 

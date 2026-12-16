@@ -3,7 +3,6 @@ import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles/window-chrome.css";
 import "./styles.css";
 import { WindowsSandboxSetup, type WindowsSandboxSetupState } from "./WindowsSandboxSetup";

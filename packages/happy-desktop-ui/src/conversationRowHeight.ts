@@ -139,10 +139,10 @@ export function conversationWorkingStatusHeight(input: {
  * A kind that deliberately has no detailed model returns `undefined` and takes
  * the list's fixed fallback height.
  *
- * Every constant mirrors `styles/message.css`, `styles/conversation.css` and the
+ * Every constant mirrors `Message.tsx`, `ConversationView.tsx`, and the
  * Tailwind geometry of the stock compositions the rows render. They are
  * duplicated deliberately: reading them from the cascade needs the element this
- * module exists to avoid mounting. A change to that CSS must be made here too.
+ * module exists to avoid mounting. A change to that layout must be made here too.
  */
 export type ConversationSurface = "conversation" | "chat";
 export type ConversationRowContext = {

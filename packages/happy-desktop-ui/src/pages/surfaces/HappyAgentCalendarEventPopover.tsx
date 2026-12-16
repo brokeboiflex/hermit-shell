@@ -40,6 +40,7 @@ import { Separator } from "../../components/ui/separator";
 import { Switch } from "../../components/ui/switch";
 import { Textarea } from "../../components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
+import { ScrollArea } from "../../Scrollbar";
 import { calendarDateLabel } from "./calendarLayout";
 
 /** What the popover tells its owner as the reader edits the event. */
@@ -334,7 +335,10 @@ export function HappyAgentCalendarEventPopover(props: HappyAgentCalendarEventPop
             {/* The body scrolls between the title and the actions when the
                 popover has less room than it needs; the inner wrapper keeps
                 the fields' focus rings inside the scrollport. */}
-            <div className="flex max-h-[min(28rem,calc(var(--available-height,100vh)-7.5rem))] min-h-0 flex-col overflow-y-auto">
+            <ScrollArea
+                className="max-h-[min(28rem,calc(var(--available-height,100vh)-7.5rem))] min-h-0"
+                viewportClassName="flex flex-col"
+            >
                 <div className="flex flex-col gap-3 p-1">
                     {editor.series ? (
                         <Alert>
@@ -551,7 +555,7 @@ export function HappyAgentCalendarEventPopover(props: HappyAgentCalendarEventPop
                         />
                     </FieldGroup>
                 </div>
-            </div>
+            </ScrollArea>
             <Separator />
             <div className="flex items-center gap-2">
                 {editor.problem ? (

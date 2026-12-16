@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { AgentDesk, type DeskListItem, type DeskRun } from "./AgentDesk";
 import { createRenderer } from "./testing";

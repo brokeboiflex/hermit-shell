@@ -9,6 +9,7 @@ import {
     CardHeader,
     CardTitle,
 } from "./components/ui/card";
+import { ScrollArea } from "./Scrollbar";
 
 export type ComposerPanelProps = {
     /** What the reading is, said in the words the command that opened it uses. */
@@ -80,12 +81,14 @@ export function ComposerPanel(props: ComposerPanelProps) {
                     {/* Capped so a long reading never pushes the transcript off
                         the surface it is a reading about; the viewport term keeps
                         that promise in the smallest window. */}
-                    <div
-                        className="flex max-h-[min(15rem,35vh)] flex-col overflow-auto"
+                    <ScrollArea
+                        axes="both"
+                        className="max-h-[min(15rem,35vh)]"
                         data-scrollbar-always=""
+                        viewportClassName="flex flex-col"
                     >
                         {props.children}
-                    </div>
+                    </ScrollArea>
                 </CardContent>
             </Card>
         </section>

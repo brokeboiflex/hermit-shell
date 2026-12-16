@@ -18,6 +18,7 @@ import {
 import { Icon, type IconName } from "./Icon";
 import { CLOSE_SHORTCUT, commandShortcutMatches } from "./keyboardShortcut";
 import { modalOpenChange, popupFinalFocus, useModalOverlayHost } from "./ModalOverlay";
+import { ScrollArea } from "./Scrollbar";
 export type ModalSize = "small" | "medium" | "large";
 export type ModalTone = "default" | "danger";
 export type ModalProps = {
@@ -109,7 +110,9 @@ export function Modal(props: ModalProps) {
         style: local.style,
     };
     const body = (
-        <div className="-mx-4 max-h-[calc(100vh-12rem)] overflow-y-auto px-4">{local.children}</div>
+        <ScrollArea className="-mx-4 max-h-[calc(100vh-12rem)]">
+            <div className="px-4">{local.children}</div>
+        </ScrollArea>
     );
     if (local.tone === "danger") {
         return (

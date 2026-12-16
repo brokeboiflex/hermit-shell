@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { FileTree, type FileTreeNode } from "./FileTree";
 import { createRenderer } from "./testing";

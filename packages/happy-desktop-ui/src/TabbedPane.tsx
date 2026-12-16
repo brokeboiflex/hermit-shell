@@ -145,11 +145,11 @@ export function TabbedPane(props: TabbedPaneProps) {
                 className="flex flex-none items-center border-b border-border"
                 data-happy-desktop-ui="tabbed-pane-bar"
             >
-                {/* The strip scrolls horizontally and never vertically, with the
-                    browser's own bar (styles/scrollbar.css). The trailing edge
-                    fades out while more tabs remain out of view. */}
+                {/* The strip scrolls horizontally and never vertically, without
+                    a bar under the tabs. The trailing edge fades out while more
+                    tabs remain out of view. */}
                 <div
-                    className="flex min-w-0 flex-[0_1_auto] overflow-x-auto overflow-y-hidden data-[fade-end]:[mask-image:linear-gradient(to_right,black_calc(100%_-_36px),transparent)]"
+                    className="no-scrollbar flex min-w-0 flex-[0_1_auto] overflow-x-auto overflow-y-hidden data-[fade-end]:[mask-image:linear-gradient(to_right,black_calc(100%_-_36px),transparent)]"
                     data-fade-end={local.overflowFade && overflowEnd ? "" : undefined}
                     data-happy-desktop-ui="tabbed-pane-scroller"
                     onScroll={

@@ -1,13 +1,9 @@
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
-import { server, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import "./theme.css";
 import "./styles.css";
-/* The house scrollbar, exactly as the product loads it: it replaces the
-   platform's invisible overlay bar with a classic 10px one, which is what makes
-   a scrolling control's own bar cost its text real width. */
-import "./styles/scrollbar.css";
 import {
     Composer,
     ContextChips,
@@ -26,14 +22,6 @@ import { createRenderer } from "./testing";
  * not ship on; that engine's degradation is stated here as its own contract.
  */
 const growsDraft = () => CSS.supports("field-sizing", "content");
-/* Height of a draft `lines` tall, in the engine under test. */
-const draftHeight = (lines: number) => (growsDraft() ? 22 * lines : 22);
-const uiFont = () =>
-    server.browser === "webkit" && server.platform !== "darwin"
-        ? "happy Figtree, system-ui, sans-serif"
-        : '"happy Figtree", system-ui, sans-serif';
-/* The Gecko textarea correction (translateY(-0.5px)) moves the painted box. */
-const textareaY = () => (server.browser === "firefox" ? 40.5 : 41);
 const mentions: Mentionable[] = [
     {
         description: "Ships code end to end",
@@ -74,82 +62,6 @@ const emoji: EmojiItem[] = [
     { char: "👀", id: "eyes", name: "eyes" },
     { char: "🙏", id: "pray", name: "folded hands" },
 ];
-type View = ReturnType<typeof createRenderer>;
-/*
- * Alpha-weighted ink centroid of `part`, as a drift from the geometric center
- * of `box` (CSS px; +x right, +y low). Guards pixelCount so a clipped or
- * blank capture can never pass.
- */
-async function centroidDrift(view: View, boxSelector: string, partSelector: string) {
-    const box = view.$(boxSelector);
-    const part = view.$(partSelector);
-    const visible = await part.visibleMetrics();
-    expect(visible.pixelCount, `${partSelector} paints no pixels`).toBeGreaterThan(0);
-    const partBounds = part.bounds();
-    const boxBounds = box.bounds();
-    return {
-        dx: visible.center.x + partBounds.x - boxBounds.x - boxBounds.width / 2,
-        dy: visible.center.y + partBounds.y - boxBounds.y - boxBounds.height / 2,
-    };
-}
-/*
- * True painted vertical centroid of one lane, in `staticBox` coordinates:
- * hides the sibling lanes and captures the static ancestor box, so the
- * measurement reflects exactly what is painted. Nudged child boxes cannot be
- * captured directly — element captures do not reliably track a nudged box,
- * and an own-box centroid moves together with its ink, hiding corrections.
- */
-async function isolatedLaneY(view: View, staticBox: string, hide: string[]) {
-    const hidden = hide.map((selector) => {
-        const element = view.$(selector).element as HTMLElement;
-        return { element, previous: element.style.cssText };
-    });
-    for (const entry of hidden) entry.element.style.visibility = "hidden";
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const metrics = await view.$(staticBox).visibleMetrics();
-    for (const entry of hidden) entry.element.style.cssText = entry.previous;
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    expect(metrics.pixelCount, `${staticBox} lane paints no pixels`).toBeGreaterThan(0);
-    return metrics.center.y;
-}
-/* Ink bounding box of `part` in `box` coordinates (CSS px). */
-async function inkSpan(view: View, boxSelector: string, partSelector: string) {
-    const box = view.$(boxSelector);
-    const part = view.$(partSelector);
-    const visible = await part.visibleMetrics();
-    expect(visible.pixelCount, `${partSelector} paints no pixels`).toBeGreaterThan(0);
-    const partBounds = part.bounds();
-    const boxBounds = box.bounds();
-    return {
-        top: visible.bounds.y + partBounds.y - boxBounds.y,
-        bottom: visible.bounds.y + visible.bounds.height + partBounds.y - boxBounds.y,
-        left: visible.bounds.x + partBounds.x - boxBounds.x,
-        right: visible.bounds.x + visible.bounds.width + partBounds.x - boxBounds.x,
-    };
-}
-/*
- * Horizontal glyph drift measured differentially against the box itself
- * painted solid: element captures round their origin to device pixels, so a
- * box at a fractional x reads with up to ±0.25px of origin bias — capturing
- * the same box solid measures that bias exactly, and subtracting it leaves
- * pure glyph drift. Needed wherever fractional-width text precedes the box.
- */
-async function differentialDrift(view: View, boxSelector: string) {
-    const glyph = await view.$(boxSelector).visibleMetrics();
-    const element = view.$(boxSelector).element as HTMLElement;
-    const previous = element.style.cssText;
-    element.style.background = "#ffffff";
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const solid = await view.$(boxSelector).visibleMetrics();
-    element.style.cssText = previous;
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    expect(glyph.pixelCount, `${boxSelector} glyph paints no pixels`).toBeGreaterThan(0);
-    expect(solid.pixelCount, `${boxSelector} solid box paints no pixels`).toBeGreaterThan(0);
-    return {
-        dx: glyph.center.x - solid.center.x,
-        dy: glyph.center.y - solid.center.y,
-    };
-}
 function Harness(props: {
     mentions?: Mentionable[];
     disabled?: boolean;

@@ -14,6 +14,7 @@ import { Spinner } from "./components/ui/spinner";
 import { cn } from "./lib/utils";
 import { LottieScene, type LottieSceneName } from "./LottieScene";
 import { OnboardingSky } from "./OnboardingSky";
+import { ScrollArea } from "./Scrollbar";
 import { SetupCommand } from "./SetupCommand";
 import type { ThemeMode } from "./ThemeScope";
 import { WindowDragRegion } from "./TitleBar";
@@ -194,16 +195,18 @@ export function SetupPage(props: SetupPageProps) {
     const centered = props.placement === "centered";
     const status = props.status ? <SetupStatus status={props.status} /> : null;
     const statusBlock = props.statusReserved ? (
-        <div
-            aria-label="Status"
-            className="flex h-15 flex-none flex-col justify-center-safe overflow-auto wrap-anywhere"
+        <ScrollArea
+            className="h-15 flex-none"
             data-happy-desktop-ui="setup-page-status-slot"
-            role="region"
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- long recovery messages scroll in this bounded region, which keyboard users must be able to focus
-            tabIndex={props.status ? 0 : -1}
+            viewportClassName="flex flex-col justify-center-safe wrap-anywhere"
+            viewportProps={{
+                "aria-label": "Status",
+                role: "region",
+                tabIndex: props.status ? 0 : -1,
+            }}
         >
             {status}
-        </div>
+        </ScrollArea>
     ) : (
         status
     );
@@ -228,7 +231,7 @@ export function SetupPage(props: SetupPageProps) {
             {props.backdrop ? <OnboardingSky appearance={props.backdrop.appearance} /> : null}
             {props.decoration}
             <WindowDragRegion />
-            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]">
+            <ScrollArea className="relative min-h-0 flex-1" viewportClassName="flex flex-col">
                 <div
                     className={cn(
                         "flex flex-[1_0_auto] flex-col items-center px-6 pb-16",
@@ -342,7 +345,7 @@ export function SetupPage(props: SetupPageProps) {
                         ) : null}
                     </div>
                 </div>
-            </div>
+            </ScrollArea>
             {props.steps ? (
                 <div
                     className={cn(

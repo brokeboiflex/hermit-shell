@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import { expect, it, onTestFinished } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { Modal } from "./Modal";
 import { CLOSE_SHORTCUT } from "./keyboardShortcut";
@@ -134,7 +133,9 @@ it("caps a taller-than-window dialog so its body scrolls, not the window", async
     expect(Math.abs(bounds.top - (window.innerHeight - bounds.bottom))).toBeLessThanOrEqual(1);
 
     /* ---- The body scrolls; the header stays whole inside the dialog ---- */
-    const body = dialog.querySelector<HTMLElement>('[data-line="0"]')!.parentElement!;
+    const body = dialog
+        .querySelector<HTMLElement>('[data-line="0"]')!
+        .closest<HTMLElement>("[data-scrollbar-viewport]")!;
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
     const header = dialog.querySelector<HTMLElement>('[data-slot="dialog-header"]')!;
     const headerBounds = header.getBoundingClientRect();

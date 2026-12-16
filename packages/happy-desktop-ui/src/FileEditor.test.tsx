@@ -2,7 +2,6 @@ import { EditorView } from "@codemirror/view";
 import { expect, it } from "vitest";
 import "./theme.css";
 import "./styles.css";
-import "./styles/scrollbar.css";
 import { FileEditor } from "./FileEditor";
 import { createRenderer } from "./testing";
 

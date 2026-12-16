@@ -1,4 +1,50 @@
-import scrollbarCss from "./styles/scrollbar.css?inline";
+/**
+ * Minimal shadow-DOM scrollbar styling for Pierre's internal `[data-code]`
+ * horizontal scrollport. Shadow roots do not inherit page styles, so Pierre's
+ * code columns style their horizontal bar directly against shadcn's `--border`
+ * and `--muted-foreground` tokens while honoring `--happy-scrollbar-rest-percent`
+ * inherited across the shadow boundary (`0%` in Automatic mode, `100%` in Always).
+ */
+const PIERRE_SCROLLBAR_CSS = `
+    [data-code]::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+        background: transparent;
+    }
+    [data-code]::-webkit-scrollbar-track,
+    [data-code]::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+    [data-code]::-webkit-scrollbar-button {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+    [data-code]::-webkit-scrollbar-thumb {
+        background-color: color-mix(in srgb, var(--border) var(--happy-scrollbar-rest-percent, 0%), transparent);
+        background-clip: padding-box;
+        border: 2px solid transparent;
+        border-radius: 9999px;
+    }
+    [data-code]:hover::-webkit-scrollbar-thumb,
+    [data-code]:focus-visible::-webkit-scrollbar-thumb {
+        background-color: var(--border);
+    }
+    [data-code]:hover::-webkit-scrollbar-thumb:hover,
+    [data-code]::-webkit-scrollbar-thumb:active {
+        background-color: var(--muted-foreground);
+    }
+    @supports not selector(::-webkit-scrollbar) {
+        [data-code] {
+            scrollbar-color: color-mix(in srgb, var(--border) var(--happy-scrollbar-rest-percent, 0%), transparent) transparent;
+            scrollbar-width: thin;
+        }
+        [data-code]:hover,
+        [data-code]:focus-visible {
+            scrollbar-color: var(--border) transparent;
+        }
+    }
+`;
 
 /**
  * The correction Pierre Diffs' shadow-DOM stylesheet needs wherever Happy owns
@@ -14,9 +60,9 @@ import scrollbarCss from "./styles/scrollbar.css?inline";
  * is. Releasing it lets each row reach the pane edge.
  *
  * The horizontal scrollport inside each code column is Pierre's own, and a
- * shadow root does not inherit the page's rules, so the shared scrollbar sheet
- * is carried in whole. Pierre layers its own rules beneath `unsafe`, so the
- * shared sheet's plain selectors win over its `[data-code]` thumb.
+ * shadow root does not inherit the page's rules, so minimal horizontal bar
+ * rules are carried inline. Pierre layers its own rules beneath `unsafe`, so
+ * these plain selectors win over its `[data-code]` thumb.
  */
 export const PIERRE_PANE_CSS = `
     [data-code] {
@@ -27,7 +73,7 @@ export const PIERRE_PANE_CSS = `
     [data-code]:last-of-type [data-no-newline] {
         padding-inline-end: var(--happy-code-trailing-clearance, 1ch);
     }
-${scrollbarCss}
+${PIERRE_SCROLLBAR_CSS}
 `;
 
 /**

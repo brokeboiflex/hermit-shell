@@ -37,7 +37,7 @@ const statusBadges = {
  * base-image build, in stock shadcn parts: the title beside a Badge for the
  * phase, a Progress whose label is the current human phase and whose value is
  * the percent, the latest single log line, the retained log in a Card with a
- * native scrollbar, and on failure a destructive Alert with a Retry button.
+ * ScrollArea, and on failure a destructive Alert with a Retry button.
  *
  * Props only: the bar is driven purely by `progress` (clamped 0..100), and
  * `retrying` turns the Retry button into a disabled one with a Spinner.
@@ -110,7 +110,7 @@ export function BuildProgressPanel(props: BuildProgressPanelProps) {
                         <ScrollArea
                             className="h-72 w-full"
                             data-happy-desktop-ui="build-progress-log"
-                            viewportClassName="overflow-auto"
+                            viewportClassName="overflow-y-auto"
                         >
                             <pre className="m-0 px-3 py-1 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
                                 <code>{props.log}</code>

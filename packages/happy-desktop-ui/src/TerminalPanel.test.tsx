@@ -3,7 +3,6 @@ import { userEvent } from "vitest/browser";
 import { useState } from "react";
 import type { TerminalCellSnapshot, TerminalGridSnapshot } from "happy-desktop-state";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { TerminalPanel } from "./TerminalPanel";
 import { createRenderer } from "./testing";

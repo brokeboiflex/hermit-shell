@@ -1717,9 +1717,9 @@ const scrolling = await measure("scroll-large", page, cdp, requests, async () =>
     await list.hover();
     await page.mouse.wheel(0, -SCROLL_DELTA);
     await page.waitForTimeout(100);
-    // The bar is the scrollport's native one: its thumb is where the scroll offset puts it.
+    // Locate the shadcn ScrollArea overlay thumb (or fall back to a native scrollbar lane).
     const thumbBox = (await page.evaluate(
-        String.raw`(() => { const v = [...document.querySelectorAll('[data-happy-desktop-ui="message-list"] .happy-message-list__viewport')].find((e) => e.checkVisibility()); const r = v.getBoundingClientRect(); const width = v.offsetWidth - v.clientWidth; if (width <= 0 || v.scrollHeight <= v.clientHeight) return null; const height = Math.max(24, (v.clientHeight * v.clientHeight) / v.scrollHeight); return { x: r.left + v.clientWidth, y: r.top + ((v.clientHeight - height) * v.scrollTop) / (v.scrollHeight - v.clientHeight), width, height }; })()`,
+        String.raw`(() => { const v = [...document.querySelectorAll('[data-happy-desktop-ui="message-list"] .happy-message-list__viewport')].find((e) => e.checkVisibility()); if (!v || v.scrollHeight <= v.clientHeight) return null; const thumb = v.parentElement?.querySelector(':scope > [data-slot="scroll-area-scrollbar"][data-orientation="vertical"] [data-slot="scroll-area-thumb"]'); if (thumb) { const tr = thumb.getBoundingClientRect(); if (tr.width > 0 && tr.height > 0) return { x: tr.left, y: tr.top, width: tr.width, height: tr.height }; } const r = v.getBoundingClientRect(); const width = v.offsetWidth - v.clientWidth; if (width <= 0) return null; const height = Math.max(24, (v.clientHeight * v.clientHeight) / v.scrollHeight); return { x: r.left + v.clientWidth, y: r.top + ((v.clientHeight - height) * v.scrollTop) / (v.scrollHeight - v.clientHeight), width, height }; })()`,
     )) as { x: number; y: number; width: number; height: number } | null;
     let drag: { lags: number[]; slowFrames: number; frames: number } | undefined;
     if (thumbBox !== null && thumbBox.height > 0) {

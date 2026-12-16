@@ -49,6 +49,7 @@ import {
 } from "./components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
 import { Spinner } from "./components/ui/spinner";
+import { ScrollArea } from "./Scrollbar";
 import {
     ComposerAttachmentPreviews,
     type ComposerAttachmentPreview,
@@ -509,7 +510,7 @@ const RECALLING_INPUT = new Set([
  * the group is the draft's own dead space.
  */
 const SURFACE_CLAIMED_TARGETS =
-    '[data-happy-desktop-ui="composer-popover"], [data-happy-desktop-ui="composer-emoji-popover"], [data-happy-desktop-ui="composer-stop-popover"], [data-happy-desktop-ui="context-chips-chip"], [data-happy-desktop-ui="composer-attachment"], button, input, textarea, select, a, [contenteditable], [tabindex], [role="button"], [role="combobox"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"]';
+    '[data-happy-desktop-ui="composer-popover"], [data-happy-desktop-ui="composer-emoji-popover"], [data-happy-desktop-ui="composer-stop-popover"], [data-happy-desktop-ui="context-chips-chip"], [data-happy-desktop-ui="composer-attachment"], [data-slot="scroll-area-scrollbar"], button, input, textarea, select, a, [contenteditable], [tabindex]:not([data-happy-desktop-ui="composer-input"]), [role="button"], [role="combobox"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"]';
 
 /**
  * Below the input group the composer stops being one input surface. The footer
@@ -1370,12 +1371,18 @@ export function Composer(props: ComposerProps) {
             >
                 <InputGroup data-happy-desktop-ui="composer-surface" ref={anchor}>
                     {/* The draft and its mention tints scroll together in one
-                        native scroller capped at eight lines; the textarea
-                        itself grows to the whole draft inside it. */}
-                    <div
-                        className="relative max-h-44 w-full overflow-y-auto [scrollbar-gutter:stable]"
-                        data-happy-desktop-ui="composer-input"
+                        scroller capped at eight lines; the textarea itself
+                        grows to the whole draft inside it. */}
+                    <ScrollArea
+                        className="w-full"
                         data-scrollbar-always=""
+                        viewportClassName="relative max-h-44 w-full"
+                        viewportProps={{
+                            ...({
+                                "data-happy-desktop-ui": "composer-input",
+                            } as Record<string, string>),
+                            tabIndex: -1,
+                        }}
                     >
                         {mentionsSupported() ? (
                             <ComposerMentionLayer tags={draft.tags} text={mentionLayerText} />
@@ -1392,7 +1399,7 @@ export function Composer(props: ComposerProps) {
                             // Positioned so it paints over the mention tints behind it.
                             render={<InputGroupTextarea className="relative" rows={1} />}
                         />
-                    </div>
+                    </ScrollArea>
                     {(props.attachmentPreviews?.length ?? 0) > 0 ||
                     (props.contextItems?.length ?? 0) > 0 ? (
                         <InputGroupAddon

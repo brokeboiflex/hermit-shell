@@ -3,7 +3,6 @@ import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import "./theme.css";
 import "./styles.css";
-import "./styles/scrollbar.css";
 import { Composer, type Mentionable } from "./Composer";
 import { createRenderer } from "./testing";
 

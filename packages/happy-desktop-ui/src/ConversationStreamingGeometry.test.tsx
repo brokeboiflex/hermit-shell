@@ -411,8 +411,8 @@ it("keeps settled narrow URL text exact, including Gecko's breaks after slashes"
         height: 700,
     });
     await view.ready();
-    await document.fonts.load('16px "happy Figtree"');
-    await document.fonts.load('700 16px "happy Figtree"');
+    await document.fonts.load('16px "Geist Variable"');
+    await document.fonts.load('700 16px "Geist Variable"');
     await nextFrame();
     const body = view.container.querySelector<HTMLElement>(".happy-message__body")!;
     const bounds = body.getBoundingClientRect();
@@ -527,8 +527,10 @@ it("lays out each live prefix exactly without retaining Markdown prefixes in the
     const view = createRenderer();
     view.render(() => <div>Font readiness</div>, { width: 800, height: 40 });
     await view.ready();
-    await document.fonts.load('16px "happy Figtree"');
-    await document.fonts.load('12px "happy Mono"');
+    await document.fonts.load('16px "Geist Variable"');
+    await document.fonts.load(
+        '12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+    );
     const cache = messageTextLayoutCacheCreate();
     // Completed shell lines are deliberately retained; Markdown prefixes are not.
     const shellCache = messageTextLayoutCacheCreate();

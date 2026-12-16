@@ -51,8 +51,8 @@ import { messagePlainTextNormalize } from "./messagePlainText";
  * scrolls into a correction. Pretext resolves the same line breaking the browser
  * would, so an unmounted row is sized to within a line of its painted height.
  *
- * Every constant below mirrors `styles/message.css` and the `--happy-font-*`
- * tokens in `theme.css`. They are duplicated deliberately — reading them back
+ * Every constant below mirrors `Message.tsx` and the stock `--font-sans` /
+ * `--font-mono` stacks. They are duplicated deliberately — reading them back
  * out of the cascade needs a mounted element, which is the thing this module
  * exists to avoid — so a change to either must be made here too.
  */
@@ -66,7 +66,7 @@ export const MESSAGE_PLAIN_LINE_HEIGHT = 24;
 const PARAGRAPH_LINE = MESSAGE_PLAIN_LINE_HEIGHT;
 /**
  * `.happy-message__body pre code`, which never wraps (`white-space: pre`), and
- * its `--happy-chat-frame-text-inset` above and below.
+ * its 9px vertical inset above and below.
  */
 const CODE_LINE = 20;
 const CODE_PADDING = 9;
@@ -107,36 +107,12 @@ const TASK_CHECKBOX_INLINE = 22;
 /** Default layout quantum; table scrollports still expose integer client widths. */
 const INLINE_MEASURE_EPSILON = 1 / 64;
 let inlineLayoutUnit = INLINE_MEASURE_EPSILON;
-let horizontalScrollbarHeight = 0;
 /**
- * Layout height a classic horizontal scrollbar adds to an overflowing
- * `overflow-x: auto; overflow-y: hidden` scrollport. Overlay scrollbars
- * (macOS Firefox, headless Chromium with `--hide-scrollbars`) report 0;
- * WebKit and real Electron reserve the `--happy-scrollbar-track` lane.
+ * Horizontal code, math, and table scrollports use shadcn `ScrollArea`, which
+ * hides the native scrollbar and paints an overlay track, so overflowing
+ * horizontal blocks add 0px of native scrollbar height in every engine.
  */
-function horizontalScrollbarHeightMeasure(): void {
-    if (typeof document === "undefined" || !document.documentElement) {
-        horizontalScrollbarHeight = 0;
-        return;
-    }
-    const probe = document.createElement("div");
-    probe.setAttribute("data-scrollbar-viewport", "");
-    probe.setAttribute("data-scrollbar-axes", "horizontal");
-    probe.style.cssText =
-        "position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;width:100px;overflow-x:auto;overflow-y:hidden;padding:0;border:0;";
-    const inner = document.createElement("div");
-    inner.style.cssText = "width:200px;height:20px;";
-    probe.append(inner);
-    document.documentElement.append(probe);
-    try {
-        horizontalScrollbarHeight = Math.max(
-            0,
-            probe.getBoundingClientRect().height - inner.getBoundingClientRect().height,
-        );
-    } finally {
-        probe.remove();
-    }
-}
+const horizontalScrollbarHeight = 0;
 /** Browser layout rounds CSS lengths before wrapping. Native zoom changes
  * that quantum in CSS pixels independently of the display's pixel ratio.
  * Measure the engine's unit, never a transcript row or an inferred zoom. */
@@ -164,7 +140,6 @@ function inlineLayoutResolutionWatch(): void {
         "change",
         () => {
             inlineLayoutUnitMeasure();
-            horizontalScrollbarHeightMeasure();
             fontGenerationAdvance();
             inlineLayoutResolutionWatch();
         },
@@ -279,7 +254,6 @@ function watchFonts() {
     if (fontsWatched || typeof document === "undefined" || !document.fonts) return;
     fontsWatched = true;
     inlineLayoutUnitMeasure();
-    horizontalScrollbarHeightMeasure();
     inlineLayoutResolutionWatch();
     /* Canvas measurement does not reliably initiate a webfont request. Ask for
        both owned variable faces explicitly; `document.fonts.ready` alone can

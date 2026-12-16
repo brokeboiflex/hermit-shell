@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { type ReactNode } from "react";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { AgentTracePanel, type AgentTracePanelEntry } from "./AgentTracePanel";
 import { createRenderer } from "./testing";

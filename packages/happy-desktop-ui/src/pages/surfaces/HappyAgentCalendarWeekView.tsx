@@ -410,8 +410,7 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
             data-happy-desktop-ui="calendar-week"
             ref={setRoot}
         >
-            {/* The time grid's scrollport keeps the bar's lane at its edge, so these rows keep it clear too. */}
-            <div className="flex flex-none pr-(--happy-scrollbar-track)">
+            <div className="flex flex-none">
                 <span className={cn("flex flex-none", GUTTER)} />
                 <div className="flex flex-1">
                     {days.map((date) => {
@@ -435,7 +434,7 @@ export function HappyAgentCalendarWeekView(props: HappyAgentCalendarWeekViewProp
                     })}
                 </div>
             </div>
-            <div className="flex flex-none pr-(--happy-scrollbar-track)">
+            <div className="flex flex-none">
                 <div
                     className={cn(
                         "flex flex-none items-start justify-end px-2 py-1.5 text-xs leading-normal text-muted-foreground",

@@ -10,6 +10,7 @@ import { Spinner } from "./components/ui/spinner";
 import { compactCount } from "./countText";
 import { Icon, type IconName } from "./Icon";
 import { MenuButton } from "./MenuButton";
+import { ScrollArea } from "./Scrollbar";
 
 /** What fills a row's 20px leading lane. */
 export type WorkFloatyMark =
@@ -180,65 +181,69 @@ export function WorkFloaty(props: WorkFloatyProps) {
                 <CardContent>
                     {/* It grows downward with its rows up to its cap, then
                         scrolls inside, so nothing over the transcript moves. */}
-                    <div className="flex max-h-[min(28rem,50vh)] flex-col gap-2 overflow-y-auto">
-                        {props.changes.length > 0 ? (
-                            <div className="flex flex-col gap-0.5">
-                                {props.changes.map((item) => row(item, false))}
-                            </div>
-                        ) : null}
-                        {props.shortcuts ? (
-                            <>
-                                <Separator />
-                                <div className="flex flex-col gap-0.5">{props.shortcuts}</div>
-                            </>
-                        ) : null}
-                        {props.artifacts.length > 0 ? (
-                            <>
-                                <Separator />
+                    <ScrollArea className="max-h-[min(28rem,50vh)]">
+                        <div className="flex flex-col gap-2">
+                            {props.changes.length > 0 ? (
                                 <div className="flex flex-col gap-0.5">
-                                    {heading("Artifacts")}
-                                    {props.artifacts.map((item) => row(item, false))}
+                                    {props.changes.map((item) => row(item, false))}
                                 </div>
-                            </>
-                        ) : null}
-                        {working ? (
-                            <>
-                                <Separator />
-                                <div className="flex flex-col gap-0.5">
-                                    {heading("Agents")}
-                                    {props.agents.map((item) => row(item, false))}
-                                    {props.history.length > 0 ? (
-                                        <Collapsible
-                                            onOpenChange={props.onHistoryExpandedChange}
-                                            open={props.historyExpanded}
-                                        >
-                                            <CollapsibleTrigger
-                                                data-happy-desktop-ui="work-floaty-history"
-                                                render={
-                                                    <Button
-                                                        className="w-full"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                    />
-                                                }
+                            ) : null}
+                            {props.shortcuts ? (
+                                <>
+                                    <Separator />
+                                    <div className="flex flex-col gap-0.5">{props.shortcuts}</div>
+                                </>
+                            ) : null}
+                            {props.artifacts.length > 0 ? (
+                                <>
+                                    <Separator />
+                                    <div className="flex flex-col gap-0.5">
+                                        {heading("Artifacts")}
+                                        {props.artifacts.map((item) => row(item, false))}
+                                    </div>
+                                </>
+                            ) : null}
+                            {working ? (
+                                <>
+                                    <Separator />
+                                    <div className="flex flex-col gap-0.5">
+                                        {heading("Agents")}
+                                        {props.agents.map((item) => row(item, false))}
+                                        {props.history.length > 0 ? (
+                                            <Collapsible
+                                                onOpenChange={props.onHistoryExpandedChange}
+                                                open={props.historyExpanded}
                                             >
-                                                <span className="size-5 flex-none" />
-                                                <span className="min-w-0 flex-1 truncate text-left">
-                                                    History
-                                                </span>
-                                                <ChevronRightIcon className="transition-transform group-data-panel-open/button:rotate-90" />
-                                            </CollapsibleTrigger>
-                                            <CollapsibleContent>
-                                                <div className="flex flex-col gap-0.5">
-                                                    {props.history.map((item) => row(item, true))}
-                                                </div>
-                                            </CollapsibleContent>
-                                        </Collapsible>
-                                    ) : null}
-                                </div>
-                            </>
-                        ) : null}
-                    </div>
+                                                <CollapsibleTrigger
+                                                    data-happy-desktop-ui="work-floaty-history"
+                                                    render={
+                                                        <Button
+                                                            className="w-full"
+                                                            size="sm"
+                                                            variant="ghost"
+                                                        />
+                                                    }
+                                                >
+                                                    <span className="size-5 flex-none" />
+                                                    <span className="min-w-0 flex-1 truncate text-left">
+                                                        History
+                                                    </span>
+                                                    <ChevronRightIcon className="transition-transform group-data-panel-open/button:rotate-90" />
+                                                </CollapsibleTrigger>
+                                                <CollapsibleContent>
+                                                    <div className="flex flex-col gap-0.5">
+                                                        {props.history.map((item) =>
+                                                            row(item, true),
+                                                        )}
+                                                    </div>
+                                                </CollapsibleContent>
+                                            </Collapsible>
+                                        ) : null}
+                                    </div>
+                                </>
+                            ) : null}
+                        </div>
+                    </ScrollArea>
                 </CardContent>
             </Card>
         </aside>

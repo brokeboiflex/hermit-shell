@@ -11,8 +11,7 @@
  * still read by a component, an external renderer's theme or the window
  * chrome: diff, code and syntax ink, git and file kinds, mentions, tile and
  * avatar tones, link, success / warning / info, the paper a page or a QR code
- * sits on, the native scrollbar, the content column, and the onboarding
- * artwork's palette.
+ * sits on, the content column, and the onboarding artwork's palette.
  *
  * Appearance is shadcn's `.dark` class, which shadcn-theme-provider's
  * ThemeProvider puts on the document root for dark, or for system while the
@@ -51,20 +50,6 @@
        the two together are what a reader sees on the trailing side. */
     --happy-panel-inset: 6px;
     --happy-panel-row-padding: 10px;
-
-    /* The native bar every scrollport draws — see styles/scrollbar.css. A
-       vertical scrollport reserves its lane before it overflows, so content
-       never rewraps when overflow begins.
-
-       The ink is the bar the reader sees. The edge inset is clear space on the
-       far side of it alone — between the ink and the scrollport's outer edge — so
-       the track is the sum of those two and nothing more. */
-    --happy-scrollbar-ink: 6px;
-    --happy-scrollbar-edge-inset: 2px;
-    --happy-scrollbar-track: calc(var(--happy-scrollbar-ink) + var(--happy-scrollbar-edge-inset));
-    --happy-scrollbar-quiet-color: rgb(128 128 128 / 0.32);
-    --happy-scrollbar-active-color: rgb(128 128 128 / 0.5);
-    --happy-scrollbar-interaction-color: rgb(128 128 128 / 0.68);
 
     --text-link: #2baccc;
     /* The paper a rendered web page sits on. It is the browser's canvas rather
@@ -406,14 +391,24 @@
     --happy-chat-wallpaper-image: none;
 }
 
-/* The scrollbar's resting and surface thumb colours, on the document only. The
-   visibility a ThemeScope chooses (styles/scrollbar.css) is declared on the
-   same element as its appearance class, and this sheet is unlayered while the
-   scrollbar sheet sits in the legacy layer, so declaring these on the
-   appearance classes too would silently outrank that choice. */
-:root {
-    --happy-scrollbar-rest-color: transparent;
-    --happy-scrollbar-surface-color: var(--happy-scrollbar-active-color);
+/* Resting opacity of shadcn ScrollArea tracks. Inherited from the nearest
+   ThemeScope (`data-scrollbar-visibility`) or surface exception
+   (`[data-scrollbar-always]`); hovering, scrolling, or keyboard-focusing the
+   viewport brings the bar to full opacity in Automatic mode. */
+:root,
+[data-scrollbar-visibility="automatic"] {
+    --happy-scrollbar-rest-opacity: 0;
+    --happy-scrollbar-rest-percent: 0%;
+}
+
+[data-scrollbar-visibility="always"],
+[data-scrollbar-always],
+[data-scrollbar-visibility-fallback="always"]:not(
+    [data-scrollbar-visibility],
+    [data-scrollbar-visibility] *
+) {
+    --happy-scrollbar-rest-opacity: 1;
+    --happy-scrollbar-rest-percent: 100%;
 }
 
 /* Box is a primitive that converted components hand utilities to, so its own

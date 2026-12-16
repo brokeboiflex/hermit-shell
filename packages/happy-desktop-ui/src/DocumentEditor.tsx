@@ -154,7 +154,7 @@ const PLACEHOLDERS = {
  * The editor offers only what a Markdown copy of the document can hold:
  * headings, lists, checklists, quotes, code, dividers, and bold, italic,
  * struck-through, code, and linked text. Its menus are drawn in the house
- * style, with the house icon fonts.
+ * style, with lucide icons.
  */
 export function DocumentEditor(props: DocumentEditorProps) {
     const scheme = useThemeScheme();

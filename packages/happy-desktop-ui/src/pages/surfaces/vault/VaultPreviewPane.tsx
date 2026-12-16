@@ -238,6 +238,7 @@ function VaultPreviewContent(props: VaultPreviewPaneProps) {
                 rendered={
                     // A Gen UI app scrolls inside the preview, its document on the reading column.
                     <ScrollArea
+                        axes="both"
                         className="min-h-0 min-w-0 flex-1"
                         data-testid="happy-vault-preview-gen-ui"
                         viewportClassName="flex flex-col overflow-auto"

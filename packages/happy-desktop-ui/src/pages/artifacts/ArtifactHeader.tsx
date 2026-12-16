@@ -35,8 +35,8 @@ export interface ArtifactHeaderProps {
  * Compact, it is a 36px toolbar instead: under a tab strip the strip is that
  * row, and a second band as tall as it would only push the artifact down.
  *
- * The band's inline inset stays in the page's legacy sheet, beside the shell's
- * rule that moves it clear of the window controls.
+ * The band's inline inset is applied directly alongside the window-control
+ * clearance utilities.
  */
 export function ArtifactHeader(props: ArtifactHeaderProps) {
     const content = (

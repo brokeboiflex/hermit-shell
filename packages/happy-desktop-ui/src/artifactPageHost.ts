@@ -31,12 +31,10 @@ const ARTIFACT_PAGE_HOST_TOKENS: readonly (readonly [input: string, token: strin
     ["diff-removed", "--diff-removed-border"],
     ["font", "--font-sans"],
     ["mono", "--font-mono"],
-    /* A native bar cannot fade the way the app's own does, so the page's thumb
-       always shows at the quiet strength and takes the interaction one under
-       the pointer. */
-    ["scrollbar-size", "--happy-scrollbar-track"],
-    ["scrollbar-thumb", "--happy-scrollbar-quiet-color"],
-    ["scrollbar-thumb-hover", "--happy-scrollbar-interaction-color"],
+    /* A guest page cannot use the host's shadcn ScrollArea overlay, so its
+       native thumb follows shadcn's border/muted-foreground tokens. */
+    ["scrollbar-thumb", "--border"],
+    ["scrollbar-thumb-hover", "--muted-foreground"],
 ];
 
 /**
@@ -265,6 +263,7 @@ export function artifactPageHostStyle(host: Element, placement: ArtifactPagePlac
         if (value) declarations.push(`--happy-host-${input}: ${value};`);
     }
     declarations.push(
+        `--happy-host-scrollbar-size: 10px;`,
         `--happy-host-page-inset: ${inset};`,
         `--happy-host-page-measure: ${measure};`,
         `--happy-host-color-scheme: ${scheme};`,

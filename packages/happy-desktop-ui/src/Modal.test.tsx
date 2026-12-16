@@ -1,7 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
 import { page, server } from "vitest/browser";
 import "./theme.css";
-import "./styles/scrollbar.css";
 import "./styles.css";
 import { Button } from "./Button";
 import { Modal } from "./Modal";

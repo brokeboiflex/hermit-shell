@@ -504,9 +504,12 @@ export function ChangedFileDiff(props: ChangedFileDiffProps) {
                     viewportClassName={
                         mode === "unified" || mode === "split"
                             ? "block overflow-x-hidden overflow-y-auto"
-                            : "flex flex-col overflow-hidden [scrollbar-gutter:auto]"
+                            : "flex flex-col overflow-hidden"
                     }
                     viewportRef={viewportRef}
+                    {...(mode === "unified" || mode === "split"
+                        ? {}
+                        : { viewportStyle: { overflow: "hidden" } })}
                 >
                     {mode === "rendered" ? (
                         // A whole document viewer that scrolls itself, like the file.

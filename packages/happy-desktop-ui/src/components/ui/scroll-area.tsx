@@ -51,4 +51,59 @@ function ScrollBar({
   )
 }
 
-export { ScrollArea, ScrollBar }
+function ScrollAreaRoot({
+  className,
+  ...props
+}: ScrollAreaPrimitive.Root.Props) {
+  return (
+    <ScrollAreaPrimitive.Root
+      data-slot="scroll-area"
+      className={cn("relative", className)}
+      {...props}
+    />
+  )
+}
+
+function ScrollAreaViewport({
+  className,
+  ...props
+}: ScrollAreaPrimitive.Viewport.Props) {
+  return (
+    <ScrollAreaPrimitive.Viewport
+      data-slot="scroll-area-viewport"
+      className={cn("rounded-[inherit] outline-none", className)}
+      {...props}
+    />
+  )
+}
+
+function ScrollAreaContent({
+  ...props
+}: ScrollAreaPrimitive.Content.Props) {
+  return (
+    <ScrollAreaPrimitive.Content
+      data-slot="scroll-area-content"
+      {...props}
+    />
+  )
+}
+
+function ScrollAreaCorner({
+  ...props
+}: ScrollAreaPrimitive.Corner.Props) {
+  return (
+    <ScrollAreaPrimitive.Corner
+      data-slot="scroll-area-corner"
+      {...props}
+    />
+  )
+}
+
+export {
+  ScrollArea,
+  ScrollAreaContent,
+  ScrollAreaCorner,
+  ScrollAreaRoot,
+  ScrollAreaViewport,
+  ScrollBar,
+}

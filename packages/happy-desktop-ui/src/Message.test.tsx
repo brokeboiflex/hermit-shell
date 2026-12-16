@@ -1365,17 +1365,10 @@ it("follows the newest content in MessageList unless the reader scrolled up", as
         view.$('[data-testid="feed"] [data-happy-desktop-ui="message-list-spacer"]').bounds()
             .height,
     ).toBe(0);
-    /* The Slack-style scrollbar chrome (`.happy-message-list` scrollbar-width /
-       scrollbar-color and the ::-webkit-scrollbar thumb) is intentionally not
-       asserted here: native scrollbar rendering is not measurable cross-engine
-       — WebKit omits the standard properties, Chromium hides them behind
-       pseudo-elements unreachable from computed style, and headless Firefox
-       normalizes the value. It is a token-only, progressive-enhancement layer
-       verified visually against the running app. */
     /* On mount the list shows the newest message: scrolled to the bottom, with
        the last message resting on `.happy-message-list__content`'s
        intentionally compact 8px bottom clearance before the composer (the top
-       keeps a roomier 12px above the history — see its message.css comment). */
+       keeps a roomier 12px above the history). */
     expect(atBottom(), "mounted at bottom").toBe(true);
     const bottomBeforeWheel = element.scrollTop;
     await userEvent.wheel(element, { delta: { y: 120 } });

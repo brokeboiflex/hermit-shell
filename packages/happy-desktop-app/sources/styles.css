@@ -21,5 +21,4 @@ body {
     overscroll-behavior: none;
 }
 
-/* The scrollbar treatment lives in the design system, beside the panel inset
-   contract it is the other half of — see happy-desktop-ui/src/styles/scrollbar.css. */
+/* Scrollbars are owned by happy-desktop-ui's shadcn ScrollArea component. */

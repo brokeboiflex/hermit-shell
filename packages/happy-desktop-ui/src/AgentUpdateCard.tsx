@@ -11,6 +11,7 @@ import {
 } from "./components/ui/card";
 import { cn } from "./lib/utils";
 import { LottieScene } from "./LottieScene";
+import { ScrollArea } from "./Scrollbar";
 import { SegmentedProgress, type SegmentedProgressSegment } from "./SegmentedProgress";
 
 /** The steps an update runs through, in the order it runs them. */
@@ -319,19 +320,22 @@ function DetailLine(props: {
             );
         case "error":
             return (
-                <div
-                    aria-label="Restart or update error"
-                    className="max-h-20 min-h-6 overflow-auto overscroll-contain py-0.5 break-words whitespace-pre-wrap text-muted-foreground select-text"
+                <ScrollArea
+                    className="max-h-20 min-h-6"
                     data-detail="error"
                     data-happy-desktop-ui="agent-update-card-line"
-                    role="region"
-                    // A scrollable region of text is reached by keyboard too.
-                    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable error text must be keyboard reachable
-                    tabIndex={0}
                     title={line.text}
+                    viewportClassName="overscroll-contain"
+                    viewportProps={{
+                        "aria-label": "Restart or update error",
+                        role: "region",
+                        tabIndex: 0,
+                    }}
                 >
-                    {line.text}
-                </div>
+                    <div className="py-0.5 break-words whitespace-pre-wrap text-muted-foreground select-text">
+                        {line.text}
+                    </div>
+                </ScrollArea>
             );
         case "text":
             return (

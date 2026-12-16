@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import "./theme.css";
 import "./styles.css";
-import "./styles/scrollbar.css";
 import { DiffSnippet, type DiffLine } from "./DiffSnippet";
 import { createRenderer, type RenderedElement } from "./testing";
 

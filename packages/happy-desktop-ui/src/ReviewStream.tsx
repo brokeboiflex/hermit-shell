@@ -889,10 +889,13 @@ export function ReviewStream(props: ReviewStreamProps) {
                     </div>
                 )}
                 <CodeView<ReviewStreamAnnotation>
-                    /* One scrollport for every file together: the renderer
-                       virtualizes the whole review against this box. */
+                    /* One scrollport for every file together: Pierre's virtualizing
+                       CodeView owns this scroll element directly (like CodeMirror
+                       and xterm), so it cannot sit inside ScrollAreaViewport and
+                       instead styles its bar with shadcn tokens and
+                       `--happy-scrollbar-rest-percent`. */
                     className={cn(
-                        "happy-review-stream__renderer min-h-0 flex-auto overflow-x-hidden overflow-y-auto",
+                        "happy-review-stream__renderer min-h-0 flex-auto overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar]:bg-transparent [&::-webkit-scrollbar-button]:hidden [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-solid [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-[color-mix(in_srgb,var(--border)_var(--happy-scrollbar-rest-percent,0%),transparent)] [&::-webkit-scrollbar-thumb]:bg-clip-padding [&:hover::-webkit-scrollbar-thumb]:bg-border [&:focus-visible::-webkit-scrollbar-thumb]:bg-border [&:hover::-webkit-scrollbar-thumb:hover]:bg-muted-foreground [&::-webkit-scrollbar-thumb:active]:bg-muted-foreground [&::-webkit-scrollbar-track]:bg-transparent [@supports_not_selector(::-webkit-scrollbar)]:[scrollbar-color:color-mix(in_srgb,var(--border)_var(--happy-scrollbar-rest-percent,0%),transparent)_transparent] [@supports_not_selector(::-webkit-scrollbar)]:[scrollbar-width:thin] hover:[@supports_not_selector(::-webkit-scrollbar)]:[scrollbar-color:var(--border)_transparent] focus-visible:[@supports_not_selector(::-webkit-scrollbar)]:[scrollbar-color:var(--border)_transparent]",
                         PIERRE_DIFF_SURFACE_CLASS,
                     )}
                     items={annotated}

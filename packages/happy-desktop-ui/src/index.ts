@@ -41,6 +41,7 @@ export { CodeBlock, codeBlockLanguage, type CodeBlockProps } from "./CodeBlock";
 export { CodeEditor, type CodeEditorProps, type CodeEditorReveal } from "./CodeEditor";
 export {
     ScrollArea,
+    ScrollBar,
     type ScrollAreaProps,
     type ScrollbarAxes,
     type ScrollbarAxis,
