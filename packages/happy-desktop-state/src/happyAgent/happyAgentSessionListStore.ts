@@ -379,6 +379,13 @@ export interface HappyAgentSessionListStore {
      * the host has taken it, `false` when it refused and the old name is back.
      */
     taskRename(taskId: HappyAgentTaskId, name: string): Promise<boolean>;
+    /**
+     * Retitles a plain session the way `taskRename` renames a task: its row and
+     * every place that names it wear the title at once and keep it through any
+     * read that predates the rename; resolves `true` once the host has taken
+     * it, `false` when it refused and the old title is back.
+     */
+    sessionRename(sessionId: HappyAgentSessionId, title: string): Promise<boolean>;
     /** Joins a task, which the host puts at the top of the reader's own list. */
     taskJoin(taskId: HappyAgentTaskId): Promise<void>;
     /**
@@ -603,6 +610,7 @@ export interface HappyAgentSessionListDeps {
         | "reorderTask"
         | "reorderWorkspace"
         | "renameTask"
+        | "renameSession"
         | "renameWait"
         | "setBotAvatar"
         | "setEffort"
@@ -1230,8 +1238,8 @@ export function happyAgentSessionListStoreCreate(
     };
 
     /**
-     * Names this window gave tasks and bots that the host has not listed yet,
-     * by the task's or bot's id. Each is laid over every catalog read until a
+     * Names this window gave tasks, bots and sessions that the host has not
+     * listed yet, by the task's, bot's or session's id. Each is laid over every catalog read until a
      * read carries it, so a read taken before the rename landed never puts the
      * old name back for a frame; a refusal takes it off.
      */
@@ -1257,6 +1265,24 @@ export function happyAgentSessionListStoreCreate(
     const nameIntentWithdraw = (mutationId: string): void => {
         for (const [id, intent] of nameIntents)
             if (intent.mutationId === mutationId) nameIntents.delete(id);
+    };
+    /** `nameIntentsApply` for sessions, whose name is their `title`. */
+    const sessionTitleIntentsApply = (
+        sessions: readonly HappyAgentSessionSummary[],
+    ): readonly HappyAgentSessionSummary[] => {
+        if (nameIntents.size === 0) return sessions;
+        let changed = false;
+        const applied = sessions.map((session) => {
+            const intent = nameIntents.get(session.id);
+            if (intent === undefined) return session;
+            if (session.title === intent.name) {
+                nameIntents.delete(session.id);
+                return session;
+            }
+            changed = true;
+            return { ...session, title: intent.name };
+        });
+        return changed ? applied : sessions;
     };
     /**
      * Renames a task or a bot in place and sends it: the row wears the name at
@@ -1845,10 +1871,13 @@ export function happyAgentSessionListStoreCreate(
                     sessionArchiveIntents.size === 0
                         ? undefined
                         : sessionArchiveIntentsApply(snapshot.sessions, observedArchivedSessions);
+                // A pending retitle is laid over the host's sessions the same
+                // way, and only a list it actually changed is read as local.
+                const sessionsTitled = sessionTitleIntentsApply(
+                    pending?.sessions ?? snapshot.sessions,
+                );
                 const sessionsLocal =
-                    pending === undefined || pending.sessions === snapshot.sessions
-                        ? undefined
-                        : pending.sessions;
+                    sessionsTitled === snapshot.sessions ? undefined : sessionsTitled;
                 const archivedSessions = pending?.archivedSessions ?? observedArchivedSessions;
                 const bots = nameIntentsApply(
                     subtaskOrdersApply(botAvatarIntentsApply(snapshot.catalog.bots)),
@@ -3151,6 +3180,45 @@ export function happyAgentSessionListStoreCreate(
                 if (!disposed) store.setState({ ...store.getState(), mutationError: failure });
                 throw failure;
             }
+        },
+        sessionRename: async (sessionId, title) => {
+            const mutationId = await mutate(async () => {
+                if (!sessionsOf().some((session) => session.id === sessionId)) return undefined;
+                const sent = connectMutationTrack(
+                    deps.connectActions.renameSession(sessionId, title),
+                );
+                nameIntents.set(sessionId, { name: title, mutationId: sent });
+                internal.setState((state) => ({
+                    sessionsLocal: sessionTitleIntentsApply(sessionsOf(state)),
+                }));
+                publish();
+                return sent;
+            });
+            if (mutationId === undefined) return false;
+            return deps.connectActions.renameWait(mutationId).then(
+                () => true,
+                () => {
+                    // Refused: unless a later retitle is still on its way, the
+                    // session wears the host's title again at once rather than
+                    // waiting for a read that may bring nothing new.
+                    nameIntentWithdraw(mutationId);
+                    if (disposed || nameIntents.has(sessionId)) return false;
+                    const host = internal
+                        .getState()
+                        .snapshot?.sessions.find((session) => session.id === sessionId);
+                    if (host === undefined) return false;
+                    internal.setState((state) => ({
+                        sessionsLocal: sessionsOf(state).map((session) => {
+                            if (session.id !== sessionId || session.title === host.title)
+                                return session;
+                            const { title: _refused, ...rest } = session;
+                            return host.title === undefined ? rest : { ...rest, title: host.title };
+                        }),
+                    }));
+                    publish();
+                    return false;
+                },
+            );
         },
         taskRename: (taskId, name) =>
             nameSave("tasks", taskId, name, () => {

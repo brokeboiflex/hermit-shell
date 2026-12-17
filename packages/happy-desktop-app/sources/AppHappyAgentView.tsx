@@ -339,6 +339,7 @@ import {
     HappyAgentArtifactViewer,
     type HappyAgentArtifactLabels,
     type HappyAgentArtifactSourceChoice,
+    PaneTitle,
     TabbedPane,
     TextField,
     TerminalPanel,
@@ -368,7 +369,6 @@ import {
     type WorkFloatyRow,
     WorkTabControls,
     WindowCover,
-    Tooltip,
     type WorkspaceLifecyclePhase,
 } from "happy-desktop-ui";
 import { APP_SHORTCUTS } from "./appShortcuts";
@@ -1236,6 +1236,34 @@ function botSubtaskSidebarItems(
     });
 }
 
+/**
+ * One session listed under the project or worktree it works in. Every session
+ * a group holds is a row of its own here — the sidebar is where a group's
+ * sessions are listed, not a strip of tabs over the conversation — named by
+ * its title and marked by what its agent is doing. Its hover control archives
+ * it, which is what closing its tab used to do.
+ */
+function sessionSidebarItem(
+    summary: ConversationSummary,
+    depth: number,
+    titleShimmerEnabled: boolean,
+): SidebarItem {
+    return {
+        id: summary.id,
+        kind: "channel",
+        depth,
+        label: summary.title,
+        labelShimmer: titleShimmerEnabled,
+        action: {
+            icon: "archive" as const,
+            label: `Archive ${summary.title}`,
+            reveal: "hover" as const,
+        },
+        ...sidebarActivity(summary.activity),
+        ...sidebarUnread([summary]),
+    };
+}
+
 function sidebarItems(
     { project, worktrees }: HappyAgentSidebarProject,
     titleShimmerEnabled: boolean,
@@ -1244,6 +1272,9 @@ function sidebarItems(
     // The shared sidebar tree already leaves out a worktree a bot's or task's
     // subtask works in: it is listed once, as that subtask under its root. The
     // project's own delta is its root checkout's and stays.
+    //
+    // Under the project come its own sessions, then its worktrees, each
+    // followed by the sessions working in it.
     return [
         {
             id: project.id,
@@ -1254,13 +1285,15 @@ function sidebarItems(
             placeholderSeed: project.id,
             ...(project.kind === "home" ? { icon: "home" as const, tint: "blue" as const } : {}),
             ...(project.avatar ? { imageUrl: project.avatar.url } : {}),
-            // The + always waits for hover, so a project at rest ends with its
-            // delta on the same column as every other row and nothing is
-            // holding a place open for a control the reader is not reaching for.
+            // The + starts a session in the project, listed under it at once;
+            // a new worktree is in the row's menu. It always waits for hover,
+            // so a project at rest ends with its delta on the same column as
+            // every other row and nothing is holding a place open for a
+            // control the reader is not reaching for.
             action: {
                 disabled: project.lifecycle.phase !== "ready",
                 icon: "plus" as const,
-                label: `New workspace in ${project.name}`,
+                label: `New session in ${project.name}`,
                 reveal: "hover" as const,
             },
             ...sidebarLifecycle(project.lifecycle),
@@ -1291,35 +1324,72 @@ function sidebarItems(
                   }
                 : {}),
         },
-        ...worktrees.map((worktree) => ({
-            id: worktree.id,
-            kind: "workspace" as const,
-            depth: 1,
-            label: worktree.name,
-            labelShimmer: titleShimmerEnabled,
-            // Archiving throws away a checkout, so it stays out of sight until
-            // the reader is actually on the row.
-            action: {
-                icon: "archive" as const,
-                label: `Archive ${worktree.name}`,
-                reveal: "hover" as const,
+        ...project.conversations.map((summary) =>
+            sessionSidebarItem(summary, 1, titleShimmerEnabled),
+        ),
+        ...worktrees.flatMap((worktree): SidebarItem[] => [
+            {
+                id: worktree.id,
+                kind: "workspace" as const,
+                depth: 1,
+                // Sessions nest under a project too, so the branch line alone
+                // no longer says which rows are worktrees; the branch glyph does.
+                icon: "branch" as const,
+                label: worktree.name,
+                labelShimmer: titleShimmerEnabled,
+                // The + starts a session in this worktree. Archiving throws
+                // away a checkout, so it waits in the row's menu.
+                action: {
+                    disabled: worktree.lifecycle.phase !== "ready",
+                    icon: "plus" as const,
+                    label: `New session in ${worktree.name}`,
+                    reveal: "hover" as const,
+                },
+                // A worktree whose checkout is still being made, could not be
+                // made, or is no longer there says so on the row: the reader is
+                // looking at a place they may be about to send work into.
+                ...sidebarLifecycle(worktree.lifecycle),
+                ...sidebarActivity(worktree.activity),
+                ...sidebarUnread(worktree.conversations),
+                ...((worktree.addedLines ?? 0) > 0 || (worktree.deletedLines ?? 0) > 0
+                    ? {
+                          changeStats: {
+                              added: worktree.addedLines ?? 0,
+                              deleted: worktree.deletedLines ?? 0,
+                          },
+                      }
+                    : {}),
             },
-            // A worktree whose checkout is still being made, could not be made,
-            // or is no longer there says so on the row: the reader is looking at
-            // a place they may be about to send work into.
-            ...sidebarLifecycle(worktree.lifecycle),
-            ...sidebarActivity(worktree.activity),
-            ...sidebarUnread(worktree.conversations),
-            ...((worktree.addedLines ?? 0) > 0 || (worktree.deletedLines ?? 0) > 0
-                ? {
-                      changeStats: {
-                          added: worktree.addedLines ?? 0,
-                          deleted: worktree.deletedLines ?? 0,
-                      },
-                  }
-                : {}),
-        })),
+            ...worktree.conversations.map((summary) =>
+                sessionSidebarItem(summary, 2, titleShimmerEnabled),
+            ),
+        ]),
     ];
+}
+
+/**
+ * The project, and the worktree when there is one, that lists a top-level
+ * session as a row of its own. Undefined for any other id — a subagent, a
+ * bot's or task's conversation, or a project or worktree row itself.
+ */
+function sessionOwnerFind(
+    projects: readonly HappyAgentProjectGroup[],
+    sessionId: string,
+):
+    | {
+          readonly project: HappyAgentProjectGroup;
+          readonly groupId: HappyAgentGroupId;
+          readonly worktreeId?: HappyAgentWorktreeId;
+      }
+    | undefined {
+    for (const project of projects) {
+        if (project.conversations.some((summary) => summary.id === sessionId))
+            return { project, groupId: project.id };
+        for (const worktree of project.worktrees)
+            if (worktree.conversations.some((summary) => summary.id === sessionId))
+                return { project, groupId: worktree.id, worktreeId: worktree.id };
+    }
+    return undefined;
 }
 
 /**
@@ -1375,6 +1445,8 @@ const ROW_MENU_ARCHIVE = "archive";
 /** Edits the existing sidebar label without changing the row's layout. */
 const ROW_MENU_RENAME = "rename";
 const ROW_MENU_SETTINGS = "settings";
+/** Adds a worktree to a project; the project's + starts a session instead. */
+const ROW_MENU_WORKTREE_CREATE = "worktree-create";
 /** Takes a task off the reader's own list; it carries on for everyone else. */
 const ROW_MENU_LEAVE = "leave";
 /** Mutes or unmutes a bot: its unread stops counting anywhere but its own row. */
@@ -1459,18 +1531,21 @@ function artifactLinkCopyMenuItem(): MenuItem {
 
 /**
  * The agent a sidebar row stands for: a bot's, a task's, or a subtask's one
- * conversation, whose id is the daemon's agent id. A project or a workspace
- * holds any number of them and stands for none.
+ * conversation, or a session listed under its project or worktree, whose id is
+ * the daemon's agent id. A project or a workspace holds any number of them and
+ * stands for none.
  */
 function rowAgentId(
     bots: readonly HappyAgentBot[],
     tasks: readonly HappyAgentTask[],
+    projects: readonly HappyAgentProjectGroup[],
     rowId: string,
 ): string | undefined {
     const subtask = happyAgentBotSubtasks([...bots, ...tasks]).find(
         (entry) => entry.conversation.id === rowId,
     );
     if (subtask) return subtask.conversation.id;
+    if (sessionOwnerFind(projects, rowId)) return rowId;
     return (
         tasks.find((entry) => entry.workspaceId === rowId) ??
         bots.find((entry) => entry.workspaceId === rowId)
@@ -1573,8 +1648,28 @@ function rowMenuItems(
             .filter((group) => group.length > 0)
             .flatMap((group, index) => (index === 0 ? group : [{ kind: "separator" }, ...group]));
     }
+    // A session's title is its agent's to write, so archiving is what its row
+    // offers; the session leaves the list and can be restored from History.
+    if (sessionOwnerFind(projects, item.id))
+        return [
+            {
+                kind: "item",
+                id: ROW_MENU_ARCHIVE,
+                label: "Archive session",
+                icon: "archive",
+                danger: true,
+            },
+        ];
     const owner = rowOwnerFind(projects, item.id);
     if (!owner) return [];
+    // The project's + starts a session, so a new worktree is asked for here.
+    const worktreeCreate: MenuItem = {
+        kind: "item",
+        id: ROW_MENU_WORKTREE_CREATE,
+        label: "New workspace",
+        icon: "branch",
+        disabled: owner.project.lifecycle.phase !== "ready",
+    };
     if (owner.worktreeId)
         return [
             { kind: "item", id: ROW_MENU_RENAME, label: "Rename workspace", icon: "edit" },
@@ -1589,8 +1684,10 @@ function rowMenuItems(
         ];
     // The home project's name is the machine's, not the reader's to set, so it
     // offers neither renaming nor archiving.
-    if (owner.project.kind === "home") return [];
+    if (owner.project.kind === "home") return [worktreeCreate];
     return [
+        worktreeCreate,
+        { kind: "separator" },
         { kind: "item", id: ROW_MENU_RENAME, label: "Rename project", icon: "edit" },
         { kind: "item", id: ROW_MENU_SETTINGS, label: "Project settings…", icon: "settings" },
         { kind: "separator" },
@@ -1605,16 +1702,12 @@ function rowMenuItems(
 }
 
 /**
- * The two regions a tab can be moved between, named once so the strip that
- * offers the move and the region that accepts it cannot drift apart.
+ * Where a tab can be moved to. Files, tools and artifacts are read in the
+ * panel beside the conversation, so the panel is the only destination: a tab
+ * left in the main content from before can be sent there, and nothing in the
+ * panel is offered a way back into the main content.
  */
-const TRANSFER_ZONE_MAIN = "happy-agent-main";
 const TRANSFER_ZONE_PANEL = "happy-agent-panel";
-
-/** Where a tab in the panel's strip can go: the main content, to its leading side. */
-const PANEL_TRANSFER_TARGETS: readonly TabTransferTarget[] = [
-    { zone: TRANSFER_ZONE_MAIN, label: "the main content", side: "leading" },
-];
 
 /** Where a tab in the main strip can go: the panel, to its trailing side. */
 const MAIN_TRANSFER_TARGETS: readonly TabTransferTarget[] = [
@@ -1723,11 +1816,14 @@ function artifactVersionOnScreen(
  * its conversation. A worktree a subtask works in is not listed under its
  * project at all, so any other address inside it — the workspace alone, a file,
  * another conversation there — lands on that subtask's row too. A bot's own
- * folder is the bot's row, whichever of its folder-sharing tasks it holds.
+ * folder is the bot's row, whichever of its folder-sharing tasks it holds. A
+ * session listed under its project or worktree is its own row; a group open on
+ * no session, or on a subagent run from one, lands on the group's row.
  */
 function activeRowId(
     bots: readonly HappyAgentBot[],
     rootTasks: readonly HappyAgentTask[],
+    projects: readonly HappyAgentProjectGroup[],
     groupId: string,
     chatId: string | undefined,
 ): string {
@@ -1736,7 +1832,11 @@ function activeRowId(
     if (addressed) return addressed.conversation.id;
     if (bots.some((bot) => bot.workspaceId === groupId)) return groupId;
     if (rootTasks.some((task) => task.workspaceId === groupId)) return groupId;
-    return tasks.find((task) => task.workspaceId === groupId)?.conversation.id ?? groupId;
+    const subtask = tasks.find((task) => task.workspaceId === groupId);
+    if (subtask) return subtask.conversation.id;
+    if (chatId !== undefined && sessionOwnerFind(projects, chatId)?.groupId === groupId)
+        return chatId;
+    return groupId;
 }
 
 /** The project a sidebar row belongs to, and whether the row is one of its worktrees. */
@@ -1794,45 +1894,6 @@ function previewMediaFind(
               index,
               item,
           };
-}
-
-/** One tab per session in the open group, marked while the agent is working. */
-function sessionTabs(
-    group: OpenGroup,
-    titleShimmerEnabled: boolean,
-    hideAvatar = false,
-): TabItem[] {
-    return group.conversations.map((summary) => ({
-        id: summary.id,
-        label: summary.title,
-        labelShimmer: titleShimmerEnabled,
-        ...(hideAvatar ? {} : { icon: "chat" as const }),
-        // Stated even when false; the activity marks sit at the trailing edge,
-        // so work starting or finishing never slides the title sideways.
-        busy: summary.activity === "running",
-        waiting: summary.activity === "waiting",
-        awaitingInput: summary.activity === "awaitingInput",
-        unread: summary.unread === true,
-    }));
-}
-
-/**
- * Keeps a bot's one conversation first in the strip and refuses to close it.
- *
- * A bot *is* that conversation: it was created with the bot, it is the only one
- * there will ever be, and there is no control anywhere that could bring it back.
- * So it does not take its chances in the reader's tab order the way an ordinary
- * session does — it holds the leading position whatever else is opened beside
- * it, and the files and tools a reader opens from it arrange themselves after.
- *
- * Every other group passes through untouched: `sessionId` is absent unless the
- * open group is a bot's.
- */
-function botTabPin(items: readonly TabItem[], sessionId: string | undefined): TabItem[] {
-    if (sessionId === undefined) return items as TabItem[];
-    const pinned = items.find((item) => item.id === sessionId);
-    if (pinned === undefined) return items as TabItem[];
-    return [{ ...pinned, closable: false }, ...items.filter((item) => item.id !== sessionId)];
 }
 
 /** The group's tabs in the order the workspace records; shared with voice's AppState. */
@@ -2373,10 +2434,10 @@ function hiddenBotsAction(
 }
 
 /**
- * The sidebar rows a voice target can be: a subtask's own row, which is named
- * by its conversation, then the row of the group it lives in — a bot's or
- * task's workspace, a project, or a worktree. A session has no row of its own,
- * so it is pointed at through its group.
+ * The sidebar rows a voice target can be: a session's or subtask's own row,
+ * which is named by its conversation, then the row of the group it lives in —
+ * a bot's or task's workspace, a project, or a worktree — for a conversation
+ * that has no row of its own, such as a subagent.
  */
 function voiceFocusRowIds(focus: GptLiveVoiceFocus): string[] {
     const { target } = focus;
@@ -2881,7 +2942,7 @@ function rowSurfaceMenuItems(
                     },
                 ];
     const tasks = happyAgent.tasks ?? [];
-    const agentId = rowAgentId(happyAgent.bots, tasks, rowId);
+    const agentId = rowAgentId(happyAgent.bots, tasks, happyAgent.projects, rowId);
     const noun =
         agentId === undefined ? undefined : agentNounOf(happyAgent.bots, tasks, agentId, false);
     const lead: MenuItem[] = [
@@ -2998,6 +3059,9 @@ function rowDestination(
     // A bot still being made has no conversation to go to yet. The
     // window follows it on its own the moment the host answers.
     if (happyAgent.botsCreating?.some((entry) => entry.workspaceId === rowId)) return undefined;
+    // A session's row opens that session, in the project or worktree it works in.
+    const session = sessionOwnerFind(happyAgent.projects, rowId);
+    if (session) return { groupId: session.groupId, chatId: rowId };
     return {
         groupId: rowId,
         // A workspace that has not recorded where this project was
@@ -3551,6 +3615,28 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
     const happyAgentOf = (happyAgentId: string) =>
         directory.happyAgents.find((happyAgent) => happyAgent.id === happyAgentId);
     /**
+     * Archives a session from its row. While a group of the same machine is
+     * open, the reader is asked first, lightly, the way a tab's × asked — an
+     * archived session can be found in History and revived — and the window
+     * steps off the session if it is the one being read. With no group open
+     * there is nothing to step off and nowhere to ask, so it simply goes.
+     */
+    const sessionArchiveRequest = (
+        happyAgent: AppHappyAgentEntry,
+        sessionId: HappyAgentSessionId,
+    ): void => {
+        const workspace = happyAgent.session?.workspace;
+        if (!workspace) return;
+        if (happyAgent.id === props.happyAgentId && props.groupId !== undefined) {
+            workspace.conversationArchiveConfirmOpen({
+                kind: "session",
+                conversationId: sessionId,
+            });
+            return;
+        }
+        void workspace.conversationArchive(sessionId).catch(() => undefined);
+    };
+    /**
      * Opens a task named outside the sidebar, such as from the feed or a
      * profile: a task the reader has joined opens at once, and one they are
      * not in is joined, and then opened.
@@ -4012,6 +4098,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                                       activeRowId(
                                           active?.bots ?? [],
                                           active?.tasks ?? [],
+                                          active?.projects ?? NO_PROJECTS,
                                           props.groupId,
                                           props.chatId,
                                       ),
@@ -4188,7 +4275,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 }
                 if (actionId === MENU_AGENT_LINK_COPY) {
                     const tasks = happyAgent.tasks ?? [];
-                    const agentId = rowAgentId(happyAgent.bots, tasks, row.id);
+                    const agentId = rowAgentId(happyAgent.bots, tasks, happyAgent.projects, row.id);
                     const link =
                         agentId === undefined
                             ? undefined
@@ -4246,10 +4333,19 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                         void workspace.botArchive(bot.id).catch(() => undefined);
                     return;
                 }
+                if (sessionOwnerFind(happyAgent.projects, row.id)) {
+                    if (actionId === ROW_MENU_ARCHIVE)
+                        sessionArchiveRequest(happyAgent, row.id as HappyAgentSessionId);
+                    return;
+                }
                 const owner = rowOwnerFind(happyAgent.projects, row.id);
                 if (!owner) return;
                 if (actionId === ROW_MENU_SETTINGS) {
                     workspace.renameOpen(owner.project.id, undefined);
+                    return;
+                }
+                if (actionId === ROW_MENU_WORKTREE_CREATE) {
+                    void workspace.worktreeCreate(owner.project.id).catch(() => undefined);
                     return;
                 }
                 if (actionId !== ROW_MENU_ARCHIVE) return;
@@ -4379,15 +4475,25 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     void workspace.taskLeave(task.id).catch(() => undefined);
                     return;
                 }
-                const owner = rowOwnerFind(happyAgent.projects, row.id);
-                if (!owner || !workspace) return;
-                // The plus on a project adds a worktree; the control on a
-                // worktree archives it.
-                void (
-                    owner.worktreeId
-                        ? workspace.worktreeArchive(owner.project.id, owner.worktreeId)
-                        : workspace.worktreeCreate(owner.project.id)
-                ).catch(() => undefined);
+                if (!workspace) return;
+                // The control on a session archives it.
+                if (sessionOwnerFind(happyAgent.projects, row.id)) {
+                    sessionArchiveRequest(happyAgent, row.id as HappyAgentSessionId);
+                    return;
+                }
+                // The plus on a project or a worktree starts a session there,
+                // which the workspace opens once the host has made it.
+                const create = openGroupFind(
+                    happyAgent.projects,
+                    happyAgent.bots,
+                    happyAgent.tasks ?? [],
+                    [],
+                    row.id,
+                )?.create;
+                if (!rowOwnerFind(happyAgent.projects, row.id) || !create) return;
+                void workspace
+                    .conversationCreate(row.id as HappyAgentGroupId, create, "workspace")
+                    .catch(() => undefined);
             }}
             // The cog on a project row. Only project rows carry one, and the
             // settings surface is the same one the row's menu opens.
@@ -4481,6 +4587,17 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     if (!movedBot) return;
                     void workspace
                         .botReorder(movedBot.id, botOf(after)?.id ?? null)
+                        .catch(() => undefined);
+                    return;
+                }
+                // A session is dragged only among the sessions of its own
+                // project or worktree, and keeps the host's order of them.
+                if (move.parentId && sessionOwnerFind(happyAgent.projects, moved)) {
+                    void workspace
+                        .sessionReorder(
+                            moved as HappyAgentSessionId,
+                            after as HappyAgentSessionId | null,
+                        )
                         .catch(() => undefined);
                     return;
                 }
@@ -7345,18 +7462,6 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         workspace.conversationDelegated && props.chatId ? props.chatId : undefined;
     const detachedConversation =
         detachedConversationId && conversation.type === "ready" ? conversation.value : undefined;
-    const detachedConversationTab: TabItem | undefined = detachedConversationId
-        ? {
-              id: detachedConversationId,
-              // Child chats identify themselves by their title, not a generated face.
-              label: detachedConversation?.title ?? "Untitled",
-              labelShimmer: props.titleShimmerEnabled,
-              ...(detachedConversation !== undefined &&
-              happyAgentConversationWorking(detachedConversation)
-                  ? { busy: true }
-                  : {}),
-          }
-        : undefined;
     // Sessions without a list position are delegated children. They remain
     // readable by id, but their runner owns their input and configuration.
     // A workspace that cannot take a chat cannot take a message into an old
@@ -7376,39 +7481,12 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     // work they can see, cannot write to, and cannot stop either.
     const conversationCanAbort =
         availability.online && detachedConversationId === undefined && access.canAbort;
-    // Child agents expose one chat, even when they share a checkout. Files and
-    // tools can still sit beside that pinned conversation.
-    const groupTabs: TabItem[] = [
-        ...botTabPin(
-            tabsOrdered(
-                openGroup
-                    ? [
-                          ...(detachedConversationTab
-                              ? [detachedConversationTab]
-                              : sessionTabs(
-                                    openGroup,
-                                    props.titleShimmerEnabled,
-                                    openGroup.singleConversationId !== undefined &&
-                                        openBot === undefined,
-                                )
-                          )
-                              .map((tab) =>
-                                  availability.online ? tab : { ...tab, closable: false },
-                              )
-                              .map((tab) =>
-                                  tab.id === props.voiceFocusSessionId
-                                      ? { ...tab, voiceFocus: true }
-                                      : tab,
-                              ),
-                          // The strip holds only chats and files.
-                          ...groupFileTabs.map(fileTabItem),
-                      ]
-                    : [],
-                workspace.tabOrder,
-            ),
-            detachedConversationId ?? openGroup?.singleConversationId,
-        ),
-    ];
+    // The strip holds only the files opened here. A group's sessions are not
+    // tabs: each is a row of its own in the sidebar, under its project or
+    // worktree, and the conversation on screen is the row selected there.
+    const groupTabs: TabItem[] = openGroup
+        ? tabsOrdered(groupFileTabs.map(fileTabItem), workspace.tabOrder)
+        : [];
     // The floaty's agents: what this conversation has delegated, by the names
     // they were started under, with what is over one level down.
     const floatyAgents = workFloatyAgents(
@@ -7712,9 +7790,27 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     };
     const conversationArchiveRun = (target: HappyAgentConversationArchiveConfirmSnapshot) => {
         switch (target.kind) {
-            case "session":
-                groupTabsClose([target.conversationId]);
+            case "session": {
+                // One of the open group's sessions is closed the way the
+                // group closes them, stepping off it if it is being read. A
+                // session archived from its sidebar row may be anywhere else,
+                // and there is nothing on screen to step off.
+                const current = props.workspace.get();
+                const inOpenGroup = openGroupFind(
+                    current.list.projects.type === "ready" ? current.list.projects.value : [],
+                    current.list.bots,
+                    tasksOpenable(current.list),
+                    current.list.tasksArchived,
+                    current.address.groupId,
+                    current.address.conversationId,
+                )?.conversations.some((summary) => summary.id === target.conversationId);
+                if (inOpenGroup) groupTabsClose([target.conversationId]);
+                else
+                    void props.workspace
+                        .conversationArchive(target.conversationId)
+                        .catch(() => undefined);
                 return;
+            }
             case "task":
                 void props.workspace.taskArchive(target.taskId).catch(() => undefined);
                 return;
@@ -7732,6 +7828,88 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     // addressed rather than listed, so a sweep over "the tabs beside this one"
     // never reaches it.
     const sweepableTabs = groupTabs.filter((entry) => entry.id !== detachedConversationId);
+    // The band names what the main content shows, where tabs used to be. The
+    // conversation is named by its session and renamed in place; a bot's or a
+    // task's is renamed as the bot or the task, and a subagent's or a
+    // subtask's is the daemon's to write. A review, a tool or a file laid over
+    // the conversation names itself and offers the way back to it.
+    const openTask =
+        openGroup?.singleConversationId === undefined
+            ? undefined
+            : tasksOpenable(workspace.list).find(
+                  (task) => task.conversation.id === openGroup.singleConversationId,
+              );
+    const openSession = openGroup?.conversations.find((summary) => summary.id === props.chatId);
+    const titleRename =
+        (rename: (name: string) => Promise<boolean>) =>
+        (name: string): void => {
+            if (happyAgentOnline()) void rename(name).catch(() => undefined);
+        };
+    const mainPaneTitle: ReactNode = !openGroup ? null : activeReview ? (
+        <PaneTitle
+            closeLabel="Close review"
+            icon="file-diff"
+            onClose={() => groupTabClose(activeReview.id)}
+            title="Review changes"
+        />
+    ) : activeMainTool ? (
+        <PaneTitle
+            closeLabel={`Close ${activeMainTool.label}`}
+            onClose={() => groupTabClose(activeMainTool.id)}
+            title={activeMainTool.label}
+        />
+    ) : activeFile ? (
+        <PaneTitle
+            closeLabel="Close file"
+            icon="doc"
+            onClose={() => groupTabClose(activeFile.id)}
+            title={activeFile.path.slice(activeFile.path.lastIndexOf("/") + 1)}
+        />
+    ) : detachedConversationId !== undefined ? (
+        <PaneTitle
+            closeLabel="Back to the session"
+            onClose={() => groupTabClose(detachedConversationId)}
+            title={detachedConversation?.title ?? "Untitled"}
+        />
+    ) : openBot ? (
+        <PaneTitle
+            onRename={titleRename((name) => props.workspace.botRename(openBot.id, name))}
+            renameLabel="Rename bot"
+            title={openBot.name}
+        />
+    ) : openTask ? (
+        <PaneTitle
+            icon="tasks"
+            onRename={titleRename((name) => props.workspace.taskRename(openTask.id, name))}
+            renameLabel="Rename task"
+            title={openTask.name}
+        />
+    ) : openGroup.singleConversationId !== undefined ? (
+        <PaneTitle title={openGroup.name} />
+    ) : openSession ? (
+        <PaneTitle
+            icon={openGroup.create?.worktreeId === undefined ? "folder" : "branch"}
+            // An agent before protocol 37 has no way to retitle a session, so
+            // its title is shown as it stands rather than offered for editing.
+            {...(conversation.type === "ready" && conversation.value.titleRenameSupported
+                ? {
+                      onRename: titleRename((name) =>
+                          props.workspace.sessionRename(
+                              openSession.id as HappyAgentSessionId,
+                              name,
+                          ),
+                      ),
+                  }
+                : {})}
+            renameLabel="Rename session"
+            title={openSession.title}
+        />
+    ) : (
+        <PaneTitle
+            icon={openGroup.create?.worktreeId === undefined ? "folder" : "branch"}
+            title={openGroup.name}
+        />
+    );
     // A tab is an agent when it is one of this group's chats, or the detached
     // one; a session's id is the daemon's agent id.
     const tabAgentNoun = (tabId: string): AgentNoun =>
@@ -8509,31 +8687,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                             />
                         ) : (
                             <TabbedPane
-                                actions={
-                                    /* A tab is a session, so adding one starts it
-                                   directly in the addressed project or worktree.
-                                   A checkout that cannot take one yet keeps the
-                                   control disabled rather than dropping it; a
-                                   bot or task can never take a second chat, so
-                                   it offers none. */
-                                    openGroup.singleConversationId === undefined ? (
-                                        <Tooltip
-                                            label="Create a session in this project"
-                                            placement="bottom"
-                                            shortcut={APP_SHORTCUTS.sessionCreate}
-                                        >
-                                            <Button
-                                                aria-label="Create a session in this project"
-                                                disabled={!sessionCreateAvailable}
-                                                icon="plus"
-                                                iconOnly
-                                                onClick={() => groupConversationCreate(openGroup)}
-                                                size="small"
-                                                variant="ghost"
-                                            />
-                                        </Tooltip>
-                                    ) : null
-                                }
+                                leading={mainPaneTitle}
                                 trailing={
                                     /* The strip's own controls hold the bar's far
                                    edge instead of sliding along with the tabs. */
@@ -8829,130 +8983,119 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                                         ? {}
                                         : { selectedId: floatySelectedId })}
                                 />
-                                {/* The whole content area accepts a tab dragged out
-                                of the panel, so the reader aims at where the
-                                thing will be rather than at a stripe. */}
-                                <TransferZone
-                                    icon="panel-collapse"
-                                    id={TRANSFER_ZONE_MAIN}
-                                    label="Open in the main content"
-                                >
-                                    <DeferredPane
-                                        current={
-                                            displayedMainTool
-                                                ? undefined
-                                                : activeReview
-                                                  ? {
-                                                        id: activeReview.id,
-                                                        content: mainReviewBody(activeReview),
-                                                    }
-                                                  : displayedFile
-                                                    ? {
-                                                          id:
-                                                              displayedFile.displayedPresentationId ??
-                                                              displayedFile.presentationId,
-                                                          content: mainFileBody(displayedFile),
-                                                      }
-                                                    : openConversationView
-                                                      ? // Drawn among the kept views below.
-                                                        undefined
-                                                      : {
-                                                            id: `conversation:${openGroup.id}:empty`,
-                                                            content: mainConversationBody,
-                                                        }
-                                        }
-                                        fallback={
-                                            <EmptyState
-                                                animation="snail"
-                                                description="The selected file is taking a moment."
-                                                icon="doc"
-                                                size="panel"
-                                                title="Opening file…"
-                                            />
-                                        }
-                                        onReveal={props.workspace.mainViewDisplay}
-                                        pending={
-                                            pendingFile
-                                                ? (() => {
-                                                      const readyOnCommit =
-                                                          connectionRefusal !== undefined ||
-                                                          pendingFile.document.type !== "loading";
-                                                      return {
-                                                          id: pendingFile.presentationId,
-                                                          ready: readyOnCommit,
-                                                          render: () => mainFileBody(pendingFile),
-                                                      };
-                                                  })()
-                                                : undefined
-                                        }
-                                        // Every page moved to this side stays
-                                        // mounted whichever tab is on screen, and so
-                                        // do the conversations left most recently.
-                                        persistent={
-                                            <>
-                                                <HappyAgentConversationViews
-                                                    open={
-                                                        openConversationView &&
-                                                        props.chatId !== undefined
-                                                            ? {
-                                                                  // Named by what the body draws,
-                                                                  // so a view and its content agree
-                                                                  // while the address catches up.
-                                                                  id:
-                                                                      conversation.type === "ready"
-                                                                          ? conversation.value
-                                                                                .conversationId
-                                                                          : props.chatId,
-                                                                  content: mainConversationBody,
-                                                                  ready:
-                                                                      conversation.type !==
-                                                                          "ready" ||
-                                                                      conversation.value.standIn !==
-                                                                          true,
-                                                              }
-                                                            : undefined
-                                                    }
-                                                    shown={
-                                                        !displayedMainTool &&
-                                                        activeReview === undefined &&
-                                                        displayedFile === undefined
-                                                    }
-                                                    workspace={props.workspace}
-                                                />
-                                                <HappyAgentToolBodies
-                                                    activeId={workspace.displayedMainViewId}
-                                                    {...(props.artifacts
-                                                        ? {
-                                                              artifacts: {
-                                                                  artifacts: props.artifacts,
-                                                                  places: artifactPlaces,
-                                                                  ...(props.artifactPage
-                                                                      ? { page: props.artifactPage }
-                                                                      : {}),
-                                                                  entities: documentEntities,
-                                                              },
-                                                          }
-                                                        : {})}
-                                                    browserConnectionId={props.browserConnectionId}
-                                                    {...(props.browserContent
-                                                        ? { browserContent: props.browserContent }
-                                                        : {})}
-                                                    store={props.workspace.panel}
-                                                    tabs={mainTools}
-                                                    {...(terminalHappyAgentAvailability ===
+                                <DeferredPane
+                                    current={
+                                        displayedMainTool
+                                            ? undefined
+                                            : activeReview
+                                              ? {
+                                                    id: activeReview.id,
+                                                    content: mainReviewBody(activeReview),
+                                                }
+                                              : displayedFile
+                                                ? {
+                                                      id:
+                                                          displayedFile.displayedPresentationId ??
+                                                          displayedFile.presentationId,
+                                                      content: mainFileBody(displayedFile),
+                                                  }
+                                                : openConversationView
+                                                  ? // Drawn among the kept views below.
                                                     undefined
-                                                        ? {}
-                                                        : {
-                                                              happyAgentAvailability:
-                                                                  terminalHappyAgentAvailability,
-                                                              happyAgentAvailabilityReason:
-                                                                  availability.message,
-                                                          })}
-                                                />
-                                            </>
-                                        }
-                                    />
-                                </TransferZone>
+                                                  : {
+                                                        id: `conversation:${openGroup.id}:empty`,
+                                                        content: mainConversationBody,
+                                                    }
+                                    }
+                                    fallback={
+                                        <EmptyState
+                                            animation="snail"
+                                            description="The selected file is taking a moment."
+                                            icon="doc"
+                                            size="panel"
+                                            title="Opening file…"
+                                        />
+                                    }
+                                    onReveal={props.workspace.mainViewDisplay}
+                                    pending={
+                                        pendingFile
+                                            ? (() => {
+                                                  const readyOnCommit =
+                                                      connectionRefusal !== undefined ||
+                                                      pendingFile.document.type !== "loading";
+                                                  return {
+                                                      id: pendingFile.presentationId,
+                                                      ready: readyOnCommit,
+                                                      render: () => mainFileBody(pendingFile),
+                                                  };
+                                              })()
+                                            : undefined
+                                    }
+                                    // Every page moved to this side stays
+                                    // mounted whichever tab is on screen, and so
+                                    // do the conversations left most recently.
+                                    persistent={
+                                        <>
+                                            <HappyAgentConversationViews
+                                                open={
+                                                    openConversationView &&
+                                                    props.chatId !== undefined
+                                                        ? {
+                                                              // Named by what the body draws,
+                                                              // so a view and its content agree
+                                                              // while the address catches up.
+                                                              id:
+                                                                  conversation.type === "ready"
+                                                                      ? conversation.value
+                                                                            .conversationId
+                                                                      : props.chatId,
+                                                              content: mainConversationBody,
+                                                              ready:
+                                                                  conversation.type !== "ready" ||
+                                                                  conversation.value.standIn !==
+                                                                      true,
+                                                          }
+                                                        : undefined
+                                                }
+                                                shown={
+                                                    !displayedMainTool &&
+                                                    activeReview === undefined &&
+                                                    displayedFile === undefined
+                                                }
+                                                workspace={props.workspace}
+                                            />
+                                            <HappyAgentToolBodies
+                                                activeId={workspace.displayedMainViewId}
+                                                {...(props.artifacts
+                                                    ? {
+                                                          artifacts: {
+                                                              artifacts: props.artifacts,
+                                                              places: artifactPlaces,
+                                                              ...(props.artifactPage
+                                                                  ? { page: props.artifactPage }
+                                                                  : {}),
+                                                              entities: documentEntities,
+                                                          },
+                                                      }
+                                                    : {})}
+                                                browserConnectionId={props.browserConnectionId}
+                                                {...(props.browserContent
+                                                    ? { browserContent: props.browserContent }
+                                                    : {})}
+                                                store={props.workspace.panel}
+                                                tabs={mainTools}
+                                                {...(terminalHappyAgentAvailability === undefined
+                                                    ? {}
+                                                    : {
+                                                          happyAgentAvailability:
+                                                              terminalHappyAgentAvailability,
+                                                          happyAgentAvailabilityReason:
+                                                              availability.message,
+                                                      })}
+                                            />
+                                        </>
+                                    }
+                                />
                             </TabbedPane>
                         )}
                     </>
@@ -9995,7 +10138,7 @@ function HappyAgentConversationBody(props: {
             // The main screen of the whole application when no work is open: an
             // agent standing by, waiting to be given something to do.
             animation="robot"
-            description="Select a session tab or start a new one to begin."
+            description="Select a session in the sidebar or start a new one to begin."
             icon="chat"
             size="panel"
             title="No session selected"
@@ -10234,17 +10377,6 @@ function workFloatyAgents(subagents: readonly SubagentSummary[]): {
 /** A delegated agent that is still working, or about to be. */
 function happyAgentSubagentActive(subagent: SubagentSummary): boolean {
     return subagent.status === "queued" || subagent.status === "running";
-}
-
-/**
- * Whether this conversation is working at all: its own turn, or the agents it
- * delegated to and has not outlived. A turn can hand work to a child and end
- * before the child does, and the session is still working while that lasts.
- */
-function happyAgentConversationWorking(
-    conversation: Pick<HappyAgentConversationSnapshot, "running" | "subagents">,
-): boolean {
-    return conversation.running || conversation.subagents.some(happyAgentSubagentActive);
 }
 
 /** Counts live agents and terminals for the compact transcript affordance. */
@@ -12378,7 +12510,6 @@ function HappyAgentPanelBody(props: {
                         // beside this conversation, not opened in its place.
                         !panelTools.some((tool) => tool.id === tab.id && tool.kind === "chat")
                     }
-                    transferTargets={PANEL_TRANSFER_TARGETS}
                 >
                     <HappyAgentToolBodies
                         activeId={props.panel.activeViewId}

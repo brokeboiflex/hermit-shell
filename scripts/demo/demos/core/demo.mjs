@@ -102,8 +102,9 @@ export default {
         await demo.page.getByText("happy", { exact: true }).first().click();
         await demo.page.locator('[data-happy-desktop-ui="conversation-view"]').waitFor();
         await demo.page.waitForTimeout(1500);
-        await demo.page.getByText("happy", { exact: true }).first().hover();
-        await demo.page.getByLabel("New workspace in happy", { exact: true }).click();
+        // A project's + starts a session; a new workspace is in its menu.
+        await demo.page.getByText("happy", { exact: true }).first().click({ button: "right" });
+        await demo.page.getByRole("menuitem", { name: "New workspace", exact: true }).click();
         await demo.page.locator('[data-happy-desktop-ui="composer-textarea"]').first().waitFor();
         await demo.page.waitForTimeout(1500);
         // Enter the already-prepared workspace with a fresh catalog bootstrap.

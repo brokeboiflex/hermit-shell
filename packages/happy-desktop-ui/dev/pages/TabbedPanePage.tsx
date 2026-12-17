@@ -2,6 +2,7 @@ import { Button } from "../../src/Button";
 import { EmptyState } from "../../src/EmptyState";
 import { commandShortcut } from "../../src/keyboardShortcut";
 import { MenuButton } from "../../src/MenuButton";
+import { PaneTitle } from "../../src/PaneTitle";
 import { type MenuItem } from "../../src/Menu";
 import { TabbedPane } from "../../src/TabbedPane";
 import { type TabItem } from "../../src/Tabs";
@@ -239,6 +240,38 @@ export function TabbedPanePage() {
                     >
                         <Pane active="one" tabs={sessionTabs} withAction withShortcut />
                         <DimensionRule label="action 28 square on hover · cap floats below" />
+                    </div>
+                </Specimen>
+                <Specimen
+                    detail="a pane that shows one document names it at the head of the bar instead of listing tabs; the trailing controls keep their place"
+                    label="Leading title, no tabs"
+                    number="T-09"
+                    stage="app"
+                >
+                    <div style={{ padding: "24px" }}>
+                        <div className="flex h-65 w-140 border">
+                            <TabbedPane
+                                activeId="session"
+                                leading={
+                                    <PaneTitle
+                                        icon="folder"
+                                        onRename={() => {}}
+                                        title="Find mansion assets"
+                                    />
+                                }
+                                onSelect={() => {}}
+                                tabs={[]}
+                                trailing={
+                                    <WorkTabControls
+                                        floatyOpen={false}
+                                        onFloatyOpenChange={() => {}}
+                                    />
+                                }
+                            >
+                                <Body title="The one document" />
+                            </TabbedPane>
+                        </div>
+                        <DimensionRule label="leading pad-left 4 · natural width, shrinks last · title 28 high" />
                     </div>
                 </Specimen>
             </div>

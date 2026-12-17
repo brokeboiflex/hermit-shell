@@ -859,6 +859,7 @@ export type MutationAction =
     | "reorder_subtask"
     | "join_task"
     | "rename_task"
+    | "rename_session"
     | "leave_task"
     | "reorder_task"
     | "archive_task"
@@ -1206,7 +1207,7 @@ export interface HappyAgentConnection {
     sessionCreationWait(sessionId: string): Promise<readonly SlashCommand[]>;
     /** Waits for the host to acknowledge this mode mutation, including a refusal. */
     sessionModeSaveWait(mutationId: MutationId): Promise<void>;
-    /** Waits for the host to take a task or group rename, rejecting when it refuses. */
+    /** Waits for the host to take a task, group or session rename, rejecting when it refuses. */
     renameWait(mutationId: MutationId): Promise<void>;
     markSessionRead(sessionId: string): MutationId;
     sendMessage(
@@ -1295,6 +1296,11 @@ export interface HappyAgentConnection {
     createTask(name?: string): TaskCreationRequest;
     /** Renames a task for everyone, guarded by its version; ends automatic naming. */
     renameTask(taskId: string, name: string): MutationId;
+    /**
+     * Retitles a plain session, guarded by its version; ends automatic naming.
+     * A bot's or a task's conversation is named by the bot or the task instead.
+     */
+    renameSession(sessionId: string, title: string): MutationId;
     close(): void;
 }
 

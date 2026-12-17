@@ -4562,7 +4562,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             while (modeSaveOutcomes.size > 256)
                 modeSaveOutcomes.delete(modeSaveOutcomes.keys().next().value!);
         }
-        if (action === "rename_task" || action === "rename_group") {
+        if (action === "rename_task" || action === "rename_group" || action === "rename_session") {
             renameOutcomes.set(mutationId, completed);
             void completed.catch(() => undefined);
             while (renameOutcomes.size > 256)
@@ -6311,6 +6311,28 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 undefined,
                 undefined,
                 `task:${taskId}`,
+            );
+        },
+        renameSession(sessionId, title) {
+            // Last write wins: an agent's version moves with every event of a
+            // running turn, so a rename is not guarded by it and lands even
+            // while the session is working.
+            const mutationId = nextId();
+            return mutation(
+                "rename_session",
+                mutationId,
+                () =>
+                    client.renameAgent(
+                        sessionId,
+                        { mutationId, title },
+                        { signal: deadlineSignal() },
+                    ),
+                (response) => {
+                    adoptAgent(response.agent);
+                },
+                undefined,
+                sessionId,
+                `session-title:${sessionId}`,
             );
         },
         reorderProject(projectId, afterId) {

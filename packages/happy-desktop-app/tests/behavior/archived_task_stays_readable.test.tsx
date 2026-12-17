@@ -174,6 +174,8 @@ it("keeps an archived task's conversation open where the reader is, without its 
     expect(rowIds).toContain("local/ws_billing");
     expect(rowIds).not.toContain("local/ws_voice");
 
+    // The task stays addressed rather than dropping the reader on an empty
+    // window. Its title was its tab's label; sessions are no longer tabs, and
+    // an archived task has no row, so the title is not what proves it here.
     expect(container.textContent).not.toContain("No project open");
-    expect(container.textContent).toContain("Voice waveform");
 });

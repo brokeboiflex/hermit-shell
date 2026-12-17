@@ -682,6 +682,8 @@ export interface HappyAgentChatSnapshot {
      * offered Retry instead.
      */
     readonly failureSwitchSupported: boolean;
+    /** Whether the session's title can be changed: protocol 37 onwards. */
+    readonly titleRenameSupported: boolean;
 }
 
 export type HappyAgentChatOutput =
@@ -853,6 +855,9 @@ export interface HappyAgentChatDeps {
 /** Protocol 32 validates a failure switch against the live catalog, not a stored list. */
 export const HAPPY_AGENT_FAILURE_SWITCH_PROTOCOL_VERSION = 32;
 
+/** Protocol 37 renames a session (`PATCH /v0/agents/:agentId`); an older daemon answers 404. */
+export const HAPPY_AGENT_SESSION_RENAME_PROTOCOL_VERSION = 37;
+
 export interface HappyAgentChatTranscriptConnection {
     close(): void;
     loadMore(token: string): void;
@@ -915,6 +920,7 @@ export function happyAgentChatStoreCreate(
         usageLoading: false,
         activityPanelOpen: false,
         failureSwitchSupported: false,
+        titleRenameSupported: false,
     }));
 
     const listeners = new Set<() => void>();
@@ -1245,6 +1251,8 @@ export function happyAgentChatStoreCreate(
                   }),
             failureSwitchSupported:
                 (deps.daemonProtocol?.() ?? 0) >= HAPPY_AGENT_FAILURE_SWITCH_PROTOCOL_VERSION,
+            titleRenameSupported:
+                (deps.daemonProtocol?.() ?? 0) >= HAPPY_AGENT_SESSION_RENAME_PROTOCOL_VERSION,
         };
         /* The transcript answers for itself: `entriesMerge` returns the very
            list it was given when nothing moved, so a new one is a change and

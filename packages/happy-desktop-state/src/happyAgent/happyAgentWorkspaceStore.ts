@@ -351,6 +351,8 @@ export interface HappyAgentConversationSnapshot {
     readonly modelLocked: boolean;
     /** Whether a failure card may offer switching to another account and model. */
     readonly failureSwitchSupported: boolean;
+    /** Whether the session's title may be changed from the title over it. */
+    readonly titleRenameSupported: boolean;
     /**
      * Where this conversation was last being read, when it has been read before.
      * Absent opens at the newest message.
@@ -1749,14 +1751,23 @@ export interface HappyAgentWorkspaceStore {
         worktreeId: HappyAgentWorktreeId,
         afterId: HappyAgentWorktreeId | null,
     ): Promise<void>;
+    /**
+     * Moves one top-level session after `afterId` among the sessions of its own
+     * project or worktree, or to the front of them when null.
+     */
+    sessionReorder(
+        sessionId: HappyAgentSessionId,
+        afterId: HappyAgentSessionId | null,
+    ): Promise<void>;
 
     /**
-     * Previews one workspace file in the main-content tab strip. A new preview
-     * replaces this group's previous preview without disturbing permanent tabs.
+     * Shows one workspace file in the panel's viewer, on the right beside the
+     * conversation, replacing whichever file the viewer held.
      */
     filePreview(groupId: HappyAgentGroupId, path: string, kind: HappyAgentFileTabKind): void;
     /**
-     * Opens one workspace file permanently, promoting its preview when present.
+     * Opens one workspace file in the panel's viewer, on the right beside the
+     * conversation, replacing whichever file the viewer held.
      *
      * `selection` is the region a reference named — the lines behind a
      * `Store.ts:120-148` in a message. The tab scrolls to them and marks them;
@@ -2134,6 +2145,11 @@ export interface HappyAgentWorkspaceStore {
      */
     taskRename(taskId: HappyAgentTaskId, name: string): Promise<boolean>;
     botRename(botId: string, name: string): Promise<boolean>;
+    /**
+     * Retitles a plain session from the title over its conversation; the new
+     * title shows at once and resolves whether the host took it.
+     */
+    sessionRename(sessionId: HappyAgentSessionId, title: string): Promise<boolean>;
     projectRename(projectId: HappyAgentProjectId, name: string): Promise<void>;
     worktreeRename(
         projectId: HappyAgentProjectId,
@@ -3076,10 +3092,8 @@ export function happyAgentWorkspaceStoreCreate(
      */
     const addressPublic = (): HappyAgentWorkspaceAddress =>
         active && !disposed ? address : ADDRESS_NOWHERE;
-    /** Groups whose remembered file tabs have already been reopened in this run. */
+    /** Groups already addressed in this run. */
     const restoredGroupIds = new Set<HappyAgentGroupId>();
-    /** True while reopening remembered tabs, so the reopening is not itself remembered. */
-    let restoring = false;
     let groupResume: ReadonlyMap<HappyAgentGroupId, HappyAgentSessionId> = new Map();
     // What `groupResume` was last resolved against. A transcript frame does not
     // change where a group resumes, and resolving every group's history on every
@@ -3248,6 +3262,7 @@ export function happyAgentWorkspaceStoreCreate(
             ...(chat.menus ? { menus: chat.menus } : pendingMenus ? { menus: pendingMenus } : {}),
             modelLocked: chat.modelLocked,
             failureSwitchSupported: chat.failureSwitchSupported,
+            titleRenameSupported: chat.titleRenameSupported,
             ...(scrollPositions.has(chat.sessionId)
                 ? { scrollPosition: scrollPositions.get(chat.sessionId)! }
                 : {}),
@@ -3999,7 +4014,6 @@ export function happyAgentWorkspaceStoreCreate(
      * shadowing the tab behind it forever.
      */
     const groupTabRemember = (groupId: HappyAgentGroupId, tabId: string | undefined): void => {
-        if (restoring) return;
         memoryRevision += 1;
         const previous = client.memory.groupRead(groupId);
         // A preview is remembered like any other tab: closing the window is not
@@ -4048,46 +4062,15 @@ export function happyAgentWorkspaceStoreCreate(
     };
 
     /**
-     * Reopens the files a group was left with, the first time that group is
-     * addressed in this run, and selects the tab it was left on when that tab was
-     * one of them. It waits for the session list, since a file belongs to a
-     * session and a group whose sessions are unknown cannot say which of its
-     * remembered files still have one.
+     * Notes the first time a group is addressed in this run. Files used to be
+     * reopened here as the main content's tabs; a file is now read in the
+     * panel's viewer beside the conversation, which is not carried across
+     * runs, so a group opens on its conversation alone.
      */
     const groupRestore = (groupId: HappyAgentGroupId): void => {
         if (restoredGroupIds.has(groupId)) return;
-        const conversationIds = groupConversationIds(groupId);
-        if (conversationIds.size === 0) return;
+        if (groupConversationIds(groupId).size === 0) return;
         restoredGroupIds.add(groupId);
-        const memory = client.memory.groupRead(groupId);
-        if (!memory || memory.files.length === 0) return;
-        const activeBeforeRestore = activeMainViewId;
-        const activeGroupBeforeRestore = activeMainViewGroupId;
-        const displayedBeforeRestore = displayedMainViewId;
-        restoring = true;
-        try {
-            for (const file of memory.files) {
-                if (fileTabs.some((tab) => tab.id === fileTabIdOf(groupId, file.path))) continue;
-                fileTabOpen(groupId, file.path, file.kind, file.preview === true);
-            }
-        } finally {
-            restoring = false;
-        }
-        // Reopening moved the selection through every restored file. It may
-        // choose the remembered one only while navigation has not already
-        // named a session or file. A deep link can arrive before the catalog;
-        // its delayed restore must not cover that explicit destination later.
-        if (openId === undefined && activeBeforeRestore === undefined) {
-            activeMainViewId =
-                memory.activeTabId && fileTabs.some((tab) => tab.id === memory.activeTabId)
-                    ? memory.activeTabId
-                    : undefined;
-            activeMainViewGroupId = undefined;
-        } else {
-            activeMainViewId = activeBeforeRestore;
-            activeMainViewGroupId = activeGroupBeforeRestore;
-            displayedMainViewId = displayedBeforeRestore;
-        }
     };
 
     const fileTabCacheStore = (tab: HappyAgentFileTabSnapshot): void => {
@@ -4595,7 +4578,7 @@ export function happyAgentWorkspaceStoreCreate(
         path: string,
         requestedKind: HappyAgentFileTabKind,
         preview: boolean,
-        placement: HappyAgentViewPlacement = "main",
+        placement: HappyAgentViewPlacement = "panel",
         selection?: HappyAgentFileLineRange,
     ): void => {
         const kind = fileKindResolve(groupId, path, requestedKind);
@@ -4617,8 +4600,7 @@ export function happyAgentWorkspaceStoreCreate(
             const { reveal: _cleared, ...rest } = tab;
             return rest;
         };
-        if (!restoring)
-            client.memory.recentTabRemember({ type: "file", groupId, path, fileKind: kind });
+        client.memory.recentTabRemember({ type: "file", groupId, path, fileKind: kind });
         const id = fileTabIdOf(groupId, path);
         const existing = fileTabs.find((tab) => tab.id === id);
         // Only the main content selects what it is showing. A file opening in
@@ -8190,6 +8172,7 @@ export function happyAgentWorkspaceStoreCreate(
         worktreeArchive: (projectId, worktreeId) => list.worktreeArchive(projectId, worktreeId),
         worktreeReorder: (projectId, worktreeId, afterId) =>
             list.worktreeReorder(projectId, worktreeId, afterId),
+        sessionReorder: (sessionId, afterId) => list.sessionReorder(sessionId, afterId),
 
         filePanelOpen(groupId, path, kind, selection) {
             if (disposed) return;
@@ -8267,14 +8250,24 @@ export function happyAgentWorkspaceStoreCreate(
             panel.fileViewClose();
             recompute();
         },
-        filePreview: (groupId, path, kind) => fileTabOpen(groupId, path, kind, true),
-        fileOpen: (groupId, path, kind, selection) =>
-            fileTabOpen(groupId, path, kind, false, "main", selection),
+        // Every file opens on the right, beside the conversation, which keeps
+        // the main content: the panel's viewer is the one place a file is read.
+        filePreview(groupId, path, kind) {
+            if (disposed) return;
+            fileTabOpen(groupId, path, kind, true, "panel");
+            panel.fileViewOpen();
+        },
+        fileOpen(groupId, path, kind, selection) {
+            if (disposed) return;
+            fileTabOpen(groupId, path, kind, false, "panel", selection);
+            panel.fileViewOpen();
+        },
         filePreprocess: (groupId, path, kind) => filePreprocessEnqueue(groupId, path, kind),
         attachmentFileOpen: (source, kind) => {
             const resolved = groupPathResolve(source);
             if (!resolved) return false;
-            fileTabOpen(resolved.groupId, resolved.path, kind, false);
+            fileTabOpen(resolved.groupId, resolved.path, kind, false, "panel");
+            panel.fileViewOpen();
             return true;
         },
         viewPlacementUpdate(viewId, placement) {
@@ -8847,6 +8840,7 @@ export function happyAgentWorkspaceStoreCreate(
         },
         taskRename: (taskId, name) => list.taskRename(taskId, name),
         botRename: (botId, name) => list.botRename(botId, name),
+        sessionRename: (sessionId, title) => list.sessionRename(sessionId, title),
         projectRename: (projectId, name) => list.projectRename(projectId, name),
         worktreeRename: (projectId, worktreeId, name) =>
             list.worktreeRename(projectId, worktreeId, name),
@@ -9436,6 +9430,7 @@ function conversationAcquiring(
         ...(menus ? { menus } : {}),
         modelLocked: false,
         failureSwitchSupported: false,
+        titleRenameSupported: false,
     };
 }
 

@@ -765,11 +765,12 @@ async function workloadRun(
         const updateDurationMs = performance.now() - updateStarted;
         await page.waitForTimeout(500);
         await mark("background-drafts-complete");
+        // A session is selected as its own sidebar row, under its project.
         const selected = await page
-            .locator(`[data-happy-desktop-ui="tab"][data-tab-id="${visible!.id}"]`)
+            .locator(`[data-happy-desktop-ui="sidebar-item"][data-item-id$="/${visible!.id}"]`)
             .first()
-            .getAttribute("aria-selected");
-        if (selected !== "true")
+            .getAttribute("aria-current");
+        if (selected !== "page")
             throw new Error("Background drafts changed the selected conversation.");
         await page.screenshot({ path: join(options.paths.artifacts, "background-drafts.png") });
         return finish({
@@ -3148,14 +3149,17 @@ async function sessionSwitchSequence(
 ): Promise<readonly Record<string, unknown>[]> {
     const interactions: Array<Record<string, unknown>> = [];
     if (targets.length === 0) return interactions;
-    // Mixed replay has already opened every clustered session while taking its
-    // UI baseline. The focused session-switch workload may not have, so route
-    // only genuinely missing tabs once before the measured click sequence.
-    // Re-routing an already materialized tab during active streams creates an
-    // unrelated workspace-projection lifetime boundary.
+    // A session is switched to through its own sidebar row, under its project
+    // or worktree. Mixed replay has already opened every clustered session
+    // while taking its UI baseline. The focused session-switch workload may not
+    // have, so route only sessions with no row yet once before the measured
+    // click sequence. Re-routing an already listed session during active
+    // streams creates an unrelated workspace-projection lifetime boundary.
+    const sessionRow = (id: string) =>
+        `[data-happy-desktop-ui="sidebar-item"][data-item-id$="/${id}"]`;
     for (const target of targets) {
-        const tab = page.locator(`[data-happy-desktop-ui="tab"][data-tab-id="${target.id}"]`);
-        if ((await tab.count()) > 0) continue;
+        const row = page.locator(sessionRow(target.id));
+        if ((await row.count()) > 0) continue;
         await navigateRoute(page, target.route);
         await waitForSessionUiReady(page, target.route, target.id);
     }
@@ -3163,15 +3167,17 @@ async function sessionSwitchSequence(
         const target = targets[targetIndex % targets.length]!;
         const started = performance.now();
         const startedAt = new Date().toISOString();
-        const tab = page.locator(`[data-happy-desktop-ui="tab"][data-tab-id="${target.id}"]`);
-        await tab.waitFor({ state: "visible", timeout: 20_000 });
-        if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+        const row = page.locator(sessionRow(target.id)).first();
+        await row.waitFor({ state: "visible", timeout: 20_000 });
+        if ((await row.getAttribute("aria-current")) !== "page") await row.click();
         try {
             await page.waitForFunction(
                 (expected) =>
                     document
-                        .querySelector(`[data-happy-desktop-ui="tab"][data-tab-id="${expected}"]`)
-                        ?.getAttribute("aria-selected") === "true" &&
+                        .querySelector(
+                            `[data-happy-desktop-ui="sidebar-item"][data-item-id$="/${expected}"]`,
+                        )
+                        ?.getAttribute("aria-current") === "page" &&
                     document.querySelector('[data-happy-desktop-ui="conversation-view"]') !== null,
                 target.id,
                 { timeout: 30_000 },
@@ -3179,14 +3185,14 @@ async function sessionSwitchSequence(
         } catch (error) {
             const state = await page
                 .evaluate((expected) => {
-                    const tabs = [
+                    const rows = [
                         ...document.querySelectorAll<HTMLElement>(
-                            '[data-happy-desktop-ui="tab"][data-tab-id]',
+                            '[data-happy-desktop-ui="sidebar-item"][data-item-id]',
                         ),
-                    ].map((tab) => ({
-                        id: tab.dataset.tabId,
-                        selected: tab.getAttribute("aria-selected"),
-                        text: tab.textContent?.trim(),
+                    ].map((row) => ({
+                        id: row.dataset.itemId,
+                        selected: row.getAttribute("aria-current"),
+                        text: row.textContent?.trim(),
                     }));
                     return {
                         conversationMounted:
@@ -3195,12 +3201,12 @@ async function sessionSwitchSequence(
                             ) !== null,
                         expected,
                         hash: location.hash,
-                        tabs,
+                        rows,
                     };
                 }, target.id)
                 .catch(() => undefined);
             throw new Error(
-                `Session tab ${target.id} did not become active at interaction ${String(
+                `Session row ${target.id} did not become active at interaction ${String(
                     interactionIndex + 1,
                 )}: state=${JSON.stringify(state)}; ${
                     error instanceof Error ? error.message : String(error)
@@ -6168,16 +6174,19 @@ async function sessionRunBarrierWait(
 async function waitForSessionUiReady(page: Page, route: string, sessionId?: string): Promise<void> {
     try {
         if (sessionId !== undefined) {
-            const tab = page
-                .locator(`[data-happy-desktop-ui="tab"][data-tab-id="${sessionId}"]`)
+            // A session is selected as its own sidebar row.
+            const row = page
+                .locator(`[data-happy-desktop-ui="sidebar-item"][data-item-id$="/${sessionId}"]`)
                 .first();
-            await tab.waitFor({ state: "visible", timeout: 20_000 });
-            if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+            await row.waitFor({ state: "visible", timeout: 20_000 });
+            if ((await row.getAttribute("aria-current")) !== "page") await row.click();
             await page.waitForFunction(
                 (expected) =>
                     document
-                        .querySelector(`[data-happy-desktop-ui="tab"][data-tab-id="${expected}"]`)
-                        ?.getAttribute("aria-selected") === "true",
+                        .querySelector(
+                            `[data-happy-desktop-ui="sidebar-item"][data-item-id$="/${expected}"]`,
+                        )
+                        ?.getAttribute("aria-current") === "page",
                 sessionId,
                 { timeout: 20_000 },
             );
@@ -6419,14 +6428,15 @@ function agentLocation(agent: {
 
 async function navigateRoute(page: Page, path: string): Promise<void> {
     // Each desktop connection has its own memory router. A changed URL hash
-    // no longer navigates it: use the same sidebar and tabs as the reader.
+    // no longer navigates it: use the same sidebar as the reader. A session is
+    // its own row under its project or worktree; a group alone is that
+    // project's or worktree's row.
     const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
     const [kind, connectionId, groupId, sessionId] = parts;
     if (kind !== "chats" || !connectionId || !groupId || parts.length > 4)
         throw new Error(`Gym has no public-control navigation for ${path}.`);
-    const row = page.locator(
-        `[data-happy-desktop-ui="sidebar-item"][data-item-id="${connectionId}/${groupId}"]`,
-    );
+    const itemId = `${connectionId}/${sessionId ?? groupId}`;
+    const row = page.locator(`[data-happy-desktop-ui="sidebar-item"][data-item-id="${itemId}"]`);
     await row.waitFor({ state: "attached", timeout: 30_000 });
     if ((await row.getAttribute("aria-current")) !== "page") await row.click();
     await page.waitForFunction(
@@ -6434,24 +6444,9 @@ async function navigateRoute(page: Page, path: string): Promise<void> {
             document
                 .querySelector(`[data-happy-desktop-ui="sidebar-item"][data-item-id="${id}"]`)
                 ?.getAttribute("aria-current") === "page",
-        `${connectionId}/${groupId}`,
+        itemId,
         { timeout: 30_000 },
     );
-    if (sessionId) {
-        const tab = page
-            .locator(`[data-happy-desktop-ui="tab"][data-tab-id="${sessionId}"]`)
-            .first();
-        await tab.waitFor({ state: "attached", timeout: 30_000 });
-        if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
-        await page.waitForFunction(
-            (id) =>
-                document
-                    .querySelector(`[data-happy-desktop-ui="tab"][data-tab-id="${id}"]`)
-                    ?.getAttribute("aria-selected") === "true",
-            sessionId,
-            { timeout: 30_000 },
-        );
-    }
 }
 
 async function waitForAny(page: Page, selectors: readonly string[]): Promise<void> {

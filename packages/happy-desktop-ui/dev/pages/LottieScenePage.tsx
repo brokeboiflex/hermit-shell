@@ -219,7 +219,7 @@ export function LottieScenePage() {
                         action={{ icon: "plus", label: "New session", onClick: () => {} }}
                         animation="robot"
                         animationPlay="on-demand"
-                        description="Select a session tab or start a new one to begin."
+                        description="Select a session in the sidebar or start a new one to begin."
                         icon="chat"
                         size="inline"
                         title="No session selected"

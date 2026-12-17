@@ -1028,6 +1028,12 @@ function subtreeOf(items: readonly SidebarItem[], index: number): readonly numbe
  * the depth: a folder tree nests as far as its owner nests it, and a folder
  * three levels down is ordered among the children of the folder holding it
  * rather than among everything under its top-level ancestor.
+ *
+ * A parent can hold children of more than one kind — a project's sessions
+ * and then its worktrees — and each kind is its owner's own list. A nested
+ * drag therefore arranges only the unbroken run of siblings that share the
+ * dragged row's kind, so a session is never carried in among worktrees, where
+ * its owner could not keep it and it would have to jump back after the drop.
  */
 function dragUnitsOf(
     items: readonly SidebarItem[],
@@ -1054,8 +1060,14 @@ function dragUnitsOf(
     const siblings: number[] = [];
     for (let row = parent + 1; row < items.length && (items[row]!.depth ?? 0) >= depth; row += 1)
         if ((items[row]!.depth ?? 0) === depth) siblings.push(row);
+    const kind = items[index]!.kind;
+    const at = siblings.indexOf(index);
+    let first = at;
+    while (first > 0 && items[siblings[first - 1]!]!.kind === kind) first -= 1;
+    let last = at;
+    while (last < siblings.length - 1 && items[siblings[last + 1]!]!.kind === kind) last += 1;
     return {
-        units: siblings.map((row) => subtreeOf(items, row)),
+        units: siblings.slice(first, last + 1).map((row) => subtreeOf(items, row)),
         ...(items[parent] ? { parentId: items[parent]!.id } : {}),
     };
 }

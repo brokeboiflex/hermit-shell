@@ -52,6 +52,12 @@ export type TabbedPaneProps = {
      */
     actions?: ReactNode;
     /**
+     * What heads the bar before any tab: the name of the one document a pane
+     * shows when it is not a strip of peers, such as a `PaneTitle`. It keeps
+     * its natural width and gives way only when the bar is too narrow.
+     */
+    leading?: ReactNode;
+    /**
      * Controls pinned to the far end of the bar, clear of the tabs. Use this for
      * an affordance that belongs to the strip as a whole rather than to the tab
      * after the last one: it holds the same trailing gutter as the header above
@@ -69,7 +75,8 @@ export type TabbedPaneProps = {
  * the panel's own surface (no separate chrome fill or second hairline). An
  * unbounded number of tabs scrolls horizontally inside the band without
  * wrapping, while `actions` follow the scrollport and `trailing` anchors to the
- * far edge. It renders one active `TabsContent` body for `activeId`.
+ * far edge; `leading` heads the bar before the tabs. It renders one active
+ * `TabsContent` body for `activeId`.
  */
 export function TabbedPane(props: TabbedPaneProps) {
     const [local, rest] = partitionComponentProps(props, [
@@ -81,6 +88,7 @@ export function TabbedPane(props: TabbedPaneProps) {
         "closeShortcut",
         "closePresentation",
         "closeRevealedId",
+        "leading",
         "onClose",
         "onDoubleClick",
         "onIntent",
@@ -145,6 +153,14 @@ export function TabbedPane(props: TabbedPaneProps) {
                 className="flex flex-none items-center border-b border-border"
                 data-happy-desktop-ui="tabbed-pane-bar"
             >
+                {local.leading ? (
+                    <div
+                        className="flex min-w-0 flex-[0_1_auto] items-center pl-1"
+                        data-happy-desktop-ui="tabbed-pane-leading"
+                    >
+                        {local.leading}
+                    </div>
+                ) : null}
                 {/* The strip scrolls horizontally and never vertically, without
                     a bar under the tabs. The trailing edge fades out while more
                     tabs remain out of view. */}

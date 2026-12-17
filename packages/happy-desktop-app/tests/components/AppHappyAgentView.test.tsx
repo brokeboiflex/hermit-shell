@@ -255,11 +255,10 @@ it("highlights the addressed project and asks to navigate into it when it is pic
     expect(selected).toEqual([["local", "prj_one", "ses_one"]]);
 });
 
-it("lists one row per project and its sessions as tabs", () => {
+it("lists each project with its sessions nested under it, and no session tabs", () => {
     const { container } = view({ groupId: "prj_one" });
 
-    // The sidebar list contains projects only; creating a session is an app-level
-    // action rather than another project-shaped row.
+    // The sidebar lists every project with its sessions as rows under it.
     const rows = [...container.querySelectorAll('[data-happy-desktop-ui="sidebar-item"]')];
     // The Blueprint workbench row is offered only to a window that hands the
     // View somewhere to open it, and this one does not, so it is absent here
@@ -268,16 +267,16 @@ it("lists one row per project and its sessions as tabs", () => {
         "feed",
         "artifacts",
         "local/prj_one",
+        "local/ses_one",
     ]);
     // The row is the project's name alone; its path would crowd the name out,
     // and the heading over the open project states it in full.
     expect(rows[2]?.textContent).toContain("happy");
     expect(rows[2]?.textContent).not.toContain("~/happy");
 
-    // The sessions inside the addressed project are its tabs.
-    const tabs = [...container.querySelectorAll('[data-happy-desktop-ui="tab"]')];
-    expect(tabs.map((tab) => tab.getAttribute("data-tab-id"))).toEqual(["ses_one"]);
-    expect(tabs[0]?.textContent).toContain("Fix token rotation race");
+    // The session is a row of its own under the project; the strip holds no sessions.
+    expect(rows[3]?.textContent).toContain("Fix token rotation race");
+    expect(container.querySelector('[data-happy-desktop-ui="tab"]')).toBeNull();
 });
 
 /* Command-W follows the keyboard: a tab of the right pane while focus is in

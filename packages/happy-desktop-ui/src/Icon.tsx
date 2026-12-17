@@ -37,6 +37,7 @@ import {
     FilesIcon,
     FileTextIcon,
     FoldVerticalIcon,
+    FolderIcon,
     FolderOpenIcon,
     FunnelIcon,
     GitBranchIcon,
@@ -196,6 +197,7 @@ export type IconName =
     | "width-center"
     | "full-screen"
     | "vault"
+    | "folder"
     | "folder-open"
     | "undo"
     | "redo"
@@ -308,6 +310,7 @@ const glyphs: Record<IconName, LucideIcon> = {
     // Finding your own place again.
     locate: LocateIcon,
     // Showing a file where it lives.
+    folder: FolderIcon,
     "folder-open": FolderOpenIcon,
     mobile: SmartphoneIcon,
     // A desktop or laptop computer, whatever system it runs.

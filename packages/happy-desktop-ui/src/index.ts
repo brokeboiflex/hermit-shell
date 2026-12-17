@@ -594,6 +594,7 @@ export {
 } from "./LottieScene";
 export { type TabItem, Tabs, type TabsProps, type TabsSize } from "./Tabs";
 export { TabbedPane, type TabbedPaneProps } from "./TabbedPane";
+export { PaneTitle, type PaneTitleProps } from "./PaneTitle";
 export {
     DeferredPane,
     type DeferredPaneCurrent,

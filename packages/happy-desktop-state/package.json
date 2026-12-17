@@ -21,7 +21,7 @@
     },
     "dependencies": {
         "@sinclair/typebox": "^0.34.49",
-        "@slopus/happy-agent-client": "file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-a3b311db4.tgz",
+        "@slopus/happy-agent-client": "file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-f3d5174ed.tgz",
         "jsonc-parser": "^3.3.1",
         "picomatch": "4.0.5",
         "yjs": "^13.6.31",

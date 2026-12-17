@@ -168,8 +168,9 @@ export default {
         });
         const existing = new Set(before.map((workspace) => workspace.id));
         await page.getByText("happy", { exact: true }).first().click();
-        await page.getByText("happy", { exact: true }).first().hover();
-        await page.getByLabel("New workspace in happy", { exact: true }).click();
+        // A project's + starts a session; a new workspace is in its menu.
+        await page.getByText("happy", { exact: true }).first().click({ button: "right" });
+        await page.getByRole("menuitem", { name: "New workspace", exact: true }).click();
         await page.locator(hook("composer-textarea")).first().waitFor();
         await page.waitForTimeout(1500);
         const { workspaces: after } = await gym.client.listWorkspaces({
@@ -179,6 +180,7 @@ export default {
         const created = after.filter((workspace) => !existing.has(workspace.id));
         assert.equal(created.length, 1);
         workspaceId = created[0].id;
+        const workspaceName = created[0].name;
         // Identical off-camera catalog bootstrap to core/demo.mjs.
         await page.reload({ waitUntil: "domcontentloaded" });
         await page.locator(hook("composer-textarea")).first().waitFor();
@@ -203,12 +205,14 @@ export default {
         await demo.hold(650);
         await turn(demo, gym, output, "Regular", null);
         await demo.caption("Switch to Ultrafast. Keep the same Low effort.");
-        await demo.click(
-            page.getByRole("button", { name: "Create a session in this project", exact: true }),
-            {
-                after: 250,
-            },
+        // Sessions are listed in the sidebar; the workspace row's + starts one.
+        await demo.moveTo(
+            page.locator(`${hook("sidebar-item")}[data-item-id$="/${workspaceId}"]`).first(),
+            { duration: 350 },
         );
+        await demo.click(page.getByLabel(`New session in ${workspaceName}`, { exact: true }), {
+            after: 250,
+        });
         await demo.moveTo(model, { duration: 400 });
         await demo.hold(500);
         // The speed menu opens on hover. Never open the model-picker modal.
