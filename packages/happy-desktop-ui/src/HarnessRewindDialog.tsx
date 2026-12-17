@@ -310,20 +310,28 @@ export function HarnessRewindDialog(props: HarnessRewindDialogProps) {
                         className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
                         data-happy-desktop-ui="harness-rewind-preview"
                     >
-                        {props.scope === "conversation" ? (
+                        {props.previewLoading ? (
+                            <div
+                                className="flex items-center gap-2 text-sm text-muted-foreground"
+                                role="status"
+                            >
+                                <Spinner
+                                    className={
+                                        props.scope === "conversation" ? "size-4" : "size-3.5"
+                                    }
+                                />
+                                <span>
+                                    {props.scope === "conversation"
+                                        ? "Checking rewind availability…"
+                                        : "Calculating file changes…"}
+                                </span>
+                            </div>
+                        ) : props.scope === "conversation" ? (
                             <p className="text-sm text-muted-foreground">
                                 {props.canRedoAfterRewind === true
                                     ? "Workspace files will stay untouched. You can restore the rewound turns with Redo."
                                     : "Workspace files will stay untouched."}
                             </p>
-                        ) : props.previewLoading ? (
-                            <div
-                                className="flex items-center gap-2 text-sm text-muted-foreground"
-                                role="status"
-                            >
-                                <Spinner className="size-3.5" />
-                                <span>Calculating file changes…</span>
-                            </div>
                         ) : props.preview !== null ? (
                             <>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
