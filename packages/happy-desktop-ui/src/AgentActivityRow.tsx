@@ -1228,7 +1228,11 @@ function AgentToolActivity(props: {
                 </TraceTitle>
             )}
             {primaryText ? (
-                <TraceTitle>
+                /* `TraceLine[data-status=running]` applies `shimmer` (`background-clip: text`
+                   + transparent fill) to direct `TraceTitle` children. `ScrollingText` is a
+                   masked `overflow-x: auto` container that blocks ancestor `background-clip: text`
+                   paint while inheriting transparent fill, so suppress shimmer on this wrapper. */
+                <TraceTitle className="shimmer-none animate-none! bg-clip-border!">
                     <ScrollingText data-happy-desktop-ui="agent-activity-text">
                         <span
                             className={cn(
@@ -1669,7 +1673,7 @@ function AgentReasoningActivity(props: {
                                 {props.streaming ? "Thinking" : "Thought"}
                             </TraceTitle>
                             {summary ? (
-                                <TraceTitle>
+                                <TraceTitle className="shimmer-none animate-none! bg-clip-border!">
                                     <ScrollingText data-happy-desktop-ui="agent-activity-text">
                                         {summary}
                                     </ScrollingText>
@@ -1997,7 +2001,7 @@ function AgentShellActivity(props: {
             <TraceTitle className="shrink-0" data-happy-desktop-ui="agent-activity-verb">
                 Bash
             </TraceTitle>
-            <TraceTitle>
+            <TraceTitle className="shimmer-none animate-none! bg-clip-border!">
                 <ScrollingText data-happy-desktop-ui="agent-activity-text">
                     {props.command}
                 </ScrollingText>

@@ -21,15 +21,15 @@ export interface TypedTextProps {
 }
 
 /**
- * The typing reveal, in stock utilities: the run masks itself to its own
- * glyphs and paints none of its own ink, and a box of its colour slides in
- * behind them from the left, one character step at a time (tw-animate-css's
- * `animate-in` + `slide-in-from-left`, timed by `steps()`). The label keeps
- * its natural box for the whole animation, so nothing around it lays out
- * again while it types, and at rest the box covers the whole run.
+ * The typing reveal: clips the run's trailing edge from 100% to 0% in one step
+ * per character (`@keyframes happy-typed-reveal` in `theme.css`). The label
+ * keeps its natural box for the whole animation, so nothing around it lays out
+ * again while it types, and at rest the clip is gone entirely — avoiding
+ * `-webkit-mask-clip: text` paint-offset glitches inside composited
+ * virtualized scrollports.
  */
 const TYPING_CLASS =
-    "relative [-webkit-text-fill-color:transparent] [mask-image:linear-gradient(black,black)] [-webkit-mask-clip:text] [mask-clip:text] before:pointer-events-none before:absolute before:inset-0 before:bg-current before:content-[''] before:animate-in before:slide-in-from-left before:animation-duration-[calc(var(--happy-typed-chars)*18ms)] before:ease-[steps(var(--happy-typed-chars),end)] motion-reduce:before:animate-none";
+    "animate-[happy-typed-reveal_calc(var(--happy-typed-chars)*18ms)_steps(var(--happy-typed-chars),end)] motion-reduce:animate-none";
 
 /**
  * TypedText — a live label that retypes itself whenever its text changes: the

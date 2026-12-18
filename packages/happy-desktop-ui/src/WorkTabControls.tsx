@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ListIcon } from "lucide-react";
 import { Toggle } from "./components/ui/toggle";
 import type { MenuItem } from "./Menu";
@@ -7,6 +8,8 @@ export type WorkTabControlsProps = {
     /** Whether the work floaty is showing over the conversation. */
     floatyOpen: boolean;
     onFloatyOpenChange: (open: boolean) => void;
+    /** Optional compact actions rendered ahead of the band's own controls. */
+    actions?: ReactNode;
     /**
      * The chats of the place the band belongs to, open and closed, for a band
      * whose tabs are chats that can be closed and brought back. The rows are
@@ -20,9 +23,9 @@ export type WorkTabControlsProps = {
 };
 
 /**
- * C-301 — the trailing controls of an integrated tab band: the chats this
- * band has held, and the work floaty's list toggle. The shell owns the pane
- * toggle at the window's far edge.
+ * C-301 — the trailing controls of an integrated tab band: optional session
+ * actions, the chats this band has held, and the work floaty's list toggle.
+ * The shell owns the pane toggle at the window's far edge.
  *
  * The chats menu holds the band's far edge with the toggle rather than sliding
  * along with the tabs: it lists what the band no longer shows, however many
@@ -35,6 +38,7 @@ export function WorkTabControls(props: WorkTabControlsProps) {
             className="flex flex-none items-center gap-1"
             data-happy-desktop-ui="work-tab-controls"
         >
+            {props.actions}
             {props.chats ? (
                 <MenuButton
                     align="end"

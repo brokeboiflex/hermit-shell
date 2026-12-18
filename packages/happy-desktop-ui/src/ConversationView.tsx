@@ -138,6 +138,19 @@ export type ConversationViewProps = {
     subtitle?: string;
     /** True while the agent is working; drives the live activity line. */
     running?: boolean;
+    /**
+     * The agent is not working and will not take up the messages still waiting
+     * for it until it is asked again: a stop or failure left them queued. Those
+     * messages are not being answered, so no "Waiting for model" line stands
+     * under them.
+     */
+    queueHeld?: boolean;
+    /**
+     * Hands one of the reader's queued messages to the agent now: into the
+     * running turn at its next boundary, or, held, in a turn of its own. Absent
+     * when the agent cannot take a queued message early.
+     */
+    onQueuedMessageSteer?: (messageId: string) => void;
     /** The message this client most recently sent during a running turn. */
     steeringSendId?: string;
     /** True while the addressed conversation is hydrating its transcript. */
@@ -498,6 +511,25 @@ function conversationRowClassNameQueued(
 }
 
 /**
+ * The early-send action a queued message offers, or none. Only a message sent
+ * to wait behind the turn has one — a steered message already joins it — and
+ * only while something can take it early: a running turn it can join, or a
+ * held queue it can restart.
+ */
+function conversationQueuedSteer(
+    entry: ConversationEntry,
+    running: boolean,
+    queueHeld: boolean,
+    onSteer: ((messageId: string) => void) | undefined,
+): { readonly label: string; readonly onSteer: () => void } | undefined {
+    if (onSteer === undefined || (!running && !queueHeld)) return undefined;
+    if (entry.kind !== "message" || entry.delivery !== "pending_steering") return undefined;
+    if (entry.pendingDelivery !== "queue") return undefined;
+    const messageId = entry.message.id;
+    return { label: running ? "Steer" : "Send now", onSteer: () => onSteer(messageId) };
+}
+
+/**
  * Splits off the queued messages waiting at the end of the transcript.
  *
  * A queued message is the one thing in a conversation that has not happened
@@ -701,9 +733,11 @@ export function ConversationView(props: ConversationViewProps) {
     const rowHeightCache = conversationRowHeightCacheGet(conversationCacheKey);
     conversationRowHeightCachePrune(rowHeightCache, props.entries);
     /* With no turn running, a send waiting on the daemon is next to nothing:
-       it keeps the row it will have once accepted. */
+       it keeps the row it will have once accepted. A queue the agent holds is
+       still a queue — nothing has taken it — so it keeps its queued rows and
+       the room under them, exactly as it had while the turn ran. */
     const steering =
-        props.running === true
+        props.running === true || props.queueHeld === true
             ? conversationPendingSteering(props.entries)
             : { transcript: props.entries, queued: [] };
     const queued = steering.queued;
@@ -868,12 +902,15 @@ export function ConversationView(props: ConversationViewProps) {
     );
     /* The reader's message is on its way and nothing has answered it yet. The
        status line arrives with the message, in the same commit, rather than a
-       beat later when the run is reported started. */
+       beat later when the run is reported started. A message the agent holds
+       after a stop or failure is not on its way to anything: the daemon says
+       so, and it waits as a queued row with no reply promised under it. */
     const sendPending = props.entries.some(
         (entry) =>
             entry.kind === "message" &&
             entry.sentHere === true &&
-            (entry.delivery === "sending" || entry.delivery === "pending_steering"),
+            (entry.delivery === "sending" ||
+                (entry.delivery === "pending_steering" && props.queueHeld !== true)),
     );
     const awaitingReply = props.running !== true && sendPending;
     /* The newest row is a person's message, from this window or any other
@@ -1327,6 +1364,14 @@ export function ConversationView(props: ConversationViewProps) {
                                             index,
                                             props.viewerId,
                                             index < transcript.length ? 0 : transcript.length,
+                                        ),
+                                    )}
+                                    {...((queuedSteer) => (queuedSteer ? { queuedSteer } : {}))(
+                                        conversationQueuedSteer(
+                                            entry,
+                                            props.running === true,
+                                            props.queueHeld === true,
+                                            props.onQueuedMessageSteer,
                                         ),
                                     )}
                                     onImageOpen={props.onImageOpen}

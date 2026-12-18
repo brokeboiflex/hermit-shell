@@ -74,6 +74,14 @@ export function commandShortcut(
  */
 export const CLOSE_SHORTCUT: CommandShortcut = commandShortcut("w");
 
+/**
+ * How a message written while the agent works is sent. Return queues it behind
+ * the running turn; the command modifier with Return steers it into that turn
+ * instead (Command-Return on macOS, Ctrl+Enter elsewhere).
+ */
+export const SEND_QUEUE_SHORTCUT = "↵";
+export const SEND_STEER_SHORTCUT = commandModifier === "Meta" ? "⌘↵" : "Ctrl+Enter";
+
 /** Matches one exact chord while leaving unrelated and composing input untouched. */
 export function commandShortcutMatches(event: KeyboardEvent, shortcut: CommandShortcut): boolean {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat)

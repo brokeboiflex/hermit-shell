@@ -18,6 +18,7 @@ export type HarnessActionBarProps = {
     readonly onRedo?: () => void;
     readonly onFork?: () => void;
     readonly onImportSessions?: () => void;
+    readonly size?: "xs" | "sm";
     readonly className?: string;
     readonly style?: CSSProperties;
     readonly "data-testid"?: string;
@@ -39,6 +40,7 @@ export function HarnessActionBar(props: HarnessActionBarProps) {
     const redoPending = props.redoPending === true;
     const forkPending = props.forkPending === true;
     const runningLabel = running ? RUNNING_TOOLTIP : undefined;
+    const size = props.size ?? "xs";
 
     return (
         <div
@@ -58,7 +60,7 @@ export function HarnessActionBar(props: HarnessActionBarProps) {
                             disabled || running || redoPending || props.onRewind === undefined
                         }
                         onClick={props.onRewind}
-                        size="xs"
+                        size={size}
                         type="button"
                         variant="ghost"
                     >
@@ -74,7 +76,7 @@ export function HarnessActionBar(props: HarnessActionBarProps) {
                         data-happy-desktop-ui="harness-action-redo"
                         disabled={disabled || running || redoPending || props.onRedo === undefined}
                         onClick={props.onRedo}
-                        size="xs"
+                        size={size}
                         type="button"
                         variant="ghost"
                     >
@@ -93,7 +95,7 @@ export function HarnessActionBar(props: HarnessActionBarProps) {
                     data-happy-desktop-ui="harness-action-fork"
                     disabled={disabled || forkPending || props.onFork === undefined}
                     onClick={props.onFork}
-                    size="xs"
+                    size={size}
                     type="button"
                     variant="ghost"
                 >
@@ -111,7 +113,7 @@ export function HarnessActionBar(props: HarnessActionBarProps) {
                     data-happy-desktop-ui="harness-action-import"
                     disabled={disabled || props.onImportSessions === undefined}
                     onClick={props.onImportSessions}
-                    size="xs"
+                    size={size}
                     type="button"
                     variant="ghost"
                 >

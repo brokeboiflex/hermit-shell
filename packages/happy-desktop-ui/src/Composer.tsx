@@ -14,15 +14,7 @@ import {
     type ReactNode,
 } from "react";
 import type { HappyAgentMessageDelivery } from "happy-desktop-state";
-import {
-    ArrowUpIcon,
-    AtSignIcon,
-    PaperclipIcon,
-    PlusIcon,
-    SmileIcon,
-    SquareIcon,
-    XIcon,
-} from "lucide-react";
+import { ArrowUpIcon, PaperclipIcon, PlusIcon, SmileIcon, SquareIcon, XIcon } from "lucide-react";
 import { AudienceToggle, type AudienceValue } from "./AudienceToggle";
 import type { CommandPickerItem } from "./CommandPicker";
 import { Avatar, type ToneName } from "./Avatar";
@@ -49,6 +41,9 @@ import {
 } from "./components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
 import { Spinner } from "./components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
+import { KeyCap } from "./Badge";
+import { SEND_QUEUE_SHORTCUT, SEND_STEER_SHORTCUT } from "./keyboardShortcut";
 import { ScrollArea } from "./Scrollbar";
 import {
     ComposerAttachmentPreviews,
@@ -431,6 +426,8 @@ export type ComposerProps = {
     mentionQuery?: string;
     /** Visible heading above the mention candidates (default "Mentions"). */
     mentionPickerLabel?: string;
+    /** Optional controlled accessory rendered at the leading side of the composer toolbar. */
+    leadingControl?: ReactNode;
     /** Optional controlled model-selection control, rendered in the composer toolbar. */
     modelControl?: ReactNode;
     /** Optional controlled accessory rendered below the composer card. */
@@ -924,21 +921,6 @@ export function Composer(props: ComposerProps) {
         if (item.kind === "command") selectCommand(item.id);
         else selectMention(item.mention);
     };
-    const triggerMention = () => {
-        const el = textareaEl.current;
-        if (!el || busy || !mentionsSupported()) return;
-        closeEmoji();
-        el.focus();
-        const caret = el.selectionStart ?? draft.text.length;
-        const before = draft.text.slice(0, caret);
-        const needsSpace = before.length > 0 && !/[\s([{]$/.test(before);
-        const insertion = `${needsSpace ? " " : ""}@`;
-        draftCommit(composerDraftReplace(draft, caret, el.selectionEnd ?? caret, insertion));
-        setMentionStart(caret + insertion.length - 1);
-        setTypedMentionQuery("");
-        const nextCaret = caret + insertion.length;
-        focusAt(nextCaret);
-    };
     const emojiOpenChange = (open: boolean) => {
         if (open) {
             if (busy || emoji().length === 0) return;
@@ -1316,17 +1298,34 @@ export function Composer(props: ComposerProps) {
             )}
         </div>
     ) : (
-        <InputGroupButton
-            aria-label="Send message"
-            data-action="send"
-            disabled={!canSend()}
-            focusableWhenDisabled={inGroupFocusable}
-            onClick={() => send("queue")}
-            size="icon-xs"
-            variant="default"
-        >
-            {props.pending ? <Spinner /> : <ArrowUpIcon />}
-        </InputGroupButton>
+        /* While the agent works, the send control says what its click does
+           and how to steer instead; a command-click steers like the chord. */
+        <Tooltip disabled={!props.running}>
+            <TooltipTrigger
+                render={
+                    <InputGroupButton
+                        aria-label={props.running ? "Queue message" : "Send message"}
+                        data-action="send"
+                        disabled={!canSend()}
+                        focusableWhenDisabled={inGroupFocusable}
+                        onClick={(event: ReactMouseEvent) =>
+                            send(event.metaKey || event.ctrlKey ? "steer" : "queue")
+                        }
+                        size="icon-xs"
+                        variant="default"
+                    >
+                        {props.pending ? <Spinner /> : <ArrowUpIcon />}
+                    </InputGroupButton>
+                }
+            />
+            <TooltipContent className="flex items-center gap-1.5">
+                Queue
+                <KeyCap decorative keys={SEND_QUEUE_SHORTCUT} />
+                <span aria-hidden="true">·</span>
+                Steer
+                <KeyCap decorative keys={SEND_STEER_SHORTCUT} />
+            </TooltipContent>
+        </Tooltip>
     );
     return (
         <div
@@ -1437,17 +1436,6 @@ export function Composer(props: ComposerProps) {
                                 <PlusIcon />
                             </InputGroupButton>
                         ) : null}
-                        {mentionsSupported() ? (
-                            <InputGroupButton
-                                aria-label="Mention someone"
-                                disabled={busy}
-                                focusableWhenDisabled={inGroupFocusable}
-                                onClick={triggerMention}
-                                size="icon-xs"
-                            >
-                                <AtSignIcon />
-                            </InputGroupButton>
-                        ) : null}
                         {emoji().length > 0 ? (
                             <Popover onOpenChange={emojiOpenChange} open={emojiOpen && !busy}>
                                 <PopoverTrigger
@@ -1480,6 +1468,14 @@ export function Composer(props: ComposerProps) {
                                 </PopoverContent>
                             </Popover>
                         ) : null}
+                        {props.leadingControl ? (
+                            <div
+                                className="flex min-w-0 items-center gap-1"
+                                data-happy-desktop-ui="composer-leading"
+                            >
+                                {props.leadingControl}
+                            </div>
+                        ) : null}
                         {/* `contributions` stay withheld (see the prop), so the
                             attachment stays the leftmost control. */}
                         {dropActive && dropAccepted() ? (
@@ -1494,7 +1490,7 @@ export function Composer(props: ComposerProps) {
                         >
                             {props.modelControl ? (
                                 <div
-                                    className="flex min-w-0 items-center"
+                                    className="flex min-w-0 items-center gap-1.5"
                                     data-happy-desktop-ui="composer-model"
                                 >
                                     {props.modelControl}

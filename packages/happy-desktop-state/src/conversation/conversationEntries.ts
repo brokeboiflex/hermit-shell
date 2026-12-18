@@ -122,6 +122,7 @@ export function entryEquivalent(left: ConversationEntry, right: ConversationEntr
     if (left.kind === "message" && right.kind === "message") {
         if (
             left.delivery !== right.delivery ||
+            left.pendingDelivery !== right.pendingDelivery ||
             left.source !== right.source ||
             left.pendingSend !== right.pendingSend ||
             left.sentHere !== right.sentHere ||

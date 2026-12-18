@@ -299,11 +299,8 @@ it("keeps only one mention or emoji picker open", async () => {
         emojiTrigger.getAttribute("aria-expanded") === "true"
             ? document.querySelector('[data-happy-desktop-ui="composer-emoji-popover"]')
             : null;
-    view.container
-        .querySelector<HTMLButtonElement>(
-            '[data-testid="composer-exclusive-pickers"] [aria-label="Mention someone"]',
-        )!
-        .click();
+    await userEvent.click(textarea);
+    await userEvent.keyboard("@");
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     expect(mentionPopover()).not.toBeNull();
     view.container

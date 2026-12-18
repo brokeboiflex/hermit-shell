@@ -301,6 +301,8 @@ export interface HappyAgentConversationSnapshot {
      */
     readonly composer: ComposerSource;
     readonly running: boolean;
+    /** The agent holds the person's queued messages; see `HappyAgentChatSnapshot.queueHeld`. */
+    readonly queueHeld?: true;
     readonly steeringSendId?: string;
     /**
      * Agents this conversation delegated to are still working. With `running`
@@ -353,6 +355,8 @@ export interface HappyAgentConversationSnapshot {
     readonly failureSwitchSupported: boolean;
     /** Whether the session's title may be changed from the title over it. */
     readonly titleRenameSupported: boolean;
+    /** Whether a queued message can be handed over early; see `HappyAgentChatSnapshot.queuedSteerSupported`. */
+    readonly queuedSteerSupported: boolean;
     /**
      * Where this conversation was last being read, when it has been read before.
      * Absent opens at the newest message.
@@ -2000,6 +2004,8 @@ export interface HappyAgentWorkspaceStore {
 
     // Conversation actions (forwarded to the currently open chat store).
     runAbort(): Promise<void>;
+    /** Hands one queued message to the open conversation's agent now; see `HappyAgentChatStore.queuedMessageSteer`. */
+    queuedMessageSteer(messageId: string): Promise<void>;
     /** Stops the open conversation's working subagents; see `HappyAgentChatStore.subagentsAbort`. */
     subagentsAbort(): Promise<void>;
     answerInput(input: HappyAgentUserInputAnswers): Promise<void>;
@@ -3230,6 +3236,7 @@ export function happyAgentWorkspaceStoreCreate(
             errorAssistance: errorAssistanceProject(chat),
             composer: draft,
             running: chat.runStatus === "running",
+            ...(chat.queueHeld === true ? { queueHeld: true as const } : {}),
             ...(chat.steeringSendId === undefined ? {} : { steeringSendId: chat.steeringSendId }),
             subagentsRunning: chat.subagentsRunning,
             workingPhase: chat.workingPhase,
@@ -3263,6 +3270,7 @@ export function happyAgentWorkspaceStoreCreate(
             modelLocked: chat.modelLocked,
             failureSwitchSupported: chat.failureSwitchSupported,
             titleRenameSupported: chat.titleRenameSupported,
+            queuedSteerSupported: chat.queuedSteerSupported,
             ...(scrollPositions.has(chat.sessionId)
                 ? { scrollPosition: scrollPositions.get(chat.sessionId)! }
                 : {}),
@@ -8713,6 +8721,7 @@ export function happyAgentWorkspaceStoreCreate(
         // able to end it; refusing here would leave them watching something they
         // can neither write to nor stop.
         runAbort: () => withChat((store) => store.runAbort()),
+        queuedMessageSteer: (messageId) => withChat((store) => store.queuedMessageSteer(messageId)),
         subagentsAbort: () => withChat((store) => store.subagentsAbort()),
         // Ticking an option is not yet an answer, so it is not a write into the
         // checkout and is not guarded like one: nothing leaves this machine until
@@ -9431,6 +9440,7 @@ function conversationAcquiring(
         modelLocked: false,
         failureSwitchSupported: false,
         titleRenameSupported: false,
+        queuedSteerSupported: false,
     };
 }
 

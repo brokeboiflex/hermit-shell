@@ -36,6 +36,9 @@ import type { ConversationFailureClock } from "./conversationFailureText";
 import type { ConversationSwitchTarget } from "./conversationSwitchTargets";
 import { ConversationSummaryRow } from "./ConversationSummaryRow";
 import { CopyButton } from "./CopyButton";
+import { Button } from "./components/ui/button";
+import { Icon } from "./Icon";
+import { SEND_STEER_SHORTCUT } from "./keyboardShortcut";
 import { conversationErrorTitle } from "./conversationErrorTitle";
 import { DelegatedAgentActivity } from "./DelegatedAgentActivity";
 import { TurnSummary } from "./TurnSummary";
@@ -99,6 +102,12 @@ export type ConversationEntryViewProps = {
     ownRunText?: string;
     /** How many messages `ownRunText` joins. */
     ownRunMessageCount?: number;
+    /**
+     * Offered under the reader's own queued message: hands it to the agent now
+     * instead of after the running turn. `label` names what that does here —
+     * joining the running turn, or starting one when nothing else will.
+     */
+    queuedSteer?: { readonly label: string; readonly onSteer: () => void };
     /** Answers a pending question request entry. */
     onRequestAnswer?: (requestId: string, answers: HappyAgentUserInputAnswerMap) => void;
     /** Options ticked into this question so far, when the owner keeps them. */
@@ -650,13 +659,36 @@ export function ConversationEntryView(props: ConversationEntryViewProps) {
             {...(props.references ? { references: props.references } : {})}
             own={own}
             ownActions={
-                own && props.ownRunText !== undefined ? (
-                    <CopyButton
-                        label={
-                            (props.ownRunMessageCount ?? 1) > 1 ? "Copy messages" : "Copy message"
-                        }
-                        text={props.ownRunText}
-                    />
+                own && (props.ownRunText !== undefined || props.queuedSteer !== undefined) ? (
+                    <>
+                        {props.queuedSteer ? (
+                            <Button
+                                data-action="queued-steer"
+                                data-happy-desktop-ui="queued-steer"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    props.queuedSteer?.onSteer();
+                                }}
+                                size="xs"
+                                title={`${props.queuedSteer.label} (${SEND_STEER_SHORTCUT})`}
+                                type="button"
+                                variant="ghost"
+                            >
+                                <Icon data-icon="inline-start" name="send" />
+                                {props.queuedSteer.label}
+                            </Button>
+                        ) : null}
+                        {props.ownRunText !== undefined ? (
+                            <CopyButton
+                                label={
+                                    (props.ownRunMessageCount ?? 1) > 1
+                                        ? "Copy messages"
+                                        : "Copy message"
+                                }
+                                text={props.ownRunText}
+                            />
+                        ) : null}
+                    </>
                 ) : undefined
             }
             style={props.style}

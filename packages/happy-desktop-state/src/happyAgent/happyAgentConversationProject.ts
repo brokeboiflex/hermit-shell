@@ -697,6 +697,9 @@ function happyAgentConnectGroupProject(
                         ? { sentHere: true }
                         : {}),
                     delivery: element.delivery,
+                    ...(element.pendingDelivery === undefined
+                        ? {}
+                        : { pendingDelivery: element.pendingDelivery }),
                     message: messageProject({
                         id: element.messageId,
                         sessionId: input.sessionId,

@@ -995,15 +995,14 @@ it("handles typing, sending, and mention picking", async () => {
     await userEvent.keyboard(" @");
     expect(popoverOf("composer-boundary")).not.toBeNull();
     await userEvent.keyboard("{Escape}");
-    // The @ toolbar action inserts "@" and opens the picker; a row click picks.
-    const atButton = view.container.querySelector(
-        '[data-testid="composer-at"] [aria-label="Mention someone"]',
-    ) as HTMLButtonElement;
-    await userEvent.click(atButton);
-    expect(textareaOf("composer-at").value).toBe("@");
+    // Typing "@" opens the picker and a row click picks.
+    const atTextarea = textareaOf("composer-at");
+    await userEvent.click(atTextarea);
+    await userEvent.keyboard("@");
+    expect(atTextarea.value).toBe("@");
     expect(popoverOf("composer-at")).not.toBeNull();
     await userEvent.click(rowsOf("composer-at")[1]!);
-    expect(textareaOf("composer-at").value).toBe("@Claude ");
+    expect(atTextarea.value).toBe("@Claude ");
     expect(selectedMentionIds).toEqual(["codex", "triage", "claude"]);
     expect(popoverOf("composer-at")).toBeNull();
     // Leave one picker open for the capture.

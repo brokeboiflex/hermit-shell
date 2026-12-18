@@ -373,6 +373,11 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
         );
     };
 
+    const renderedControls = (props.fields ?? ALL_FIELDS)
+        .map(control)
+        .filter((item) => item !== null);
+    if (renderedControls.length === 0) return null;
+
     return (
         <div
             className={[
@@ -388,7 +393,7 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
             data-testid={props["data-testid"]}
             style={props.style}
         >
-            {(props.fields ?? ALL_FIELDS).map(control)}
+            {renderedControls}
         </div>
     );
 }

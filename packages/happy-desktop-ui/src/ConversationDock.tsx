@@ -36,6 +36,8 @@ export type ConversationDockProps = {
     disabledNote?: string;
     /** Keeps the draft editable but disables submission to an unavailable Happy Agent. */
     submitDisabled?: boolean;
+    /** Controls rendered inside the composer toolbar, beside the attach control. */
+    composerLeadingControl?: ReactNode;
     /** Controls rendered inside the composer toolbar, beside the send control. */
     composerControls?: ReactNode;
     /** Agent-authored contribution bar immediately above the composer card. */
@@ -307,9 +309,8 @@ export function ConversationDock(props: ConversationDockProps) {
                 // The class is the chat wallpaper's hook; the dock itself paints
                 // nothing, so the conversation's own surface runs on under it.
                 "happy-conversation__dock flex max-h-[calc(100%-48px)] min-h-0 flex-[0_1_auto] flex-col items-center gap-2 *:w-full *:max-w-(--happy-content-measure)",
-                // Without a footer row under the composer, the dock keeps that
-                // row's room below it, so the input sits at the same height.
-                props.composerFooterControl ? "pb-2" : "pb-10",
+                // Keep compact room below the composer when no footer row sits beneath it.
+                props.composerFooterControl ? "pb-2" : "pb-4",
                 props.className,
             ]
                 .filter(Boolean)
@@ -390,6 +391,7 @@ export function ConversationDock(props: ConversationDockProps) {
                               }
                             : {})}
                         footerControl={props.composerFooterControl}
+                        leadingControl={props.composerLeadingControl}
                         modelControl={props.composerControls}
                         onAttachmentPreviewOpen={(id, loadedImage) =>
                             setPreview({ id, loadedImage })

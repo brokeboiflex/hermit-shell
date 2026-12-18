@@ -165,6 +165,7 @@ export function projectSession(input: SessionProjectionInput): SessionState {
 
     return {
         activity: activityOf(agent),
+        ...(agent.queueHeld === true ? { queueHeld: true as const } : {}),
         ...(activeRun === undefined
             ? {}
             : {
@@ -1633,6 +1634,7 @@ function messageElementsProject(
                 // Queued or steering, a message the agent has not taken up yet
                 // waits below the live status until its turn takes it.
                 delivery: message.status === "pending" ? "pending_steering" : "sent",
+                ...(message.status === "pending" ? { pendingDelivery: message.delivery } : {}),
                 text,
                 attachments: message.content
                     .filter(

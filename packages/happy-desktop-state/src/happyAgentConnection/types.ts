@@ -152,6 +152,12 @@ export interface UserMessageElement extends BaseChatElement {
     userId?: string;
     profile?: UserProfile;
     delivery: "pending_steering" | "sent";
+    /**
+     * How a message the agent has not taken up yet was sent: `"queue"` waits
+     * for the running turn to end, `"steer"` joins it at its next boundary.
+     * Present only while `delivery` is `"pending_steering"`.
+     */
+    pendingDelivery?: MessageDelivery;
     text: string;
     attachments?: readonly { data: string; mediaType: string }[];
     source?: "notification";
@@ -452,6 +458,12 @@ export interface SessionUsage {
 export interface SessionState {
     /** True until the first durable history snapshot arrives, even if selection is already known. */
     historyLoading?: boolean;
+    /**
+     * The agent holds the person's pending messages: a stop or failure left
+     * them queued and no turn owes them, so they wait until a new message or a
+     * steer takes them up. Absent when nothing is held.
+     */
+    queueHeld?: true;
     /** Whether this session's own mode or draft is available, rather than a catalog fallback. */
     selectionKnown?: boolean;
     activity: {
@@ -840,6 +852,7 @@ export type MutationAction =
     | "invoke_slash_command"
     | "stop_background_process"
     | "stop_run"
+    | "steer_queued_message"
     | "stop_subagents"
     | "switch_model"
     | "set_effort"
@@ -1230,6 +1243,12 @@ export interface HappyAgentConnection {
     invokeSlashCommand(sessionId: string, name: string, argumentsValue?: string): MutationId;
     stopBackgroundProcess(sessionId: string, projectedProcessId: number): MutationId;
     stopRun(sessionId: string): MutationId;
+    /**
+     * Hands one of the person's queued messages to the agent now: it joins the
+     * running turn at its next boundary, or, when the agent holds its queue,
+     * starts the turn that takes it up.
+     */
+    steerQueuedMessage(sessionId: string, messageId: string): MutationId;
     /**
      * Stops the work of every agent this session delegated to that is still
      * working, each with its own subtree, while leaving the session's own run,

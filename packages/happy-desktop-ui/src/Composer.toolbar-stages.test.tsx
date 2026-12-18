@@ -154,7 +154,7 @@ it("keeps the send action inside every measured toolbar stage", async () => {
         ).toBeNull();
 
         // Every action keeps its whole square at every stage, left of send.
-        for (const label of ["Attach file", "Mention someone", "Add emoji"]) {
+        for (const label of ["Attach file", "Add emoji"]) {
             const action = view.$(`${rootSelector} [aria-label="${label}"]`);
             expect(action.bounds().width, `${stage.testid} ${label}`).toBe(action.bounds().height);
             expect(action.computedStyle("display")).not.toBe("none");

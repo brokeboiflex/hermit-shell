@@ -634,6 +634,11 @@ export interface HappyAgentChatSnapshot {
     readonly session: Loadable<HappyAgentSession>;
     readonly entries: readonly ConversationEntry[];
     readonly runStatus: "idle" | "running";
+    /**
+     * The agent holds the person's pending messages: a stop or failure left
+     * them queued and nothing will take them up until a new message or a steer.
+     */
+    readonly queueHeld?: true;
     /** The latest message this client started during a running turn. */
     readonly steeringSendId?: string;
     /**
@@ -684,6 +689,8 @@ export interface HappyAgentChatSnapshot {
     readonly failureSwitchSupported: boolean;
     /** Whether the session's title can be changed: protocol 37 onwards. */
     readonly titleRenameSupported: boolean;
+    /** Whether a queued message can be handed over early with `queuedMessageSteer`: protocol 38 onwards. */
+    readonly queuedSteerSupported: boolean;
 }
 
 export type HappyAgentChatOutput =
@@ -741,6 +748,12 @@ export interface HappyAgentChatStore {
     draftSet(draft: string, updatedAt: number, origin: string): Promise<void>;
     draftAppendConfirmed(text: string, updatedAt: number): Promise<void>;
     runAbort(): Promise<void>;
+    /**
+     * Hands one of the person's queued messages to the agent now: into the
+     * running turn at its next boundary, or, when the queue is held, in the
+     * turn that takes it up.
+     */
+    queuedMessageSteer(messageId: string): Promise<void>;
     /**
      * Stops every agent this conversation delegated to that is still working,
      * and everything below them, without stopping the conversation's own run
@@ -830,6 +843,7 @@ export interface HappyAgentChatDeps {
         | "setServiceTier"
         | "stopBackgroundProcess"
         | "stopRun"
+        | "steerQueuedMessage"
         | "stopSubagents"
         | "switchModel"
         | "sessionModeSaveWait"
@@ -857,6 +871,13 @@ export const HAPPY_AGENT_FAILURE_SWITCH_PROTOCOL_VERSION = 32;
 
 /** Protocol 37 renames a session (`PATCH /v0/agents/:agentId`); an older daemon answers 404. */
 export const HAPPY_AGENT_SESSION_RENAME_PROTOCOL_VERSION = 37;
+
+/**
+ * Protocol 38 steers a queued message on request
+ * (`POST /v0/agents/:agentId/messages/:messageId/steer`), reports a held queue
+ * as the agent's `queueHeld`, and takes the queue up after a person's stop.
+ */
+export const HAPPY_AGENT_QUEUED_STEER_PROTOCOL_VERSION = 38;
 
 export interface HappyAgentChatTranscriptConnection {
     close(): void;
@@ -921,6 +942,7 @@ export function happyAgentChatStoreCreate(
         activityPanelOpen: false,
         failureSwitchSupported: false,
         titleRenameSupported: false,
+        queuedSteerSupported: false,
     }));
 
     const listeners = new Set<() => void>();
@@ -1197,6 +1219,9 @@ export function happyAgentChatStoreCreate(
             session: sessionLoadable(),
             entries,
             runStatus,
+            ...(runStatus !== "running" && connected?.queueHeld === true
+                ? { queueHeld: true as const }
+                : {}),
             ...(steeringSendId === undefined ? {} : { steeringSendId }),
             subagentsRunning: connected?.subagentsRunning ?? false,
             workingPhase: workingPhaseProject(connected, waitingForModel),
@@ -1253,6 +1278,8 @@ export function happyAgentChatStoreCreate(
                 (deps.daemonProtocol?.() ?? 0) >= HAPPY_AGENT_FAILURE_SWITCH_PROTOCOL_VERSION,
             titleRenameSupported:
                 (deps.daemonProtocol?.() ?? 0) >= HAPPY_AGENT_SESSION_RENAME_PROTOCOL_VERSION,
+            queuedSteerSupported:
+                (deps.daemonProtocol?.() ?? 0) >= HAPPY_AGENT_QUEUED_STEER_PROTOCOL_VERSION,
         };
         /* The transcript answers for itself: `entriesMerge` returns the very
            list it was given when nothing moved, so a new one is a change and
@@ -1711,6 +1738,10 @@ export function happyAgentChatStoreCreate(
             rejecting(() => {
                 connectMutationTrack(deps.connectActions.stopRun(sessionId));
                 output({ type: "runAborted", sessionId });
+            }),
+        queuedMessageSteer: (messageId) =>
+            rejecting(() => {
+                connectMutationTrack(deps.connectActions.steerQueuedMessage(sessionId, messageId));
             }),
         subagentsAbort: () =>
             rejecting(() => {

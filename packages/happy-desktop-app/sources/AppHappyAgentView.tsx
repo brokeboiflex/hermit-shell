@@ -8691,8 +8691,20 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                                 trailing={
                                     /* The strip's own controls hold the bar's far
                                    edge instead of sliding along with the tabs. */
-                                    <WorkTabControls
+                                    <HappyAgentWorkTabControls
+                                        conversationId={
+                                            conversation.type === "ready"
+                                                ? conversation.value.conversationId
+                                                : null
+                                        }
                                         floatyOpen={floatyShown}
+                                        happyAgentOnline={happyAgentOnline}
+                                        harnesses={happyAgentWorkspaceHarnesses(props.workspace)}
+                                        harnessDisabled={
+                                            connectionRefusal !== undefined ||
+                                            availability.admitting === false ||
+                                            openGroupChatRefusal !== undefined
+                                        }
                                         onFloatyOpenChange={(open) => {
                                             if (floatyKey !== undefined)
                                                 props.workspace.panel.floatyOpenedUpdate(
@@ -8700,6 +8712,11 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                                                     open,
                                                 );
                                         }}
+                                        readOnly={conversationReadOnly}
+                                        running={
+                                            conversation.type === "ready" &&
+                                            conversation.value.running
+                                        }
                                     />
                                 }
                                 activeId={workspace.activeMainViewId ?? props.chatId ?? ""}
@@ -9842,12 +9859,6 @@ function HappyAgentGroupComposer(props: {
     chiefOfStaffName?: string;
 }) {
     const workspace = props.workspace;
-    const harnesses = happyAgentWorkspaceHarnesses(workspace);
-    const canImportSessions = useSyncExternalStore(
-        harnesses.subscribe,
-        () => happyAgentHarnessCanImportSessions(harnesses.get()),
-        () => happyAgentHarnessCanImportSessions(harnesses.get()),
-    );
     const draftMenus = props.draftMenus;
     const modelsNotConfigured =
         draftMenus?.modelOptions.length === 0 && draftMenus.currentAccount !== "hidden";
@@ -9877,6 +9888,29 @@ function HappyAgentGroupComposer(props: {
                     // rather than corrected afterwards. These are the same pickers an
                     // open conversation carries, over the draft instead of a live
                     // session.
+                    composerLeadingControl={
+                        draftMenus !== undefined ? (
+                            <HappyAgentSessionControls
+                                disabled={modelsNotConfigured}
+                                fields={["permission", "tier"]}
+                                menuPlacement="above"
+                                variant="ghost"
+                                menus={draftMenus}
+                                onEffortChange={(effort?: HappyAgentThinkingLevel) =>
+                                    workspace.sessionEffortUpdate(effort)
+                                }
+                                onModelChange={(selection: HappyAgentModelSelection) =>
+                                    workspace.sessionModelUpdate(selection)
+                                }
+                                onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
+                                    workspace.sessionPermissionModeUpdate(mode)
+                                }
+                                onServiceTierChange={(tier?: HappyAgentServiceTier) =>
+                                    workspace.sessionServiceTierUpdate(tier)
+                                }
+                            />
+                        ) : undefined
+                    }
                     composerControls={
                         draftMenus ? (
                             <ComposerModelControl
@@ -9892,48 +9926,6 @@ function HappyAgentGroupComposer(props: {
                                     onModelChange: (selection: HappyAgentModelSelection) =>
                                         workspace.sessionModelUpdate(selection),
                                 })}
-                            />
-                        ) : undefined
-                    }
-                    composerFooterControl={
-                        draftMenus !== undefined || canImportSessions ? (
-                            <ComposerFooterBar
-                                leading={
-                                    <>
-                                        {draftMenus !== undefined ? (
-                                            <HappyAgentSessionControls
-                                                disabled={modelsNotConfigured}
-                                                fields={["permission", "tier"]}
-                                                menuPlacement="above"
-                                                variant="ghost"
-                                                menus={draftMenus}
-                                                onEffortChange={(
-                                                    effort?: HappyAgentThinkingLevel,
-                                                ) => workspace.sessionEffortUpdate(effort)}
-                                                onModelChange={(
-                                                    selection: HappyAgentModelSelection,
-                                                ) => workspace.sessionModelUpdate(selection)}
-                                                onPermissionModeChange={(
-                                                    mode: HappyAgentPermissionMode,
-                                                ) => workspace.sessionPermissionModeUpdate(mode)}
-                                                onServiceTierChange={(
-                                                    tier?: HappyAgentServiceTier,
-                                                ) => workspace.sessionServiceTierUpdate(tier)}
-                                            />
-                                        ) : null}
-                                        <HappyAgentHarnessActionBar
-                                            conversationId={null}
-                                            disabled={
-                                                props.unavailable !== undefined ||
-                                                props.restarting === true
-                                            }
-                                            happyAgentOnline={props.happyAgentOnline}
-                                            harnesses={harnesses}
-                                            readOnly={false}
-                                            running={false}
-                                        />
-                                    </>
-                                }
                             />
                         ) : undefined
                     }
@@ -10735,73 +10727,48 @@ function HappyAgentConversationSurface(props: {
                             : // The tab already names the chat.
                               composerPlaceholder(undefined)
                     }
-                    composerControls={
-                        <>{modelControl ? <ComposerModelControl {...modelControl} /> : null}</>
+                    composerLeadingControl={
+                        conversation.menus !== undefined ? (
+                            <HappyAgentSessionControls
+                                disabled={!configurable}
+                                fields={["permission", "tier"]}
+                                menuPlacement="above"
+                                variant="ghost"
+                                menus={conversation.menus}
+                                onEffortChange={(effort?: HappyAgentThinkingLevel) => {
+                                    if (props.happyAgentOnline())
+                                        workspace.sessionEffortUpdate(effort);
+                                }}
+                                onModelChange={(selection: HappyAgentModelSelection) => {
+                                    if (props.happyAgentOnline())
+                                        workspace.sessionModelUpdate(selection);
+                                }}
+                                onPermissionModeChange={(mode: HappyAgentPermissionMode) => {
+                                    if (props.happyAgentOnline())
+                                        workspace.sessionPermissionModeUpdate(mode);
+                                }}
+                                onServiceTierChange={(tier?: HappyAgentServiceTier) => {
+                                    if (props.happyAgentOnline())
+                                        workspace.sessionServiceTierUpdate(tier);
+                                }}
+                            />
+                        ) : undefined
                     }
-                    composerFooterControl={
-                        <ComposerFooterBar
-                            leading={
-                                <>
-                                    <HappyAgentSessionControls
-                                        disabled={!configurable}
-                                        fields={["permission", "tier"]}
-                                        menuPlacement="above"
-                                        variant="ghost"
-                                        menus={conversation.menus}
-                                        onEffortChange={(effort?: HappyAgentThinkingLevel) => {
-                                            if (props.happyAgentOnline())
-                                                workspace.sessionEffortUpdate(effort);
-                                        }}
-                                        onModelChange={(selection: HappyAgentModelSelection) => {
-                                            if (props.happyAgentOnline())
-                                                workspace.sessionModelUpdate(selection);
-                                        }}
-                                        onPermissionModeChange={(
-                                            mode: HappyAgentPermissionMode,
-                                        ) => {
-                                            if (props.happyAgentOnline())
-                                                workspace.sessionPermissionModeUpdate(mode);
-                                        }}
-                                        onServiceTierChange={(tier?: HappyAgentServiceTier) => {
-                                            if (props.happyAgentOnline())
-                                                workspace.sessionServiceTierUpdate(tier);
-                                        }}
+                    composerControls={
+                        modelControl || conversation.contextGauge ? (
+                            <>
+                                {modelControl ? <ComposerModelControl {...modelControl} /> : null}
+                                {conversation.contextGauge ? (
+                                    <ContextMeter
+                                        approximate={conversation.contextGauge.approximate}
+                                        compactTokens={conversation.contextGauge.compactTokens}
+                                        measured={conversation.contextGauge.measured}
+                                        totalTokens={conversation.contextGauge.totalTokens}
+                                        usedTokens={conversation.contextGauge.usedTokens}
                                     />
-                                    <HappyAgentHarnessActionBar
-                                        conversationId={conversation.conversationId}
-                                        disabled={
-                                            sendRefusal !== undefined ||
-                                            props.restarting === true ||
-                                            props.writeRefusal !== undefined
-                                        }
-                                        happyAgentOnline={props.happyAgentOnline}
-                                        harnesses={harnesses}
-                                        readOnly={props.readOnly}
-                                        running={conversation.running}
-                                    />
-                                </>
-                            }
-                            /* How much of the window this session has spent, at the far
-                               end of the same row as the access mode and the speed: the
-                               reader is about to type one more message, and this is
-                               where they find out whether it still fits and when to
-                               compact. Before the provider's first measurement, the
-                               declared window still appears with an empty-state count
-                               so the context surface is discoverable. */
-                            trailing={
-                                <>
-                                    {conversation.contextGauge ? (
-                                        <ContextMeter
-                                            approximate={conversation.contextGauge.approximate}
-                                            compactTokens={conversation.contextGauge.compactTokens}
-                                            measured={conversation.contextGauge.measured}
-                                            totalTokens={conversation.contextGauge.totalTokens}
-                                            usedTokens={conversation.contextGauge.usedTokens}
-                                        />
-                                    ) : null}
-                                </>
-                            }
-                        />
+                                ) : null}
+                            </>
+                        ) : undefined
                     }
                     onAbort={
                         props.canAbort
@@ -10841,6 +10808,15 @@ function HappyAgentConversationSurface(props: {
             }
             conversationId={conversation.conversationId}
             entries={conversation.entries}
+            queueHeld={conversation.queueHeld === true}
+            {...(!props.readOnly && conversation.queuedSteerSupported
+                ? {
+                      onQueuedMessageSteer: (messageId: string) => {
+                          if (props.happyAgentOnline())
+                              swallow(workspace.queuedMessageSteer(messageId));
+                      },
+                  }
+                : {})}
             steeringSendId={conversation.steeringSendId}
             errorAssistance={conversation.errorAssistance}
             errorAssistanceUnavailable={props.unavailable}
@@ -11157,10 +11133,6 @@ function happyAgentHarnessHasPlan(
     );
 }
 
-function happyAgentHarnessCanImportSessions(snapshot: HappyAgentHarnessSnapshot): boolean {
-    return snapshot.supported && snapshot.harnesses.some((entry) => entry.externalSessions);
-}
-
 function happyAgentHarnessActionError(
     snapshot: HappyAgentHarnessSnapshot,
     conversationId: string,
@@ -11246,7 +11218,37 @@ function HappyAgentHarnessActionError(props: {
     );
 }
 
-/** Capability-gated harness controls in the composer footer row. */
+/** Topbar trailing controls with capability-gated harness actions (Rewind, Redo, Import). */
+function HappyAgentWorkTabControls(props: {
+    conversationId: string | null;
+    floatyOpen: boolean;
+    happyAgentOnline: () => boolean;
+    harnesses: HappyAgentHarnessStore;
+    harnessDisabled: boolean;
+    onFloatyOpenChange: (open: boolean) => void;
+    readOnly: boolean;
+    running: boolean;
+}) {
+    return (
+        <WorkTabControls
+            actions={
+                <HappyAgentHarnessActionBar
+                    conversationId={props.conversationId}
+                    disabled={props.harnessDisabled}
+                    happyAgentOnline={props.happyAgentOnline}
+                    harnesses={props.harnesses}
+                    readOnly={props.readOnly}
+                    running={props.running}
+                    size="sm"
+                />
+            }
+            floatyOpen={props.floatyOpen}
+            onFloatyOpenChange={props.onFloatyOpenChange}
+        />
+    );
+}
+
+/** Capability-gated harness controls rendered in the topbar. */
 function HappyAgentHarnessActionBar(props: {
     conversationId: string | null;
     disabled: boolean;
@@ -11254,6 +11256,7 @@ function HappyAgentHarnessActionBar(props: {
     harnesses: HappyAgentHarnessStore;
     readOnly: boolean;
     running: boolean;
+    size?: "xs" | "sm";
 }) {
     const snapshot = useSyncExternalStore(
         props.harnesses.subscribe,
@@ -11263,26 +11266,20 @@ function HappyAgentHarnessActionBar(props: {
     if (!snapshot.supported || props.readOnly) return null;
     const sessionMatched =
         props.conversationId !== null && snapshot.sessionId === props.conversationId;
-    if (props.conversationId !== null && !sessionMatched) return null;
     const canRewind =
         sessionMatched &&
         snapshot.activeTurnIndex >= 0 &&
         snapshot.capabilities !== null &&
         (snapshot.capabilities.rewind.conversation || snapshot.capabilities.rewind.files);
     const canRedo = sessionMatched && snapshot.canRedo && snapshot.capabilities?.redo === true;
-    const canFork = sessionMatched && snapshot.capabilities?.fork === true;
     const canImportSessions = snapshot.harnesses.some((entry) => entry.externalSessions);
     return (
         <HarnessActionBar
-            canFork={canFork}
+            canFork={false}
             canImportSessions={canImportSessions}
             canRedo={canRedo}
             canRewind={canRewind}
             disabled={props.disabled}
-            forkPending={snapshot.forkPending}
-            onFork={() => {
-                if (!props.disabled && props.happyAgentOnline()) props.harnesses.forkExecute();
-            }}
             onImportSessions={() => {
                 if (!props.disabled && props.happyAgentOnline())
                     props.harnesses.externalSessionsDialogOpen();
@@ -11295,6 +11292,7 @@ function HappyAgentHarnessActionBar(props: {
             }}
             redoPending={snapshot.redoPending}
             running={props.running}
+            {...(props.size === undefined ? {} : { size: props.size })}
         />
     );
 }
@@ -11749,6 +11747,28 @@ function HappyAgentCreateBotSurface(props: {
                     composerFocusKey={botCreate.composer.get().scopeId}
                     // The pickers an open conversation carries, over the draft the
                     // bot's conversation will start from.
+                    composerLeadingControl={
+                        menus ? (
+                            <HappyAgentSessionControls
+                                fields={["permission", "tier"]}
+                                menuPlacement="above"
+                                variant="ghost"
+                                menus={menus}
+                                onEffortChange={(effort?: HappyAgentThinkingLevel) =>
+                                    store.botCreateEffortUpdate(effort)
+                                }
+                                onModelChange={(selection: HappyAgentModelSelection) =>
+                                    store.botCreateModelUpdate(selection)
+                                }
+                                onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
+                                    store.botCreatePermissionModeUpdate(mode)
+                                }
+                                onServiceTierChange={(tier?: HappyAgentServiceTier) =>
+                                    store.botCreateServiceTierUpdate(tier)
+                                }
+                            />
+                        ) : undefined
+                    }
                     composerControls={
                         menus ? (
                             <ComposerModelControl
@@ -11766,31 +11786,7 @@ function HappyAgentCreateBotSurface(props: {
                         ) : undefined
                     }
                     composerFooterControl={
-                        <ComposerFooterBar
-                            leading={
-                                menus ? (
-                                    <HappyAgentSessionControls
-                                        fields={["permission", "tier"]}
-                                        menuPlacement="above"
-                                        variant="ghost"
-                                        menus={menus}
-                                        onEffortChange={(effort?: HappyAgentThinkingLevel) =>
-                                            store.botCreateEffortUpdate(effort)
-                                        }
-                                        onModelChange={(selection: HappyAgentModelSelection) =>
-                                            store.botCreateModelUpdate(selection)
-                                        }
-                                        onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
-                                            store.botCreatePermissionModeUpdate(mode)
-                                        }
-                                        onServiceTierChange={(tier?: HappyAgentServiceTier) =>
-                                            store.botCreateServiceTierUpdate(tier)
-                                        }
-                                    />
-                                ) : undefined
-                            }
-                            note="Sending also creates the bot"
-                        />
+                        <ComposerFooterBar note="Sending also creates the bot" />
                     }
                     composerPlaceholder="What should it work on?"
                     submitDisabled={props.unavailable !== undefined}
@@ -11864,6 +11860,28 @@ function HappyAgentCreateTaskSurface(props: {
                     composer={taskCreate.composer}
                     composerFocusOnType
                     composerFocusKey={taskCreate.composer.get().scopeId}
+                    composerLeadingControl={
+                        menus ? (
+                            <HappyAgentSessionControls
+                                fields={["permission", "tier"]}
+                                menuPlacement="above"
+                                variant="ghost"
+                                menus={menus}
+                                onEffortChange={(effort?: HappyAgentThinkingLevel) =>
+                                    store.taskCreateEffortUpdate(effort)
+                                }
+                                onModelChange={(selection: HappyAgentModelSelection) =>
+                                    store.taskCreateModelUpdate(selection)
+                                }
+                                onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
+                                    store.taskCreatePermissionModeUpdate(mode)
+                                }
+                                onServiceTierChange={(tier?: HappyAgentServiceTier) =>
+                                    store.taskCreateServiceTierUpdate(tier)
+                                }
+                            />
+                        ) : undefined
+                    }
                     composerControls={
                         menus ? (
                             <ComposerModelControl
@@ -11880,33 +11898,7 @@ function HappyAgentCreateTaskSurface(props: {
                             />
                         ) : undefined
                     }
-                    composerFooterControl={
-                        <ComposerFooterBar
-                            leading={
-                                menus ? (
-                                    <HappyAgentSessionControls
-                                        fields={["permission", "tier"]}
-                                        menuPlacement="above"
-                                        variant="ghost"
-                                        menus={menus}
-                                        onEffortChange={(effort?: HappyAgentThinkingLevel) =>
-                                            store.taskCreateEffortUpdate(effort)
-                                        }
-                                        onModelChange={(selection: HappyAgentModelSelection) =>
-                                            store.taskCreateModelUpdate(selection)
-                                        }
-                                        onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
-                                            store.taskCreatePermissionModeUpdate(mode)
-                                        }
-                                        onServiceTierChange={(tier?: HappyAgentServiceTier) =>
-                                            store.taskCreateServiceTierUpdate(tier)
-                                        }
-                                    />
-                                ) : undefined
-                            }
-                            note="Sending creates the task"
-                        />
-                    }
+                    composerFooterControl={<ComposerFooterBar note="Sending creates the task" />}
                     composerPlaceholder="What should it work on?"
                     submitDisabled={props.unavailable !== undefined}
                     onComposerAttachmentRemove={(attachmentId) =>
@@ -12782,6 +12774,7 @@ function HappyAgentPanelChatSurface(props: {
         <ConversationView
             {...(chatSnapshot ? { conversationId: chatSnapshot.sessionId } : {})}
             entries={chatSnapshot?.entries ?? []}
+            queueHeld={chatSnapshot?.queueHeld === true}
             steeringSendId={chatSnapshot?.steeringSendId}
             {...(chatSnapshot ? { expandedTurnIds: chatSnapshot.expandedTurnIds } : {})}
             {...(chatSnapshot ? { expandedMessageIds: chatSnapshot.expandedMessageIds } : {})}

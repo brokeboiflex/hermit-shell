@@ -597,6 +597,13 @@ export interface ConversationMessageEntry {
     /** This conversation store submitted the message; retained after daemon acceptance. */
     readonly sentHere?: boolean;
     readonly delivery: "sending" | "pending_steering" | "sent" | "failed";
+    /**
+     * How a message still waiting for the agent was sent: `"queue"` waits for
+     * the running turn to end and can be steered into it on request; `"steer"`
+     * already joins the running turn at its next boundary. Present only while
+     * `delivery` is `"pending_steering"`.
+     */
+    readonly pendingDelivery?: "queue" | "steer";
     readonly clientMutationId?: string;
     readonly error?: UserError;
     /**

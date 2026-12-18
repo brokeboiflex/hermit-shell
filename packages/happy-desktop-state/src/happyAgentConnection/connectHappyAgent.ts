@@ -3457,7 +3457,13 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         updateMessage(agentId, message, entry.messages.get(message.id)?.runId ?? null);
     };
 
-    const updateMessageSnapshot = (agentId: string, message: Message, runId: string): void => {
+    /* `runId` is null for a message still pending, such as a queued message
+       that was just steered: it keeps the run it has (none) until one takes it. */
+    const updateMessageSnapshot = (
+        agentId: string,
+        message: Message,
+        runId: string | null,
+    ): void => {
         const entry = sessions.get(agentId);
         const current = entry?.messages.get(message.id);
         if (
@@ -5718,6 +5724,32 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 ({ agent }) => adoptAgent(agent),
                 undefined,
                 sessionId,
+                `agent:${sessionId}`,
+            );
+        },
+        steerQueuedMessage(sessionId, messageId) {
+            const mutationId = nextId();
+            return mutation(
+                "steer_queued_message",
+                mutationId,
+                () =>
+                    client.steerQueuedMessage(
+                        sessionId,
+                        messageId,
+                        { mutationId },
+                        { signal: deadlineSignal() },
+                    ),
+                ({ agent, message }) => {
+                    adoptAgent(agent);
+                    // Still pending, now steering: the run that accepts it
+                    // arrives through events.
+                    const runId = sessions.get(sessionId)?.messages.get(message.id)?.runId ?? null;
+                    updateMessage(sessionId, message, runId);
+                },
+                undefined,
+                sessionId,
+                // After a stop the person may hand the queue over at once: the
+                // two reach the agent in the order they were asked.
                 `agent:${sessionId}`,
             );
         },
