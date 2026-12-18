@@ -159,11 +159,17 @@ export function ConversationComputeEvent(props: ConversationComputeEventProps) {
                                 {/* The provider's sentence scrolls sideways rather
                                     than ending in an ellipsis: a failure a reader
                                     cannot finish reading is not a report. */}
-                                <TraceTitle className="shimmer-none animate-none! bg-clip-border!">
-                                    <ScrollingText data-happy-desktop-ui="conversation-compute-message">
+                                <ScrollingText data-happy-desktop-ui="conversation-compute-message">
+                                    <span
+                                        className={
+                                            state.tone === "busy"
+                                                ? "shimmer motion-reduce:shimmer-none"
+                                                : undefined
+                                        }
+                                    >
                                         {props.message}
-                                    </ScrollingText>
-                                </TraceTitle>
+                                    </span>
+                                </ScrollingText>
                                 {progress === undefined ? null : (
                                     <TraceDescription data-happy-desktop-ui="conversation-compute-percent">
                                         {progress}

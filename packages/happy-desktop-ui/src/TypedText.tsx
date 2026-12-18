@@ -16,6 +16,13 @@ export interface TypedTextProps {
      * settled rows this would set every one of them typing at once.
      */
     readonly typeInitial?: boolean;
+    /**
+     * Sweeps shadcn's stock `shimmer` utility across the text node inside the
+     * `clip-path` reveal box. Keeping `shimmer` (`background-clip: text`) on
+     * the innermost text run prevents Blink/WebKit isolation from hiding text
+     * beneath `clip-path`, `overflow-x: auto`, or `scroll-fade-x`.
+     */
+    readonly shimmer?: boolean;
     readonly "data-happy-desktop-ui"?: string;
     readonly "data-testid"?: string;
 }
@@ -55,7 +62,7 @@ export function TypedText(props: TypedTextProps) {
         <span
             key={props.value}
             className={[
-                "happy-typed-text inline-block overflow-hidden align-bottom font-mono whitespace-nowrap",
+                "happy-typed-text inline-block align-bottom font-mono whitespace-nowrap",
                 shown.typed ? TYPING_CLASS : undefined,
             ]
                 .filter(Boolean)
@@ -70,7 +77,11 @@ export function TypedText(props: TypedTextProps) {
                 } as CSSProperties
             }
         >
-            {props.value}
+            {props.shimmer ? (
+                <span className="shimmer motion-reduce:shimmer-none">{props.value}</span>
+            ) : (
+                props.value
+            )}
         </span>
     );
 }

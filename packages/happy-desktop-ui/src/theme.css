@@ -436,18 +436,13 @@
  * Typing reveal for `TypedText`: reveals the run character by character from
  * the trailing edge while keeping its natural box intact, avoiding the
  * `-webkit-mask-clip: text` paint-offset bug inside composited scrollports.
- * Setting `-webkit-text-fill-color: currentColor` for the duration of the
- * keyframes keeps text visible if an ancestor applies `shimmer`, then restores
- * inheritance once the reveal finishes.
  */
 @keyframes happy-typed-reveal {
     from {
         clip-path: inset(0 100% 0 0);
-        -webkit-text-fill-color: currentColor;
     }
 
     to {
         clip-path: inset(0 0 0 0);
-        -webkit-text-fill-color: currentColor;
     }
 }

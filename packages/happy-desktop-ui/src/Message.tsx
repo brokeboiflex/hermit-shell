@@ -4068,7 +4068,7 @@ export function MessageList(props: MessageListProps) {
                        scroll geometry. A line scrolled up under the header fades
                        out over the content's own 12px top clearance instead of
                        being sliced; at rest that band is empty. */
-                    viewportClassName="happy-message-list__viewport box-content flex flex-col overflow-x-hidden overflow-y-auto [overflow-anchor:none] [-webkit-mask-image:linear-gradient(to_bottom,transparent,black_12px)] [mask-image:linear-gradient(to_bottom,transparent,black_12px)]"
+                    viewportClassName="happy-message-list__viewport box-content flex flex-col overflow-x-hidden overflow-y-auto [overflow-anchor:none] scroll-fade-t scroll-fade-3"
                     viewportRef={list}
                     overlay={
                         props.jumpToEnd ? (

@@ -439,10 +439,16 @@ function toolGlyph(
  * they appear ask for the first value to type too, so the same act looks the
  * same either way.
  */
-function AgentActivityChangingText(props: { value: string; typed?: boolean; typeFirst?: boolean }) {
+function AgentActivityChangingText(props: {
+    value: string;
+    typed?: boolean;
+    typeFirst?: boolean;
+    shimmer?: boolean;
+}) {
     return (props.typed ?? true) ? (
         <TypedText
             data-happy-desktop-ui="agent-activity-changing-text"
+            {...(props.shimmer ? { shimmer: true } : {})}
             {...(props.typeFirst ? { typeInitial: true } : {})}
             value={props.value}
         />
@@ -450,10 +456,14 @@ function AgentActivityChangingText(props: { value: string; typed?: boolean; type
         // The exact inline box TypedText occupies, so a row that renders one
         // rather than the other sits on the same baseline as its neighbours.
         <span
-            className="inline-block overflow-hidden align-bottom whitespace-nowrap"
+            className="inline-block align-bottom whitespace-nowrap"
             data-happy-desktop-ui="agent-activity-changing-text"
         >
-            {props.value}
+            {props.shimmer ? (
+                <span className="shimmer motion-reduce:shimmer-none">{props.value}</span>
+            ) : (
+                props.value
+            )}
         </span>
     );
 }
@@ -1218,38 +1228,41 @@ function AgentToolActivity(props: {
                 )}
             </TraceIcon>
             {verb === "" ? null : (
-                <TraceTitle
-                    className={named ? undefined : "shrink-0"}
+                /* `TraceLine[data-status=running]` applies `shimmer` (`background-clip: text`)
+                   to direct `TraceTitle` children. Putting `shimmer` on the innermost text node
+                   inside `TypedText` / `ScrollingText` instead keeps it inside the `clip-path`
+                   and `scroll-fade-x` boundaries so Blink and WebKit never drop text paint. */
+                <span
+                    className={cn("min-w-0 truncate", named ? undefined : "shrink-0")}
                     data-happy-desktop-ui="agent-activity-verb"
                 >
                     <span className={cn(UI_TYPED, tint)}>
-                        <AgentActivityChangingText typed={verbTyped && !named} value={verb} />
+                        <AgentActivityChangingText
+                            shimmer={spinning}
+                            typed={verbTyped && !named}
+                            value={verb}
+                        />
                     </span>
-                </TraceTitle>
+                </span>
             )}
             {primaryText ? (
-                /* `TraceLine[data-status=running]` applies `shimmer` (`background-clip: text`
-                   + transparent fill) to direct `TraceTitle` children. `ScrollingText` is a
-                   masked `overflow-x: auto` container that blocks ancestor `background-clip: text`
-                   paint while inheriting transparent fill, so suppress shimmer on this wrapper. */
-                <TraceTitle className="shimmer-none animate-none! bg-clip-border!">
-                    <ScrollingText data-happy-desktop-ui="agent-activity-text">
-                        <span
-                            className={cn(
-                                UI_TYPED,
-                                elevated && !failed
-                                    ? "text-(color:--activity-elevated-line)"
-                                    : undefined,
-                            )}
-                        >
-                            <AgentActivityChangingText
-                                typeFirst={running}
-                                typed={subjectTyped}
-                                value={primaryText}
-                            />
-                        </span>
-                    </ScrollingText>
-                </TraceTitle>
+                <ScrollingText data-happy-desktop-ui="agent-activity-text">
+                    <span
+                        className={cn(
+                            UI_TYPED,
+                            elevated && !failed
+                                ? "text-(color:--activity-elevated-line)"
+                                : undefined,
+                        )}
+                    >
+                        <AgentActivityChangingText
+                            shimmer={spinning}
+                            typeFirst={running}
+                            typed={subjectTyped}
+                            value={primaryText}
+                        />
+                    </span>
+                </ScrollingText>
             ) : null}
             {/* A side that changed nothing is left unsaid: "+0" is a number the
                 reader has to read before learning there was nothing to learn. */}
@@ -1673,11 +1686,17 @@ function AgentReasoningActivity(props: {
                                 {props.streaming ? "Thinking" : "Thought"}
                             </TraceTitle>
                             {summary ? (
-                                <TraceTitle className="shimmer-none animate-none! bg-clip-border!">
-                                    <ScrollingText data-happy-desktop-ui="agent-activity-text">
+                                <ScrollingText data-happy-desktop-ui="agent-activity-text">
+                                    <span
+                                        className={
+                                            props.streaming
+                                                ? "shimmer motion-reduce:shimmer-none"
+                                                : undefined
+                                        }
+                                    >
                                         {summary}
-                                    </ScrollingText>
-                                </TraceTitle>
+                                    </span>
+                                </ScrollingText>
                             ) : null}
                         </TraceLine>
                     </TraceCollapsibleTrigger>
@@ -1757,18 +1776,16 @@ function AgentMessageActivity(props: {
                     {verb}
                 </TraceTitle>
             )}
-            <TraceTitle>
-                <ScrollingText data-happy-desktop-ui="agent-activity-text">
-                    {props.explanation === undefined ? (
-                        `from ${sender}`
-                    ) : (
-                        <AgentMessageExplanation
-                            references={props.references}
-                            text={props.explanation}
-                        />
-                    )}
-                </ScrollingText>
-            </TraceTitle>
+            <ScrollingText data-happy-desktop-ui="agent-activity-text">
+                {props.explanation === undefined ? (
+                    `from ${sender}`
+                ) : (
+                    <AgentMessageExplanation
+                        references={props.references}
+                        text={props.explanation}
+                    />
+                )}
+            </ScrollingText>
         </TraceLine>
     );
     const time = <AgentActivityTime focused={props.focused} time={props.time} />;
@@ -2001,11 +2018,11 @@ function AgentShellActivity(props: {
             <TraceTitle className="shrink-0" data-happy-desktop-ui="agent-activity-verb">
                 Bash
             </TraceTitle>
-            <TraceTitle className="shimmer-none animate-none! bg-clip-border!">
-                <ScrollingText data-happy-desktop-ui="agent-activity-text">
+            <ScrollingText data-happy-desktop-ui="agent-activity-text">
+                <span className={props.running ? "shimmer motion-reduce:shimmer-none" : undefined}>
                     {props.command}
-                </ScrollingText>
-            </TraceTitle>
+                </span>
+            </ScrollingText>
             <TraceDescription
                 className="font-mono"
                 data-failed={failed ? "true" : undefined}
@@ -2091,14 +2108,15 @@ function AgentLabeledActivity(props: {
                         </span>
                     </TraceTitle>
                     {props.subject !== undefined && props.subject.length > 0 ? (
-                        <TraceTitle className={props.mono ? "font-mono" : undefined}>
-                            <ScrollingText data-happy-desktop-ui="agent-activity-text">
-                                {/* A step its producer marked as code keeps the monospace. */}
-                                <span className={props.mono ? undefined : UI_TYPED}>
-                                    <AgentActivityChangingText value={props.subject} />
-                                </span>
-                            </ScrollingText>
-                        </TraceTitle>
+                        <ScrollingText
+                            className={props.mono ? "font-mono" : undefined}
+                            data-happy-desktop-ui="agent-activity-text"
+                        >
+                            {/* A step its producer marked as code keeps the monospace. */}
+                            <span className={props.mono ? undefined : UI_TYPED}>
+                                <AgentActivityChangingText value={props.subject} />
+                            </span>
+                        </ScrollingText>
                     ) : null}
                 </TraceLine>
                 <AgentActivityTime focused={props.focused} time={props.time} />
