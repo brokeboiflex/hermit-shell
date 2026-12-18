@@ -77,6 +77,7 @@ import type {
     HappyAgentFileTabSnapshot,
     HappyAgentConnectionStore,
     HappyAgentDebugLogStore,
+    HappyAgentContextGauge,
     HappyAgentConversationArchiveConfirmSnapshot,
     HappyAgentConversationSnapshot,
     HappyAgentDeviceBridgesStore,
@@ -125,6 +126,7 @@ import type {
     HappyAgentProviderUsageStore,
     HappyAgentProvidersStore,
     HappyAgentSessionLocation,
+    HappyAgentSessionUsage,
     HappyAgentVoiceSettingsStore,
     HappyAgentBot,
     HappyAgentBotCreating,
@@ -248,6 +250,9 @@ import {
     type CommandPaletteResultsSection,
     commandPaletteResultsRows,
     ContextMeter,
+    happyAgentContextMeterProviderId,
+    happyAgentContextMeterProviderUsage,
+    happyAgentContextMeterSessionUsage,
     ChangedFileDiff,
     FileChangeDiff,
     CodeEditor,
@@ -372,7 +377,10 @@ import {
     type WorkspaceLifecyclePhase,
 } from "happy-desktop-ui";
 import { APP_SHORTCUTS } from "./appShortcuts";
-import { happyAgentConversationContent } from "happy-desktop-state";
+import {
+    happyAgentConversationContent,
+    happyAgentProviderUsageStoreNoop,
+} from "happy-desktop-state";
 import { useTheme, type ThemeMode } from "shadcn-theme-provider";
 import { HappyAgentVersionProvider } from "./HappyAgentVersionProvider";
 import {
@@ -6593,7 +6601,9 @@ function HappyAgentSurfaceChat(props: {
             {...chiefOfStaffNameProps(workspace.list.bots)}
             onReferenceGroupOpen={(groupId, agentId) => props.onChatSelect(groupId, agentId)}
             {...(props.referenceSurfaces ? { referenceSurfaces: props.referenceSurfaces } : {})}
+            clock={props.clock}
             modelUsageWatch={modelUsageWatch}
+            {...(props.providerUsage ? { providerUsage: props.providerUsage } : {})}
             conversation={conversation}
             emptyContent={
                 <EmptyState
@@ -8202,9 +8212,11 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
             // under the strip is the same composer that starts the first one.
             <HappyAgentGroupComposer
                 {...chiefOfStaffNameProps(workspace.list.bots)}
+                clock={props.clock}
                 composer={workspace.groupComposer}
                 composerNotice={workspaceComposerNotice}
                 modelUsageWatch={modelUsageWatch}
+                {...(props.providerUsage ? { providerUsage: props.providerUsage } : {})}
                 {...(workspace.groupSessionDraft
                     ? { draftMenus: workspace.groupSessionDraft.menus }
                     : {})}
@@ -8219,8 +8231,10 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         ) : (
             <HappyAgentConversationBody
                 instanceId={props.instanceId}
+                clock={props.clock}
                 composerNotice={workspaceComposerNotice}
                 modelUsageWatch={modelUsageWatch}
+                {...(props.providerUsage ? { providerUsage: props.providerUsage } : {})}
                 {...(props.artifacts ? { artifacts: props.artifacts } : {})}
                 inlineEngines={{
                     ...(props.artifactPage ? { artifactPage: props.artifactPage } : {}),
@@ -9831,10 +9845,69 @@ function chiefOfStaffNameProps(bots: readonly HappyAgentBot[]): { chiefOfStaffNa
     return chief ? { chiefOfStaffName: chief.name } : {};
 }
 
+/**
+ * Isolated context-window + provider-quota ring inside the composer toolbar.
+ * Subscribing to `providerUsage` and minute-level `clock` ticks here keeps
+ * quota refreshes and countdown ticks from re-rendering the transcript or
+ * composer draft.
+ */
+function HappyAgentContextMeter(props: {
+    clock: HappyAgentClockStore;
+    contextGauge?: HappyAgentContextGauge;
+    menus?: HappyAgentMenusSnapshot;
+    providerUsage?: HappyAgentProviderUsageStore;
+    usage?: HappyAgentSessionUsage;
+}) {
+    const providerStore = props.providerUsage ?? happyAgentProviderUsageStoreNoop;
+    const providerSnapshot = useSyncExternalStore(
+        providerStore.subscribe,
+        providerStore.get,
+        providerStore.get,
+    );
+    const minuteBucket = useSyncExternalStore(
+        props.clock.subscribe,
+        () => Math.floor(props.clock.get() / 60_000),
+        () => Math.floor(props.clock.get() / 60_000),
+    );
+    const now = minuteBucket * 60_000;
+    const sessionUsage = happyAgentContextMeterSessionUsage(props.usage);
+    const provider = happyAgentContextMeterProviderUsage(
+        props.menus,
+        providerSnapshot,
+        props.usage,
+    );
+    const gauge = props.contextGauge;
+    if (gauge === undefined && sessionUsage === undefined && provider === undefined) {
+        return null;
+    }
+    const providerId = happyAgentContextMeterProviderId(props.menus, providerSnapshot, props.usage);
+    return (
+        <ContextMeter
+            {...(gauge === undefined
+                ? {}
+                : {
+                      approximate: gauge.approximate,
+                      compactTokens: gauge.compactTokens,
+                      measured: gauge.measured,
+                      totalTokens: gauge.totalTokens,
+                      usedTokens: gauge.usedTokens,
+                  })}
+            now={now}
+            {...(props.providerUsage !== undefined && providerId !== undefined
+                ? { onOpen: () => props.providerUsage?.usageRefresh([providerId]) }
+                : {})}
+            {...(provider === undefined ? {} : { provider })}
+            {...(sessionUsage === undefined ? {} : { sessionUsage })}
+        />
+    );
+}
+
 function HappyAgentGroupComposer(props: {
+    clock: HappyAgentClockStore;
     composer: ComposerSource;
     composerNotice?: readonly string[];
     modelUsageWatch?: ComposerModelUsageWatch;
+    providerUsage?: HappyAgentProviderUsageStore;
     /**
      * How that first conversation will be configured, and the options behind
      * those choices. Absent until the model catalog has been read, which is
@@ -9913,20 +9986,29 @@ function HappyAgentGroupComposer(props: {
                     }
                     composerControls={
                         draftMenus ? (
-                            <ComposerModelControl
-                                {...happyAgentComposerModelControlProps(draftMenus, {
-                                    usageWatch: props.modelUsageWatch,
-                                    ...(props.chiefOfStaffName === undefined
-                                        ? {}
-                                        : { chiefOfStaffName: props.chiefOfStaffName }),
-                                    onChiefOfStaffAsk: (request) =>
-                                        workspace.chiefOfStaffDraftAppend(request),
-                                    onEffortChange: (effort?: HappyAgentThinkingLevel) =>
-                                        workspace.sessionEffortUpdate(effort),
-                                    onModelChange: (selection: HappyAgentModelSelection) =>
-                                        workspace.sessionModelUpdate(selection),
-                                })}
-                            />
+                            <>
+                                <ComposerModelControl
+                                    {...happyAgentComposerModelControlProps(draftMenus, {
+                                        usageWatch: props.modelUsageWatch,
+                                        ...(props.chiefOfStaffName === undefined
+                                            ? {}
+                                            : { chiefOfStaffName: props.chiefOfStaffName }),
+                                        onChiefOfStaffAsk: (request) =>
+                                            workspace.chiefOfStaffDraftAppend(request),
+                                        onEffortChange: (effort?: HappyAgentThinkingLevel) =>
+                                            workspace.sessionEffortUpdate(effort),
+                                        onModelChange: (selection: HappyAgentModelSelection) =>
+                                            workspace.sessionModelUpdate(selection),
+                                    })}
+                                />
+                                {props.providerUsage ? (
+                                    <HappyAgentContextMeter
+                                        clock={props.clock}
+                                        menus={draftMenus}
+                                        providerUsage={props.providerUsage}
+                                    />
+                                ) : null}
+                            </>
                         ) : undefined
                     }
                     // The Happy Agent's global skills, which the first message
@@ -9983,7 +10065,9 @@ function HappyAgentConversationBody(props: {
     onReferenceGroupOpen: (groupId: HappyAgentGroupId, agentId?: string) => void;
     /** The Surfaces the transcript's references can name, and where one opens. */
     referenceSurfaces?: MessageReferenceSurfaces;
+    clock: HappyAgentClockStore;
     modelUsageWatch?: ComposerModelUsageWatch;
+    providerUsage?: HappyAgentProviderUsageStore;
     conversation: HappyAgentWorkspaceSnapshot["conversation"];
     emptyContent?: ReactNode;
     focusOnType: boolean;
@@ -10049,7 +10133,9 @@ function HappyAgentConversationBody(props: {
                     : { chiefOfStaffName: props.chiefOfStaffName })}
                 onReferenceGroupOpen={props.onReferenceGroupOpen}
                 {...(props.referenceSurfaces ? { referenceSurfaces: props.referenceSurfaces } : {})}
+                clock={props.clock}
                 modelUsageWatch={props.modelUsageWatch}
+                {...(props.providerUsage ? { providerUsage: props.providerUsage } : {})}
                 conversation={conversation.value}
                 emptyContent={props.emptyContent}
                 focusOnType={props.focusOnType}
@@ -10438,7 +10524,9 @@ function HappyAgentConversationSurface(props: {
     onReferenceGroupOpen: (groupId: HappyAgentGroupId, agentId?: string) => void;
     /** The Surfaces the transcript's references can name, and where one opens. */
     referenceSurfaces?: MessageReferenceSurfaces;
+    clock: HappyAgentClockStore;
     modelUsageWatch?: ComposerModelUsageWatch;
+    providerUsage?: HappyAgentProviderUsageStore;
     conversation: HappyAgentConversationSnapshot;
     emptyContent?: ReactNode;
     focusOnType: boolean;
@@ -10755,18 +10843,27 @@ function HappyAgentConversationSurface(props: {
                         ) : undefined
                     }
                     composerControls={
-                        modelControl || conversation.contextGauge ? (
+                        modelControl ||
+                        conversation.contextGauge !== undefined ||
+                        conversation.usage !== undefined ||
+                        (props.providerUsage !== undefined && conversation.menus !== undefined) ? (
                             <>
                                 {modelControl ? <ComposerModelControl {...modelControl} /> : null}
-                                {conversation.contextGauge ? (
-                                    <ContextMeter
-                                        approximate={conversation.contextGauge.approximate}
-                                        compactTokens={conversation.contextGauge.compactTokens}
-                                        measured={conversation.contextGauge.measured}
-                                        totalTokens={conversation.contextGauge.totalTokens}
-                                        usedTokens={conversation.contextGauge.usedTokens}
-                                    />
-                                ) : null}
+                                <HappyAgentContextMeter
+                                    clock={props.clock}
+                                    {...(conversation.contextGauge === undefined
+                                        ? {}
+                                        : { contextGauge: conversation.contextGauge })}
+                                    {...(conversation.menus === undefined
+                                        ? {}
+                                        : { menus: conversation.menus })}
+                                    {...(props.providerUsage === undefined
+                                        ? {}
+                                        : { providerUsage: props.providerUsage })}
+                                    {...(conversation.usage === undefined
+                                        ? {}
+                                        : { usage: conversation.usage })}
+                                />
                             </>
                         ) : undefined
                     }

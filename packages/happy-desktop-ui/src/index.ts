@@ -431,7 +431,19 @@ export {
     type LinkContextMenuProps,
 } from "./LinkContextMenu";
 export { ContextBreakdown, type ContextBreakdownProps } from "./ContextBreakdown";
-export { ContextMeter, type ContextMeterProps } from "./ContextMeter";
+export {
+    ContextMeter,
+    type ContextMeterProps,
+    type ContextMeterProviderCredits,
+    type ContextMeterProviderUsage,
+    type ContextMeterQuotaWindow,
+    type ContextMeterSessionUsage,
+} from "./ContextMeter";
+export {
+    happyAgentContextMeterProviderId,
+    happyAgentContextMeterProviderUsage,
+    happyAgentContextMeterSessionUsage,
+} from "./happyAgentContextMeter";
 export {
     fileTreeBuild,
     fileTreeExpanded,
