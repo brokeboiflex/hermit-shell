@@ -19,7 +19,12 @@ const allowedExternalSpecifiers = new Set([
     "zustand/vanilla",
     "yjs",
 ]);
-const testOnlyExternalSpecifiers = new Set(["node:sqlite"]);
+// Tests may also read the Happy Agent Client's shipped search-fusion test vectors,
+// which every platform's fusion must pass, as a plain JSON module.
+const testOnlyExternalSpecifiers = new Set([
+    "@slopus/happy-agent-client/searchFusion.fixtures.json",
+    "node:sqlite",
+]);
 
 for (const directory of readdirSync(join(root, "modules"))) {
     const moduleDirectory = join(root, "modules", directory);

@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import fusionFixtures from "@slopus/happy-agent-client/searchFusion.fixtures.json";
 import { expect, it } from "vitest";
 import {
     searchFuse,
@@ -19,14 +18,7 @@ interface FusionFixture {
         readonly expected: readonly { readonly key: string; readonly from: SearchFrom }[];
     }[];
 }
-const fixture = JSON.parse(
-    readFileSync(
-        createRequire(import.meta.url).resolve(
-            "@slopus/happy-agent-client/searchFusion.fixtures.json",
-        ),
-        "utf8",
-    ),
-) as FusionFixture;
+const fixture = fusionFixtures as FusionFixture;
 
 interface Row {
     readonly title: string;
