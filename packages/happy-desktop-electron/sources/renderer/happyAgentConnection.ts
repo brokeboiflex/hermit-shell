@@ -31,6 +31,7 @@ import {
     type HappyAgentIntegrationStore,
     type HappyAgentMobileConnectorStore,
     type HappyAgentInstructionsStore,
+    type HappyAgentConfigImportsStore,
     type HappyAgentModelPreferencePersistence,
     type HappyAgentModelStore,
     type HappyAgentProfileStore,
@@ -161,6 +162,8 @@ export interface HappyAgentSession {
     readonly workspace: HappyAgentWorkspaceStore;
     readonly instructions: HappyAgentInstructionsStore;
     readonly securityPolicy: HappyAgentSecurityPolicyStore;
+    /** What this Happy Agent imports from Claude Code and Codex, and syncing it. */
+    readonly configImports: () => HappyAgentConfigImportsStore;
     readonly secrets: () => HappyAgentSecretsStore;
     /** This Happy Agent's published artifacts, materialized as their surfaces open. */
     readonly artifacts: HappyAgentArtifacts;
@@ -671,6 +674,7 @@ export function happyAgentConnectionOpen(input: {
                     workspace: preparedWorkspace,
                     instructions: client.instructions(),
                     securityPolicy: client.securityPolicy(),
+                    configImports: () => client.configImports(),
                     secrets: () => client.secrets(),
                     artifacts: client.artifacts(),
                     feed: client.feed(),

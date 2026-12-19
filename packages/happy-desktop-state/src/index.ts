@@ -261,6 +261,7 @@ export * from "./happyAgent/happyAgentGenUiActions.js";
 export * from "./happyAgent/happyAgentDailyUsageStore.js";
 export * from "./happyAgent/happyAgentVoiceSettingsStore.js";
 export * from "./happyAgent/happyAgentSecurityPolicyStore.js";
+export * from "./happyAgent/happyAgentConfigImportsStore.js";
 export * from "./happyAgent/happyAgentSecretsStore.js";
 export * from "./happyAgent/happyAgentGlobalSkillsStore.js";
 export * from "./happyAgent/happyAgentSessionListStore.js";

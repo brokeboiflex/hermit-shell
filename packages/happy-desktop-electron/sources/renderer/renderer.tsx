@@ -13,6 +13,8 @@ import {
     happyAgentRouterGroupOpen,
     happyAgentRouterGroupForget,
     happyAgentRouterHappyLinkOpen,
+    happyAgentRouterSettingsOpen,
+    happyAgentRouterSettingsVisible,
     happyAgentRouterSubtasksForget,
     happyAgentRouterCreate,
     happyAgentRouterConnectionChanged,
@@ -88,6 +90,9 @@ import {
     SetupPage,
     ThemeScope,
     themeOptions,
+    Toasts,
+    toastDismiss,
+    happyAgentConfigImportsApplyErrorToastShow,
     WelcomeScreen,
     ZoomIndicator,
     ConnectionShell,
@@ -1647,6 +1652,48 @@ if (mediaPreviewBridge) {
             // the ThemeProvider keeps on the document root.
             terminalColorScheme: () =>
                 document.documentElement.classList.contains("dark") ? "dark" : "light",
+            // One toast per connection: a newer failure takes the place of the
+            // one before, and one that clears or is taken back (its connection
+            // left the window, local mode was turned off, or its Hermit Agent
+            // no longer imports) takes it away. Another machine's names that
+            // machine. Its action opens the page that shows it, on that
+            // connection.
+            configImportsApplyNotice: (happyAgentId, output) => {
+                const toastId = configImportsApplyToastId(happyAgentId);
+                if (output.type !== "importsApplyFailed") {
+                    toastDismiss(toastId);
+                    return;
+                }
+                // The page on screen already says it in its alert, so the
+                // toast would only repeat it, and one still up from an older
+                // failure is out of date. Leaving the page later tells nothing.
+                if (configImportsSettingsShown() === happyAgentId) {
+                    toastDismiss(toastId);
+                    return;
+                }
+                const local = happyAgentId === LOCAL_HAPPY_AGENT_ID;
+                const entry = happyAgents
+                    .get()
+                    .happyAgents.find((candidate) => candidate.id === happyAgentId);
+                // Another machine the window does not list cannot be named or opened.
+                if (!local && entry === undefined) return;
+                happyAgentConfigImportsApplyErrorToastShow({
+                    id: toastId,
+                    message: output.message,
+                    // The name the rail shows it under.
+                    ...(local || entry === undefined
+                        ? {}
+                        : { connectionName: entry.node?.name ?? entry.label }),
+                    onSettingsOpen: () => {
+                        // A connection that left the window has no settings to
+                        // open, and another's are never opened in its place.
+                        const target = connectionUis.get(happyAgentId)?.router;
+                        if (target === undefined) return;
+                        happyAgents.happyAgentActivate(happyAgentId);
+                        happyAgentRouterSettingsOpen(target, "imports");
+                    },
+                });
+            },
             sessionStarted: (happyAgentId, sessionId) =>
                 appHooks?.sessionStarted(happyAgentId, sessionId),
             questionAsked: (happyAgentId, question) =>
@@ -1727,6 +1774,21 @@ if (mediaPreviewBridge) {
                 connectionUis.get(happyAgents.get().activeHappyAgentId ?? LOCAL_HAPPY_AGENT_ID)
                     ?.router ?? happyAgentRouter
             );
+        }
+        /** The one apply-error toast a connection shows, so a newer one replaces it. */
+        function configImportsApplyToastId(happyAgentId: string): string {
+            return `config-imports-apply:${happyAgentId}`;
+        }
+        /**
+         * The connection whose Settings › Claude Code & Codex is on screen: the
+         * one shown, while its own router is on that category.
+         */
+        function configImportsSettingsShown(): string | undefined {
+            const shown = happyAgents.get().activeHappyAgentId ?? LOCAL_HAPPY_AGENT_ID;
+            const router = connectionUis.get(shown)?.router;
+            return router !== undefined && happyAgentRouterSettingsVisible(router, "imports")
+                ? shown
+                : undefined;
         }
         // Native first-run setup retains its lifetime, while mobile pairing uses
         // the same local connection store and transport as the workspace.
@@ -1821,6 +1883,41 @@ if (mediaPreviewBridge) {
         appDisposers.push(() => {
             for (const ui of connectionUis.values()) ui.dispose();
             connectionUis.clear();
+        });
+        // A connection's Claude Code & Codex page says its apply error in its
+        // own alert, so that connection's toast, still up as the page comes on
+        // screen by whatever way, is taken away. Leaving the page brings it
+        // back no more than any other change does: the failure was told. Every
+        // connection's router is followed for where it is, after the UIs above
+        // have been reconciled, and the directory for which one is shown.
+        let configImportsPageShown: string | undefined;
+        const configImportsPageCheck = (): void => {
+            const shown = configImportsSettingsShown();
+            if (shown === configImportsPageShown) return;
+            configImportsPageShown = shown;
+            if (shown !== undefined) toastDismiss(configImportsApplyToastId(shown));
+        };
+        const configImportsRouterStops = new Map<HappyAgentRouter, () => void>();
+        const configImportsRoutersFollow = (): void => {
+            const routers = new Set([...connectionUis.values()].map((ui) => ui.router));
+            for (const [router, stop] of configImportsRouterStops) {
+                if (routers.has(router)) continue;
+                stop();
+                configImportsRouterStops.delete(router);
+            }
+            for (const router of routers)
+                if (!configImportsRouterStops.has(router))
+                    configImportsRouterStops.set(
+                        router,
+                        router.subscribe("onResolved", configImportsPageCheck),
+                    );
+            configImportsPageCheck();
+        };
+        appDisposers.push(happyAgents.subscribe(configImportsRoutersFollow));
+        configImportsRoutersFollow();
+        appDisposers.push(() => {
+            for (const stop of configImportsRouterStops.values()) stop();
+            configImportsRouterStops.clear();
         });
         // A Happy link from a browser or another app opens only on the connection
         // whose instance it names. It waits while that one is not live yet and
@@ -1981,6 +2078,10 @@ if (mediaPreviewBridge) {
                         agentBroken={agentBroken}
                     />
                 </CodeHighlightWorkers>
+                {/* The window's one toast region, inside its appearance so toasts
+                    take its light or dark; last, so its empty frame sits after
+                    the workspace and moves nothing. */}
+                <Toasts />
             </DesktopAppearance>,
         );
     };

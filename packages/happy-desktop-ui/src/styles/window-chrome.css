@@ -36,7 +36,9 @@
 [data-slot="dialog-overlay"],
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-overlay"],
-[data-slot="alert-dialog-content"] {
+[data-slot="alert-dialog-content"],
+/* Sonner's toast region lies over the window, wherever it is mounted. */
+[data-sonner-toaster] {
     -webkit-app-region: no-drag;
     app-region: no-drag;
 }

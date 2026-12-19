@@ -1,11 +1,15 @@
 import {
     HappyAgentClient,
+    happyAgentConfigImportsApplyNoticeCreate,
+    happyAgentConfigImportsSupport,
     happyAgentConnectionsStoreCreate,
     happyShareLinkParse,
     happyAgentNodeStoreCreate,
     happyAgentUserError,
     serverAuthenticationOutcome,
     serverAuthFailure,
+    type HappyAgentConfigImportsApplyNotice,
+    type HappyAgentConfigImportsApplyNoticeOutput,
     type HappyAgentConnectionItem,
     type HappyAgentConnectionsPersistence,
     type HappyAgentConnectionsStore,
@@ -233,6 +237,18 @@ export interface HappyAgentDirectoryDeps {
         happyAgentId: string,
         source: HappyAgentAttentionSource,
     ) => () => void;
+    /**
+     * Tells the person that one Happy Agent read Claude Code's and Codex's
+     * files but could not put what changed into use, once per failure however
+     * often it is read again, and that a failure told about is gone, or taken
+     * back because its connection left the window, local mode was turned off,
+     * or its Hermit Agent no longer imports at all. Absent, nobody is told and
+     * the imports are followed only while Settings shows them.
+     */
+    readonly configImportsApplyNotice?: (
+        happyAgentId: string,
+        output: HappyAgentConfigImportsApplyNoticeOutput,
+    ) => void;
 }
 
 interface LocalHappyAgent {
@@ -242,6 +258,10 @@ interface LocalHappyAgent {
     /** True while `GET /v0/authentication` decides what Happy's own 401 meant. */
     authenticationChecking?: boolean;
     attentionUnfollow?: () => void;
+    /** The session whose imports are followed for apply errors. */
+    configImportsSession?: HappyAgentSession;
+    /** Stops following that session's imports. */
+    configImportsUnfollow?: () => void;
     connectionUnsubscribe?: () => void;
     workspaceUnsubscribe?: () => void;
     node?: HappyAgentNodeStore;
@@ -416,6 +436,19 @@ export function happyAgentDirectoryStoreCreate(
     let roster: HappyAgentConnectionsStore | undefined;
     let rosterUnsubscribe: (() => void) | undefined;
     let sessionsUnsubscribe: (() => void) | undefined;
+    /**
+     * The connections whose Claude Code and Codex imports this window has
+     * already synced, or found it cannot. Kept until the connection leaves the
+     * window, or local mode is turned off, so a reconnect or a reopened
+     * connection does not sync again.
+     */
+    const configImportsSynced = new Set<string>();
+    /**
+     * What each connection has told the person about imports its Hermit Agent
+     * could not put into use. Kept as long as the syncs above, so a reconnect
+     * or a reopened connection does not tell it again.
+     */
+    const configImportsApplyNotices = new Map<string, HappyAgentConfigImportsApplyNotice>();
 
     const host: HappyAgentHost = {
         applicationMenuOpen: () => void bridge.applicationMenuOpen().catch(() => undefined),
@@ -595,6 +628,13 @@ export function happyAgentDirectoryStoreCreate(
         }
     };
 
+    /** Stops following a connection's imports, so its next session is followed afresh. */
+    const configImportsSessionUnfollow = (happyAgent: LocalHappyAgent): void => {
+        happyAgent.configImportsUnfollow?.();
+        happyAgent.configImportsUnfollow = undefined;
+        happyAgent.configImportsSession = undefined;
+    };
+
     const connectionClose = (happyAgent: LocalHappyAgent): void => {
         happyAgent.signInAbort?.abort();
         happyAgent.signInAbort = undefined;
@@ -606,6 +646,7 @@ export function happyAgentDirectoryStoreCreate(
         happyAgent.nodeUnsubscribe = undefined;
         happyAgent.attentionUnfollow?.();
         happyAgent.attentionUnfollow = undefined;
+        configImportsSessionUnfollow(happyAgent);
         happyAgent.node?.[Symbol.dispose]();
         happyAgent.node = undefined;
         happyAgent.connection?.dispose();
@@ -627,6 +668,79 @@ export function happyAgentDirectoryStoreCreate(
             session: undefined,
             setup: undefined,
         };
+    };
+
+    /**
+     * Asks a connection's Hermit Agent to read Claude Code's and Codex's files
+     * again, once per launch, the first time its session is ready: the daemon
+     * may have read them long before this app started. A connection that left
+     * the window and is added again is asked again. Its health is known by
+     * then. A daemon older than protocol 39 is not asked, and neither is one
+     * that replaces it later in this launch, which reads the files as it starts.
+     * The person did not ask for this sync, so it is a quiet one: a team member
+     * who is not the owner is refused, and a Hermit Agent that has only just
+     * started may not answer, and neither leaves an error on the page.
+     */
+    const configImportsLaunchSync = (
+        happyAgent: LocalHappyAgent,
+        session: HappyAgentSession,
+    ): void => {
+        const id = happyAgent.entry.id;
+        const support = happyAgentConfigImportsSupport(happyAgent.connection?.sync.health());
+        if (configImportsSynced.has(id) || support === "checking") return;
+        configImportsSynced.add(id);
+        if (support === "supported") session.configImports().importsSyncQuiet();
+    };
+
+    /**
+     * Forgets one connection's imports as it leaves the window, or as local
+     * mode is turned off: what its notice told is taken back, and the same
+     * connection followed again later is synced and told its failure afresh.
+     * Its session must already be closed or unfollowed, so nothing follows it
+     * any more.
+     */
+    const configImportsForget = (id: string): void => {
+        configImportsApplyNotices.get(id)?.importsApplyWithdraw();
+        configImportsApplyNotices.delete(id);
+        configImportsSynced.delete(id);
+    };
+
+    /**
+     * Follows a session's imports for as long as it lasts, through its
+     * connection's notice, so a failure to apply them is told wherever it
+     * arrives from: a sync's answer, a bootstrap, or a read after
+     * `config.updated`. A daemon older than protocol 39 reports none.
+     */
+    const configImportsApplyFollow = (
+        happyAgent: LocalHappyAgent,
+        session: HappyAgentSession,
+    ): (() => void) | undefined => {
+        const tell = deps.configImportsApplyNotice;
+        if (!tell) return undefined;
+        const id = happyAgent.entry.id;
+        let notice = configImportsApplyNotices.get(id);
+        if (!notice) {
+            notice = happyAgentConfigImportsApplyNoticeCreate((output) => tell(id, output));
+            configImportsApplyNotices.set(id, notice);
+        }
+        return notice.follow(session.configImports());
+    };
+
+    /**
+     * Follows a connection's session for apply errors and syncs it at launch,
+     * unless that session is already followed: as it first becomes ready, and
+     * again where its following stopped while it stayed, as when local mode
+     * was turned off and on again.
+     */
+    const configImportsSessionFollow = (
+        happyAgent: LocalHappyAgent,
+        session: HappyAgentSession,
+    ): void => {
+        if (happyAgent.configImportsSession === session) return;
+        happyAgent.configImportsUnfollow?.();
+        happyAgent.configImportsSession = session;
+        happyAgent.configImportsUnfollow = configImportsApplyFollow(happyAgent, session);
+        configImportsLaunchSync(happyAgent, session);
     };
 
     const connectionOpen = (
@@ -773,6 +887,7 @@ export function happyAgentDirectoryStoreCreate(
                         publish();
                         return;
                     }
+                    configImportsSessionFollow(happyAgent, session);
                     const sessionChanged = happyAgent.entry.session !== session;
                     if (sessionChanged) {
                         happyAgent.connectionUnsubscribe?.();
@@ -881,6 +996,13 @@ export function happyAgentDirectoryStoreCreate(
                                   ? "The local Hermit Agent is disconnected."
                                   : "Connecting to the local Hermit Agent.",
                           };
+            // With local mode off there is no local Hermit Agent whose
+            // imports failed, so what its notice told is taken back. Turned on
+            // again, its session is followed and synced afresh.
+            if (value?.phase === "off") {
+                configImportsSessionUnfollow(happyAgent);
+                configImportsForget(happyAgent.entry.id);
+            }
             happyAgent.entry = { ...happyAgent.entry, ...unavailable };
             publish();
             return;
@@ -921,6 +1043,9 @@ export function happyAgentDirectoryStoreCreate(
                 client,
                 base,
             );
+        } else if (happyAgent.entry.session) {
+            // The same session, back after local mode was off.
+            configImportsSessionFollow(happyAgent, happyAgent.entry.session);
         }
         publish();
     };
@@ -950,6 +1075,7 @@ export function happyAgentDirectoryStoreCreate(
                 if (localRestarting) continue;
                 connectionClose(remote);
                 remotes.delete(id);
+                configImportsForget(id);
             }
             for (const item of membership.items) {
                 if (!item.remoteId) continue;
@@ -1048,6 +1174,10 @@ export function happyAgentDirectoryStoreCreate(
                 for (const remote of remotes.values()) connectionClose(remote);
                 remotes.clear();
                 connectionClose(happyAgent);
+                // Every connection left with the directory, so the next
+                // subscriber starts as a fresh launch would.
+                for (const id of [...configImportsApplyNotices.keys(), ...configImportsSynced])
+                    configImportsForget(id);
                 snapshot = { happyAgents: [] };
             };
         },

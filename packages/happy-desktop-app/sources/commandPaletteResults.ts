@@ -459,6 +459,14 @@ const SETTINGS_JUMPS: readonly {
         keywords: "agents.md security.md",
     },
     {
+        id: "settings:imports",
+        title: "Settings › Claude Code & Codex",
+        section: "imports",
+        sectionLabel: "Claude Code & Codex",
+        icon: "import",
+        keywords: "imports mcp servers skills claude.md agents.md sync",
+    },
+    {
         id: "settings:secrets",
         title: "Settings › Secrets",
         section: "secrets",

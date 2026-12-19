@@ -103,6 +103,7 @@ import {
 } from "happy-desktop-ui";
 import { chatWallpaperImageRead } from "../chatWallpaperImage";
 import { AppBibleSettings } from "../components/AppBibleSettings";
+import { AppConfigImportsSettings } from "../components/AppConfigImportsSettings";
 import { AppDevicesSettings } from "../components/AppDevicesSettings";
 import { HappyAgentVersionProvider } from "../HappyAgentVersionProvider";
 import {
@@ -138,6 +139,8 @@ export const HAPPY_AGENT_SETTINGS_CATEGORIES: readonly HappyAgentSettingsCategor
     { icon: "call", id: "voice", label: "Voice" },
     // What agents on this machine are told, run on, and may use.
     { group: "Agents", icon: "doc", id: "instructions", label: "Instructions" },
+    // What this machine's Hermit Agent reads from Claude Code and Codex.
+    { group: "Agents", icon: "import", id: "imports", label: "Claude Code & Codex" },
     { group: "Agents", icon: "globe", id: "providers", label: "Inference" },
     // Usage follows Inference because it is the same accounts read the other
     // way round: which of them exist, then what each has spent.
@@ -370,6 +373,7 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
     account: "Your name, email and photo",
     "file-tiers": "Which changed files are listed apart",
     instructions: "Agent guidance and permission review for this machine",
+    imports: "MCP servers, instructions and skills from Claude Code and Codex",
     secrets: "Environment variables for agents",
     providers: "The models agents run on, and the accounts behind them",
     usage: "What each provider account has spent",
@@ -1287,6 +1291,17 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                                   }),
                         },
                     ]}
+                />
+            ) : section === "imports" ? (
+                // Mounting this reads the imports afresh while the category is
+                // the one on screen.
+                <AppConfigImportsSettings
+                    {...(host?.session?.configImports
+                        ? { configImports: host.session.configImports() }
+                        : {})}
+                    {...(sessionClock ? { clock: sessionClock } : {})}
+                    online={happyAgentOnline}
+                    {...(unavailable === undefined ? {} : { unavailable })}
                 />
             ) : section === "providers" ? (
                 <>

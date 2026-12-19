@@ -1313,6 +1313,38 @@ export function happyAgentRouterConnectionForget(
 }
 
 /**
+ * Opens one settings category, as choosing it in the category column does, or
+ * the first category when this window has no such one. Settings shows the
+ * Happy Agent on screen, so a caller about another one activates it first.
+ */
+export function happyAgentRouterSettingsOpen(router: HappyAgentRouter, section: string): void {
+    void router.navigate({
+        params: {
+            section: happyAgentSettingsCategoryExists(section)
+                ? section
+                : HAPPY_AGENT_SETTINGS_DEFAULT_CATEGORY,
+        },
+        to: "/settings/$section",
+    });
+}
+
+/**
+ * Whether this router is on one settings category, by its explicit route
+ * identity and the category it matched, never a pathname convention. Settings
+ * shows the router's own Happy Agent, so it is on screen only while that one is.
+ */
+export function happyAgentRouterSettingsVisible(
+    router: HappyAgentRouter,
+    section: string,
+): boolean {
+    // A route's id is given when a router builds the tree, so it is read at the call.
+    const id = settingsSectionRoute.id;
+    return router.state.matches.some(
+        (match) => match.routeId === id && match.params.section === section,
+    );
+}
+
+/**
  * Closes settings: every settings page leaves this window's navigation and the
  * reader is back where they were before opening it, or on the home address
  * when the window has been nowhere else.

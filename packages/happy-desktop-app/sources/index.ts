@@ -59,6 +59,8 @@ export {
     happyAgentRouterConversationOpen,
     happyAgentRouterGroupOpen,
     happyAgentRouterHappyLinkOpen,
+    happyAgentRouterSettingsOpen,
+    happyAgentRouterSettingsVisible,
     happyAgentRouterWorkspaceVisible,
     happyAgentRouterConnectionForget,
     happyAgentRouterGroupForget,

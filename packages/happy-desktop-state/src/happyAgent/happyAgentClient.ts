@@ -87,6 +87,10 @@ import {
     type HappyAgentSecurityPolicyStore,
 } from "./happyAgentSecurityPolicyStore.js";
 import {
+    happyAgentConfigImportsStoreCreate,
+    type HappyAgentConfigImportsStore,
+} from "./happyAgentConfigImportsStore.js";
+import {
     happyAgentSecretsStoreCreate,
     type HappyAgentSecretsStore,
 } from "./happyAgentSecretsStore.js";
@@ -304,6 +308,12 @@ export interface HappyAgentWorkspaceClient {
     instructions(): HappyAgentInstructionsStore;
     /** This Happy Agent's machine-wide permission-review policy, as one editable document. */
     securityPolicy(): HappyAgentSecurityPolicyStore;
+    /**
+     * What this Happy Agent imports from Claude Code and Codex on its own
+     * machine, and syncing it. Materialized on first access and shared, so the
+     * sync an app start asks for and the settings page are the same status.
+     */
+    configImports(): HappyAgentConfigImportsStore;
     /** Global write-only environment bundles, materialized while Settings reads them. */
     secrets(): HappyAgentSecretsStore;
     /**
@@ -726,6 +736,7 @@ export function happyAgentWorkspaceClientCreate(
     let surfaceSettingsStore: HappyAgentSurfaceSettingsStore | undefined;
     let instructionsStore: HappyAgentInstructionsStore | undefined;
     let securityPolicyStore: HappyAgentSecurityPolicyStore | undefined;
+    let configImportsStore: HappyAgentConfigImportsStore | undefined;
     let secretsStore: HappyAgentSecretsStore | undefined;
     let globalSkillsStore: HappyAgentGlobalSkillsStore | undefined;
     let artifacts: HappyAgentArtifacts | undefined;
@@ -1202,6 +1213,15 @@ export function happyAgentWorkspaceClientCreate(
             securityPolicyStore ??= happyAgentSecurityPolicyStoreCreate({ client: deps.client });
             return securityPolicyStore;
         },
+        configImports() {
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
+            configImportsStore ??= happyAgentConfigImportsStoreCreate({
+                client: deps.client,
+                sync: deps.connection.sync,
+                config: () => deps.connection.config(),
+            });
+            return configImportsStore;
+        },
         secrets() {
             if (disposed) throw new Error("The Hermit Agent client is disposed.");
             secretsStore ??= happyAgentSecretsStoreCreate({
@@ -1380,6 +1400,8 @@ export function happyAgentWorkspaceClientCreate(
             instructionsStore = undefined;
             securityPolicyStore?.[Symbol.dispose]();
             securityPolicyStore = undefined;
+            configImportsStore?.[Symbol.dispose]();
+            configImportsStore = undefined;
             secretsStore?.[Symbol.dispose]();
             secretsStore = undefined;
             globalSkillsStore?.[Symbol.dispose]();
