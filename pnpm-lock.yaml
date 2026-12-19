@@ -311,8 +311,8 @@ importers:
         specifier: ^0.34.49
         version: 0.34.52
       '@slopus/happy-agent-client':
-        specifier: file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-b84527cdb.tgz
-        version: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-b84527cdb.tgz
+        specifier: file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-49da98c09.tgz
+        version: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-49da98c09.tgz
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1(patch_hash=dad7ef3811d9695542897805549d74c7e31a4042cb0ee6f913d221781a6ff0c4)
@@ -2550,8 +2550,8 @@ packages:
     resolution: {integrity: sha512-xNjm8bZwWyWJ46Z7azXyNIz2UWHNEXRIH2hI4SndhLpozESgUbhNJIFidNjqs+N6suxuUeCg+0aU/y/kmFejqw==}
     engines: {node: '>=20'}
 
-  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-b84527cdb.tgz':
-    resolution: {integrity: sha512-1FanIcmuaxsHxfi88pf6wLh4B1ydXHDk3I0UTgP5iHO5OvDfaHPncOhLh3CcQ3P+pHKOMuSu6cmxzQ9/oER+8Q==, tarball: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-b84527cdb.tgz}
+  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-49da98c09.tgz':
+    resolution: {integrity: sha512-Yp2fHnxtVZevTqWOMESW07+gz2IQe2pPGGpVU1OlS8eizuCU6bNuikHJFCwVXWERXL7zhES87juY5MIZqJnKNA==, tarball: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-49da98c09.tgz}
     version: 0.0.186
     engines: {node: '>=20'}
 
@@ -8904,7 +8904,7 @@ snapshots:
       '@sinclair/typebox': 0.34.52
       parse5: 8.0.1
 
-  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-b84527cdb.tgz':
+  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-49da98c09.tgz':
     dependencies:
       '@noble/hashes': 1.8.0
       '@sinclair/typebox': 0.34.52

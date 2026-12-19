@@ -14,7 +14,7 @@ const noSubscribe = () => () => undefined;
 const clockStopped = () => 0;
 
 /**
- * Settings › Claude Code & Codex for one Happy Agent. Its subscription to that
+ * Settings › Imported settings for one Happy Agent. Its subscription to that
  * Happy Agent's imports reads them afresh as the category opens; the window
  * follows them as well, for its apply-error toast, so `config.updated` is
  * followed either way. It owns its own clock, for "Last synced 5 minutes ago".
@@ -36,12 +36,21 @@ export function AppConfigImportsSettings(props: {
     );
     return (
         <HappyAgentConfigImportsSettings
+            controlsSupported={snapshot.controlsSupported}
             imports={appConfigImportsProject(snapshot.status)}
             now={now}
+            onInstructionsSourceChange={(source) => {
+                if (props.online()) store.instructionsSourceUpdate(source);
+            }}
+            onSourceEnabledChange={(source, enabled) => {
+                if (props.online()) store.sourceEnabledUpdate(source, enabled);
+            }}
             onSync={() => {
                 if (props.online()) store.importsSync();
             }}
+            saving={snapshot.saving}
             syncing={snapshot.syncing}
+            {...(snapshot.saveError ? { saveError: snapshot.saveError.message } : {})}
             {...(snapshot.syncError ? { syncError: snapshot.syncError.message } : {})}
             {...(props.unavailable === undefined ? {} : { unavailable: props.unavailable })}
         />
@@ -58,11 +67,15 @@ function appConfigImportsProject(
         kind: "ready",
         ...(imports.syncedAt === undefined ? {} : { syncedAt: imports.syncedAt }),
         ...(imports.applyError === null ? {} : { applyError: imports.applyError }),
+        instructionsSource: imports.instructionsSource,
         sources: imports.sources.map((source) => ({
             source: source.source,
+            label: source.label,
             found: source.found,
+            enabled: source.enabled,
             mcpServers: source.mcpServers,
             instructions: source.instructions,
+            instructionsFile: source.instructionsFile,
             skills: source.skills,
             ...(source.skillsImported === undefined
                 ? {}

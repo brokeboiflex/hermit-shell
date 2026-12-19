@@ -10,7 +10,7 @@ const noop = () => undefined;
 const DESCRIPTION =
     "Hermit couldn't load the imported MCP servers because its own MCP settings file ~/Happy/Config/mcp.toml is invalid. It will try again at the next sync.";
 
-const TITLE = "Couldn’t apply Claude Code & Codex settings";
+const TITLE = "Couldn’t apply imported settings";
 
 /** The window the toast lies over: wide and tall enough for the toast and its offsets. */
 const FRAME = { width: 440, height: 260 } as const;

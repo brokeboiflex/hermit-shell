@@ -1780,7 +1780,7 @@ if (mediaPreviewBridge) {
             return `config-imports-apply:${happyAgentId}`;
         }
         /**
-         * The connection whose Settings › Claude Code & Codex is on screen: the
+         * The connection whose Settings › Imported settings is on screen: the
          * one shown, while its own router is on that category.
          */
         function configImportsSettingsShown(): string | undefined {
@@ -1884,7 +1884,7 @@ if (mediaPreviewBridge) {
             for (const ui of connectionUis.values()) ui.dispose();
             connectionUis.clear();
         });
-        // A connection's Claude Code & Codex page says its apply error in its
+        // A connection's Imported settings page says its apply error in its
         // own alert, so that connection's toast, still up as the page comes on
         // screen by whatever way, is taken away. Leaving the page brings it
         // back no more than any other change does: the failure was told. Every

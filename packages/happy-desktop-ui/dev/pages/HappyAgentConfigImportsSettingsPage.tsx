@@ -27,13 +27,13 @@ const categories: readonly HappyAgentSettingsCategory[] = [
     { icon: "link", id: "devices", label: "Devices" },
     { icon: "call", id: "voice", label: "Voice" },
     { group: "Agents", icon: "doc", id: "instructions", label: "Instructions" },
-    { group: "Agents", icon: "import", id: "imports", label: "Claude Code & Codex" },
+    { group: "Agents", icon: "import", id: "imports", label: "Imported settings" },
     { group: "Agents", icon: "globe", id: "providers", label: "Inference" },
     { group: "Agents", icon: "zap", id: "usage", label: "Usage" },
     { group: "Agents", icon: "lock", id: "secrets", label: "Secrets" },
 ];
 
-const description = "MCP servers, instructions and skills from Claude Code and Codex";
+const description = "MCP servers, instructions and skills from other coding agents";
 
 /*
  * Every fixture's counts agree with its list, as the Hermit Agent's do: the
@@ -45,9 +45,12 @@ const description = "MCP servers, instructions and skills from Claude Code and C
 /** 107 skills in the folder: 104 imported, the 3 listed left out. */
 const claudeCode: HappyAgentConfigImportSourceView = {
     source: "claude_code",
+    label: "Claude Code",
     found: true,
+    enabled: true,
     mcpServers: 8,
     instructions: true,
+    instructionsFile: "CLAUDE.md",
     skills: 107,
     skillsImported: 104,
     skipped: [
@@ -65,9 +68,12 @@ const claudeCode: HappyAgentConfigImportSourceView = {
  */
 const codex: HappyAgentConfigImportSourceView = {
     source: "codex",
+    label: "Codex",
     found: true,
+    enabled: true,
     mcpServers: 10,
     instructions: false,
+    instructionsFile: "AGENTS.md",
     skills: 60,
     skillsImported: 59,
     skipped: [
@@ -77,12 +83,70 @@ const codex: HappyAgentConfigImportSourceView = {
     ],
 };
 
+const antigravity: HappyAgentConfigImportSourceView = {
+    source: "antigravity",
+    label: "Antigravity",
+    found: true,
+    enabled: true,
+    mcpServers: 3,
+    instructions: false,
+    instructionsFile: "GEMINI.md",
+    skills: 4,
+    skillsImported: 4,
+    skipped: [
+        { kind: "mcpServer", name: "codegraph", because: "hermit" },
+        { kind: "instructions", name: "GEMINI.md", because: "claude_code" },
+    ],
+};
+
+const opencode: HappyAgentConfigImportSourceView = {
+    source: "opencode",
+    label: "OpenCode",
+    found: true,
+    enabled: true,
+    mcpServers: 2,
+    instructions: false,
+    instructionsFile: "AGENTS.md",
+    skills: 0,
+    skillsImported: 0,
+    skipped: [{ kind: "instructions", name: "AGENTS.md", because: "claude_code" }],
+};
+
+const grok: HappyAgentConfigImportSourceView = {
+    source: "grok",
+    label: "Grok CLI",
+    found: true,
+    enabled: true,
+    mcpServers: 1,
+    instructions: false,
+    instructionsFile: null,
+    skills: 2,
+    skillsImported: 2,
+    skipped: [],
+};
+
 const notFound = (source: HappyAgentConfigImportSourceView): HappyAgentConfigImportSourceView => ({
     source: source.source,
+    label: source.label,
     found: false,
+    enabled: true,
     mcpServers: 0,
     instructions: false,
+    instructionsFile: null,
     skills: 0,
+    skipped: [],
+});
+
+const disabled = (source: HappyAgentConfigImportSourceView): HappyAgentConfigImportSourceView => ({
+    source: source.source,
+    label: source.label,
+    found: true,
+    enabled: false,
+    mcpServers: 0,
+    instructions: false,
+    instructionsFile: source.instructionsFile,
+    skills: 0,
+    skillsImported: 0,
     skipped: [],
 });
 
@@ -90,11 +154,12 @@ const notFound = (source: HappyAgentConfigImportSourceView): HappyAgentConfigImp
 const ready = (
     sources: readonly HappyAgentConfigImportSourceView[],
     syncedAt: number | null = NOW - 5 * MINUTE,
-    applyError?: string,
+    options?: { readonly applyError?: string; readonly instructionsSource?: string },
 ): HappyAgentConfigImportsSettingsState => ({
     kind: "ready",
     ...(syncedAt === null ? {} : { syncedAt }),
-    ...(applyError === undefined ? {} : { applyError }),
+    ...(options?.applyError === undefined ? {} : { applyError: options.applyError }),
+    instructionsSource: options?.instructionsSource ?? "auto",
     sources,
 });
 
@@ -105,7 +170,7 @@ const APPLY_ERROR =
 /** A Hermit Agent built before it counted the skills agents are offered. */
 const uncounted = (source: HappyAgentConfigImportSourceView): HappyAgentConfigImportSourceView => {
     const { skillsImported: _skillsImported, ...rest } = source;
-    return rest;
+    return { ...rest, instructionsFile: null };
 };
 
 /** The toast specimen's own region, so its toast shows there and in no other specimen. */
@@ -181,8 +246,11 @@ interface Screen {
     readonly label: string;
     readonly detail: string;
     readonly imports: HappyAgentConfigImportsSettingsState;
+    readonly controlsSupported?: boolean;
     readonly syncing?: boolean;
     readonly syncError?: string;
+    readonly saving?: boolean;
+    readonly saveError?: string;
     readonly unavailable?: string;
     /** The window's toast region, holding the apply-error toast. */
     readonly toast?: boolean;
@@ -197,52 +265,126 @@ interface Screen {
 const screens: readonly Screen[] = [
     {
         name: "imported",
-        label: "Imported, with items left out",
-        detail: "Counts per source, what was left out and why, when the files were last read",
-        imports: ready([claudeCode, codex]),
+        label: "Imported from detected agents",
+        detail: "Only detected agents appear; Grok CLI is not installed so it stays hidden. Per-source toggles and Instructions from picker are live.",
+        imports: ready([claudeCode, codex, antigravity, opencode, notFound(grok)]),
+        controlsSupported: true,
         narrow: true,
-        height: 1440,
-        narrowHeight: 1600,
+        height: 2620,
+        narrowHeight: 2880,
+    },
+    {
+        name: "controls-configured",
+        label: "Instructions pinned and one agent turned off",
+        detail: "Instructions explicitly chosen from Antigravity (GEMINI.md), OpenCode turned off (stays visible so it can be re-enabled), Grok CLI detected with no instructions file",
+        imports: ready(
+            [
+                {
+                    ...claudeCode,
+                    instructions: false,
+                    skipped: [
+                        ...claudeCode.skipped,
+                        { kind: "instructions", name: "CLAUDE.md", because: "antigravity" },
+                    ],
+                },
+                {
+                    ...antigravity,
+                    instructions: true,
+                    skipped: antigravity.skipped.filter((item) => item.kind !== "instructions"),
+                },
+                disabled(opencode),
+                grok,
+                notFound(codex),
+            ],
+            NOW - 5 * MINUTE,
+            { instructionsSource: "antigravity" },
+        ),
+        controlsSupported: true,
+        narrow: true,
+        height: 1960,
+        narrowHeight: 2200,
+    },
+    {
+        name: "save-failed",
+        label: "Settings save failed",
+        detail: "The Hermit Agent refused a toggle or instructions change; the reason appears under the top card",
+        imports: ready([
+            claudeCode,
+            antigravity,
+            notFound(codex),
+            notFound(opencode),
+            notFound(grok),
+        ]),
+        controlsSupported: true,
+        saveError: "Only the owner of this Hermit Agent may change its import settings.",
+        height: 1620,
+    },
+    {
+        name: "protocol-39",
+        label: "Protocol 39 Hermit Agent (read-only)",
+        detail: "Older daemon without per-source toggles or Instructions from picker; Sync and counts still show cleanly",
+        imports: ready([uncounted(claudeCode), uncounted(codex)]),
+        controlsSupported: false,
+        height: 1360,
     },
     {
         name: "syncing",
         label: "Syncing",
-        detail: "The spinner takes the icon’s place; the button keeps its size",
-        imports: ready([claudeCode, codex]),
+        detail: "The spinner takes the icon’s place; the button keeps its size and controls pause",
+        imports: ready([
+            claudeCode,
+            codex,
+            notFound(antigravity),
+            notFound(opencode),
+            notFound(grok),
+        ]),
+        controlsSupported: true,
         syncing: true,
-        height: 1440,
+        height: 1640,
     },
     {
         name: "sync-failed",
         label: "Sync failed",
-        detail: "The Hermit Agent’s reason under the row; what was imported before stays",
-        imports: ready([claudeCode, codex]),
+        detail: "The Hermit Agent’s reason under the card; what was imported before stays",
+        imports: ready([
+            claudeCode,
+            codex,
+            notFound(antigravity),
+            notFound(opencode),
+            notFound(grok),
+        ]),
+        controlsSupported: true,
         syncError: "Only the owner of this Hermit Agent may sync its imports.",
-        height: 1520,
+        height: 1720,
     },
     {
         name: "apply-error",
         label: "Read, but not put into use",
-        detail: "The Hermit Agent’s reason as a destructive alert under the row, until a later sync succeeds",
-        imports: ready([claudeCode, codex], NOW - 5 * MINUTE, APPLY_ERROR),
+        detail: "The Hermit Agent’s reason as a destructive alert under the card, until a later sync succeeds",
+        imports: ready(
+            [claudeCode, codex, notFound(antigravity), notFound(opencode), notFound(grok)],
+            NOW - 5 * MINUTE,
+            { applyError: APPLY_ERROR },
+        ),
+        controlsSupported: true,
         narrow: true,
-        height: 1540,
-        narrowHeight: 1720,
+        height: 1740,
+        narrowHeight: 1920,
     },
     {
         name: "apply-error-toast-remote",
         label: "Another machine’s apply error",
         detail: "The window’s toast while this machine’s page is open: it names the other machine, by the name the rail shows it under, since the file its sentence names is there. This machine’s own is not toasted here: its alert says it",
-        imports: ready([claudeCode, codex]),
+        imports: ready([
+            claudeCode,
+            codex,
+            notFound(antigravity),
+            notFound(opencode),
+            notFound(grok),
+        ]),
+        controlsSupported: true,
         toast: true,
-        height: 1440,
-    },
-    {
-        name: "skills-uncounted",
-        label: "Skills imported not reported",
-        detail: "A Hermit Agent that does not count them: no Skills imported row, nothing worked out instead",
-        imports: ready([uncounted(claudeCode), uncounted(codex)]),
-        height: 1360,
+        height: 1640,
     },
     {
         name: "source-error",
@@ -258,40 +400,66 @@ const screens: readonly Screen[] = [
                 error: "Claude Code's settings file ~/.claude.json is not valid JSON, so its MCP servers were not imported.",
             },
             notFound(codex),
+            notFound(antigravity),
+            notFound(opencode),
+            notFound(grok),
         ]),
+        controlsSupported: true,
         narrow: true,
-        height: 1060,
-        narrowHeight: 1240,
+        height: 1120,
+        narrowHeight: 1300,
     },
     {
         name: "not-found",
-        label: "Neither tool set up",
-        detail: "A short line per source",
-        imports: ready([notFound(claudeCode), notFound(codex)]),
+        label: "No coding agents set up",
+        detail: "One concise summary card naming the supported agents checked",
+        imports: ready([
+            notFound(claudeCode),
+            notFound(codex),
+            notFound(antigravity),
+            notFound(opencode),
+            notFound(grok),
+        ]),
+        controlsSupported: true,
         narrow: true,
-        height: 780,
+        height: 760,
     },
     {
         name: "long-list",
         label: "Many items left out",
         detail: "The first five, then Show all; long names end in an ellipsis",
-        imports: ready([notFound(claudeCode), longSkipped]),
+        imports: ready([
+            notFound(claudeCode),
+            longSkipped,
+            notFound(antigravity),
+            notFound(opencode),
+            notFound(grok),
+        ]),
+        controlsSupported: true,
         narrow: true,
-        height: 1200,
-        narrowHeight: 1340,
+        height: 1220,
+        narrowHeight: 1380,
     },
     {
         name: "capped",
         label: "More left out than listed",
         detail: "The Hermit Agent lists 200 at most, so a list that long counts as at least 200 and opens on the first 200",
-        imports: ready([claudeCode, cappedSkipped]),
-        height: 1580,
+        imports: ready([
+            claudeCode,
+            cappedSkipped,
+            notFound(antigravity),
+            notFound(opencode),
+            notFound(grok),
+        ]),
+        controlsSupported: true,
+        height: 1740,
     },
     {
         name: "never-synced",
         label: "Nothing reported",
-        detail: "A protocol 38 Hermit Agent that reported no imports",
+        detail: "A Hermit Agent that reported no imports yet",
         imports: ready([], null),
+        controlsSupported: true,
     },
     {
         name: "loading",
@@ -301,7 +469,7 @@ const screens: readonly Screen[] = [
     },
     {
         name: "unsupported",
-        label: "Hermit Agent older than protocol 38",
+        label: "Hermit Agent older than protocol 39",
         detail: "A short notice and no Sync button",
         imports: { kind: "unsupported" },
         narrow: true,
@@ -315,10 +483,17 @@ const screens: readonly Screen[] = [
     {
         name: "unavailable",
         label: "Hermit Agent unreachable",
-        detail: "What is known stays; Sync waits for the connection",
-        imports: ready([claudeCode, codex]),
+        detail: "What is known stays; Sync and controls wait for the connection",
+        imports: ready([
+            claudeCode,
+            codex,
+            notFound(antigravity),
+            notFound(opencode),
+            notFound(grok),
+        ]),
+        controlsSupported: true,
         unavailable: "This computer’s Hermit Agent is reconnecting.",
-        height: 1530,
+        height: 1720,
     },
     {
         name: "unavailable-unread",
@@ -342,12 +517,17 @@ function settings(screen: Screen) {
             description={description}
             onCategorySelect={noop}
             onClose={noop}
-            title="Claude Code & Codex"
+            title="Imported settings"
         >
             <HappyAgentConfigImportsSettings
+                controlsSupported={screen.controlsSupported === true}
                 imports={screen.imports}
                 now={NOW}
+                onInstructionsSourceChange={noop}
+                onSourceEnabledChange={noop}
                 onSync={noop}
+                {...(screen.saving ? { saving: true } : {})}
+                {...(screen.saveError ? { saveError: screen.saveError } : {})}
                 {...(screen.syncing ? { syncing: true } : {})}
                 {...(screen.syncError ? { syncError: screen.syncError } : {})}
                 {...(screen.unavailable ? { unavailable: screen.unavailable } : {})}
@@ -360,8 +540,8 @@ export function HappyAgentConfigImportsSettingsPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            title="Claude Code & Codex settings"
-            summary="What the Hermit Agent imports from Claude Code and Codex on its own machine, what it left out and why, when it last read the files, and syncing them now."
+            title="Imported settings"
+            summary="What the Hermit Agent imports from other coding agents on its own machine, per-source toggles, the instructions source picker, what it left out and why, when it last read the files, and syncing them now."
         >
             {windows.flatMap((window) =>
                 screens

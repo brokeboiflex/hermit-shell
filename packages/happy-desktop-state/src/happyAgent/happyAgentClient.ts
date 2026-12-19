@@ -309,9 +309,10 @@ export interface HappyAgentWorkspaceClient {
     /** This Happy Agent's machine-wide permission-review policy, as one editable document. */
     securityPolicy(): HappyAgentSecurityPolicyStore;
     /**
-     * What this Happy Agent imports from Claude Code and Codex on its own
-     * machine, and syncing it. Materialized on first access and shared, so the
-     * sync an app start asks for and the settings page are the same status.
+     * What this Happy Agent imports from other coding agents on its own
+     * machine, and syncing or configuring it. Materialized on first access and
+     * shared, so the sync an app start asks for and the settings page are the
+     * same status.
      */
     configImports(): HappyAgentConfigImportsStore;
     /** Global write-only environment bundles, materialized while Settings reads them. */

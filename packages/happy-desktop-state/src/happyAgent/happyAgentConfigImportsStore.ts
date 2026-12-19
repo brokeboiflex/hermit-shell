@@ -1,15 +1,28 @@
-import type { ConfigImports, DaemonConfig, HappyAgentClient } from "@slopus/happy-agent-client";
+import type {
+    ConfigImports,
+    ConfigImportsPatch,
+    DaemonConfig,
+    HappyAgentClient,
+} from "@slopus/happy-agent-client";
 import { createStore } from "zustand/vanilla";
 import type { HappyAgentHealth, HappyAgentSync } from "../happyAgentConnection/happyAgentSync.js";
 import { UserError } from "../types.js";
 import { deepEqual, happyAgentActionFailed, happyAgentUserError } from "./happyAgentSupport.js";
 
 /**
- * Protocol 39 adds the configuration a Hermit Agent imports from Claude Code
- * and Codex: its status in `GET /v0/config` and `POST /v0/config/imports/sync`.
- * An older daemon answers the route with `404`, so it is never asked.
+ * Protocol 39 adds the configuration a Hermit Agent imports from other coding
+ * agents on its machine: its status in `GET /v0/config` and
+ * `POST /v0/config/imports/sync`. An older daemon answers the route with `404`,
+ * so it is never asked.
  */
 export const HAPPY_AGENT_CONFIG_IMPORTS_PROTOCOL_VERSION = 39;
+
+/**
+ * Protocol 40 adds per-source enable/disable controls, the explicit
+ * `instructionsSource` picker (`PATCH /v0/config`), and daemon-owned source
+ * labels and instruction filenames.
+ */
+export const HAPPY_AGENT_CONFIG_IMPORTS_CONTROLS_PROTOCOL_VERSION = 40;
 
 /** Whether a Hermit Agent imports at all, from its health; `checking` before it has said. */
 export type HappyAgentConfigImportsSupport = "checking" | "supported" | "unsupported";
@@ -22,18 +35,33 @@ export function happyAgentConfigImportsSupport(
     return protocol >= HAPPY_AGENT_CONFIG_IMPORTS_PROTOCOL_VERSION ? "supported" : "unsupported";
 }
 
+/** Whether a Hermit Agent supports per-source toggles and the instructions picker. */
+export function happyAgentConfigImportsControlsSupported(
+    health: HappyAgentHealth | undefined,
+): boolean {
+    const protocol = health?.version.protocol;
+    return (
+        protocol !== undefined && protocol >= HAPPY_AGENT_CONFIG_IMPORTS_CONTROLS_PROTOCOL_VERSION
+    );
+}
+
 /** A tool whose user-level configuration the Hermit Agent reads as its own. */
-export type HappyAgentConfigImportSource = "claude_code" | "codex";
+export type HappyAgentConfigImportSource = string;
+
+/**
+ * Which source supplies imported global instructions: `"auto"` (highest-precedence
+ * enabled source with an instructions file), `"none"`, or a specific source ID.
+ */
+export type HappyAgentConfigImportInstructionsSource = string;
 
 /** What kind of item a source has that was not imported. */
 export type HappyAgentConfigImportSkippedKind = "mcpServer" | "skill" | "instructions";
 
 /**
- * Why an item was not imported: the source that provides its name first
- * (Hermit Agent's own configuration, then Claude Code), or that Hermit Agent
- * cannot use it.
+ * Why an item was not imported: `"hermit"` (Hermit Agent's own configuration),
+ * a higher-precedence source ID, or `"unsupported"`.
  */
-export type HappyAgentConfigImportSkippedReason = "hermit" | "claude_code" | "unsupported";
+export type HappyAgentConfigImportSkippedReason = string;
 
 export interface HappyAgentConfigImportSkipped {
     readonly kind: HappyAgentConfigImportSkippedKind;
@@ -45,12 +73,21 @@ export interface HappyAgentConfigImportSkipped {
 /** What was imported from one source. A source that is not `found` imports nothing. */
 export interface HappyAgentConfigImportSourceStatus {
     readonly source: HappyAgentConfigImportSource;
+    /** Display label reported by the Hermit Agent (fallback derived on protocol 39). */
+    readonly label: string;
     /** Whether any of the source's files exists on the Hermit Agent's machine. */
     readonly found: boolean;
+    /** Whether importing from this source is turned on (`true` on protocol 39). */
+    readonly enabled: boolean;
     /** How many of its MCP servers were imported, disabled ones included. */
     readonly mcpServers: number;
     /** Whether its instructions file was imported. */
     readonly instructions: boolean;
+    /**
+     * Basename of the detected instructions file (for example `"CLAUDE.md"` or
+     * `"GEMINI.md"`), or `null` when none exists or the daemon did not report one.
+     */
+    readonly instructionsFile: string | null;
     /**
      * How many skills its skill folder holds, before precedence: those listed
      * in `skipped` are counted too.
@@ -79,7 +116,12 @@ export interface HappyAgentConfigImports {
      * once a later sync succeeds, and where it reported none.
      */
     readonly applyError: string | null;
-    /** Claude Code first, then Codex, as the Hermit Agent lists them. */
+    /**
+     * Which source supplies imported global instructions (`"auto"`, `"none"`,
+     * or a source ID). Defaults to `"auto"` on protocol 39.
+     */
+    readonly instructionsSource: HappyAgentConfigImportInstructionsSource;
+    /** Sources in precedence order, as the Hermit Agent lists them. */
     readonly sources: readonly HappyAgentConfigImportSourceStatus[];
 }
 
@@ -93,6 +135,8 @@ export type HappyAgentConfigImportsStatus =
 
 export interface HappyAgentConfigImportsSnapshot {
     readonly status: HappyAgentConfigImportsStatus;
+    /** Whether per-source toggles and the instructions picker are supported (protocol 40+). */
+    readonly controlsSupported: boolean;
     /** A sync the person asked for is on its way to the Hermit Agent. */
     readonly syncing: boolean;
     /**
@@ -101,11 +145,15 @@ export interface HappyAgentConfigImportsSnapshot {
      * failed: a bootstrap, a read of its configuration, a quiet sync's answer.
      */
     readonly syncError?: UserError;
+    /** A settings change (source toggle or instructions picker) is on its way. */
+    readonly saving: boolean;
+    /** Why the last settings change failed. Cleared on the next change. */
+    readonly saveError?: UserError;
 }
 
 /**
- * What one Hermit Agent imports from Claude Code and Codex on its own machine,
- * and asking it to read those files again.
+ * What one Hermit Agent imports from other coding agents on its own machine,
+ * syncing those files again, and choosing which sources and instructions to use.
  */
 export interface HappyAgentConfigImportsStore {
     /**
@@ -116,9 +164,9 @@ export interface HappyAgentConfigImportsStore {
     get(): HappyAgentConfigImportsSnapshot;
     subscribe(listener: () => void): () => void;
     /**
-     * Asks the Hermit Agent to read Claude Code's and Codex's files again now,
-     * because the person asked. Returns at once: `syncing` holds while it runs,
-     * its answer becomes the status unless a newer one is already shown, and
+     * Asks the Hermit Agent to read imported source files again now, because
+     * the person asked. Returns at once: `syncing` holds while it runs, its
+     * answer becomes the status unless a newer one is already shown, and
      * `syncError` says why one failed. Does nothing while such a sync is
      * running, or where the Hermit Agent has not said it speaks protocol 39.
      */
@@ -135,14 +183,25 @@ export interface HappyAgentConfigImportsStore {
      */
     importsSyncQuiet(): void;
     /**
+     * Enables or disables importing from one source via `PATCH /v0/config`
+     * (protocol 40+). Returns at once; `saving` holds while in flight and
+     * `saveError` reports failure.
+     */
+    sourceEnabledUpdate(source: HappyAgentConfigImportSource, enabled: boolean): void;
+    /**
+     * Sets which source supplies imported global instructions (`"auto"`,
+     * `"none"`, or a source ID) via `PATCH /v0/config` (protocol 40+).
+     */
+    instructionsSourceUpdate(source: HappyAgentConfigImportInstructionsSource): void;
+    /**
      * Stops following the connection and cancels a read or a sync still on its
-     * way; neither then changes the status or leaves a `syncError`.
+     * way; neither then changes the status or leaves an error.
      */
     [Symbol.dispose](): void;
 }
 
 export interface HappyAgentConfigImportsStoreDeps {
-    readonly client: Pick<HappyAgentClient, "getConfig" | "syncConfigImports">;
+    readonly client: Pick<HappyAgentClient, "getConfig" | "patchConfig" | "syncConfigImports">;
     readonly sync: HappyAgentSync;
     /**
      * The configuration the connection holds, when it is current: undefined
@@ -153,9 +212,25 @@ export interface HappyAgentConfigImportsStoreDeps {
 
 const LOADING: HappyAgentConfigImportsStatus = { kind: "loading" };
 const UNSUPPORTED: HappyAgentConfigImportsStatus = { kind: "unsupported" };
-const INITIAL: HappyAgentConfigImportsSnapshot = { status: LOADING, syncing: false };
+const INITIAL: HappyAgentConfigImportsSnapshot = {
+    status: LOADING,
+    controlsSupported: false,
+    syncing: false,
+    saving: false,
+};
 /** An absent `imports` means nothing was imported, as the protocol says. */
-const IMPORTS_NONE: HappyAgentConfigImports = { applyError: null, sources: [] };
+const IMPORTS_NONE: HappyAgentConfigImports = {
+    applyError: null,
+    instructionsSource: "auto",
+    sources: [],
+};
+const FALLBACK_SOURCE_LABELS: Readonly<Record<string, string>> = {
+    claude_code: "Claude Code",
+    codex: "Codex",
+    antigravity: "Antigravity",
+    opencode: "OpenCode",
+    grok: "Grok CLI",
+};
 const CONFIG_EVENTS = ["config.updated"] as const;
 /**
  * How long a failed read first waits before it is tried again, while the
@@ -179,11 +254,15 @@ export function happyAgentConfigImportsProject(
         syncedAt: imports.syncedAt,
         // Absent means none, as the protocol says.
         applyError: imports.applyError ?? null,
+        instructionsSource: imports.instructionsSource ?? "auto",
         sources: imports.sources.map((source) => ({
             source: source.source,
+            label: source.label ?? FALLBACK_SOURCE_LABELS[source.source] ?? source.source,
             found: source.found,
+            enabled: source.enabled ?? true,
             mcpServers: source.mcpServers,
             instructions: source.instructions,
+            instructionsFile: source.instructionsFile ?? null,
             skills: source.skills,
             ...(source.skillsImported === undefined
                 ? {}
@@ -192,6 +271,16 @@ export function happyAgentConfigImportsProject(
             error: source.error,
         })),
     };
+}
+
+function withoutSyncError(state: HappyAgentConfigImportsSnapshot): HappyAgentConfigImportsSnapshot {
+    const { syncError: _dropped, ...rest } = state;
+    return rest;
+}
+
+function withoutSaveError(state: HappyAgentConfigImportsSnapshot): HappyAgentConfigImportsSnapshot {
+    const { saveError: _dropped, ...rest } = state;
+    return rest;
 }
 
 /**
@@ -213,8 +302,8 @@ function statusAdopt(
     return { kind: "ready", imports: next };
 }
 
-/** A failed sync as the reader's reason. */
-function syncFailure(error: unknown): UserError {
+/** A failed sync or settings change as the reader's reason. */
+function actionFailure(error: unknown): UserError {
     const failure = happyAgentActionFailed(error);
     if (!failure.ok && failure.failure === "offline")
         return new UserError(
@@ -298,21 +387,26 @@ export function happyAgentConfigImportsStoreCreate(
         const state = store.getState();
         const status = statusAdopt(state.status, next, replace);
         if (state.syncError !== undefined && failures === syncFailures)
-            store.setState({ status, syncing: state.syncing }, true);
+            store.setState({ ...withoutSyncError(state), status }, true);
         else if (status !== state.status) store.setState({ status });
     };
 
-    /** Shows whether the Hermit Agent imports at all; true when it does. */
+    /** Shows whether the Hermit Agent imports at all (and supports controls); true when it imports. */
     const supportApply = (): boolean => {
-        const support = happyAgentConfigImportsSupport(deps.sync.health());
-        const current = store.getState().status;
+        const health = deps.sync.health();
+        const support = happyAgentConfigImportsSupport(health);
+        const controlsSupported = happyAgentConfigImportsControlsSupported(health);
+        const state = store.getState();
         if (support === "unsupported") {
-            if (current !== UNSUPPORTED) store.setState({ status: UNSUPPORTED });
+            if (state.status !== UNSUPPORTED || state.controlsSupported)
+                store.setState({ status: UNSUPPORTED, controlsSupported: false });
             return false;
         }
         if (support === "checking") return false;
-        // A replacement daemon that speaks protocol 39 has its imports read anew.
-        if (current === UNSUPPORTED) store.setState({ status: LOADING });
+        // A replacement daemon that speaks protocol 39+ has its imports read anew.
+        const status = state.status === UNSUPPORTED ? LOADING : state.status;
+        if (status !== state.status || controlsSupported !== state.controlsSupported)
+            store.setState({ status, controlsSupported });
         return true;
     };
 
@@ -475,6 +569,37 @@ export function happyAgentConfigImportsStoreCreate(
         retryBackoffReset();
     };
 
+    const patchImports = (patch: ConfigImportsPatch): void => {
+        const state = store.getState();
+        if (disposed || state.saving || state.syncing) return;
+        if (!happyAgentConfigImportsControlsSupported(deps.sync.health())) return;
+        // Abort an in-flight read so an older snapshot cannot race this write.
+        readController?.abort();
+        readController = undefined;
+        readAgain = false;
+        retryCancel();
+        store.setState({ ...withoutSaveError(state), saving: true }, true);
+        void deps.client.patchConfig({ imports: patch }, { signal: lifetime.signal }).then(
+            (response) => {
+                if (disposed) return;
+                const current = store.getState();
+                const next = happyAgentConfigImportsProject(response.config.imports);
+                store.setState(
+                    {
+                        ...withoutSyncError(withoutSaveError(current)),
+                        status: statusAdopt(current.status, next, true),
+                        saving: false,
+                    },
+                    true,
+                );
+            },
+            (error: unknown) => {
+                if (disposed || lifetime.signal.aborted) return;
+                store.setState({ saving: false, saveError: actionFailure(error) });
+            },
+        );
+    };
+
     heldShow();
 
     return {
@@ -510,9 +635,9 @@ export function happyAgentConfigImportsStoreCreate(
         },
         importsSync() {
             const state = store.getState();
-            if (disposed || state.syncing) return;
+            if (disposed || state.syncing || state.saving) return;
             if (happyAgentConfigImportsSupport(deps.sync.health()) !== "supported") return;
-            store.setState({ status: state.status, syncing: true }, true);
+            store.setState({ ...withoutSyncError(state), syncing: true }, true);
             void deps.client.syncConfigImports({ signal: lifetime.signal }).then(
                 (response) => {
                     if (disposed) return;
@@ -529,12 +654,13 @@ export function happyAgentConfigImportsStoreCreate(
                     // Cancelled with the store, it failed for nobody.
                     if (disposed || lifetime.signal.aborted) return;
                     syncFailures += 1;
-                    store.setState({ syncing: false, syncError: syncFailure(error) });
+                    store.setState({ syncing: false, syncError: actionFailure(error) });
                 },
             );
         },
         importsSyncQuiet() {
-            if (disposed || quietSyncing || store.getState().syncing) return;
+            const state = store.getState();
+            if (disposed || quietSyncing || state.syncing || state.saving) return;
             if (happyAgentConfigImportsSupport(deps.sync.health()) !== "supported") return;
             quietSyncing = true;
             const failures = syncFailures;
@@ -551,6 +677,12 @@ export function happyAgentConfigImportsStoreCreate(
                 .finally(() => {
                     quietSyncing = false;
                 });
+        },
+        sourceEnabledUpdate(source, enabled) {
+            patchImports({ sources: { [source]: { enabled } } });
+        },
+        instructionsSourceUpdate(source) {
+            patchImports({ instructionsSource: source });
         },
         [Symbol.dispose]() {
             if (disposed) return;
@@ -667,5 +799,7 @@ export const happyAgentConfigImportsStoreNoop: HappyAgentConfigImportsStore = {
     subscribe: () => () => undefined,
     importsSync: () => undefined,
     importsSyncQuiet: () => undefined,
+    sourceEnabledUpdate: () => undefined,
+    instructionsSourceUpdate: () => undefined,
     [Symbol.dispose]: () => undefined,
 };

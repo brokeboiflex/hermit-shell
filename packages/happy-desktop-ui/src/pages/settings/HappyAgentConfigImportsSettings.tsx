@@ -1,36 +1,44 @@
 import { RefreshCwIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Banner } from "../../Banner";
 import { Button } from "../../components/ui/button";
 import { FieldSeparator } from "../../components/ui/field";
 import { Spinner } from "../../components/ui/spinner";
+import { Switch } from "../../components/ui/switch";
 import { EmptyState } from "../../EmptyState";
 import { FormRow } from "../../FormRow";
 import { relativeTime } from "../../relativeTime";
+import { Select, type SelectOption } from "../../Select";
 import { toastErrorShow } from "../../Toasts";
 import { HappyAgentSettingsPending } from "./HappyAgentSettingsPending";
 import { HappyAgentSettingsGroup, HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 
 /** A tool whose configuration the Hermit Agent reads as its own. */
-export type HappyAgentConfigImportSourceName = "claude_code" | "codex";
+export type HappyAgentConfigImportSourceName = string;
 
 /** One item a source has that was not imported, and why. */
 export interface HappyAgentConfigImportSkippedView {
     readonly kind: "mcpServer" | "skill" | "instructions";
     /** The server name, the skill name, or the instructions file name. */
     readonly name: string;
-    /** The source that provides the name first, or that Hermit can't use it. */
-    readonly because: "hermit" | "claude_code" | "unsupported";
+    /** The source that provides the name first, `"hermit"`, or `"unsupported"`. */
+    readonly because: string;
 }
 
 /** What was imported from one source. */
 export interface HappyAgentConfigImportSourceView {
     readonly source: HappyAgentConfigImportSourceName;
+    /** Human-readable name reported by the Hermit Agent (e.g. `"Claude Code"`). */
+    readonly label: string;
     /** Whether any of the source's files exists on this computer. */
     readonly found: boolean;
+    /** Whether importing from this source is currently turned on. */
+    readonly enabled: boolean;
     /** How many of its MCP servers were imported. */
     readonly mcpServers: number;
     readonly instructions: boolean;
+    /** Basename of the detected instructions file (e.g. `"CLAUDE.md"`), or `null`. */
+    readonly instructionsFile: string | null;
     /** How many skills its skill folder holds, those left out included. */
     readonly skills: number;
     /**
@@ -59,6 +67,8 @@ export type HappyAgentConfigImportsSettingsState =
            * into use, in its words; absent once a later sync put it into use.
            */
           readonly applyError?: string;
+          /** Which source supplies imported global instructions (`"auto"`, `"none"`, or a source ID). */
+          readonly instructionsSource: string;
           readonly sources: readonly HappyAgentConfigImportSourceView[];
       };
 
@@ -66,18 +76,29 @@ export interface HappyAgentConfigImportsSettingsProps {
     readonly imports: HappyAgentConfigImportsSettingsState;
     /** The reference time "Last synced 5 minutes ago" is drawn against (epoch ms). */
     readonly now: number;
+    /** Whether per-source toggles and the instructions picker are supported (protocol 40+). */
+    readonly controlsSupported?: boolean;
     /** A sync is on its way. */
     readonly syncing?: boolean;
     /** Why the last sync failed. */
     readonly syncError?: string;
+    /** A settings change (source toggle or instructions picker) is on its way. */
+    readonly saving?: boolean;
+    /** Why the last settings change failed. */
+    readonly saveError?: string;
     /** Why actions cannot currently reach this Hermit Agent. */
     readonly unavailable?: string;
     onSync(): void;
+    onSourceEnabledChange?(source: HappyAgentConfigImportSourceName, enabled: boolean): void;
+    onInstructionsSourceChange?(source: string): void;
 }
 
-const SOURCE_LABELS: Record<HappyAgentConfigImportSourceName, string> = {
+const FALLBACK_SOURCE_LABELS: Readonly<Record<string, string>> = {
     claude_code: "Claude Code",
     codex: "Codex",
+    antigravity: "Antigravity",
+    opencode: "OpenCode",
+    grok: "Grok CLI",
 };
 
 /** How many items a source's "Not imported" list shows before it is opened. */
@@ -90,19 +111,19 @@ const SKIPPED_SHOWN = 5;
 const SKIPPED_LISTED_MAX = 200;
 
 const EXPLANATION =
-    "Hermit reads the MCP servers, instructions and skills you set up in Claude Code and Codex on this computer. It uses them where they are and never copies them, and when a name is taken, Hermit’s own settings win. To change one, edit it in Claude Code or Codex, then sync. Agents pick up the change from their next turn.";
+    "Hermit reads the MCP servers, instructions and skills you set up in other coding agents on this computer. It uses them where they are and never copies them, and when a name is taken, Hermit’s own settings win. To change one, edit it in that agent, then sync. Agents pick up the change from their next turn.";
 
 /**
  * What the page's alert and the window's toast call imports the Hermit Agent
  * read but could not put into use.
  */
-const APPLY_ERROR_TITLE = "Couldn’t apply Claude Code & Codex settings";
+const APPLY_ERROR_TITLE = "Couldn’t apply imported settings";
 
 /**
- * Tells the person in a toast that the Hermit Agent read Claude Code's and
- * Codex's files but could not put what changed into use: the page's alert
- * title over the Hermit Agent's sentence, and the way to that page. Another
- * with the same `id` takes its place; `toastDismiss(id)` takes it away.
+ * Tells the person in a toast that the Hermit Agent read imported files but
+ * could not put what changed into use: the page's alert title over the Hermit
+ * Agent's sentence, and the way to that page. Another with the same `id` takes
+ * its place; `toastDismiss(id)` takes it away.
  */
 export function happyAgentConfigImportsApplyErrorToastShow(input: {
     /** One per connection, so a newer failure replaces the one before. */
@@ -115,7 +136,7 @@ export function happyAgentConfigImportsApplyErrorToastShow(input: {
      * machine, so the title says which. Absent for this computer.
      */
     readonly connectionName?: string;
-    /** Opens Settings › Claude Code & Codex; absent, the toast offers no action. */
+    /** Opens Settings › Imported settings; absent, the toast offers no action. */
     readonly onSettingsOpen?: () => void;
     /** The `Toasts` region it appears in; the window's own when absent. */
     readonly toasterId?: string;
@@ -136,29 +157,31 @@ export function happyAgentConfigImportsApplyErrorToastShow(input: {
 /** Why one item was left out, in a sentence. */
 export function happyAgentConfigImportSkippedReason(
     item: Pick<HappyAgentConfigImportSkippedView, "kind" | "because">,
+    sourceLabels?: ReadonlyMap<string, string>,
 ): string {
-    switch (item.because) {
-        case "hermit":
-            // A skill is left out for Hermit also where Hermit's own skill of
-            // that name is turned off or broken, as when the folder links to it.
-            return item.kind === "mcpServer"
-                ? "Hermit’s own configuration already has a server with this name."
-                : item.kind === "skill"
-                  ? "Hermit has its own skill with this name (even if it’s turned off in Hermit)."
-                  : "Hermit’s own instructions come first.";
-        case "claude_code":
-            return item.kind === "mcpServer"
-                ? "Claude Code’s server with this name takes precedence."
-                : item.kind === "skill"
-                  ? "Claude Code’s skill with this name takes precedence."
-                  : "Claude Code’s instructions take precedence.";
-        case "unsupported":
-            return item.kind === "mcpServer"
-                ? "Hermit can’t run this kind of server."
-                : item.kind === "skill"
-                  ? "Hermit can’t use this skill."
-                  : "Hermit can’t use these instructions.";
+    if (item.because === "hermit") {
+        // A skill is left out for Hermit also where Hermit's own skill of
+        // that name is turned off or broken, as when the folder links to it.
+        return item.kind === "mcpServer"
+            ? "Hermit’s own configuration already has a server with this name."
+            : item.kind === "skill"
+              ? "Hermit has its own skill with this name (even if it’s turned off in Hermit)."
+              : "Hermit’s own instructions come first.";
     }
+    if (item.because === "unsupported") {
+        return item.kind === "mcpServer"
+            ? "Hermit can’t run this kind of server."
+            : item.kind === "skill"
+              ? "Hermit can’t use this skill."
+              : "Hermit can’t use these instructions.";
+    }
+    const label =
+        sourceLabels?.get(item.because) ?? FALLBACK_SOURCE_LABELS[item.because] ?? item.because;
+    return item.kind === "mcpServer"
+        ? `${label}’s server with this name takes precedence.`
+        : item.kind === "skill"
+          ? `${label}’s skill with this name takes precedence.`
+          : `${label}’s instructions are used instead.`;
 }
 
 /** "Just now", "5 minutes ago", "Yesterday": the relative time, as a sentence starts. */
@@ -166,14 +189,23 @@ function sentenceStart(text: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Joins human labels cleanly: "A", "A and B", "A, B and C". */
+function joinLabels(labels: readonly string[]): string {
+    if (labels.length === 0) return "";
+    if (labels.length === 1) return labels[0]!;
+    if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+    return `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+}
+
 /**
- * C-358 HappyAgentConfigImportsSettings — the Claude Code & Codex category:
- * what the Hermit Agent imports from each tool on its own machine (MCP
- * servers, instructions, skills), what it left out and why, when it last read
- * the files, and syncing them now.
+ * C-358 HappyAgentConfigImportsSettings — the Imported settings category:
+ * what the Hermit Agent imports from other coding agents on its own machine
+ * (MCP servers, instructions, skills), per-source toggles, the instructions
+ * source picker, what it left out and why, when it last read the files, and
+ * syncing them now.
  *
- * Props only. The counts and reasons are the Hermit Agent's; this page states
- * them in words.
+ * Props only. The counts, labels, and reasons are the Hermit Agent's; this
+ * page states them in words.
  */
 export function HappyAgentConfigImportsSettings(props: HappyAgentConfigImportsSettingsProps) {
     const { imports } = props;
@@ -198,7 +230,7 @@ export function HappyAgentConfigImportsSettings(props: HappyAgentConfigImportsSe
                         <HappyAgentSettingsPending label="Reading what was imported…" />
                     ) : imports.kind === "unsupported" ? (
                         <EmptyState
-                            description="This Hermit Agent version can’t import from Claude Code and Codex yet. Update it to use the MCP servers, instructions and skills you set up there."
+                            description="This Hermit Agent version can’t import settings from other coding agents yet. Update it to use the MCP servers, instructions and skills you set up there."
                             icon="import"
                             size="inline"
                             title="Importing needs a newer Hermit Agent"
@@ -214,13 +246,82 @@ export function HappyAgentConfigImportsSettings(props: HappyAgentConfigImportsSe
     );
 }
 
+function instructionsPickerOptions(
+    imports: Extract<HappyAgentConfigImportsSettingsState, { kind: "ready" }>,
+): SelectOption[] {
+    const options: SelectOption[] = [{ value: "auto", label: "Automatic" }];
+    for (const source of imports.sources) {
+        if (source.instructionsFile !== null) {
+            options.push({
+                value: source.source,
+                label: source.enabled
+                    ? `${source.label} (${source.instructionsFile})`
+                    : `${source.label} (${source.instructionsFile} — off)`,
+            });
+        } else if (source.source === imports.instructionsSource) {
+            options.push({
+                value: source.source,
+                label: `${source.label} (no file)`,
+            });
+        }
+    }
+    options.push({ value: "none", label: "None" });
+    if (
+        imports.instructionsSource !== "auto" &&
+        imports.instructionsSource !== "none" &&
+        !options.some((option) => option.value === imports.instructionsSource)
+    ) {
+        options.push({
+            value: imports.instructionsSource,
+            label: imports.instructionsSource,
+        });
+    }
+    return options;
+}
+
+function instructionsPickerDescription(
+    imports: Extract<HappyAgentConfigImportsSettingsState, { kind: "ready" }>,
+): string {
+    if (imports.instructionsSource === "none")
+        return "No global instructions are imported from other agents.";
+    if (imports.instructionsSource === "auto") {
+        const active = imports.sources.find((source) => source.instructions);
+        if (active) {
+            return active.instructionsFile
+                ? `Using ${active.label}’s ${active.instructionsFile}.`
+                : `Using ${active.label}’s instructions.`;
+        }
+        return "Uses the first enabled agent with instructions.";
+    }
+    const chosen = imports.sources.find((source) => source.source === imports.instructionsSource);
+    if (!chosen) return "The selected agent is not available on this computer.";
+    if (!chosen.enabled)
+        return `${chosen.label} is turned off, so no imported instructions are used.`;
+    if (chosen.instructions) {
+        return chosen.instructionsFile
+            ? `Using ${chosen.label}’s ${chosen.instructionsFile}.`
+            : `Using ${chosen.label}’s instructions.`;
+    }
+    if (chosen.instructionsFile === null)
+        return `${chosen.label} has no global instructions file on this computer.`;
+    return `${chosen.label}’s ${chosen.instructionsFile} was not imported.`;
+}
+
 function ImportsReady(
     props: Omit<HappyAgentConfigImportsSettingsProps, "imports"> & {
         readonly imports: Extract<HappyAgentConfigImportsSettingsState, { kind: "ready" }>;
     },
 ) {
     const { imports } = props;
+    const instructionsSelectId = useId();
     const syncing = props.syncing === true;
+    const saving = props.saving === true;
+    const busy = syncing || saving;
+    const controlsSupported = props.controlsSupported === true;
+    const showInstructionsPicker =
+        controlsSupported && props.onInstructionsSourceChange !== undefined;
+    const sourceLabels = new Map(imports.sources.map((source) => [source.source, source.label]));
+    const detectedSources = imports.sources.filter((source) => source.found);
     return (
         <>
             <HappyAgentSettingsSection description={EXPLANATION} rows="cards">
@@ -229,7 +330,7 @@ function ImportsReady(
                         control={
                             // The owner allowed this one re-read button on 2026-12-18, overriding AGENTS.md's Reactivity rule.
                             <Button
-                                disabled={syncing || props.unavailable !== undefined}
+                                disabled={busy || props.unavailable !== undefined}
                                 onClick={props.onSync}
                                 size="sm"
                                 title={props.unavailable}
@@ -252,6 +353,32 @@ function ImportsReady(
                         }
                         label="Last synced"
                     />
+                    {showInstructionsPicker ? (
+                        <>
+                            <FieldSeparator />
+                            <FormRow
+                                control={
+                                    <div className="w-52">
+                                        <Select
+                                            aria-label="Instructions from"
+                                            disabled={busy || props.unavailable !== undefined}
+                                            fullWidth
+                                            id={instructionsSelectId}
+                                            onValueChange={(value) =>
+                                                props.onInstructionsSourceChange?.(value)
+                                            }
+                                            options={instructionsPickerOptions(imports)}
+                                            size="small"
+                                            value={imports.instructionsSource}
+                                        />
+                                    </div>
+                                }
+                                description={instructionsPickerDescription(imports)}
+                                htmlFor={instructionsSelectId}
+                                label="Instructions from"
+                            />
+                        </>
+                    ) : null}
                 </HappyAgentSettingsGroup>
                 {imports.applyError === undefined ? null : (
                     // The same title the toast that told of it carries.
@@ -264,27 +391,96 @@ function ImportsReady(
                         {props.syncError}
                     </Banner>
                 )}
+                {props.saveError === undefined ? null : (
+                    <Banner tone="danger" title="Couldn’t save import settings">
+                        {props.saveError}
+                    </Banner>
+                )}
             </HappyAgentSettingsSection>
-            {imports.sources.map((source) => (
-                <SourceSection key={source.source} source={source} />
-            ))}
+            {detectedSources.length > 0 ? (
+                detectedSources.map((source) => (
+                    <SourceSection
+                        busy={busy}
+                        controlsSupported={controlsSupported}
+                        key={source.source}
+                        {...(props.onSourceEnabledChange
+                            ? { onSourceEnabledChange: props.onSourceEnabledChange }
+                            : {})}
+                        source={source}
+                        sourceLabels={sourceLabels}
+                        {...(props.unavailable === undefined
+                            ? {}
+                            : { unavailable: props.unavailable })}
+                    />
+                ))
+            ) : imports.sources.length > 0 ? (
+                <HappyAgentSettingsSection rows="cards">
+                    <HappyAgentSettingsGroup>
+                        <FormRow
+                            control={null}
+                            description={`Hermit checks ${joinLabels(imports.sources.map((source) => source.label))}. None of their settings files were found.`}
+                            label="No coding agents found on this computer"
+                        />
+                    </HappyAgentSettingsGroup>
+                </HappyAgentSettingsSection>
+            ) : null}
         </>
     );
 }
 
-function SourceSection(props: { readonly source: HappyAgentConfigImportSourceView }) {
+function instructionsRowValue(
+    source: HappyAgentConfigImportSourceView,
+    controlsSupported: boolean,
+): string {
+    if (source.instructions)
+        return source.instructionsFile ? `Imported (${source.instructionsFile})` : "Imported";
+    if (source.instructionsFile !== null) return `Not imported (${source.instructionsFile})`;
+    return controlsSupported ? "None" : "Not imported";
+}
+
+function SourceSection(props: {
+    readonly source: HappyAgentConfigImportSourceView;
+    readonly sourceLabels: ReadonlyMap<string, string>;
+    readonly controlsSupported: boolean;
+    readonly busy: boolean;
+    readonly unavailable?: string;
+    onSourceEnabledChange?(source: HappyAgentConfigImportSourceName, enabled: boolean): void;
+}) {
     const { source } = props;
-    const label = SOURCE_LABELS[source.source];
+    const toggleId = useId();
+    const showToggle = props.controlsSupported && props.onSourceEnabledChange !== undefined;
     return (
-        <HappyAgentSettingsSection rows="cards" title={label}>
+        <HappyAgentSettingsSection rows="cards" title={source.label}>
             {source.error === undefined ? null : (
-                <Banner tone="danger" title={`Some of ${label}’s files couldn’t be read`}>
+                <Banner tone="danger" title={`Some of ${source.label}’s files couldn’t be read`}>
                     {source.error}
                 </Banner>
             )}
             <HappyAgentSettingsGroup>
-                {source.found ? (
+                {showToggle ? (
+                    <FormRow
+                        control={
+                            <Switch
+                                aria-label={`Import from ${source.label}`}
+                                checked={source.enabled}
+                                disabled={props.busy || props.unavailable !== undefined}
+                                id={toggleId}
+                                onCheckedChange={(enabled) =>
+                                    props.onSourceEnabledChange?.(source.source, enabled)
+                                }
+                                size="sm"
+                            />
+                        }
+                        {...(source.enabled
+                            ? {}
+                            : { description: `Importing from ${source.label} is turned off.` })}
+                        htmlFor={toggleId}
+                        label="Import settings"
+                    />
+                ) : null}
+                {source.enabled ? (
                     <>
+                        {showToggle ? <FieldSeparator /> : null}
                         {/* Each label says what its number counts: the Hermit Agent
                             counts the servers it imported, every skill in the
                             folder, those left out below included, and the skills
@@ -295,7 +491,9 @@ function SourceSection(props: { readonly source: HappyAgentConfigImportSourceVie
                         />
                         <FormRow
                             control={
-                                <Value>{source.instructions ? "Imported" : "Not imported"}</Value>
+                                <Value>
+                                    {instructionsRowValue(source, props.controlsSupported)}
+                                </Value>
                             }
                             label="Instructions"
                         />
@@ -311,20 +509,18 @@ function SourceSection(props: { readonly source: HappyAgentConfigImportSourceVie
                                 label="Skills imported"
                             />
                         )}
+                        {source.skipped.length === 0 ? null : (
+                            <>
+                                <FieldSeparator />
+                                <SkippedList
+                                    label={source.label}
+                                    skipped={source.skipped}
+                                    sourceLabels={props.sourceLabels}
+                                />
+                            </>
+                        )}
                     </>
-                ) : (
-                    <FormRow
-                        control={null}
-                        description={`Hermit found none of ${label}’s files, so there is nothing to import.`}
-                        label="Not set up on this computer"
-                    />
-                )}
-                {source.skipped.length === 0 ? null : (
-                    <>
-                        <FieldSeparator />
-                        <SkippedList label={label} skipped={source.skipped} />
-                    </>
-                )}
+                ) : null}
             </HappyAgentSettingsGroup>
         </HappyAgentSettingsSection>
     );
@@ -339,6 +535,7 @@ function Value(props: { readonly children: string | number }) {
 function SkippedList(props: {
     readonly label: string;
     readonly skipped: readonly HappyAgentConfigImportSkippedView[];
+    readonly sourceLabels: ReadonlyMap<string, string>;
 }) {
     // Opening the list is this page's own business, not the Hermit Agent's.
     const [expanded, setExpanded] = useState(false);
@@ -364,7 +561,7 @@ function SkippedList(props: {
                                     {item.name}
                                 </span>
                                 <span className="text-sm text-muted-foreground">
-                                    {happyAgentConfigImportSkippedReason(item)}
+                                    {happyAgentConfigImportSkippedReason(item, props.sourceLabels)}
                                 </span>
                             </li>
                         ))}

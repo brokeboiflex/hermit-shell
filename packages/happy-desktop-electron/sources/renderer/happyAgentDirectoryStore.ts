@@ -437,7 +437,7 @@ export function happyAgentDirectoryStoreCreate(
     let rosterUnsubscribe: (() => void) | undefined;
     let sessionsUnsubscribe: (() => void) | undefined;
     /**
-     * The connections whose Claude Code and Codex imports this window has
+     * The connections whose imported settings this window has
      * already synced, or found it cannot. Kept until the connection leaves the
      * window, or local mode is turned off, so a reconnect or a reopened
      * connection does not sync again.

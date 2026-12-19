@@ -725,8 +725,8 @@ export interface AppHappyAgentSession {
     /** This Happy Agent's machine-wide permission-review policy. */
     readonly securityPolicy?: HappyAgentSecurityPolicyStore;
     /**
-     * What this Happy Agent imports from Claude Code and Codex on its own
-     * machine, and syncing it, as the settings window shows them.
+     * What this Happy Agent imports from other coding agents on its own
+     * machine, and syncing or configuring it, as the settings window shows them.
      */
     readonly configImports?: () => import("happy-desktop-state").HappyAgentConfigImportsStore;
     /** This Happy Agent's global write-only environment bundles. */

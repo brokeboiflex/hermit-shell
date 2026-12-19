@@ -162,7 +162,7 @@ export interface HappyAgentSession {
     readonly workspace: HappyAgentWorkspaceStore;
     readonly instructions: HappyAgentInstructionsStore;
     readonly securityPolicy: HappyAgentSecurityPolicyStore;
-    /** What this Happy Agent imports from Claude Code and Codex, and syncing it. */
+    /** What this Happy Agent imports from other coding agents, and syncing or configuring it. */
     readonly configImports: () => HappyAgentConfigImportsStore;
     readonly secrets: () => HappyAgentSecretsStore;
     /** This Happy Agent's published artifacts, materialized as their surfaces open. */

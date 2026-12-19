@@ -460,11 +460,12 @@ const SETTINGS_JUMPS: readonly {
     },
     {
         id: "settings:imports",
-        title: "Settings › Claude Code & Codex",
+        title: "Settings › Imported settings",
         section: "imports",
-        sectionLabel: "Claude Code & Codex",
+        sectionLabel: "Imported settings",
         icon: "import",
-        keywords: "imports mcp servers skills claude.md agents.md sync",
+        keywords:
+            "imports mcp servers skills claude codex antigravity opencode grok claude.md agents.md gemini.md sync",
     },
     {
         id: "settings:secrets",
