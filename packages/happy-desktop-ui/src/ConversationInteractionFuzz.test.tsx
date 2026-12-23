@@ -59,10 +59,16 @@ async function settle() {
     await frame();
     await frame();
     // Stock collapsibles (trace output, reasoning) animate their height; the
-    // row settles when those finite animations end.
+    // row settles when those finite animations end. A scroll-driven animation
+    // (the stock scroll fade) follows a scroll position, not the clock, so it
+    // has no end to wait for.
     const running = document
         .getAnimations()
-        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+        .filter(
+            (animation) =>
+                animation.timeline === document.timeline &&
+                animation.effect?.getComputedTiming().endTime !== Infinity,
+        );
     if (running.length === 0) return;
     await Promise.all(running.map((animation) => animation.finished.catch(() => undefined)));
     await frame();
@@ -2808,10 +2814,11 @@ it.skipIf(!pageZoom)(
             chat.publish();
             h.redraw();
             await settle();
-            // 880px of content plus the native bar's 8px lane: the reply wraps as it was recorded.
-            await h.resize(420, 888, 1);
+            // Just short enough that the reply overflows the list above the dock at zoom 1:
+            // only a reader who had somewhere to scroll is parked on a row by zooming out.
+            await h.resize(396, 880, 1);
             await settle();
-            await h.resize(420, 888, 0.5);
+            await h.resize(396, 880, 0.5);
             await settle();
             const before = snapshot(h);
             expect(before.position?.type, "zoomed sparse reply is not parked").toBe("row");
