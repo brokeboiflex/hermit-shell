@@ -59,7 +59,6 @@ export type HappyAgentActivity =
           readonly result: HappyAgentActionResult;
       }
     | { readonly kind: "workspaceCreated"; readonly result: HappyAgentActionResult }
-    | { readonly kind: "taskCreated"; readonly result: HappyAgentActionResult }
     | {
           readonly kind: "failureActionClicked";
           /** Retry, Switch to another account, New chat, or Ask Chief of Staff. */

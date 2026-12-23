@@ -2,7 +2,6 @@ import {
     happyAgentBotSubtasks,
     type HappyAgentBot,
     type HappyAgentProjectGroup,
-    type HappyAgentTask,
 } from "happy-desktop-state";
 import type { AgentUpdateCardAgent, AgentUpdateCardView } from "happy-desktop-ui";
 import type { AppHappyAgentUpdateProgress } from "./agentUpdate";
@@ -10,7 +9,6 @@ import type { AppHappyAgentUpdateProgress } from "./agentUpdate";
 /** The conversations of the Happy Agent being updated, as the card can name them. */
 export interface AgentUpdateCatalog {
     readonly bots: readonly HappyAgentBot[];
-    readonly tasks?: readonly HappyAgentTask[];
     readonly projects: readonly HappyAgentProjectGroup[];
 }
 
@@ -107,13 +105,9 @@ function conversationFind(
     catalog: AgentUpdateCatalog,
     sessionId: string,
 ): { readonly groupId: string; readonly name: string } | undefined {
-    const tasks = catalog.tasks ?? [];
     for (const bot of catalog.bots)
         if (bot.conversation.id === sessionId) return { groupId: bot.workspaceId, name: bot.name };
-    for (const task of tasks)
-        if (task.conversation.id === sessionId)
-            return { groupId: task.workspaceId, name: task.name };
-    for (const subtask of happyAgentBotSubtasks([...catalog.bots, ...tasks]))
+    for (const subtask of happyAgentBotSubtasks(catalog.bots))
         if (subtask.conversation.id === sessionId)
             return { groupId: subtask.workspaceId, name: subtask.conversation.title };
     for (const project of catalog.projects) {

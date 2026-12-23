@@ -31,8 +31,6 @@ import {
     type SendMessageRequest,
     type SendMessageResponse,
     type SlashCommand,
-    type Task,
-    type TaskMembership,
     type UsageBreakdown,
     type Workspace,
 } from "@slopus/happy-agent-client";
@@ -71,7 +69,6 @@ import {
     projectNumericIdentity,
     projectSession,
     projectShapeSame,
-    projectTasks,
     replaceResource,
     workspaceSessionContextSame,
     workspaceShapeSame,
@@ -96,8 +93,6 @@ import type {
     HappyAgentTeammate,
     SendMessageInput,
     ServerCompatibility,
-    TaskOwner,
-    TaskGroup,
 } from "./types.js";
 import { sidebarReadAheadOrder, type SidebarReadAheadRows } from "./types.js";
 
@@ -345,22 +340,16 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
     const nextId = cuid2Create(now);
     const sessions = new Map<string, SessionEntry>();
     const userSessions = new Map<string, Set<SessionEntry>>();
-    let userProfilesRevision = 0;
     const users = userProfilesCreate({
         client,
         endpoint,
         signal: rootController.signal,
         changed: (id) => {
-            userProfilesRevision += 1;
             // Version/timestamp-only changes never reach here. Only conversations
             // referencing this identity need their denormalized rows reconciled.
             for (const entry of userSessions.get(id) ?? []) {
                 if (!entry.hydrating) publishSession(entry, true);
             }
-            // A task row wears its owner's face, so the catalog is published
-            // again when the person who owns one changes.
-            if (groupsStore.getState().tasks.some((task) => task.ownerUserId === id))
-                publishGroups();
         },
     });
     const ensureMessageUsers = (messages: readonly Message[]): Promise<void> =>
@@ -551,17 +540,11 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         readonly projects: readonly Project[];
         readonly workspaces: readonly Workspace[];
         readonly bots: readonly Bot[];
-        /** Every task the host holds, archived ones included. */
-        readonly tasks: readonly Task[];
-        /** The caller's own memberships; order is by `orderKey`, not array position. */
-        readonly taskMemberships: readonly TaskMembership[];
         readonly connection: GroupsState["connection"];
         /** The published group projection, rebuilt by `publishGroups`. */
         readonly groups: ReturnType<typeof projectGroups>;
         /** The published bot projection, rebuilt beside `groups`. */
         readonly botGroups: ReturnType<typeof projectBots>;
-        /** The published task projection, rebuilt beside `groups`. */
-        readonly taskGroups: ReturnType<typeof projectTasks>;
     }
 
     const groupsStore = createStore<GroupsStoreState>()(() => ({
@@ -570,9 +553,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         connection: "connecting",
         groups: [],
         projects: [],
-        taskGroups: [],
-        taskMemberships: [],
-        tasks: [],
         workspaces: [],
     }));
     /*
@@ -596,27 +576,22 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
     let groupsAt: ReadonlyMap<string, number> = new Map();
 
     /**
-     * Inputs of the last bot/task projection. Unrelated project-agent and Git updates must
-     * not sort, walk, and deeply compare every bot/task tree on every catalog publication.
+     * Inputs of the last bot projection. Unrelated project-agent and Git updates must
+     * not sort, walk, and deeply compare every bot tree on every catalog publication.
      * Known workspace replacements advance this pointer only when their row context is
-     * unchanged; any untracked replacement conservatively invalidates both projections.
+     * unchanged; any untracked replacement conservatively invalidates the projection.
      */
     let ownedGroupsTracked:
         | {
               readonly config: DaemonConfig;
               readonly bots: readonly Bot[];
-              readonly tasks: readonly Task[];
               readonly workspaces: readonly Workspace[];
-              readonly memberships: readonly TaskMembership[];
-              readonly profilesRevision: number;
-              readonly currentUserId: string | undefined;
           }
         | undefined;
 
     // An owner replacement changes only its own projection. Shared context changes discard
     // these caches; draft/mode journals let unaffected current owners carry their rows forward.
     let botRows = new WeakMap<Bot, BotGroup>();
-    let taskRows = new WeakMap<Task, TaskGroup>();
 
     reportDebug({
         detail: debugDetail({ endpoint }),
@@ -700,39 +675,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         ...(admitting ? {} : { admitting: false as const }),
         ...(drain === undefined ? {} : { drain }),
     });
-
-    /**
-     * The person a task belongs to, as this connection can name them.
-     *
-     * A team task names its owner, who is resolved through the user directory
-     * like any other identity this connection renders. A team task that names
-     * nobody is left without a face rather than given the viewer's, because in
-     * a team the viewer is not everybody. A standalone daemon has one person,
-     * every task is theirs, and so it shows no owner at all: `null`.
-     */
-    const taskOwnerOf = (task: Task): TaskOwner | null => {
-        if (task.ownerUserId !== null) {
-            const profile = users.profiles.get(task.ownerUserId);
-            return {
-                userId: task.ownerUserId,
-                ...(profile === undefined || profile.name === "DELETED"
-                    ? {}
-                    : { name: profile.name }),
-                ...(profile?.avatar ? { avatar: profile.avatar } : {}),
-            };
-        }
-        return currentUserId === undefined ? null : {};
-    };
-
-    /** Reads the people who own tasks, so their rows can wear their faces. */
-    const taskOwnersEnsure = (tasks: readonly Task[]): void => {
-        const ids = [
-            ...new Set(
-                tasks.flatMap((task) => (task.ownerUserId === null ? [] : [task.ownerUserId])),
-            ),
-        ].filter((id) => !users.profiles.has(id));
-        if (ids.length > 0) background(users.ensure(ids));
-    };
 
     /*
      * Realtime events arrive in bursts: one network read can carry hundreds of them, and a
@@ -927,54 +869,28 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 tracked.config === daemonConfig &&
                 tracked.workspaces === current.workspaces &&
                 touchedAgents !== undefined;
-            const botContextSame = contextSame;
-            const taskContextSame =
-                contextSame &&
-                tracked.memberships === current.taskMemberships &&
-                tracked.profilesRevision === userProfilesRevision &&
-                tracked.currentUserId === currentUserId;
-            if (!botContextSame) botRows = new WeakMap();
-            if (!taskContextSame) taskRows = new WeakMap();
+            if (!contextSame) botRows = new WeakMap();
             let botsTouched = false;
-            let tasksTouched = false;
-            if (
-                (botContextSame || taskContextSame) &&
-                touchedAgents !== undefined &&
-                touchedAgents.size > 0
-            ) {
+            if (contextSame && touchedAgents.size > 0) {
                 const index = agentIndexCurrent();
                 for (const agentId of touchedAgents)
-                    for (const rank of index.holders.get(agentId) ?? []) {
+                    for (const rank of index.holders.get(agentId) ?? [])
                         if (rank < current.bots.length) {
                             botRows.delete(current.bots[rank]!);
                             botsTouched = true;
-                        } else if (rank < current.bots.length + current.tasks.length) {
-                            taskRows.delete(current.tasks[rank - current.bots.length]!);
-                            tasksTouched = true;
                         }
-                    }
                 // Only carry current owner versions across a context change. An old
                 // cached object might later reappear after its draft/mode changed while
                 // it was absent; keeping that historical cache entry would make it stale.
-                if (botContextSame) {
-                    const previous = botRows;
-                    botRows = new WeakMap();
-                    for (const bot of current.bots) {
-                        const row = previous.get(bot);
-                        if (row !== undefined) botRows.set(bot, row);
-                    }
-                }
-                if (taskContextSame) {
-                    const previous = taskRows;
-                    taskRows = new WeakMap();
-                    for (const task of current.tasks) {
-                        const row = previous.get(task);
-                        if (row !== undefined) taskRows.set(task, row);
-                    }
+                const previous = botRows;
+                botRows = new WeakMap();
+                for (const bot of current.bots) {
+                    const row = previous.get(bot);
+                    if (row !== undefined) botRows.set(bot, row);
                 }
             }
             const botGroups =
-                botContextSame && !botsTouched && tracked.bots === current.bots
+                contextSame && !botsTouched && tracked.bots === current.bots
                     ? current.botGroups
                     : entitiesSettle(
                           current.botGroups,
@@ -992,44 +908,18 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                               if (bot !== undefined) botRows.set(bot, row);
                           },
                       );
-            const taskGroups =
-                taskContextSame && !tasksTouched && tracked.tasks === current.tasks
-                    ? current.taskGroups
-                    : entitiesSettle(
-                          current.taskGroups,
-                          projectTasks(
-                              current.tasks,
-                              current.taskMemberships,
-                              workspaceOf,
-                              endpoint,
-                              daemonConfig,
-                              taskOwnerOf,
-                              agentDrafts,
-                              agentModes,
-                              taskRows,
-                          ),
-                          (row) => {
-                              const task = taskOf(row.id);
-                              if (task !== undefined) taskRows.set(task, row);
-                          },
-                      );
             ownedGroupsTracked = {
                 config: daemonConfig,
                 bots: current.bots,
-                tasks: current.tasks,
                 workspaces: current.workspaces,
-                memberships: current.taskMemberships,
-                profilesRevision: userProfilesRevision,
-                currentUserId,
             };
-            if (botGroups !== current.botGroups || taskGroups !== current.taskGroups)
-                groupsStore.setState({ botGroups, taskGroups });
+            if (botGroups !== current.botGroups) groupsStore.setState({ botGroups });
         }
         const state = groupState();
-        const { botGroups, groups, taskGroups } = groupsStore.getState();
+        const { botGroups, groups } = groupsStore.getState();
         for (const subscriber of groupSubscribers) {
             if (subscriber.closed) continue;
-            subscriber.onChange(groups, state, botGroups, taskGroups, changes);
+            subscriber.onChange(groups, state, botGroups, changes);
             for (const delta of deltas) subscriber.onDelta?.(delta);
         }
     };
@@ -1146,9 +1036,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
     /** Ownership is scoped to this authenticated connection, never the host's account. */
     const viewerIdentityUpdate = (profile: Profile): void => {
         const next = profile.userId ?? undefined;
-        // Whether there is a viewer user at all decides whether this is a team,
-        // and so whether task rows show an owner.
-        const taskOwnersChanged = next !== currentUserId;
         if (next !== currentUserId) {
             const previous = currentUserId;
             currentUserId = next;
@@ -1161,8 +1048,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 if (!entry.hydrating) publishSession(entry, true);
             }
         }
-        if (taskOwnersChanged && config !== undefined && groupsStore.getState().tasks.length > 0)
-            publishGroups();
     };
 
     const reloadViewerProfile = (): Promise<void> => {
@@ -1278,8 +1163,8 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
      */
     let agentIndex: AgentCatalogIndex | undefined;
     const agentIndexCurrent = (): AgentCatalogIndex => {
-        const { bots, tasks, workspaces, projects } = groupsStore.getState();
-        agentIndex = agentCatalogIndexed(agentIndex, { bots, tasks, workspaces, projects });
+        const { bots, workspaces, projects } = groupsStore.getState();
+        agentIndex = agentCatalogIndexed(agentIndex, { bots, workspaces, projects });
         return agentIndex;
     };
 
@@ -1293,12 +1178,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         const index = agentIndexCurrent();
         const at = index.botAt.get(botId);
         return at === undefined ? undefined : index.catalog.bots[at];
-    };
-
-    const taskOf = (taskId: string): Task | undefined => {
-        const index = agentIndexCurrent();
-        const at = index.taskAt.get(taskId);
-        return at === undefined ? undefined : index.catalog.tasks[at];
     };
 
     /** The top-level conversation an agent belongs to, walking its known parents. */
@@ -1348,7 +1227,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             groupsTracked.workspaces === held.workspaces;
         const stored = agentCatalogStore(index, agent, tracked ? groupsDirtyMark : undefined);
         if (stored !== held) groupsStore.setState({ ...stored });
-        // Agent storage replaces only workspace trees, not the context bot/task rows read.
+        // Agent storage replaces only workspace trees, not the context bot rows read.
         if (ownedGroupsTracked?.workspaces === held.workspaces)
             ownedGroupsTracked = { ...ownedGroupsTracked, workspaces: stored.workspaces };
         if (tracked && groupsTracked !== undefined)
@@ -2130,7 +2009,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
      */
     const recentAgents = (limit: number): Agent[] => {
         if (sidebarRows === undefined || limit <= 0) return [];
-        const { bots, projects, tasks, workspaces } = groupsStore.getState();
+        const { bots, projects, workspaces } = groupsStore.getState();
         // A workspace's agents are listed under its project too.
         const found = new Map<string, Agent>();
         const visit = (agent: Agent): void => {
@@ -2138,7 +2017,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             for (const child of agent.subtasks ?? []) visit(child);
         };
         for (const bot of bots) visit(bot.agent);
-        for (const task of tasks) visit(task.agent);
         for (const owner of [...workspaces, ...projects])
             for (const root of owner.agents) visit(root);
         const ranked: Agent[] = [];
@@ -2296,12 +2174,8 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 // which is an empty catalog rather than an unknown one.
                 bots: bootstrap.bots ?? [],
                 projects: owners.projects,
-                // The same for tasks: absent together on a daemon that predates them.
-                taskMemberships: bootstrap.taskMemberships ?? [],
-                tasks: bootstrap.tasks ?? [],
                 workspaces: owners.workspaces,
             });
-            taskOwnersEnsure(bootstrap.tasks ?? []);
             const gitWorkspaceIds = new Set(
                 activeGitWorkspaceIds(bootstrap.projects, bootstrap.workspaces),
             );
@@ -2685,58 +2559,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         background(renewGitWatch());
     };
 
-    /**
-     * Reads one task whole and adopts it with the caller's membership. It is
-     * how a task known only from an event learns whether the caller may
-     * archive it, and how a broken version chain is repaired.
-     */
-    const taskRefetch = (taskId: string): void =>
-        refetchCoalesced(`task:${taskId}`, () =>
-            client
-                .getTask(taskId, { signal: deadlineSignal(SNAPSHOT_RESPONSE_TIMEOUT_MS) })
-                .then(taskResponseAdopt),
-        );
-
-    /** Adopts a task route's answer: the task, and the caller's place in it or none. */
-    const taskResponseAdopt = ({
-        task,
-        membership,
-    }: {
-        readonly task: Task;
-        readonly membership: TaskMembership | null;
-    }): void => {
-        const latest = taskOf(task.id);
-        const adoptTask =
-            latest === undefined ||
-            latest.version.localeCompare(task.version) <= 0 ||
-            (latest.canArchive === undefined && task.canArchive !== undefined);
-        groupsStore.setState((state) => ({
-            ...(adoptTask ? { tasks: replaceResource(state.tasks, task) } : {}),
-            taskMemberships:
-                membership === null
-                    ? state.taskMemberships.filter((entry) => entry.taskId !== task.id)
-                    : taskMembershipsReplace(state.taskMemberships, membership),
-        }));
-        taskOwnersEnsure([task]);
-        publishGroups();
-    };
-
-    const taskMembershipAdopt = (membership: TaskMembership): void => {
-        groupsStore.setState((state) => ({
-            taskMemberships: taskMembershipsReplace(state.taskMemberships, membership),
-        }));
-        publishGroups();
-    };
-
-    const taskMembershipRemove = (taskId: string): void => {
-        if (!groupsStore.getState().taskMemberships.some((entry) => entry.taskId === taskId))
-            return;
-        groupsStore.setState((state) => ({
-            taskMemberships: state.taskMemberships.filter((entry) => entry.taskId !== taskId),
-        }));
-        publishGroups();
-    };
-
     // Reads of a changed configuration still out; until they land `config` is not current.
     let configReloads = 0;
 
@@ -2855,55 +2677,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 publishGroups();
                 return;
             }
-            case "task.created":
-                // The event carries no `canArchive`: that answer is the caller's
-                // own and only the task route states it. The task is listed at
-                // once and read whole for the rest.
-                groupsStore.setState((state) => {
-                    const known = state.tasks.find(
-                        (candidate) => candidate.id === event.payload.task.id,
-                    )?.canArchive;
-                    return {
-                        tasks: replaceResource(
-                            state.tasks,
-                            known === undefined
-                                ? event.payload.task
-                                : { ...event.payload.task, canArchive: known },
-                        ),
-                    };
-                });
-                taskOwnersEnsure([event.payload.task]);
-                publishGroups();
-                taskRefetch(event.payload.task.id);
-                return;
-            case "task.updated": {
-                const current = taskOf(event.payload.taskId);
-                if (current === undefined || current.version !== event.payload.previousVersion) {
-                    taskRefetch(event.payload.taskId);
-                    return;
-                }
-                const updated: Task = {
-                    ...applyChanges(current, event.payload.changes),
-                    version: event.payload.version,
-                };
-                if (!ownerUpdate("task", updated.id, () => updated))
-                    groupsStore.setState((state) => ({
-                        tasks: replaceResource(state.tasks, updated),
-                    }));
-                taskOwnersEnsure([updated]);
-                publishGroups();
-                return;
-            }
-            case "task.joined":
-            case "task.reordered":
-            case "task.membership.updated":
-                taskMembershipAdopt(event.payload.membership);
-                if (taskOf(event.payload.membership.taskId) === undefined)
-                    taskRefetch(event.payload.membership.taskId);
-                return;
-            case "task.left":
-                taskMembershipRemove(event.payload.membership.taskId);
-                return;
             case "workspace.updated": {
                 const current = workspaceOf(event.payload.workspaceId);
                 if (current === undefined || current.version !== event.payload.previousVersion) {
@@ -4568,7 +4341,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             while (modeSaveOutcomes.size > 256)
                 modeSaveOutcomes.delete(modeSaveOutcomes.keys().next().value!);
         }
-        if (action === "rename_task" || action === "rename_group" || action === "rename_session") {
+        if (action === "rename_group" || action === "rename_session") {
             renameOutcomes.set(mutationId, completed);
             void completed.catch(() => undefined);
             while (renameOutcomes.size > 256)
@@ -4623,51 +4396,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 }
             });
         return mutationId;
-    };
-
-    /**
-     * Archives or unarchives a task for everyone, guarded by the version this
-     * connection holds. The host refuses a caller it does not let archive the
-     * task, and a version someone else has already moved past; both refusals
-     * are reworded here because the host's own message names neither the task
-     * nor what to do next.
-     */
-    const taskArchivalSet = (taskId: string, archived: boolean): string => {
-        const mutationId = nextId();
-        const action = archived ? "archive_task" : "unarchive_task";
-        const verb = archived ? "archive" : "unarchive";
-        return mutation(
-            action,
-            mutationId,
-            async () => {
-                const task = taskOf(taskId);
-                if (task === undefined) throw new Error("The task is not loaded.");
-                const options = { ifMatch: task.version, mutationId, signal: deadlineSignal() };
-                try {
-                    return await (archived
-                        ? client.archiveTask(taskId, options)
-                        : client.unarchiveTask(taskId, options));
-                } catch (error) {
-                    if (error instanceof HappyAgentApiError && error.status === 403)
-                        throw new Error(
-                            `You can’t ${verb} “${task.name}”. Only its owner or the team owner can.`,
-                        );
-                    if (error instanceof HappyAgentApiError && error.status === 409) {
-                        // The version moved under us; read the task again so a
-                        // second try is made against what the host now holds.
-                        taskRefetch(taskId);
-                        throw new Error(
-                            `“${task.name}” changed while you were looking at it. Try again.`,
-                        );
-                    }
-                    throw error;
-                }
-            },
-            taskResponseAdopt,
-            undefined,
-            undefined,
-            `task:${taskId}`,
-        );
     };
 
     const writesHeld = (): boolean => !admitting || groupsStore.getState().connection !== "live";
@@ -4993,7 +4721,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 groupsStore.getState().groups,
                 groupState(),
                 groupsStore.getState().botGroups,
-                groupsStore.getState().taskGroups,
             );
             return {
                 projects: () => {
@@ -5003,10 +4730,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 bots: () => {
                     groupsFlush();
                     return groupsStore.getState().botGroups;
-                },
-                tasks: () => {
-                    groupsFlush();
-                    return groupsStore.getState().taskGroups;
                 },
                 state: groupState,
                 close: () => {
@@ -6233,118 +5956,6 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 `bot:${botId}`,
             );
         },
-        joinTask(taskId) {
-            const mutationId = nextId();
-            return mutation(
-                "join_task",
-                mutationId,
-                () =>
-                    client.joinTask(taskId, {
-                        mutationId,
-                        signal: deadlineSignal(),
-                    }),
-                taskResponseAdopt,
-                undefined,
-                undefined,
-                `task:${taskId}`,
-            );
-        },
-        leaveTask(taskId) {
-            const mutationId = nextId();
-            return mutation(
-                "leave_task",
-                mutationId,
-                () =>
-                    client.leaveTask(taskId, {
-                        mutationId,
-                        signal: deadlineSignal(),
-                    }),
-                taskResponseAdopt,
-                undefined,
-                undefined,
-                `task:${taskId}`,
-            );
-        },
-        reorderTask(taskId, afterId) {
-            const mutationId = nextId();
-            return mutation(
-                "reorder_task",
-                mutationId,
-                () =>
-                    client.reorderTask(
-                        taskId,
-                        { afterId, mutationId },
-                        { signal: deadlineSignal() },
-                    ),
-                taskResponseAdopt,
-                undefined,
-                undefined,
-                `task:${taskId}`,
-            );
-        },
-        archiveTask(taskId) {
-            return taskArchivalSet(taskId, true);
-        },
-        unarchiveTask(taskId) {
-            return taskArchivalSet(taskId, false);
-        },
-        createTask(name) {
-            // As with a bot, all three identities are named here, and the task
-            // id doubles as the mutation key so a request repeated after a
-            // dropped answer settles on the task already made.
-            const taskId = nextId();
-            const workspaceId = nextId();
-            const agentId = nextId();
-            const task = (async () => {
-                const response = await client.createTask(
-                    {
-                        agentId,
-                        id: taskId,
-                        mutationId: taskId,
-                        // Left out rather than sent blank: an absent name is
-                        // what asks the host to name it from the first message.
-                        ...(name === undefined ? {} : { name }),
-                        workspaceId,
-                    },
-                    { signal: rootController.signal },
-                );
-                // The task and the caller's place at the top of their list,
-                // adopted now so the caller about to open it finds it listed.
-                taskResponseAdopt(response);
-                return response.task;
-            })();
-            return { agentId, task, taskId, workspaceId };
-        },
-        renameTask(taskId, name) {
-            const mutationId = nextId();
-            return mutation(
-                "rename_task",
-                mutationId,
-                async () => {
-                    const task = taskOf(taskId);
-                    if (task === undefined) throw new Error("The task is not loaded.");
-                    try {
-                        return await client.renameTask(
-                            taskId,
-                            { mutationId, name },
-                            { ifMatch: task.version, signal: deadlineSignal() },
-                        );
-                    } catch (error) {
-                        if (error instanceof HappyAgentApiError && error.status === 409) {
-                            taskRefetch(taskId);
-                            throw new Error(
-                                `“${task.name}” changed while you were renaming it. Try again.`,
-                            );
-                        }
-                        throw error;
-                    }
-                },
-                taskResponseAdopt,
-                undefined,
-                undefined,
-                `task:${taskId}`,
-            );
-        },
         renameSession(sessionId, title) {
             // Last write wins: an agent's version moves with every event of a
             // running turn, so a rename is not guarded by it and lands even
@@ -6904,23 +6515,6 @@ function workspaceActivity(workspace: Workspace): number {
     for (const agent of workspace.agents)
         if (agent.archivedAt === null && agent.updatedAt > newest) newest = agent.updatedAt;
     return newest;
-}
-
-/**
- * The caller's memberships with one replaced or added. Order is carried by the
- * membership's own `orderKey`, so the array position means nothing.
- */
-function taskMembershipsReplace(
-    memberships: readonly TaskMembership[],
-    membership: TaskMembership,
-): readonly TaskMembership[] {
-    const index = memberships.findIndex((entry) => entry.taskId === membership.taskId);
-    if (index < 0) return [...memberships, membership];
-    const current = memberships[index]!;
-    if (deepEqual(current, membership)) return memberships;
-    const next = [...memberships];
-    next[index] = membership;
-    return next;
 }
 
 /** Whether an agent update moves nothing but its `updatedAt`. */

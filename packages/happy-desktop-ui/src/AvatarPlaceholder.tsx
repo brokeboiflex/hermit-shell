@@ -5,7 +5,7 @@ import { cn } from "./lib/utils";
 
 /*
  * The picture something without one of its own wears — a person, a bot, a
- * task, a project — as happy-ios and happy-android show it: one of the 200
+ * project — as happy-ios and happy-android show it: one of the 200
  * avatars on the front page of shaders.craftedstudios.co, picked by a hash of
  * its ID alone. The pick is a port of happy-ios's `AvatarPlaceholder`, and the
  * stills are the phone's own, scaled down

@@ -1,6 +1,7 @@
 import {
     happyAgentAttentionConnection,
     type HappyAgentAttentionSnapshot,
+    type HappyAgentSidebarPinsSnapshot,
     type ProjectsVisibilitySnapshot,
 } from "happy-desktop-state";
 import { LOCAL_HAPPY_AGENT_ID, type HappyAgentDirectorySnapshot } from "./happyAgentDirectoryStore";
@@ -105,6 +106,7 @@ function completionChimeRender(context: AudioContext): AudioBuffer {
 export function completionChimeWanted(input: {
     readonly attention: HappyAgentAttentionSnapshot;
     readonly projectsVisibility: ProjectsVisibilitySnapshot;
+    readonly sidebarPins: HappyAgentSidebarPinsSnapshot;
     readonly directory: HappyAgentDirectorySnapshot;
     readonly happyAgentId: string;
     readonly sessionId: string;
@@ -122,6 +124,7 @@ export function completionChimeWanted(input: {
         input.directory,
         input.projectsVisibility,
         input.attention,
+        input.sidebarPins,
         input.happyAgentId,
         input.sessionId,
     );

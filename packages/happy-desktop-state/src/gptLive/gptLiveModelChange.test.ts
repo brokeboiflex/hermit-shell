@@ -91,7 +91,6 @@ it.each([0, 1, 2, 3])(
                 conversation: { type: "loading" },
                 list: {
                     bots: [],
-                    tasks: [],
                     projects: {
                         type: "ready",
                         value: [

@@ -17,7 +17,7 @@ function surface(id: string, label: string, type: HappyAgentSurfaceType): Sideba
 /**
  * Every fixed and typed row the app's sidebar draws, in the app's order:
  * Artifacts and Feed head the first group, the reader's Surfaces follow, one
- * of each type, then Bots, Tasks, and Projects with the home project.
+ * of each type, then Bots, Projects, and Recents.
  */
 const SECTIONS: readonly SidebarSection[] = [
     {
@@ -31,7 +31,6 @@ const SECTIONS: readonly SidebarSection[] = [
             surface("monitor", "Build machine", { kind: "system_monitor" }),
             surface("chat", "Weekend plans", { kind: "chat" }),
             surface("artifact", "Launch spec", { kind: "artifact" }),
-            surface("task", "Rewrite onboarding guide", { kind: "task" }),
             surface("unsupported", "Retro board", { kind: "unsupported", type: "board" }),
         ],
     },
@@ -44,29 +43,9 @@ const SECTIONS: readonly SidebarSection[] = [
         ],
     },
     {
-        id: "tasks",
-        label: "Tasks",
-        items: [
-            {
-                id: "task-docs",
-                kind: "project",
-                label: "Rewrite onboarding guide",
-                placeholderSeed: "task-docs",
-            },
-        ],
-    },
-    {
         id: "projects",
         label: "Projects",
         items: [
-            {
-                icon: "home",
-                id: "home",
-                kind: "project",
-                label: "Home",
-                initials: "H",
-                tint: "blue",
-            },
             {
                 id: "desktop",
                 kind: "project",

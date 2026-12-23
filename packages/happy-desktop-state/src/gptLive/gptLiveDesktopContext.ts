@@ -1,7 +1,6 @@
 import type {
     LiveDesktopContext,
     LiveDesktopSessionStatus,
-    LiveDesktopTarget,
     LivePublicText,
     LiveWorkspaceStatus,
 } from "@slopus/happy-agent-client";
@@ -77,14 +76,11 @@ export function gptLiveSessionStatus(snapshot: HappyAgentChatSnapshot): LiveDesk
 
 /**
  * Reads authoritative retained UI stores; catalog/activity data is not
- * reconstructed from text. Task conversations are listed as sessions either
- * way; `taskTargets` names an open task as a task, which only a Happy Agent
- * that accepted the AppState capability understands.
+ * reconstructed from text.
  */
 export function gptLiveDesktopContextRead(
     windowId: string,
     source: GptLiveDesktopSource,
-    taskTargets = false,
 ): LiveDesktopContext {
     const current = source.get();
     const context: LiveDesktopContext = {
@@ -166,39 +162,13 @@ export function gptLiveDesktopContextRead(
             if (active && workspace.address.groupId === bot.workspaceId)
                 context.activeTarget = target;
         }
-        let activeTask: Extract<LiveDesktopTarget, { kind: "task" }> | undefined;
-        for (const task of workspace.list.tasks) {
-            context.sessions.push({
-                target: {
-                    connectionId,
-                    groupId: task.workspaceId,
-                    sessionId: task.conversation.id,
-                },
-                title: task.name.slice(0, 256),
-                status: task.conversation.activity,
-            });
-            if (
-                taskTargets &&
-                active &&
-                workspace.address.groupId === task.workspaceId &&
-                workspace.address.conversationId === task.conversation.id
-            )
-                activeTask = {
-                    kind: "task",
-                    connectionId,
-                    groupId: task.workspaceId,
-                    sessionId: task.conversation.id,
-                    taskId: task.id,
-                };
-        }
         if (!active || !workspace.address.groupId || !workspace.address.conversationId) continue;
         const target = {
             connectionId,
             groupId: workspace.address.groupId,
             sessionId: workspace.address.conversationId,
         };
-        if (activeTask) context.activeTarget = activeTask;
-        else if (context.activeTarget?.kind !== "bot")
+        if (context.activeTarget?.kind !== "bot")
             context.activeTarget = { kind: "session", ...target };
         const conversation = workspace.conversation;
         if (conversation.type !== "ready") continue;

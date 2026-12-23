@@ -58,9 +58,9 @@ function suggestionsWith(mark: string): CommandPaletteResultsSection[] {
                 },
                 {
                     kind: "command",
-                    id: "task-release",
-                    avatar: { icon: "tasks", initials: "", type: "agent" },
-                    meta: "Task",
+                    id: "chat-release",
+                    icon: "chat",
+                    meta: "Session",
                     shortcut: NUMBERS[1],
                     title: "Release desktop",
                 },
@@ -74,9 +74,9 @@ function suggestionsWith(mark: string): CommandPaletteResultsSection[] {
                 },
                 {
                     kind: "command",
-                    id: "task-onboarding",
-                    avatar: { initials: "KS", type: "agent" },
-                    meta: "Task · Kirill",
+                    id: "chat-onboarding",
+                    icon: "chat",
+                    meta: "Session",
                     shortcut: NUMBERS[3],
                     title: "Onboarding copy pass",
                 },
@@ -104,9 +104,9 @@ const mixed: CommandPaletteResultsSection[] = [
         rows: [
             {
                 kind: "command",
-                id: "task-launch",
-                avatar: { icon: "tasks", initials: "", type: "agent" },
-                meta: "Task · Steve",
+                id: "chat-launch",
+                icon: "chat",
+                meta: "Session",
                 shortcut: NUMBERS[0],
                 title: "Launch the desktop beta",
             },
@@ -354,11 +354,11 @@ function windowSections(mode: "light" | "dark"): SidebarSection[] {
             ],
         },
         {
-            id: "tasks",
-            label: "Tasks",
+            id: "recents",
+            label: "Recents",
             items: [
-                { icon: "tasks", id: "launch", kind: "project", label: "Launch the desktop beta" },
-                { icon: "tasks", id: "release", kind: "project", label: "Release desktop" },
+                { id: "launch", kind: "workspace", label: "Launch the desktop beta" },
+                { id: "release", kind: "workspace", label: "Release desktop" },
             ],
         },
     ];
@@ -406,7 +406,7 @@ function PaletteSpecimen(props: {
 
 /**
  * The window as the app draws it: integrated chrome whose band holds the
- * sidebar toggle and New task beside the traffic lights (or at the window's
+ * sidebar toggle and New session beside the traffic lights (or at the window's
  * edge without them), the sidebar headed by its Search row. The palette itself
  * is the stock CommandDialog, which covers the whole browser window, so it is
  * shown open only by the live specimens below.
@@ -450,7 +450,7 @@ function WindowBehind(props: {
                 />
             }
             sidebarCollapsed={false}
-            sidebarCollapsedAction={{ label: "New task (⌘N)", onClick: noop }}
+            sidebarCollapsedAction={{ label: "New session (⌘N)", onClick: noop }}
             sidebarCollapsedLayout="overlay"
             sidebarCollapsible
             windowControls={props.trafficLights}
@@ -656,7 +656,7 @@ export function CommandPalettePage() {
             </div>
 
             <FullScreenSpecimen
-                detail="The band beside the traffic lights holds the sidebar toggle and New task; Search is the sidebar's first row and nothing else."
+                detail="The band beside the traffic lights holds the sidebar toggle and New session; Search is the sidebar's first row and nothing else."
                 label="Window, sidebar header, macOS, light"
                 number="W-09"
                 screen="09-header-macos-light-1100x760"
@@ -717,7 +717,7 @@ export function CommandPalettePage() {
 
             <div className="specimen-grid">
                 <PaletteSpecimen
-                    detail="what ⌘K opens on: a waiting update, then the sidebar's tasks, bots, and projects, last opened first · ⌘1…⌘9 open the numbered rows"
+                    detail="what ⌘K opens on: a waiting update, then the sidebar's bots, projects, and sessions, last opened first · ⌘1…⌘9 open the numbered rows"
                     label="Suggestions"
                     number="CP-06"
                     query=""

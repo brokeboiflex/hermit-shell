@@ -592,10 +592,6 @@ function workspaceCreate(chats: readonly Chat[], cached: boolean) {
         projectCreateFailures: new Map(),
         subtaskFailures: new Map(),
         tasks: [],
-        taskDirectory: [],
-        tasksArchived: [],
-        tasksJoining: new Set(),
-        taskFailures: new Map(),
     } as unknown as HappyAgentSessionListSnapshot;
     let holding = false;
     const arrivals: (() => void)[] = [];

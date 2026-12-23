@@ -147,8 +147,6 @@ function mentionSubjectOf(subject: ComposerMentionSubject): {
             switch (subject.owner) {
                 case "bot":
                     return { icon: "agents", description: "Bot" };
-                case "task":
-                    return { icon: "tasks", description: "Task" };
                 case "conversation":
                     return { icon: "chat" };
             }

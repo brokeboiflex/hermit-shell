@@ -75,8 +75,6 @@ export interface HappyAgentBibleSettingsProps {
     onRemoteChange(value: string): void;
     onConnect(): void;
     onDisconnect(): void;
-    /** Opens the task whose agent is merging; absent where there is none to open. */
-    onMergeTaskOpen?(): void;
     /**
      * Hands a failed sync to the Chief of Staff, and rejects when the Chief
      * of Staff cannot be asked. Absent where there is none to ask.
@@ -125,7 +123,7 @@ function stateText(bible: HappyAgentBibleStatusView, now: number): string {
                 ? "Up to date."
                 : `Up to date. Last synced ${relativeTime(bible.syncedAt, now)}.`;
         case "merging":
-            return "Changes from two computers conflict. An agent is merging them in a task, and syncing resumes when it is done.";
+            return "Changes from two computers conflict. An agent is merging them, and syncing resumes when it is done.";
         case "failed":
             return `${happyAgentBibleErrorSentence(bible.error)} It is tried again at the next change, or within a minute.`;
     }
@@ -285,15 +283,6 @@ function BibleReady(
                                     variant="ghost"
                                 >
                                     Ask Chief of Staff
-                                </Button>
-                            ) : null}
-                            {bible.state === "merging" && props.onMergeTaskOpen ? (
-                                <Button
-                                    onClick={() => props.onMergeTaskOpen?.()}
-                                    size="small"
-                                    variant="secondary"
-                                >
-                                    Open task
                                 </Button>
                             ) : null}
                             <HappyAgentSettingsStatus

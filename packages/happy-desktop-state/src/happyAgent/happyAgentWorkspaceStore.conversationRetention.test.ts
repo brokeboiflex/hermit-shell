@@ -142,11 +142,6 @@ function workspaceCreate(retention?: HappyAgentConversationRetention, ids = "abc
         worktreeCreateFailures: new Map(),
         projectCreateFailures: new Map(),
         subtaskFailures: new Map(),
-        tasks: [],
-        taskDirectory: [],
-        tasksArchived: [],
-        tasksJoining: new Set(),
-        taskFailures: new Map(),
     } as unknown as HappyAgentSessionListSnapshot;
     const listListeners = new Set<() => void>();
     const chats = new Map([...ids].map((id) => [id, chatCreate(id)]));

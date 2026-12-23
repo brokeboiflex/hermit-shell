@@ -14,11 +14,7 @@ import type {
     Todo,
 } from "@slopus/happy-agent-client";
 import type { HappyAgentArtifactId } from "../artifacts/artifactTypes.js";
-import type {
-    HappyAgentBotId,
-    HappyAgentSessionId,
-    HappyAgentTaskId,
-} from "../happyAgent/happyAgentTypes.js";
+import type { HappyAgentBotId, HappyAgentSessionId } from "../happyAgent/happyAgentTypes.js";
 import { stringCompare } from "../utils/orderKeyDecimal.js";
 import type {
     HappyAgentCalendarEvent,
@@ -175,14 +171,15 @@ export function happyAgentSurfaceTypeProject(type: string): HappyAgentSurfaceTyp
         case "vault":
         case "artifact":
         case "bot":
-        case "task":
             return { kind: type };
         default:
             return { kind: "unsupported", type };
     }
 }
 
-function targetProject(target: SurfaceTarget): HappyAgentSurfaceTarget {
+/** A target of a kind this build does not show is none: its Surface reads as unsupported. */
+function targetProject(target: SurfaceTarget): HappyAgentSurfaceTarget | undefined {
+    if (target.type !== "artifact" && target.type !== "bot") return undefined;
     if (target.state === "unavailable") return { state: "unavailable", kind: target.type };
     switch (target.type) {
         case "artifact":
@@ -203,14 +200,6 @@ function targetProject(target: SurfaceTarget): HappyAgentSurfaceTarget {
                 hasImage: target.hasImage,
                 version: target.version,
             };
-        case "task":
-            return {
-                state: "available",
-                kind: "task",
-                id: target.taskId as HappyAgentTaskId,
-                name: target.name,
-                version: target.version,
-            };
     }
 }
 
@@ -220,6 +209,7 @@ function memberProject(member: SurfaceMember): HappyAgentSurfaceMember {
 
 export function happyAgentSurfaceProject(endpoint: string, surface: Surface): HappyAgentSurface {
     const base = endpoint.replace(/\/$/u, "");
+    const target = surface.target === undefined ? undefined : targetProject(surface.target);
     return {
         id: surface.id as HappyAgentSurfaceId,
         type: happyAgentSurfaceTypeProject(surface.type),
@@ -238,7 +228,7 @@ export function happyAgentSurfaceProject(endpoint: string, surface: Surface): Ha
         members: surface.members.map(memberProject),
         // A daemon from before creators leaves the field out; that credits nobody.
         creatorUserId: surface.creatorUserId ?? null,
-        ...(surface.target === undefined ? {} : { target: targetProject(surface.target) }),
+        ...(target === undefined ? {} : { target }),
         // A daemon from before Surface chats leaves the field out; that is no chat.
         chatAgentId: (surface.chatAgentId ?? null) as HappyAgentSessionId | null,
         version: surface.version,

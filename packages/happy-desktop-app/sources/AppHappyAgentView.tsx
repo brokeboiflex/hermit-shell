@@ -101,6 +101,11 @@ import type {
     HappyAgentModelSelection,
     HappyAgentNavigationOrderStore,
     HappyAgentSidebarCollapseStore,
+    HappyAgentSidebarPin,
+    HappyAgentSidebarPinned,
+    HappyAgentSidebarPinsSnapshot,
+    HappyAgentSidebarPinsStore,
+    HappyAgentSidebarSections,
     HappyAgentSidebarVisibilityStore,
     HappyAgentAttentionSnapshot,
     HappyAgentAttentionStore,
@@ -132,8 +137,6 @@ import type {
     HappyAgentBotCreating,
     HappyAgentBotSubtask,
     HappyAgentSubtaskRoot,
-    HappyAgentTask,
-    HappyAgentTaskId,
     HappyAgentFeedUnreadSnapshot,
     HappyAgentFeedUnreadStore,
     ProjectsVisibilityStore,
@@ -149,7 +152,6 @@ import type {
     HappyAgentServiceTier,
     HappyAgentSessionCreateInput,
     HappyAgentSessionId,
-    HappyAgentTaskCreatePurpose,
     HappyAgentSessionSummary,
     ScrollbarVisibility,
     SubagentSummary,
@@ -189,15 +191,15 @@ import {
     experimentsStoreNoop,
     projectsVisibilityStoreNoop,
     projectsVisibilityConnection,
-    happyAgentVersionAtLeast,
-    HAPPY_AGENT_TASKS_VERSION,
-    HAPPY_AGENT_TASK_CREATE_VERSION,
     happyAgentInboxStoreNoop,
     happyAgentHarnessStoreNoop,
     happyAgentNavigationOrderApply,
     happyAgentAvailabilityProject,
     happyAgentNavigationOrderStoreNoop,
     happyAgentSidebarCollapseStoreNoop,
+    happyAgentSidebarPins,
+    happyAgentSidebarPinsStoreNoop,
+    happyAgentSidebarSections,
     happyAgentSidebarVisibilityStoreNoop,
     happyAgentAttentionStoreNoop,
     happyAgentBotAttention,
@@ -300,9 +302,7 @@ import {
     type FileTreeExpansion,
     type FileTreeBuildEntry,
     HappyAgentCreateBotPage,
-    HappyAgentCreateTaskPage,
     HappyAgentProjectCloneDialog,
-    HappyAgentTaskBrowseDialog,
     HappyAgentSurfaceCreateDialog,
     HappyAgentSurfaceUnsupportedPage,
     HappyAgentSurfaceNotMadePage,
@@ -410,7 +410,7 @@ import { BlueprintView } from "./views/BlueprintView";
 import { HappyAgentPluginsSurface } from "./views/HappyAgentPluginsSurface";
 import { HappyAgentBibleSurface } from "./views/HappyAgentBibleSurface";
 import { HappyAgentFeedSurface } from "./views/HappyAgentFeedSurface";
-import { botFace, ownerInitials, taskFace } from "./agentFaces";
+import { botFace, ownerInitials } from "./agentFaces";
 import { sidebarReadAheadRows } from "./sidebarReadAhead";
 import type {
     AppHappyAgentDaemonSnapshot,
@@ -615,23 +615,6 @@ export interface AppHappyAgentEntry {
         { readonly action: "archive"; readonly error: { readonly message: string } }
     >;
     /**
-     * The tasks the reader has joined on this Happy Agent, in the reader's own
-     * order. They are listed under a heading of their own below the bots, and a
-     * task's row is a bot's row worn by its owner's face. Absent reads as none.
-     */
-    readonly tasks?: readonly HappyAgentTask[];
-    /**
-     * Task acts the host refused — a join, leave, move, archive, or rename —
-     * by task. The reason is stated under the Tasks heading. Absent reads as none.
-     */
-    readonly taskFailures?: ReadonlyMap<
-        string,
-        {
-            readonly action: "join" | "leave" | "reorder" | "archive" | "unarchive" | "rename";
-            readonly error: { readonly message: string };
-        }
-    >;
-    /**
      * The server stopped accepting this window's sign-in, and where signing in
      * again has got to. Absent while the sign-in holds.
      */
@@ -716,8 +699,6 @@ export interface AppHappyAgentSession {
     readonly dailyUsage?: () => import("happy-desktop-state").HappyAgentDailyUsageStore | undefined;
     /** The voice controller and prompt this machine's calls start with, as Voice settings edit them. */
     readonly voiceSettings?: HappyAgentVoiceSettingsStore;
-    /** This connection's authenticated person's task membership preference. */
-    readonly taskSettings?: () => import("happy-desktop-state").HappyAgentTaskSettingsStore;
     /** This connection's authenticated person's Surface membership preference. */
     readonly surfaceSettings?: () => import("happy-desktop-state").HappyAgentSurfaceSettingsStore;
     /** This Happy Agent's machine-wide instructions, as the settings window edits them. */
@@ -877,6 +858,12 @@ export interface AppHappyAgentViewProps {
      * remembers no such choice supplies none, and the projects stay listed.
      */
     projectsVisibility?: ProjectsVisibilityStore;
+    /**
+     * The projects and sessions the reader pinned near the top of the sidebar,
+     * by connection. A host that keeps none supplies none, and nothing offers
+     * to be pinned.
+     */
+    sidebarPins?: HappyAgentSidebarPinsStore;
     gptLive?: GptLiveStore;
     /**
      * Whether running session, project, and workspace titles shimmer. A host
@@ -981,14 +968,6 @@ export interface AppHappyAgentViewProps {
     botCreateOpen?: boolean;
     /** Addresses that surface on one machine. Absent in a host with nowhere to put it. */
     onBotCreateOpen?(happyAgentId: string): void;
-    /** Whether the URL addresses the surface for a new task. */
-    taskCreateOpen?: boolean;
-    /** Addresses that surface on one machine. Absent in a host with nowhere to put it. */
-    onTaskCreateOpen?(happyAgentId: string): void;
-    /** Whether the URL addresses the surface a bug report is made on. */
-    bugReportCreateOpen?: boolean;
-    /** Addresses that surface on one machine. Absent in a host with nowhere to put it. */
-    onBugReportCreateOpen?(happyAgentId: string): void;
     /** Whether the URL addresses the addressed Happy Agent's inbox of agent questions. */
     inboxOpen?: boolean;
     /** Addresses that inbox. */
@@ -1167,32 +1146,21 @@ export function botCreatingSidebarItem(
     };
 }
 
-/**
- * A joined task as its row: a bot's row in every respect but the face, which
- * in a team is the owner's rather than the task's own — a task has none. The
- * owner's photo comes first, then the owner's placeholder, and a task nobody
- * owns wears the placeholder its own id picks, so it survives every rename
- * (`taskFace`).
- *
- * The trailing control leaves the task. Leaving is the reader's own act on
- * their own list and loses nothing — the task carries on for everyone else and
- * can be joined again — so it is the row's default; archiving, which ends the
- * task for everybody, waits in the row's menu for the people allowed to.
- */
-function taskSidebarItem(task: HappyAgentTask, titleShimmerEnabled: boolean): SidebarItem {
+/** The project a row belongs to, pictured beside its name where the row stands outside it. */
+function projectContextAvatars(
+    project: HappyAgentProjectGroup,
+): Pick<SidebarItem, "contextAvatars"> {
     return {
-        id: task.workspaceId,
-        kind: "project",
-        label: task.name,
-        labelShimmer: titleShimmerEnabled,
-        ...taskFace(task),
-        action: {
-            icon: "close" as const,
-            label: `Leave ${task.name}`,
-            reveal: "hover" as const,
-        },
-        ...sidebarActivity(task.conversation.activity),
-        ...sidebarUnread([task.conversation]),
+        contextAvatars: [
+            {
+                id: project.id,
+                label: `Project: ${project.name}`,
+                initials: project.name.slice(0, 1).toUpperCase(),
+                placeholderSeed: project.id,
+                ...(project.kind === "home" ? { icon: "home" as const } : {}),
+                ...(project.avatar ? { imageUrl: project.avatar.url } : {}),
+            },
+        ],
     };
 }
 
@@ -1218,20 +1186,7 @@ function botSubtaskSidebarItems(
                 depth,
                 label: task.conversation.title,
                 labelShimmer: titleShimmerEnabled,
-                ...(project
-                    ? {
-                          contextAvatars: [
-                              {
-                                  id: project.id,
-                                  label: `Project: ${project.name}`,
-                                  initials: project.name.slice(0, 1).toUpperCase(),
-                                  placeholderSeed: project.id,
-                                  ...(project.kind === "home" ? { icon: "home" as const } : {}),
-                                  ...(project.avatar ? { imageUrl: project.avatar.url } : {}),
-                              },
-                          ],
-                      }
-                    : {}),
+                ...(project ? projectContextAvatars(project) : {}),
                 ...(worktree ? sidebarLifecycle(worktree.lifecycle) : {}),
                 ...sidebarActivity(task.conversation.activity),
                 ...sidebarUnread([task.conversation]),
@@ -1282,9 +1237,9 @@ function sidebarItems(
     titleShimmerEnabled: boolean,
 ): SidebarItem[] {
     const projectHasLineChanges = (project.addedLines ?? 0) > 0 || (project.deletedLines ?? 0) > 0;
-    // The shared sidebar tree already leaves out a worktree a bot's or task's
-    // subtask works in: it is listed once, as that subtask under its root. The
-    // project's own delta is its root checkout's and stays.
+    // The shared sidebar tree already leaves out a worktree a bot's subtask
+    // works in: it is listed once, as that subtask under its bot. The project's
+    // own delta is its root checkout's and stays.
     //
     // Under the project come its own sessions, then its worktrees, each
     // followed by the sessions working in it.
@@ -1296,7 +1251,6 @@ function sidebarItems(
             labelShimmer: titleShimmerEnabled,
             initials: project.name.slice(0, 1).toUpperCase(),
             placeholderSeed: project.id,
-            ...(project.kind === "home" ? { icon: "home" as const, tint: "blue" as const } : {}),
             ...(project.avatar ? { imageUrl: project.avatar.url } : {}),
             // The + starts a session in the project, listed under it at once;
             // a new worktree is in the row's menu. It always waits for hover,
@@ -1311,18 +1265,12 @@ function sidebarItems(
             },
             ...sidebarLifecycle(project.lifecycle),
             // Settings waits for hover beside the +, both laid over the lane
-            // rather than placed in it. The home project is left out — its name
-            // and its path are the machine's, so there is nothing there for the
-            // reader to set.
-            ...(project.kind === "home"
-                ? {}
-                : {
-                      secondaryAction: {
-                          icon: "settings" as const,
-                          label: `Settings for ${project.name}`,
-                          reveal: "hover" as const,
-                      },
-                  }),
+            // rather than placed in it.
+            secondaryAction: {
+                icon: "settings" as const,
+                label: `Settings for ${project.name}`,
+                reveal: "hover" as const,
+            },
             // A row only carries a status while one of its sessions is live.
             // Waiting is the low-priority modifier: any session doing real work
             // makes the row spin, and only an all-waiting row wears the clock.
@@ -1340,50 +1288,59 @@ function sidebarItems(
         ...project.conversations.map((summary) =>
             sessionSidebarItem(summary, 1, titleShimmerEnabled),
         ),
-        ...worktrees.flatMap((worktree): SidebarItem[] => [
-            {
-                id: worktree.id,
-                kind: "workspace" as const,
-                depth: 1,
-                // Sessions nest under a project too, so the branch line alone
-                // no longer says which rows are worktrees; the branch glyph does.
-                icon: "branch" as const,
-                label: worktree.name,
-                labelShimmer: titleShimmerEnabled,
-                // The + starts a session in this worktree. Archiving throws
-                // away a checkout, so it waits in the row's menu.
-                action: {
-                    disabled: worktree.lifecycle.phase !== "ready",
-                    icon: "plus" as const,
-                    label: `New session in ${worktree.name}`,
-                    reveal: "hover" as const,
-                },
-                // A worktree whose checkout is still being made, could not be
-                // made, or is no longer there says so on the row: the reader is
-                // looking at a place they may be about to send work into.
-                ...sidebarLifecycle(worktree.lifecycle),
-                ...sidebarActivity(worktree.activity),
-                ...sidebarUnread(worktree.conversations),
-                ...((worktree.addedLines ?? 0) > 0 || (worktree.deletedLines ?? 0) > 0
-                    ? {
-                          changeStats: {
-                              added: worktree.addedLines ?? 0,
-                              deleted: worktree.deletedLines ?? 0,
-                          },
-                      }
-                    : {}),
+        ...worktrees.flatMap((worktree) => worktreeSidebarItems(worktree, 1, titleShimmerEnabled)),
+    ];
+}
+
+/** One worktree's row at its depth, then the sessions working in it one level further in. */
+function worktreeSidebarItems(
+    worktree: HappyAgentWorktreeGroup,
+    depth: number,
+    titleShimmerEnabled: boolean,
+): SidebarItem[] {
+    return [
+        {
+            id: worktree.id,
+            kind: "workspace",
+            depth,
+            // Sessions nest under a project too, so the branch line alone no
+            // longer says which rows are worktrees; the branch glyph does.
+            icon: "branch",
+            label: worktree.name,
+            labelShimmer: titleShimmerEnabled,
+            // The + starts a session in this worktree. Archiving throws away a
+            // checkout, so it waits in the row's menu.
+            action: {
+                disabled: worktree.lifecycle.phase !== "ready",
+                icon: "plus",
+                label: `New session in ${worktree.name}`,
+                reveal: "hover",
             },
-            ...worktree.conversations.map((summary) =>
-                sessionSidebarItem(summary, 2, titleShimmerEnabled),
-            ),
-        ]),
+            // A worktree whose checkout is still being made, could not be made,
+            // or is no longer there says so on the row: the reader is looking at
+            // a place they may be about to send work into.
+            ...sidebarLifecycle(worktree.lifecycle),
+            ...sidebarActivity(worktree.activity),
+            ...sidebarUnread(worktree.conversations),
+            ...((worktree.addedLines ?? 0) > 0 || (worktree.deletedLines ?? 0) > 0
+                ? {
+                      changeStats: {
+                          added: worktree.addedLines ?? 0,
+                          deleted: worktree.deletedLines ?? 0,
+                      },
+                  }
+                : {}),
+        },
+        ...worktree.conversations.map((summary) =>
+            sessionSidebarItem(summary, depth + 1, titleShimmerEnabled),
+        ),
     ];
 }
 
 /**
  * The project, and the worktree when there is one, that lists a top-level
  * session as a row of its own. Undefined for any other id — a subagent, a
- * bot's or task's conversation, or a project or worktree row itself.
+ * bot's conversation, or a project or worktree row itself.
  */
 function sessionOwnerFind(
     projects: readonly HappyAgentProjectGroup[],
@@ -1460,7 +1417,10 @@ const ROW_MENU_RENAME = "rename";
 const ROW_MENU_SETTINGS = "settings";
 /** Adds a worktree to a project; the project's + starts a session instead. */
 const ROW_MENU_WORKTREE_CREATE = "worktree-create";
-/** Takes a task off the reader's own list; it carries on for everyone else. */
+/** Moves a project or a session into the Pinned section, or back to where it belongs. */
+const ROW_MENU_PIN = "pin";
+const ROW_MENU_UNPIN = "unpin";
+/** Takes a joined Surface off the reader's own list; it carries on for everyone else. */
 const ROW_MENU_LEAVE = "leave";
 /** Mutes or unmutes a bot: its unread stops counting anywhere but its own row. */
 const ROW_MENU_MUTE = "mute";
@@ -1471,7 +1431,7 @@ const BOTS_MENU_SHOW_PREFIX = "show:";
 const BOTS_MENU_SHOW_ALL = "show-all";
 const ROW_MENU_SURFACE_ADD = "surface-add";
 const ROW_MENU_SURFACE_REMOVE = "surface-remove";
-/** Puts the bot, task, or session a row or tab stands for on the clipboard, as its share link. */
+/** Puts the bot or session a row or tab stands for on the clipboard, as its share link. */
 const MENU_AGENT_LINK_COPY = "agent-link-copy";
 /** Puts the artifact a row stands for on the clipboard, as its share link. */
 const MENU_ARTIFACT_LINK_COPY = "artifact-link-copy";
@@ -1506,25 +1466,18 @@ function artifactLink(instanceId: string | undefined, artifactId: string): strin
 
 /**
  * What the reader calls the agent a conversation is, as its row or tab names
- * it: a bot, a task, a bot's or task's subtask, a subagent another session
- * runs, or a project's session. The share link says it too.
+ * it: a bot, a bot's subtask, a subagent another session runs, or a session. The share link says it too.
  */
 type AgentNoun = HappyShareLinkRole;
 
 function agentNounOf(
     bots: readonly HappyAgentBot[],
-    tasks: readonly HappyAgentTask[],
     conversationId: string,
     /** The conversation is run by another session rather than listed in this group. */
     delegated: boolean,
 ): AgentNoun {
     if (bots.some((bot) => bot.conversation.id === conversationId)) return "bot";
-    if (tasks.some((task) => task.conversation.id === conversationId)) return "task";
-    if (
-        happyAgentBotSubtasks([...bots, ...tasks]).some(
-            (subtask) => subtask.conversation.id === conversationId,
-        )
-    )
+    if (happyAgentBotSubtasks(bots).some((subtask) => subtask.conversation.id === conversationId))
         return "subtask";
     return delegated ? "subagent" : "session";
 }
@@ -1543,26 +1496,19 @@ function artifactLinkCopyMenuItem(): MenuItem {
 }
 
 /**
- * The agent a sidebar row stands for: a bot's, a task's, or a subtask's one
- * conversation, or a session listed under its project or worktree, whose id is
+ * The agent a sidebar row stands for: a bot's or a subtask's one conversation, or a session listed under its project or worktree, whose id is
  * the daemon's agent id. A project or a workspace holds any number of them and
  * stands for none.
  */
 function rowAgentId(
     bots: readonly HappyAgentBot[],
-    tasks: readonly HappyAgentTask[],
     projects: readonly HappyAgentProjectGroup[],
     rowId: string,
 ): string | undefined {
-    const subtask = happyAgentBotSubtasks([...bots, ...tasks]).find(
-        (entry) => entry.conversation.id === rowId,
-    );
+    const subtask = happyAgentBotSubtasks(bots).find((entry) => entry.conversation.id === rowId);
     if (subtask) return subtask.conversation.id;
     if (sessionOwnerFind(projects, rowId)) return rowId;
-    return (
-        tasks.find((entry) => entry.workspaceId === rowId) ??
-        bots.find((entry) => entry.workspaceId === rowId)
-    )?.conversation.id;
+    return bots.find((entry) => entry.workspaceId === rowId)?.conversation.id;
 }
 
 /**
@@ -1582,32 +1528,46 @@ function botAttentionMenuItems(attention: HappyAgentBotAttention): MenuItem[] {
     ];
 }
 
+/** What pinning a row keeps: its project or its session. A worktree goes with its project. */
+function rowPinOf(
+    projects: readonly HappyAgentProjectGroup[],
+    rowId: string,
+): HappyAgentSidebarPin | undefined {
+    if (sessionOwnerFind(projects, rowId)) return { kind: "session", id: rowId };
+    return projects.some((project) => project.id === rowId && project.kind !== "home")
+        ? { kind: "project", id: rowId }
+        : undefined;
+}
+
+function rowPinMenuItem(pins: readonly HappyAgentSidebarPin[], rowId: string): MenuItem {
+    return pins.some((pin) => pin.id === rowId)
+        ? { kind: "item", id: ROW_MENU_UNPIN, label: "Unpin", icon: "pin-off" }
+        : { kind: "item", id: ROW_MENU_PIN, label: "Pin", icon: "pin" };
+}
+
 /**
  * The context menu one sidebar row offers. Archiving is a menu action rather
  * than a visible control because it takes the row and its running work out of
  * the window. A bot keeps its dedicated folder for a later restore; archiving a
  * project closes its conversations and removes every one of its worktree
- * checkouts. The home project is left out — it is the machine's default place
- * rather than a repository the reader adopted, so hiding it would only bring it
- * straight back the next time a session starts there.
+ * checkouts. A project or a session is led by Pin, which only moves its row.
  */
 function rowMenuItems(
     projects: readonly HappyAgentProjectGroup[],
     bots: readonly HappyAgentBot[],
-    tasks: readonly HappyAgentTask[],
     item: SidebarItem,
-    /** Whether the Happy Agent renames tasks; one from before that cannot. */
-    taskRenamable: boolean,
     /**
      * What a bot's news does, for the bot row being asked about. Absent where
      * the window keeps no such record, and the row offers neither act.
      */
     botAttention: ((bot: HappyAgentBot) => HappyAgentBotAttention) | undefined,
+    /** What the reader pinned on this machine; absent where the window keeps no pins. */
+    pins: readonly HappyAgentSidebarPin[] | undefined,
 ): MenuItem[] {
     // A subtask's title is the daemon's to write, so archiving is all its row
     // offers. The task stops and leaves its bot; its history and its worktree
     // stay, and the worktree is listed under its project again.
-    if (happyAgentBotSubtasks([...bots, ...tasks]).some((task) => task.conversation.id === item.id))
+    if (happyAgentBotSubtasks(bots).some((task) => task.conversation.id === item.id))
         return [
             {
                 kind: "item",
@@ -1616,31 +1576,6 @@ function rowMenuItems(
                 icon: "archive",
                 danger: true,
             },
-        ];
-    // Leaving is a task's ordinary way off the list and is always offered.
-    // Archiving ends it for every member, so it is offered only to the people
-    // the host says may do that — its owner and the team's owner.
-    const task = tasks.find((entry) => entry.workspaceId === item.id);
-    if (task)
-        return [
-            ...(taskRenamable
-                ? ([
-                      { kind: "item", id: ROW_MENU_RENAME, label: "Rename task", icon: "edit" },
-                  ] as const)
-                : []),
-            { kind: "item", id: ROW_MENU_LEAVE, label: "Leave task", icon: "close" },
-            ...(task.canArchive
-                ? ([
-                      { kind: "separator" },
-                      {
-                          kind: "item",
-                          id: ROW_MENU_ARCHIVE,
-                          label: "Archive task",
-                          icon: "archive",
-                          danger: true,
-                      },
-                  ] as const)
-                : []),
         ];
     const bot = bots.find((candidate) => candidate.workspaceId === item.id);
     if (bot) {
@@ -1661,10 +1596,14 @@ function rowMenuItems(
             .filter((group) => group.length > 0)
             .flatMap((group, index) => (index === 0 ? group : [{ kind: "separator" }, ...group]));
     }
-    // A session's title is its agent's to write, so archiving is what its row
-    // offers; the session leaves the list and can be restored from History.
+    const pin: MenuItem[] =
+        pins === undefined ? [] : [rowPinMenuItem(pins, item.id), { kind: "separator" }];
+    // A session's title is its agent's to write, so its row offers to pin it
+    // and to archive it; archived, it leaves the list and can be restored from
+    // History.
     if (sessionOwnerFind(projects, item.id))
         return [
+            ...pin,
             {
                 kind: "item",
                 id: ROW_MENU_ARCHIVE,
@@ -1695,10 +1634,8 @@ function rowMenuItems(
                 danger: true,
             },
         ];
-    // The home project's name is the machine's, not the reader's to set, so it
-    // offers neither renaming nor archiving.
-    if (owner.project.kind === "home") return [worktreeCreate];
     return [
+        ...pin,
         worktreeCreate,
         { kind: "separator" },
         { kind: "item", id: ROW_MENU_RENAME, label: "Rename project", icon: "edit" },
@@ -1829,23 +1766,21 @@ function artifactVersionOnScreen(
  * its conversation. A worktree a subtask works in is not listed under its
  * project at all, so any other address inside it — the workspace alone, a file,
  * another conversation there — lands on that subtask's row too. A bot's own
- * folder is the bot's row, whichever of its folder-sharing tasks it holds. A
+ * folder is the bot's row, whichever of its folder-sharing subtasks it holds. A
  * session listed under its project or worktree is its own row; a group open on
  * no session, or on a subagent run from one, lands on the group's row.
  */
 function activeRowId(
     bots: readonly HappyAgentBot[],
-    rootTasks: readonly HappyAgentTask[],
     projects: readonly HappyAgentProjectGroup[],
     groupId: string,
     chatId: string | undefined,
 ): string {
-    const tasks = happyAgentBotSubtasks([...bots, ...rootTasks]);
-    const addressed = tasks.find((task) => task.conversation.id === chatId);
+    const subtasks = happyAgentBotSubtasks(bots);
+    const addressed = subtasks.find((task) => task.conversation.id === chatId);
     if (addressed) return addressed.conversation.id;
     if (bots.some((bot) => bot.workspaceId === groupId)) return groupId;
-    if (rootTasks.some((task) => task.workspaceId === groupId)) return groupId;
-    const subtask = tasks.find((task) => task.workspaceId === groupId);
+    const subtask = subtasks.find((task) => task.workspaceId === groupId);
     if (subtask) return subtask.conversation.id;
     if (chatId !== undefined && sessionOwnerFind(projects, chatId)?.groupId === groupId)
         return chatId;
@@ -1872,9 +1807,6 @@ const NO_ENTRIES: readonly ConversationEntry[] = [];
 
 /** A window with no machine yet holds no projects; the constant keeps the prop stable. */
 const NO_PROJECTS: readonly HappyAgentProjectGroup[] = [];
-
-/** A machine that lists no joined tasks; the constant keeps the prop stable. */
-const NO_TASKS: readonly HappyAgentTask[] = [];
 
 /** Resolves the selected preview against the current immutable conversation snapshot. */
 function previewToolFind(
@@ -2094,20 +2026,6 @@ function documentLinkResolve(from: string, href: string): string {
 }
 
 /**
- * The tasks a window can open: the reader's own, then every active one they
- * have not joined. One they left is still found in search, and opening it shows
- * it without putting it back in their list.
- */
-function tasksOpenable(list: {
-    readonly tasks: readonly HappyAgentTask[];
-    readonly taskDirectory: readonly HappyAgentTask[];
-}): readonly HappyAgentTask[] {
-    const joined = new Set<string>(list.tasks.map((task) => task.id));
-    const unjoined = list.taskDirectory.filter((task) => !joined.has(task.id));
-    return unjoined.length === 0 ? list.tasks : [...list.tasks, ...unjoined];
-}
-
-/**
  * Resolves an addressed group id against the list, matching projects, worktrees
  * and bots alike.
  *
@@ -2120,54 +2038,34 @@ function tasksOpenable(list: {
 function openGroupFind(
     projects: readonly HappyAgentProjectGroup[],
     bots: readonly HappyAgentBot[],
-    rootTasks: readonly HappyAgentTask[],
-    archivedTasks: readonly HappyAgentTask[],
     groupId: string | undefined,
     conversationId?: string,
 ): OpenGroup | undefined {
     if (groupId === undefined) return undefined;
-    const tasks = happyAgentBotSubtasks([...bots, ...rootTasks]).filter(
-        (task) => task.workspaceId === groupId,
-    );
+    const subtasks = happyAgentBotSubtasks(bots).filter((task) => task.workspaceId === groupId);
     const bot = bots.find((candidate) => candidate.workspaceId === groupId);
-    const rootTask = rootTasks.find((candidate) => candidate.workspaceId === groupId);
-    const task =
-        tasks.find((entry) => entry.conversation.id === conversationId) ??
-        (conversationId === undefined && bot === undefined && rootTask === undefined
-            ? tasks[0]
-            : undefined);
-    if (task) {
+    const subtask =
+        subtasks.find((entry) => entry.conversation.id === conversationId) ??
+        (conversationId === undefined && bot === undefined ? subtasks[0] : undefined);
+    if (subtask) {
         const worktree = projects
             .flatMap((project) => project.worktrees)
             .find((entry) => entry.id === groupId);
         return {
-            id: task.workspaceId,
-            singleConversationId: task.conversation.id,
-            name: task.conversation.title,
+            id: subtask.workspaceId,
+            singleConversationId: subtask.conversation.id,
+            name: subtask.conversation.title,
             home: false,
-            conversations: [task.conversation],
+            conversations: [subtask.conversation],
             changes: worktree?.changes ?? [],
             ...(worktree?.changesStatus === undefined
                 ? {}
                 : { changesStatus: worktree.changesStatus }),
             ...(worktree === undefined ? {} : { lifecycle: worktree.lifecycle }),
-            create: { cwd: task.path, worktreeId: task.workspaceId },
-            path: task.path,
+            create: { cwd: subtask.path, worktreeId: subtask.workspaceId },
+            path: subtask.path,
         };
     }
-    // A task opens the way a bot does: its one conversation, pinned, with its
-    // folder's files, terminals, and git in the panel beside it.
-    if (rootTask)
-        return {
-            id: rootTask.workspaceId,
-            singleConversationId: rootTask.conversation.id,
-            name: rootTask.name,
-            home: false,
-            conversations: [rootTask.conversation],
-            changes: [],
-            create: { cwd: rootTask.path, worktreeId: rootTask.workspaceId },
-            path: rootTask.displayPath,
-        };
     if (bot)
         return {
             id: bot.workspaceId,
@@ -2213,19 +2111,6 @@ function openGroupFind(
                     path: worktree.displayPath,
                 };
     }
-    // Archived while open: the conversation stays on screen, its input locked
-    // with the reason, rather than the window falling back to an empty pane.
-    const archived = archivedTasks.find((candidate) => candidate.workspaceId === groupId);
-    if (archived)
-        return {
-            id: archived.workspaceId,
-            singleConversationId: archived.conversation.id,
-            name: archived.name,
-            home: false,
-            conversations: [archived.conversation],
-            changes: [],
-            path: archived.displayPath,
-        };
     return undefined;
 }
 
@@ -2262,21 +2147,20 @@ function happyAgentItemId(happyAgentId: string, id: string): string {
 }
 
 /**
- * One Happy Agent contributes two headed lists, and a section id says which of
- * them a heading control or a drag came from.
+ * One Happy Agent contributes several headed lists, and a section id says which
+ * of them a heading control or a drag came from.
  *
- * They are separate sections rather than one list with the bots at the top,
- * because a section is exactly what the sidebar arranges rows within: rows in
- * one section are peers a drag rearranges among each other, and a bot and a
- * project are not peers — a bot dropped past the last one has no meaning
- * against a project, and the drop had to be bent into "first among the bots" to
- * mean anything at all. Given a section of their own, bots are dragged among
- * bots and projects among projects, and neither list has to know about the
- * other.
+ * They are separate sections rather than one list, because a section is exactly
+ * what the sidebar arranges rows within: rows in one section are peers a drag
+ * rearranges among each other, and a bot, a pinned row, and a project are not
+ * peers. Given sections of their own, bots are dragged among bots, pinned rows
+ * among pinned rows, and projects among projects, and no list has to know about
+ * another. Recents keeps an order of its own, so nothing is dragged in it.
  */
 const HAPPY_AGENT_SECTION_PREFIX = "happy-agent:";
 const HAPPY_AGENT_BOTS_SECTION_PREFIX = "happy-agent-bots:";
-const HAPPY_AGENT_TASKS_SECTION_PREFIX = "happy-agent-tasks:";
+const HAPPY_AGENT_PINNED_SECTION_PREFIX = "happy-agent-pinned:";
+const HAPPY_AGENT_RECENTS_SECTION_PREFIX = "happy-agent-recents:";
 const HAPPY_AGENT_SURFACES_SECTION_PREFIX = "happy-agent-surfaces:";
 
 function happyAgentSectionId(happyAgentId: string): string {
@@ -2287,8 +2171,12 @@ function happyAgentBotsSectionId(happyAgentId: string): string {
     return `${HAPPY_AGENT_BOTS_SECTION_PREFIX}${happyAgentId}`;
 }
 
-function happyAgentTasksSectionId(happyAgentId: string): string {
-    return `${HAPPY_AGENT_TASKS_SECTION_PREFIX}${happyAgentId}`;
+function happyAgentPinnedSectionId(happyAgentId: string): string {
+    return `${HAPPY_AGENT_PINNED_SECTION_PREFIX}${happyAgentId}`;
+}
+
+function happyAgentRecentsSectionId(happyAgentId: string): string {
+    return `${HAPPY_AGENT_RECENTS_SECTION_PREFIX}${happyAgentId}`;
 }
 
 function happyAgentSurfacesSectionId(happyAgentId: string): string {
@@ -2299,7 +2187,7 @@ function happyAgentSurfacesSectionId(happyAgentId: string): string {
 function happyAgentSectionParse(sectionId: string):
     | {
           readonly happyAgentId: string;
-          readonly kind: "bots" | "tasks" | "surfaces" | "projects";
+          readonly kind: "bots" | "pinned" | "projects" | "recents" | "surfaces";
       }
     | undefined {
     if (sectionId.startsWith(HAPPY_AGENT_SURFACES_SECTION_PREFIX))
@@ -2307,10 +2195,15 @@ function happyAgentSectionParse(sectionId: string):
             happyAgentId: sectionId.slice(HAPPY_AGENT_SURFACES_SECTION_PREFIX.length),
             kind: "surfaces",
         };
-    if (sectionId.startsWith(HAPPY_AGENT_TASKS_SECTION_PREFIX))
+    if (sectionId.startsWith(HAPPY_AGENT_PINNED_SECTION_PREFIX))
         return {
-            happyAgentId: sectionId.slice(HAPPY_AGENT_TASKS_SECTION_PREFIX.length),
-            kind: "tasks",
+            happyAgentId: sectionId.slice(HAPPY_AGENT_PINNED_SECTION_PREFIX.length),
+            kind: "pinned",
+        };
+    if (sectionId.startsWith(HAPPY_AGENT_RECENTS_SECTION_PREFIX))
+        return {
+            happyAgentId: sectionId.slice(HAPPY_AGENT_RECENTS_SECTION_PREFIX.length),
+            kind: "recents",
         };
     if (sectionId.startsWith(HAPPY_AGENT_BOTS_SECTION_PREFIX))
         return {
@@ -2449,7 +2342,7 @@ function hiddenBotsAction(
 /**
  * The sidebar rows a voice target can be: a session's or subtask's own row,
  * which is named by its conversation, then the row of the group it lives in —
- * a bot's or task's workspace, a project, or a worktree — for a conversation
+ * a bot's workspace, a project, or a worktree — for a conversation
  * that has no row of its own, such as a subagent.
  */
 function voiceFocusRowIds(focus: GptLiveVoiceFocus): string[] {
@@ -2464,11 +2357,11 @@ function voiceFocusRowIds(focus: GptLiveVoiceFocus): string[] {
  * The sections with the reader's folding applied and the row a voice call
  * points at marked, separately from the row the window has selected.
  *
- * A navigation about to happen unfolds whatever is folded over its row for as
- * long as voice points there; the reader's folding is never written, so it is
- * back the moment the call points elsewhere. A mere mention leaves the folding
- * alone and marks the outermost folded row instead, or the Projects heading
- * when the whole list is folded away.
+ * A navigation about to happen unfolds whatever is folded over its row, the
+ * section included, for as long as voice points there; the reader's folding is
+ * never written, so it is back the moment the call points elsewhere. A mere
+ * mention leaves the folding alone and marks the outermost folded row instead,
+ * or the heading when the whole section is folded.
  */
 function sectionsVoiceFocused(
     sections: readonly SidebarSection[],
@@ -2487,8 +2380,8 @@ function sectionsVoiceFocused(
     }
     if (!place) {
         const { target } = focus;
-        const bots =
-            directory.happyAgents.find((entry) => entry.id === target.connectionId)?.bots ?? [];
+        const happyAgent = directory.happyAgents.find((entry) => entry.id === target.connectionId);
+        const bots = happyAgent?.bots ?? [];
         // Hidden bots stay selectable by voice. Their heading carries the cue
         // when the bot or a child has no visible row; the hidden choice stays put.
         const inBots = [...bots, ...happyAgentBotSubtasks(bots)].some(
@@ -2496,19 +2389,29 @@ function sectionsVoiceFocused(
                 entry.workspaceId === target.groupId ||
                 ("sessionId" in target && entry.conversation.id === target.sessionId),
         );
+        // Home has no row of its own: Recents is where its sessions are.
+        const inHome = happyAgent?.projects.some(
+            (project) => project.kind === "home" && project.id === target.groupId,
+        );
         const heading = inBots
             ? happyAgentBotsSectionId(target.connectionId)
-            : happyAgentSectionId(target.connectionId);
+            : inHome
+              ? happyAgentRecentsSectionId(target.connectionId)
+              : undefined;
         return sectionsCollapsed(
             sections.map((section) =>
-                section.id === heading && (inBots || section.items.length === 0)
-                    ? { ...section, voiceFocus: true }
-                    : section,
+                section.id === heading ? { ...section, voiceFocus: true } : section,
             ),
             collapsed,
         );
     }
-    const items = sections[place.section]!.items;
+    const section = place.section;
+    const items = sections[section]!.items;
+    const reveal = focus.reason === "navigation";
+    if (!reveal && sections[section]!.collapsed === true)
+        return sectionsCollapsed(sections, collapsed).map((entry, index) =>
+            index === section ? { ...entry, voiceFocus: true } : entry,
+        );
     // Walking up: each earlier row shallower than the last one found is the next ancestor out.
     const folded: string[] = [];
     let depth = items[place.index]!.depth ?? 0;
@@ -2518,18 +2421,17 @@ function sectionsVoiceFocused(
         depth = ancestor.depth ?? 0;
         if (collapsed.has(ancestor.id)) folded.push(ancestor.id);
     }
-    const reveal = focus.reason === "navigation";
     const marked = reveal || folded.length === 0 ? items[place.index]!.id : folded.at(-1)!;
     const shown =
         reveal && folded.length > 0
             ? new Set([...collapsed].filter((id) => !folded.includes(id)))
             : collapsed;
-    const section = place.section;
     return sectionsCollapsed(sections, shown).map((entry, index) =>
         index !== section
             ? entry
             : {
                   ...entry,
+                  ...(entry.collapsed === true ? { collapsed: false } : {}),
                   items: entry.items.map((item) =>
                       item.id === marked ? { ...item, voiceFocus: true } : item,
                   ),
@@ -2537,171 +2439,255 @@ function sectionsVoiceFocused(
     );
 }
 
-/** Whether a voice target lives in one of a Happy Agent's projects, so its Projects list must show. */
-function voiceFocusInProjects(
-    focus: GptLiveVoiceFocus | undefined,
-    directory: AppHappyAgentDirectorySnapshot,
-): boolean {
-    if (!focus) return false;
-    const { target } = focus;
-    return (
-        directory.happyAgents
-            .find((entry) => entry.id === target.connectionId)
-            ?.projects.some(
-                (project) =>
-                    project.id === target.groupId ||
-                    project.worktrees.some((worktree) => worktree.id === target.groupId),
-            ) === true
-    );
+/**
+ * A heading that folds its section, in a window that keeps the reader's folds:
+ * the label and its chevron are one control, and the fold is kept in the same
+ * record a project's is, under the section's id. A folded heading says that
+ * something under it is unread, because its rows no longer can.
+ */
+function sectionFold(
+    id: string,
+    items: readonly SidebarItem[],
+    folded: ReadonlySet<string> | undefined,
+): Pick<SidebarSection, "collapsed" | "unread"> {
+    if (folded === undefined) return {};
+    return {
+        collapsed: folded.has(id),
+        ...(items.some((item) => item.unread === true && item.muted !== true)
+            ? { unread: true }
+            : {}),
+    };
 }
 
+/** A Happy Agent's rows under their final ids, their controls off while it is away. */
+function sectionItems(
+    happyAgent: AppHappyAgentEntry,
+    items: readonly SidebarItem[],
+): SidebarItem[] {
+    return items.map((item) => ({
+        ...item,
+        id: happyAgentItemId(happyAgent.id, item.id),
+        ...happyAgentSidebarItemAvailability(item, happyAgent),
+    }));
+}
+
+/**
+ * Each Happy Agent's own lists: its bots, what the reader pinned, its projects,
+ * and Recents — the sessions started outside any project, which are the ones
+ * Home holds.
+ */
 function happyAgentSections(
     directory: AppHappyAgentDirectorySnapshot,
     titleShimmerEnabled: boolean,
     projectsVisibility: ProjectsVisibilitySnapshot,
+    /** Absent in a window that keeps no pins, which then lists no Pinned section. */
+    pins: HappyAgentSidebarPinsSnapshot | undefined,
     attention: HappyAgentAttentionSnapshot,
     folded?: ReadonlySet<string>,
 ): SidebarSection[] {
-    return directory.happyAgents.flatMap((happyAgent) => [
-        // Keep the heading even with no bots: its action is where the first
-        // one is named, and a machine with none is exactly where that is wanted.
-        {
-            id: happyAgentBotsSectionId(happyAgent.id),
-            label: "Bots",
-            items: [
-                ...happyAgentSidebarTree(happyAgent).bots.flatMap((bot) => {
-                    // A hidden bot leaves the list with everything nested
-                    // under it; a muted one stays, with its whole tree quiet.
-                    const botAttention = happyAgentBotAttention(attention, happyAgent.id, bot.id);
-                    if (botAttention === "hidden") return [];
-                    const muted = botAttention === "muted";
-                    return [
-                        botSidebarItem(bot, titleShimmerEnabled, muted),
-                        ...botSubtaskSidebarItems(
-                            bot.subtasks,
-                            happyAgent.projects,
-                            titleShimmerEnabled,
-                        ).map((item) => (muted ? { ...item, muted: true } : item)),
-                    ];
-                }),
-                // The host lists a new bot last, so a bot still being made
-                // stands where it will arrive.
-                ...(happyAgent.botsCreating ?? []).map((bot) =>
-                    botCreatingSidebarItem(bot, titleShimmerEnabled),
-                ),
-            ].map((item) => ({
-                ...item,
-                id: happyAgentItemId(happyAgent.id, item.id),
-            })),
-            // Naming a bot belongs to the Happy Agent named by this section, the
-            // same way adding a project does.
-            // Once the machine has been seen, an outage disables the control
-            // rather than removing it, so the sidebar does not move.
-            ...(happyAgent.session
-                ? {
-                      action: {
-                          disabled: happyAgent.status !== "connected",
-                          icon: "plus" as const,
-                          label: "New bot",
-                          reveal: "always" as const,
-                      },
-                  }
-                : {}),
-            ...hiddenBotsAction(happyAgent, attention),
-            ...subtaskFailureError(happyAgent, happyAgent.bots),
-            ...botFailureError(happyAgent),
-            // With the Projects list left out, what the Happy Agent said when it
-            // failed still needs a heading to stand under.
-            ...(projectsVisibilityConnection(projectsVisibility, happyAgent.id).projectsHidden &&
-            happyAgent.status === "error" &&
-            happyAgent.message !== undefined
-                ? { error: happyAgent.message }
-                : {}),
-        },
-        // A Happy Agent from before tasks has no task list to show, so it
-        // offers no heading that could only ever stand empty.
-        ...(happyAgentTasksSupported(happyAgent)
-            ? [happyAgentTasksSection(happyAgent, titleShimmerEnabled)]
-            : []),
+    return directory.happyAgents.flatMap((happyAgent) => {
+        const pinned = pins && happyAgentSidebarPins(pins, happyAgent.id);
+        const sections = happyAgentSidebarSections(happyAgentSidebarTree(happyAgent), pinned ?? []);
         // The reader's own choice in settings for this connection: the
-        // section goes entirely, heading and all, rather than folding. A Happy
-        // Agent that runs no workspaces has no projects to list or add.
-        ...(projectsVisibilityConnection(projectsVisibility, happyAgent.id).projectsHidden ||
-        happyAgent.workspacesUnavailable
-            ? []
-            : [happyAgentProjectsSection(happyAgent, titleShimmerEnabled, folded)]),
-    ]);
+        // Projects section goes entirely, heading and all, rather than folding.
+        const projectsHidden = projectsVisibilityConnection(
+            projectsVisibility,
+            happyAgent.id,
+        ).projectsHidden;
+        return [
+            happyAgentBotsSection(
+                happyAgent,
+                titleShimmerEnabled,
+                projectsHidden,
+                attention,
+                folded,
+            ),
+            // A Happy Agent that runs no workspaces has no sessions or projects
+            // to list, pin, or add.
+            ...(happyAgent.workspacesUnavailable
+                ? []
+                : [
+                      ...(pinned
+                          ? [
+                                happyAgentPinnedSection(
+                                    happyAgent,
+                                    sections.pinned,
+                                    pinned.length,
+                                    titleShimmerEnabled,
+                                    folded,
+                                ),
+                            ]
+                          : []),
+                      ...(projectsHidden
+                          ? []
+                          : [
+                                happyAgentProjectsSection(
+                                    happyAgent,
+                                    sections.projects,
+                                    titleShimmerEnabled,
+                                    folded,
+                                ),
+                            ]),
+                      happyAgentRecentsSection(
+                          happyAgent,
+                          sections.recents,
+                          titleShimmerEnabled,
+                          folded,
+                      ),
+                  ]),
+        ];
+    });
 }
 
-/**
- * The reader's joined tasks, under a heading of their own below the bots and
- * in the reader's own order. Each is a bot's row with its owner's face, and its
- * delegated subtasks nest under it exactly as a bot's do. The heading stays
- * even when the list is empty, offering the first task from there.
- */
-function happyAgentTasksSection(
+function happyAgentBotsSection(
     happyAgent: AppHappyAgentEntry,
     titleShimmerEnabled: boolean,
+    projectsHidden: boolean,
+    attention: HappyAgentAttentionSnapshot,
+    folded: ReadonlySet<string> | undefined,
 ): SidebarSection {
-    // The heading keeps its shape once the machine has been seen: an outage,
-    // such as an update restarting it, disables its controls rather than
-    // taking them away, so the rows below do not move.
-    const materialized = happyAgent.session !== undefined;
-    const offline = happyAgent.status !== "connected";
+    const id = happyAgentBotsSectionId(happyAgent.id);
+    const items = [
+        ...happyAgent.bots.flatMap((bot) => {
+            // A hidden bot leaves the list with everything nested
+            // under it; a muted one stays, with its whole tree quiet.
+            const botAttention = happyAgentBotAttention(attention, happyAgent.id, bot.id);
+            if (botAttention === "hidden") return [];
+            const muted = botAttention === "muted";
+            return [
+                botSidebarItem(bot, titleShimmerEnabled, muted),
+                ...botSubtaskSidebarItems(
+                    bot.subtasks,
+                    happyAgent.projects,
+                    titleShimmerEnabled,
+                ).map((item) => (muted ? { ...item, muted: true } : item)),
+            ];
+        }),
+        // The host lists a new bot last, so a bot still being made
+        // stands where it will arrive.
+        ...(happyAgent.botsCreating ?? []).map((bot) =>
+            botCreatingSidebarItem(bot, titleShimmerEnabled),
+        ),
+    ].map((item) => ({ ...item, id: happyAgentItemId(happyAgent.id, item.id) }));
     return {
-        id: happyAgentTasksSectionId(happyAgent.id),
-        label: "Tasks",
-        items: happyAgentSidebarTree(happyAgent)
-            .tasks.flatMap((task) => [
-                taskSidebarItem(task, titleShimmerEnabled),
-                ...botSubtaskSidebarItems(task.subtasks, happyAgent.projects, titleShimmerEnabled),
-            ])
-            .map((item) => ({
-                ...item,
-                id: happyAgentItemId(happyAgent.id, item.id),
-                ...happyAgentSidebarItemAvailability(item, happyAgent),
-            })),
-        // The New task row under Search is the main way to make a task; the
-        // heading's + makes one on this machine and shows only on hover. The
-        // chord stays on the row. Task search is available through the
-        // global search controls.
-        ...(materialized && happyAgentTaskCreateSupported(happyAgent)
+        // Keep the heading even with no bots: its action is where the first
+        // one is named, and a machine with none is exactly where that is wanted.
+        id,
+        label: "Bots",
+        items,
+        ...sectionFold(id, items, folded),
+        // Naming a bot belongs to the Happy Agent named by this section, the
+        // same way adding a project does.
+        // Once the machine has been seen, an outage disables the control
+        // rather than removing it, so the sidebar does not move.
+        ...(happyAgent.session
             ? {
                   action: {
-                      disabled: offline,
+                      disabled: happyAgent.status !== "connected",
                       icon: "plus" as const,
-                      label: "New task",
+                      label: "New bot",
                       reveal: "hover" as const,
                   },
-                  // Nothing joined yet leaves one quiet New row under the
-                  // heading, kept in place while the machine is away.
-                  emptyAction: { disabled: offline, label: "New" },
               }
-            : materialized
-              ? { emptyAction: { disabled: offline, icon: "search" as const, label: "Browse" } }
-              : {}),
-        ...taskFailureError(happyAgent),
-        ...(taskFailureError(happyAgent).error === undefined
-            ? subtaskFailureError(happyAgent, happyAgent.tasks ?? [])
+            : {}),
+        ...hiddenBotsAction(happyAgent, attention),
+        ...subtaskFailureError(happyAgent, happyAgent.bots),
+        ...botFailureError(happyAgent),
+        // With the Projects list left out, what the Happy Agent said when it
+        // failed still needs a heading to stand under.
+        ...(projectsHidden && happyAgent.status === "error" && happyAgent.message !== undefined
+            ? { error: happyAgent.message }
             : {}),
     };
 }
 
 /**
- * Whether this Happy Agent has tasks at all. The task routes first shipped in
- * `HAPPY_AGENT_TASKS_VERSION`; a machine that reported an older version, or
- * none yet, shows the Tasks section only if it already listed tasks.
+ * What the reader keeps near the top: projects with everything under them, and
+ * single sessions wearing the project they come from. Pinning moves the row
+ * here and nothing else about it changes. The heading stays with nothing under
+ * it, and says how something gets there.
  */
-function happyAgentTasksSupported(happyAgent: AppHappyAgentEntry): boolean {
-    return (
-        (happyAgent.tasks?.length ?? 0) > 0 ||
-        happyAgentVersionAtLeast(happyAgent.version, HAPPY_AGENT_TASKS_VERSION)
+function happyAgentPinnedSection(
+    happyAgent: AppHappyAgentEntry,
+    pinned: readonly HappyAgentSidebarPinned[],
+    /** How many pins the reader has, listed yet or not. */
+    pinCount: number,
+    titleShimmerEnabled: boolean,
+    folded: ReadonlySet<string> | undefined,
+): SidebarSection {
+    const id = happyAgentPinnedSectionId(happyAgent.id);
+    const items = sectionItems(
+        happyAgent,
+        pinned.flatMap((entry): SidebarItem[] =>
+            entry.kind === "project"
+                ? sidebarItems(entry, titleShimmerEnabled)
+                : [
+                      {
+                          ...sessionSidebarItem(entry.conversation, 0, titleShimmerEnabled),
+                          ...(entry.project.kind === "home"
+                              ? {}
+                              : projectContextAvatars(entry.project)),
+                      },
+                  ],
+        ),
     );
+    return {
+        id,
+        label: "Pinned",
+        items,
+        ...sectionFold(id, items, folded),
+        ...(pinCount === 0
+            ? { empty: { description: "Right-click a session or project to pin it." } }
+            : {}),
+    };
 }
 
-/** Whether this Happy Agent makes and renames tasks: `HAPPY_AGENT_TASK_CREATE_VERSION` onwards. */
-function happyAgentTaskCreateSupported(happyAgent: AppHappyAgentEntry): boolean {
-    return happyAgentVersionAtLeast(happyAgent.version, HAPPY_AGENT_TASK_CREATE_VERSION);
+/**
+ * The sessions started outside any project, newest first, then the worktrees
+ * made in the same place. A session keeps its place while it works, and none
+ * is dragged: the order is when each was started.
+ */
+function happyAgentRecentsSection(
+    happyAgent: AppHappyAgentEntry,
+    recents: HappyAgentSidebarSections["recents"],
+    titleShimmerEnabled: boolean,
+    folded: ReadonlySet<string> | undefined,
+): SidebarSection {
+    const id = happyAgentRecentsSectionId(happyAgent.id);
+    const items = sectionItems(
+        happyAgent,
+        recents === undefined
+            ? []
+            : [
+                  ...recents.conversations.map((summary) =>
+                      sessionSidebarItem(summary, 0, titleShimmerEnabled),
+                  ),
+                  ...recents.worktrees.flatMap((worktree) =>
+                      worktreeSidebarItems(worktree, 0, titleShimmerEnabled),
+                  ),
+              ].map((item) => (item.depth === 0 ? { ...item, reorderable: false } : item)),
+    );
+    return {
+        id,
+        label: "Recents",
+        items,
+        ...sectionFold(id, items, folded),
+        ...(happyAgent.session
+            ? {
+                  action: {
+                      disabled:
+                          happyAgent.status !== "connected" ||
+                          recents?.home.lifecycle.phase !== "ready",
+                      icon: "plus" as const,
+                      label: "New session",
+                      reveal: "hover" as const,
+                  },
+              }
+            : {}),
+        ...(recents !== undefined && happyAgent.status === "connected"
+            ? { empty: { description: "Sessions outside a project are listed here." } }
+            : {}),
+    };
 }
 
 /**
@@ -2862,19 +2848,17 @@ function surfaceSidebarItem(
     };
 }
 
-/** The bots and tasks a reference Surface's row borrows its face from. */
+/** The bots a reference Surface's row borrows its face from. */
 interface SurfacePlaces {
     readonly bots: readonly HappyAgentBot[];
-    readonly tasks: readonly HappyAgentTask[];
 }
 
 function surfacePlacesOf(happyAgent: AppHappyAgentEntry | undefined): SurfacePlaces {
-    return { bots: happyAgent?.bots ?? [], tasks: happyAgent?.tasks ?? [] };
+    return { bots: happyAgent?.bots ?? [] };
 }
 
 /**
- * What a Surface is called: an artifact, bot, or task kept among the
- * Surfaces goes by its own current name while the reader can see it, and by
+ * What a Surface is called: an artifact or bot kept among the Surfaces goes by its own current name while the reader can see it, and by
  * the label it was kept under otherwise.
  */
 function surfaceLabel(surface: HappyAgentSurface): string {
@@ -2883,8 +2867,7 @@ function surfaceLabel(surface: HappyAgentSurface): string {
 
 /**
  * The face a Surface's row wears, chosen by its type so it reads as the same
- * thing whatever state its target is in. A task always wears the task glyph.
- * A bot wears its own face, and an artifact the Surface's picture or a
+ * thing whatever state its target is in. A bot wears its own face, and an artifact the Surface's picture or a
  * picture glyph for an image, while the reader can see them; one they cannot
  * falls back to its type's glyph. An unavailable target's row dims. Any other
  * Surface wears its picture, or its type's glyph. A glyph sits on its type's
@@ -2897,7 +2880,6 @@ function surfaceFace(
     const target = surface.target;
     const glyph = surfaceSidebarMark(surface.type);
     if (target?.state === "unavailable") return { ...glyph, archived: true };
-    if (surface.type.kind === "task") return glyph;
     if (target?.kind === "bot") {
         const bot = places.bots.find((entry) => entry.id === target.id);
         return {
@@ -2910,20 +2892,17 @@ function surfaceFace(
     return glyph;
 }
 
-/** A bot's or a task's row, as the reference a Surface would keep of it. */
+/** A bot's row, as the reference a Surface would keep of it. */
 function rowReferenceOf(
     happyAgent: AppHappyAgentEntry,
     rowId: string,
 ): { readonly reference: HappyAgentSurfaceReference; readonly name: string } | undefined {
     const bot = happyAgent.bots.find((entry) => entry.workspaceId === rowId);
-    if (bot) return { reference: { kind: "bot", id: bot.id }, name: bot.name };
-    const task = happyAgent.tasks?.find((entry) => entry.workspaceId === rowId);
-    if (task) return { reference: { kind: "task", id: task.id }, name: task.name };
-    return undefined;
+    return bot && { reference: { kind: "bot", id: bot.id }, name: bot.name };
 }
 
 /**
- * The bot's, task's, or subtask's row menu, led by what shares it: keeping it
+ * A bot's, subtask's, or session's row menu, led by what shares it: keeping it
  * among the Surfaces — or taking it out again — where the Happy Agent has
  * Surfaces, and right under that the link to its agent.
  */
@@ -2954,10 +2933,8 @@ function rowSurfaceMenuItems(
                         icon: "plus",
                     },
                 ];
-    const tasks = happyAgent.tasks ?? [];
-    const agentId = rowAgentId(happyAgent.bots, tasks, happyAgent.projects, rowId);
-    const noun =
-        agentId === undefined ? undefined : agentNounOf(happyAgent.bots, tasks, agentId, false);
+    const agentId = rowAgentId(happyAgent.bots, happyAgent.projects, rowId);
+    const noun = agentId === undefined ? undefined : agentNounOf(happyAgent.bots, agentId, false);
     const lead: MenuItem[] = [
         ...surface,
         ...(agentId !== undefined &&
@@ -2972,7 +2949,7 @@ function rowSurfaceMenuItems(
 
 /**
  * What copying the link of a Surface that points at something writes: the
- * artifact's link, or the link to the bot's or task's agent. A Surface that
+ * artifact's link, or the link to the bot's agent. A Surface that
  * points at nothing this window can name has none.
  */
 function surfaceTargetLink(
@@ -2985,14 +2962,11 @@ function surfaceTargetLink(
         const link = artifactLink(happyAgent.instanceId, target.id);
         return link === undefined ? undefined : { item: artifactLinkCopyMenuItem(), link };
     }
-    const place =
-        target.kind === "bot"
-            ? happyAgent.bots.find((bot) => bot.id === target.id)
-            : happyAgent.tasks?.find((task) => task.id === target.id);
+    const bot = happyAgent.bots.find((entry) => entry.id === target.id);
     const link =
-        place === undefined
+        bot === undefined
             ? undefined
-            : agentLink(happyAgent.instanceId, place.conversation.id, target.kind);
+            : agentLink(happyAgent.instanceId, bot.conversation.id, target.kind);
     return link === undefined ? undefined : { item: agentLinkCopyMenuItem(target.kind), link };
 }
 
@@ -3061,12 +3035,10 @@ function rowDestination(
     happyAgent: AppHappyAgentEntry,
     rowId: string,
 ): { readonly groupId: string; readonly chatId: string | undefined } | undefined {
-    const subtask = happyAgentBotSubtasks([...happyAgent.bots, ...(happyAgent.tasks ?? [])]).find(
+    const subtask = happyAgentBotSubtasks(happyAgent.bots).find(
         (task) => task.conversation.id === rowId,
     );
     if (subtask) return { groupId: subtask.workspaceId, chatId: subtask.conversation.id };
-    const task = happyAgent.tasks?.find((entry) => entry.workspaceId === rowId);
-    if (task) return { groupId: task.workspaceId, chatId: task.conversation.id };
     const bot = happyAgent.bots.find((entry) => entry.workspaceId === rowId);
     if (bot) return { groupId: bot.workspaceId, chatId: bot.conversation.id };
     // A bot still being made has no conversation to go to yet. The
@@ -3082,36 +3054,8 @@ function rowDestination(
         // also what a workspace without the memory at all does.
         chatId:
             happyAgent.session?.workspace.get().groupResume?.get(rowId as HappyAgentGroupId) ??
-            openGroupFind(happyAgent.projects, happyAgent.bots, happyAgent.tasks ?? [], [], rowId)
-                ?.conversations[0]?.id,
+            openGroupFind(happyAgent.projects, happyAgent.bots, rowId)?.conversations[0]?.id,
     };
-}
-
-/**
- * The Tasks heading's word on a task act the host refused. A refused leave or
- * move puts the row back where the host has it, and a refused archive leaves
- * it listed, so the reason stands under the heading it is listed in. A
- * refused join names a task that is not listed here at all, and is said in
- * the browse dialog that asked for it instead.
- */
-function taskFailureError(happyAgent: AppHappyAgentEntry): Pick<SidebarSection, "error"> {
-    const failures = happyAgent.taskFailures;
-    if (failures === undefined || failures.size === 0) return {};
-    for (const task of happyAgent.tasks ?? []) {
-        const failure = failures.get(task.id);
-        if (failure && failure.action !== "join")
-            return {
-                error: `Could not ${taskFailureVerb(failure.action)} “${task.name}”. ${failure.error.message}`,
-            };
-    }
-    return {};
-}
-
-function taskFailureVerb(
-    action: "join" | "leave" | "reorder" | "archive" | "unarchive" | "rename",
-): string {
-    if (action === "reorder") return "move";
-    return action;
 }
 
 /**
@@ -3149,45 +3093,30 @@ function botFailureError(happyAgent: AppHappyAgentEntry): Pick<SidebarSection, "
 
 function happyAgentProjectsSection(
     happyAgent: AppHappyAgentEntry,
+    /** The projects listed here: Home's sessions are Recents', and a pinned project is in Pinned. */
+    projects: readonly HappyAgentSidebarProject[],
     titleShimmerEnabled: boolean,
-    /**
-     * The window's folding record, when it keeps one. The whole Projects list
-     * folds under its own heading the way a project folds its worktrees, kept
-     * in the same record by the section's id; a window that remembers no
-     * folding offers no control to fold.
-     */
-    folded?: ReadonlySet<string>,
+    folded: ReadonlySet<string> | undefined,
 ): SidebarSection {
     const id = happyAgentSectionId(happyAgent.id);
-    const hidden = folded?.has(id) === true;
+    const items = sectionItems(
+        happyAgent,
+        projects.flatMap((entry) => sidebarItems(entry, titleShimmerEnabled)),
+    );
+    const fold = sectionFold(id, items, folded);
     const signIn = happyAgent.signIn ? happyAgentSignInEmpty(happyAgent.signIn) : undefined;
     // An empty list says what a wanted sign-in is about on its own.
-    const signInSaid = signIn !== undefined && happyAgent.projects.length === 0 && !hidden;
+    const signInSaid =
+        signIn !== undefined && happyAgent.projects.length === 0 && fold.collapsed !== true;
+    const connected = happyAgent.status === "connected";
     return {
         id,
         // Which machine this is belongs to the connection rail and the window,
         // not to a heading over the list: the heading names the kind of thing
         // beneath it, the way "Bots" does above.
         label: "Projects",
-        items: hidden
-            ? []
-            : happyAgentSidebarTree(happyAgent)
-                  .projects.flatMap((entry) => sidebarItems(entry, titleShimmerEnabled))
-                  .map((item) => ({
-                      ...item,
-                      id: happyAgentItemId(happyAgent.id, item.id),
-                      ...happyAgentSidebarItemAvailability(item, happyAgent),
-                  })),
-        // The heading stays, so the list can always be shown again from it.
-        ...(folded === undefined
-            ? {}
-            : {
-                  secondaryAction: {
-                      icon: hidden ? ("eye" as const) : ("eye-off" as const),
-                      label: hidden ? "Show projects" : "Hide projects",
-                      reveal: "hover" as const,
-                  },
-              }),
+        items,
+        ...fold,
         // Project creation belongs to the Happy Agent named by this section.
         // Disabled, not removed, while a machine already seen is offline. A
         // server that wants a new sign-in offers that here instead.
@@ -3208,10 +3137,10 @@ function happyAgentProjectsSection(
               ? {
                     action: {
                         busy: happyAgent.projectAdd?.pending === true,
-                        disabled: happyAgent.status !== "connected",
+                        disabled: !connected,
                         icon: "plus" as const,
                         label: "Add project",
-                        reveal: "always" as const,
+                        reveal: "hover" as const,
                     },
                     ...(happyAgent.projectAdd?.error !== undefined
                         ? { error: happyAgent.projectAdd.error }
@@ -3222,25 +3151,29 @@ function happyAgentProjectsSection(
         ...(happyAgent.status === "error" && happyAgent.message !== undefined && !signInSaid
             ? { error: happyAgent.message }
             : {}),
-        ...(happyAgent.projects.length === 0 && !hidden
-            ? {
-                  empty:
-                      happyAgent.status === "connected"
-                          ? {
-                                description: happyAgentProjectsEmptyDescription(happyAgent),
-                                icon: "plus" as const,
-                                title: "No projects yet",
-                            }
-                          : happyAgent.signIn
-                            ? happyAgentSignInEmpty(happyAgent.signIn)
-                            : {
-                                  description: happyAgentEmptyDescription(happyAgent),
-                                  icon: "link" as const,
-                                  title: happyAgentStatusLabel(happyAgent),
-                                  actionLabel: "Open settings",
-                              },
-              }
-            : {}),
+        // Connected, the list is empty when the machine has no project but
+        // Home; one whose every project is pinned has them, so nothing is said.
+        ...(connected
+            ? happyAgent.projects.every((project) => project.kind === "home")
+                ? {
+                      empty: {
+                          actionLabel: "Add project",
+                          description: happyAgentProjectsEmptyDescription(happyAgent),
+                          icon: "plus" as const,
+                          title: "No projects yet",
+                      },
+                  }
+                : {}
+            : happyAgent.projects.length === 0
+              ? {
+                    empty: signIn ?? {
+                        description: happyAgentEmptyDescription(happyAgent),
+                        icon: "link" as const,
+                        title: happyAgentStatusLabel(happyAgent),
+                        actionLabel: "Open settings",
+                    },
+                }
+              : {}),
     };
 }
 
@@ -3248,43 +3181,50 @@ function happyAgentProjectsSection(
  * Command-number destinations prioritize the project somebody is working in:
  * its main checkout is always first, followed by its visible workspaces. Any
  * remaining digits focus other projects in the sidebar's ordinary top-to-bottom
- * Happy Agent/project order. Sidebar intersects this order with the rows it actually
- * draws, so a folded workspace consumes no number.
+ * order, the pinned ones first. Home is no row, so it takes no digit. Sidebar
+ * intersects this order with the rows it actually draws, so a folded workspace
+ * consumes no number.
  */
 function projectShortcutTargets(
     directory: AppHappyAgentDirectorySnapshot,
+    pins: HappyAgentSidebarPinsSnapshot,
     activeHappyAgentId: string | undefined,
     activeProjectId: HappyAgentProjectId | undefined,
 ): readonly SidebarNumberShortcutTarget[] {
-    const activeHappyAgent = directory.happyAgents.find(
-        (happyAgent) => happyAgent.id === activeHappyAgentId,
-    );
-    const activeProject = activeHappyAgent?.projects.find(
-        (project) => project.id === activeProjectId,
-    );
-    const target = (
-        happyAgent: AppHappyAgentEntry,
-        id: HappyAgentProjectId | HappyAgentWorktreeId,
-    ): SidebarNumberShortcutTarget => ({
-        itemId: happyAgentItemId(happyAgent.id, id),
-        sectionId: happyAgentSectionId(happyAgent.id),
+    const placed = directory.happyAgents.flatMap((happyAgent) => {
+        const sections = happyAgentSidebarSections(
+            happyAgentSidebarTree(happyAgent),
+            happyAgentSidebarPins(pins, happyAgent.id),
+        );
+        const place = (sectionId: string, entry: HappyAgentSidebarProject) => ({
+            happyAgentId: happyAgent.id,
+            project: entry.project,
+            target: (id: HappyAgentProjectId | HappyAgentWorktreeId) => ({
+                itemId: happyAgentItemId(happyAgent.id, id),
+                sectionId,
+            }),
+        });
+        return [
+            ...sections.pinned.flatMap((entry) =>
+                entry.kind === "project"
+                    ? [place(happyAgentPinnedSectionId(happyAgent.id), entry)]
+                    : [],
+            ),
+            ...sections.projects.map((entry) => place(happyAgentSectionId(happyAgent.id), entry)),
+        ];
     });
+    const active = placed.find(
+        (entry) =>
+            entry.happyAgentId === activeHappyAgentId && entry.project.id === activeProjectId,
+    );
     return [
-        ...(activeHappyAgent && activeProject
+        ...(active
             ? [
-                  target(activeHappyAgent, activeProject.id),
-                  ...activeProject.worktrees.map((worktree) =>
-                      target(activeHappyAgent, worktree.id),
-                  ),
+                  active.target(active.project.id),
+                  ...active.project.worktrees.map((worktree) => active.target(worktree.id)),
               ]
             : []),
-        ...directory.happyAgents.flatMap((happyAgent) =>
-            happyAgent.projects.flatMap((project) =>
-                happyAgent.id === activeHappyAgent?.id && project.id === activeProject?.id
-                    ? []
-                    : [target(happyAgent, project.id)],
-            ),
-        ),
+        ...placed.flatMap((entry) => (entry === active ? [] : [entry.target(entry.project.id)])),
     ];
 }
 
@@ -3540,6 +3480,9 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         projectsVisibilityStore.get,
         projectsVisibilityStore.get,
     );
+    // What the reader pinned follows them between windows, per connection.
+    const pinsStore = props.sidebarPins ?? happyAgentSidebarPinsStoreNoop;
+    const pins = useSyncExternalStore(pinsStore.subscribe, pinsStore.get, pinsStore.get);
     const navigationOrderStore = props.navigationOrder ?? happyAgentNavigationOrderStoreNoop;
     const navigationOrder = useSyncExternalStore(
         navigationOrderStore.subscribe,
@@ -3607,16 +3550,15 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         active && shortcutProject?.lifecycle.phase === "ready"
             ? { projectId: shortcutProject.id, happyAgentId: active.id }
             : undefined;
-    // Cmd-N makes a task where the New task row under Search does: on the
-    // machine on screen, once it is up and new enough to make them. Anywhere
-    // else the chord is left alone rather than answered with an error.
-    const taskCreateTarget =
-        active?.session?.workspace &&
+    // Where a session outside any project is made, once the machine on screen
+    // has read its list and can take one. Without it, Cmd-N is left alone
+    // rather than answered with an error.
+    const activeHome = active?.projects.find((project) => project.kind === "home");
+    const sessionStartAvailable =
+        active?.session?.workspace !== undefined &&
+        active.workspacesUnavailable !== true &&
         activeAvailability?.online === true &&
-        props.onTaskCreateOpen &&
-        happyAgentTaskCreateSupported(active)
-            ? active.id
-            : undefined;
+        activeHome?.lifecycle.phase === "ready";
     const activeHappyAgentOnline = (): boolean => {
         const current = props.happyAgents.get();
         const happyAgent =
@@ -3650,25 +3592,26 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         void workspace.conversationArchive(sessionId).catch(() => undefined);
     };
     /**
-     * Opens a task named outside the sidebar, such as from the feed or a
-     * profile: a task the reader has joined opens at once, and one they are
-     * not in is joined, and then opened.
+     * Starts a session where the reader is: in the open project or worktree
+     * when it can take another one, otherwise outside any project. The
+     * workspace opens it once the host has made it.
      */
-    const taskOpen = (taskId: HappyAgentTaskId): void => {
-        const session = active?.session;
-        if (!active || !session) return;
-        const open = (task: HappyAgentTask) =>
-            props.onChatSelect(active.id, task.workspaceId, task.conversation.id);
-        const task = active.tasks?.find((entry) => entry.id === taskId);
-        if (task) {
-            open(task);
-            return;
-        }
-        if (!activeHappyAgentOnline()) return;
-        void session.workspace
-            .taskJoin(taskId)
-            .then(() => taskJoinedThen(session.workspace, taskId, open))
-            .catch(() => undefined);
+    const sessionStart = (source: HappyAgentConversationSource): void => {
+        const workspace = active?.session?.workspace;
+        if (!active || !workspace || !activeHappyAgentOnline()) return;
+        const open = openGroupFind(active.projects, active.bots, props.groupId, props.chatId);
+        const here =
+            open?.create !== undefined &&
+            open.singleConversationId === undefined &&
+            workspaceLifecyclePhase(open.lifecycle) !== "creating" &&
+            workspace.get().groupAccess.conversationRefusal === undefined
+                ? open
+                : undefined;
+        const group =
+            here ??
+            (activeHome && openGroupFind(active.projects, active.bots, activeHome.id, undefined));
+        if (!group?.create) return;
+        void workspace.conversationCreate(group.id, group.create, source).catch(() => undefined);
     };
     /**
      * Opens a live artifact's page from the Artifacts page as a browser tab
@@ -3768,10 +3711,9 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         surfaceSupportStore.get,
     );
     /**
-     * Opens what an artifact, bot, or task Surface points at, where it always
-     * opens: the artifact viewer, or the bot's or task's own chat. Answers
-     * whether it could — not for one the reader cannot see, nor for a task
-     * they are not in.
+     * Opens what an artifact or bot Surface points at, where it always opens:
+     * the artifact viewer, or the bot's own chat. Answers whether it could —
+     * not for one the reader cannot see.
      */
     const surfaceTargetOpen = (
         happyAgent: AppHappyAgentEntry,
@@ -3784,12 +3726,9 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
             artifactOpen(happyAgent.id, target.id);
             return true;
         }
-        const place =
-            target.kind === "bot"
-                ? happyAgent.bots.find((bot) => bot.id === target.id)
-                : happyAgent.tasks?.find((task) => task.id === target.id);
-        if (place === undefined) return false;
-        props.onChatSelect(happyAgent.id, place.workspaceId, place.conversation.id);
+        const bot = happyAgent.bots.find((entry) => entry.id === target.id);
+        if (bot === undefined) return false;
+        props.onChatSelect(happyAgent.id, bot.workspaceId, bot.conversation.id);
         return true;
     };
     // The todo list on screen is counted from its own store, which holds the
@@ -3903,32 +3842,21 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
               onOpen: () => commandPaletteStore.paletteOpen(),
           }
         : undefined;
-    // New task sits right under Search. It stays through an outage, where it
+    // New session sits right under Search. It stays through an outage, where it
     // leads to settings as the headings do, so the rows below never move.
-    const sidebarTaskCreateHappyAgent =
-        active?.session?.workspace &&
-        props.onTaskCreateOpen &&
-        happyAgentTaskCreateSupported(active)
-            ? active
-            : undefined;
-    // A bug is reported in a task of its own, with a draft of its own: the
+    const sidebarCreateHappyAgent = active?.session?.workspace ? active : undefined;
+    // A bug is reported in a session of its own, outside any project: the
     // template becomes its unsent first message, naming what was on screen by
     // its `happy://` link so the agent can read it, and the caret waits at the
-    // end of it. The ordinary new-task draft is not touched.
+    // end of it.
     const bugReportWorkspace = active?.session?.workspace;
-    const bugReportTaskTarget =
-        active &&
-        bugReportWorkspace &&
-        props.onBugReportCreateOpen &&
-        happyAgentTaskCreateSupported(active)
-            ? active
-            : undefined;
+    const bugReportTarget = active && sessionStartAvailable ? active : undefined;
     const sidebarFooter = (
         <SidebarFooter
             bugReport={
                 <SidebarBugReport
                     onReport={async () => {
-                        if (!bugReportWorkspace || !bugReportTaskTarget) return;
+                        if (!bugReportWorkspace || !bugReportTarget) return;
                         const bugReportStartedFrom = bugReportPlaceLink({
                             ...(props.chatId === undefined ? {} : { chatId: props.chatId }),
                             ...(props.surfaceId === undefined
@@ -3941,27 +3869,19 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                         const draft = bugReportDraft({
                             ...props.bugReportHost,
                             agent: {
-                                label: bugReportTaskTarget.label,
-                                ...(bugReportTaskTarget.version
-                                    ? { version: bugReportTaskTarget.version }
+                                label: bugReportTarget.label,
+                                ...(bugReportTarget.version
+                                    ? { version: bugReportTarget.version }
                                     : {}),
                             },
                             ...(bugReportStartedFrom === undefined
                                 ? {}
                                 : { startedFrom: bugReportStartedFrom }),
                         });
-                        bugReportWorkspace.bugReportCreateOpen();
-                        // A bug report already being written is come back to as it was;
-                        // only a fresh one is given the template.
-                        const written =
-                            bugReportWorkspace.get().taskCreate?.composer.get().text ?? "";
-                        if (written.trim() === "")
-                            bugReportWorkspace.taskCreateMessageUpdate(draft);
-                        props.onBugReportCreateOpen?.(bugReportTaskTarget.id);
-                        const focused = bugReportWorkspace.get().taskCreate?.composer.get().text;
-                        composerTypingFocusAtEnd(focused ?? draft);
+                        await bugReportWorkspace.homeSessionStart({ draft, source: "workspace" });
+                        composerTypingFocusAtEnd(draft);
                     }}
-                    {...(bugReportTaskTarget
+                    {...(bugReportTarget
                         ? {}
                         : { reportUnavailable: "Connect a Hermit Agent to report from here." })}
                 />
@@ -4018,10 +3938,10 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
     // headings already offer. It stays through an outage with every entry
     // unavailable, so it never comes and goes.
     const sidebarCreateSurfaces =
-        sidebarTaskCreateHappyAgent && surfaceCatalog.availability === "available"
+        sidebarCreateHappyAgent && surfaceCatalog.availability === "available"
             ? surfaceCreateMenu(surfaceSupport)
             : [];
-    const sidebarCreateItems: MenuItem[] = sidebarTaskCreateHappyAgent
+    const sidebarCreateItems: MenuItem[] = sidebarCreateHappyAgent
         ? [
               ...sidebarCreateSurfaces,
               ...(props.onBotCreateOpen
@@ -4038,20 +3958,20 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     ]
                   : []),
           ].map((item) =>
-              item.kind === "item" && sidebarTaskCreateHappyAgent.status !== "connected"
+              item.kind === "item" && sidebarCreateHappyAgent.status !== "connected"
                   ? { ...item, disabled: true }
                   : item,
           )
         : [];
     const sidebarCreateRow =
-        sidebarTaskCreateHappyAgent && sidebarCreateItems.length > 0
+        sidebarCreateHappyAgent && sidebarCreateItems.length > 0
             ? {
-                  afterSectionId: happyAgentSurfacesSectionId(sidebarTaskCreateHappyAgent.id),
+                  afterSectionId: happyAgentSurfacesSectionId(sidebarCreateHappyAgent.id),
                   label: "New",
                   items: sidebarCreateItems,
                   onSelect: (id: string) => {
                       if (id === SIDEBAR_CREATE_BOT)
-                          props.onBotCreateOpen?.(sidebarTaskCreateHappyAgent.id);
+                          props.onBotCreateOpen?.(sidebarCreateHappyAgent.id);
                       else surfaceCreateSelect(id);
                   },
               }
@@ -4060,15 +3980,14 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         <Sidebar
             actions={pinned}
             {...(sidebarSearchRow ? { searchRow: sidebarSearchRow } : {})}
-            {...(sidebarTaskCreateHappyAgent
+            {...(sidebarCreateHappyAgent && !sidebarCreateHappyAgent.workspacesUnavailable
                 ? {
-                      composeActive: props.taskCreateOpen === true,
-                      composeLabel: "New task",
-                      composeShortcut: APP_SHORTCUTS.taskCreate,
+                      composeLabel: "New session",
+                      composeShortcut: APP_SHORTCUTS.sessionStart,
                       onCompose: () => {
-                          if (sidebarTaskCreateHappyAgent.status !== "connected")
+                          if (sidebarCreateHappyAgent.status !== "connected")
                               props.onSettingsOpen();
-                          else props.onTaskCreateOpen?.(sidebarTaskCreateHappyAgent.id);
+                          else sessionStart("workspace");
                       },
                   }
                 : {})}
@@ -4089,6 +4008,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
             numberShortcuts
             numberShortcutTargets={projectShortcutTargets(
                 directory,
+                pins,
                 active?.id,
                 addressedProject?.id,
             )}
@@ -4110,7 +4030,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                                       props.happyAgentId,
                                       activeRowId(
                                           active?.bots ?? [],
-                                          active?.tasks ?? [],
                                           active?.projects ?? NO_PROJECTS,
                                           props.groupId,
                                           props.chatId,
@@ -4149,13 +4068,12 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 const row = happyAgentItemParse(item.id);
                 const happyAgent = happyAgentOf(row.happyAgentId);
                 if (!happyAgent) return [];
-                // A joined Surface is left from its menu, as a task is.
+                // A joined Surface is left from its menu.
                 const surfaceId = surfaceRowParse(row.id);
                 if (surfaceId !== undefined) {
                     const surface = surfaceCatalog.joined.find((entry) => entry.id === surfaceId);
                     if (surface === undefined) return [];
-                    // A Surface that points at an artifact, a bot, or a task
-                    // also shares it, right under taking it off the sidebar.
+                    // A Surface that points at an artifact or a bot also shares it, right under taking it off the sidebar.
                     const shared =
                         happyAgent.status === "connected"
                             ? surfaceTargetLink(happyAgent, surface)
@@ -4166,13 +4084,17 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     ];
                 }
                 if (happyAgent.status !== "connected") {
-                    // Muting and hiding are this window's own record, so a
-                    // bot keeps offering them while its machine is away.
+                    // Muting, hiding, and pinning are kept by the window until
+                    // the machine is back, so rows keep offering them meanwhile.
                     const bot = happyAgent.bots.find((entry) => entry.workspaceId === row.id);
-                    return bot && props.attention
-                        ? botAttentionMenuItems(
-                              happyAgentBotAttention(attention, happyAgent.id, bot.id),
-                          )
+                    if (bot)
+                        return props.attention
+                            ? botAttentionMenuItems(
+                                  happyAgentBotAttention(attention, happyAgent.id, bot.id),
+                              )
+                            : [];
+                    return props.sidebarPins && rowPinOf(happyAgent.projects, row.id)
+                        ? [rowPinMenuItem(happyAgentSidebarPins(pins, happyAgent.id), row.id)]
                         : [];
                 }
                 return rowSurfaceMenuItems(
@@ -4181,28 +4103,20 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     rowMenuItems(
                         happyAgent.projects,
                         happyAgent.bots,
-                        happyAgent.tasks ?? [],
                         { ...item, id: row.id },
-                        happyAgentTaskCreateSupported(happyAgent),
                         props.attention
                             ? (bot) => happyAgentBotAttention(attention, happyAgent.id, bot.id)
                             : undefined,
+                        props.sidebarPins ? happyAgentSidebarPins(pins, happyAgent.id) : undefined,
                     ),
                 );
             }}
             // Each heading makes its own kind of thing on the Happy Agent it
             // names: a bot is named on a surface of its own, a project is chosen
-            // from this machine's folders.
-            onSectionAction={(sectionId, source) => {
+            // from this machine's folders, and a session starts outside them.
+            onSectionAction={(sectionId) => {
                 const section = happyAgentSectionParse(sectionId);
                 if (!section) return;
-                // Folding the list is this window's own record, whatever the
-                // machine behind it is doing. The Tasks heading's second
-                // control browses instead, below.
-                if (source === "secondary" && section.kind !== "tasks") {
-                    sidebarCollapseStore.rowCollapseToggle(sectionId);
-                    return;
-                }
                 const happyAgent = happyAgentOf(section.happyAgentId);
                 // A server that wants a new sign-in offers exactly that.
                 if (happyAgent?.signIn && props.happyAgents.happyAgentSignIn) {
@@ -4218,11 +4132,16 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 const workspace = happyAgent.session?.workspace;
                 if (!workspace) return;
                 if (section.kind === "bots") props.onBotCreateOpen?.(happyAgent.id);
-                else if (section.kind === "tasks") {
-                    if (source !== "secondary" && happyAgentTaskCreateSupported(happyAgent))
-                        props.onTaskCreateOpen?.(happyAgent.id);
-                    else workspace.taskBrowseOpen();
-                } else workspace.projectAdd();
+                else if (section.kind === "recents") {
+                    const home = happyAgent.projects.find((project) => project.kind === "home");
+                    const create =
+                        home &&
+                        openGroupFind(happyAgent.projects, happyAgent.bots, home.id)?.create;
+                    if (home && create)
+                        void workspace
+                            .conversationCreate(home.id, create, "workspace")
+                            .catch(() => undefined);
+                } else if (section.kind === "projects") workspace.projectAdd();
             }}
             itemRename={{
                 actionId: ROW_MENU_RENAME,
@@ -4231,11 +4150,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     const happyAgent = happyAgentOf(row.happyAgentId);
                     const workspace = happyAgent?.session?.workspace;
                     if (happyAgent?.status !== "connected" || !workspace) return;
-                    const task = happyAgent.tasks?.find((entry) => entry.workspaceId === row.id);
-                    if (task) {
-                        void workspace.taskRename(task.id, name).catch(() => undefined);
-                        return;
-                    }
                     const bot = happyAgent.bots.find((entry) => entry.workspaceId === row.id);
                     if (bot) {
                         void workspace.botRename(bot.id, name).catch(() => undefined);
@@ -4272,6 +4186,13 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     attentionStore.botHiddenUpdate(happyAgent.id, attentionBot.id, true);
                     return;
                 }
+                if (actionId === ROW_MENU_PIN || actionId === ROW_MENU_UNPIN) {
+                    const pin = rowPinOf(happyAgent.projects, row.id);
+                    if (pin === undefined) return;
+                    if (actionId === ROW_MENU_PIN) pinsStore.pinAdd(happyAgent.id, pin);
+                    else pinsStore.pinRemove(happyAgent.id, pin);
+                    return;
+                }
                 if (happyAgent.status !== "connected") return;
                 const surfaceId = surfaceRowParse(row.id);
                 if (surfaceId !== undefined) {
@@ -4287,15 +4208,14 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     return;
                 }
                 if (actionId === MENU_AGENT_LINK_COPY) {
-                    const tasks = happyAgent.tasks ?? [];
-                    const agentId = rowAgentId(happyAgent.bots, tasks, happyAgent.projects, row.id);
+                    const agentId = rowAgentId(happyAgent.bots, happyAgent.projects, row.id);
                     const link =
                         agentId === undefined
                             ? undefined
                             : agentLink(
                                   happyAgent.instanceId,
                                   agentId,
-                                  agentNounOf(happyAgent.bots, tasks, agentId, false),
+                                  agentNounOf(happyAgent.bots, agentId, false),
                               );
                     if (link !== undefined) void navigator.clipboard?.writeText(link);
                     return;
@@ -4317,27 +4237,15 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 }
                 const workspace = happyAgent.session?.workspace;
                 if (!workspace) return;
-                const subtask = happyAgentBotSubtasks([
-                    ...happyAgent.bots,
-                    ...(happyAgent.tasks ?? []),
-                ]).find((task) => task.conversation.id === row.id);
+                const subtask = happyAgentBotSubtasks(happyAgent.bots).find(
+                    (task) => task.conversation.id === row.id,
+                );
                 if (subtask) {
                     // No navigation, for the reason the archive below gives.
                     if (actionId === ROW_MENU_ARCHIVE)
                         void workspace
                             .subtaskArchive(subtask.conversation.id as HappyAgentSessionId)
                             .catch(() => undefined);
-                    return;
-                }
-                const task = happyAgent.tasks?.find((entry) => entry.workspaceId === row.id);
-                if (task) {
-                    // No navigation either way: the task leaves the list when
-                    // the host's own catalog stops listing it, and the
-                    // workspace follows that, so a refusal strands nobody.
-                    if (actionId === ROW_MENU_LEAVE)
-                        void workspace.taskLeave(task.id).catch(() => undefined);
-                    if (actionId === ROW_MENU_ARCHIVE && task.canArchive)
-                        void workspace.taskArchive(task.id).catch(() => undefined);
                     return;
                 }
                 const bot = happyAgent.bots.find((candidate) => candidate.workspaceId === row.id);
@@ -4421,7 +4329,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                         ?.catalog()
                         .get()
                         .surfaces.find((entry) => entry.id === surfaceId);
-                    // An artifact, bot, or task opens where it always does;
+                    // An artifact or a bot opens where it always does;
                     // only one that cannot be opened from here shows its page.
                     if (surface !== undefined && surfaceTargetOpen(happyAgent, surface)) return;
                     props.onSurfaceOpen?.(happyAgent.id, surfaceId);
@@ -4470,8 +4378,8 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 const happyAgent = happyAgentOf(row.happyAgentId);
                 if (!happyAgent) return;
                 if (happyAgent.status !== "connected") return;
-                // The control on a joined Surface leaves it, as a task's does;
-                // on one a search found, it joins it.
+                // The control on a joined Surface leaves it; on one a search
+                // found, it joins it.
                 const surfaceId = surfaceRowParse(row.id);
                 if (surfaceId !== undefined) {
                     const catalog = happyAgent.session?.surfaces?.catalog();
@@ -4481,13 +4389,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     return;
                 }
                 const workspace = happyAgent.session?.workspace;
-                // The control on a task leaves it — the reader's own list
-                // loses the row, and the task carries on for everyone else.
-                const task = happyAgent.tasks?.find((entry) => entry.workspaceId === row.id);
-                if (task && workspace) {
-                    void workspace.taskLeave(task.id).catch(() => undefined);
-                    return;
-                }
                 if (!workspace) return;
                 // The control on a session archives it.
                 if (sessionOwnerFind(happyAgent.projects, row.id)) {
@@ -4496,13 +4397,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 }
                 // The plus on a project or a worktree starts a session there,
                 // which the workspace opens once the host has made it.
-                const create = openGroupFind(
-                    happyAgent.projects,
-                    happyAgent.bots,
-                    happyAgent.tasks ?? [],
-                    [],
-                    row.id,
-                )?.create;
+                const create = openGroupFind(happyAgent.projects, happyAgent.bots, row.id)?.create;
                 if (!rowOwnerFind(happyAgent.projects, row.id) || !create) return;
                 void workspace
                     .conversationCreate(row.id as HappyAgentGroupId, create, "workspace")
@@ -4535,6 +4430,19 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 const section = happyAgentSectionParse(sectionId);
                 if (!section) return;
                 const happyAgent = happyAgentOf(section.happyAgentId);
+                // Pinned rows are arranged in the reader's own order, which the
+                // window keeps until the machine is back. A drag inside a
+                // pinned project falls through: it is the project's own.
+                if (section.kind === "pinned" && !move.parentId) {
+                    if (!happyAgent) return;
+                    const pinOf = (itemId: string) =>
+                        rowPinOf(happyAgent.projects, happyAgentItemParse(itemId).id);
+                    const pin = pinOf(move.id);
+                    const after = move.afterId === null ? null : pinOf(move.afterId);
+                    if (pin === undefined || after === undefined) return;
+                    pinsStore.pinReorder(happyAgent.id, pin, after);
+                    return;
+                }
                 if (happyAgent?.status !== "connected") return;
                 // Surfaces are arranged among themselves, in the reader's own
                 // order; nobody else's sidebar changes.
@@ -4552,30 +4460,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 if (!workspace) return;
                 const moved = happyAgentItemParse(move.id).id;
                 const after = move.afterId === null ? null : happyAgentItemParse(move.afterId).id;
-                // A task's row is addressed by its workspace, the way a bot's
-                // is, and the move lands in the reader's own order — nobody
-                // else's list changes.
-                if (section.kind === "tasks") {
-                    if (move.parentId) {
-                        void workspace
-                            .subtaskReorder(
-                                moved as HappyAgentSessionId,
-                                after as HappyAgentSessionId | null,
-                            )
-                            .catch(() => undefined);
-                        return;
-                    }
-                    const taskOf = (workspaceId: string | null) =>
-                        workspaceId === null
-                            ? undefined
-                            : happyAgent.tasks?.find((task) => task.workspaceId === workspaceId);
-                    const movedTask = taskOf(moved);
-                    if (!movedTask) return;
-                    void workspace
-                        .taskReorder(movedTask.id, taskOf(after)?.id ?? null)
-                        .catch(() => undefined);
-                    return;
-                }
                 // A bot's row is addressed by its workspace, so the move the
                 // sidebar reports names workspaces and the bots behind them are
                 // what is actually arranged.
@@ -4614,6 +4498,8 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                         .catch(() => undefined);
                     return;
                 }
+                // Recents is ordered by when each session was started.
+                if (section.kind === "recents") return;
                 // A drag inside a project rearranges its worktrees; a drag
                 // at the top level rearranges the projects themselves.
                 void (
@@ -4636,6 +4522,9 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                       onItemCollapseToggle: (id: string) => {
                           sidebarCollapseStore.rowCollapseToggle(id);
                       },
+                      onSectionCollapseToggle: (id: string) => {
+                          sidebarCollapseStore.rowCollapseToggle(id);
+                      },
                   }
                 : {})}
             sections={[
@@ -4652,21 +4541,9 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                         directory,
                         titleShimmerEnabled,
                         projectsVisibility,
+                        props.sidebarPins ? pins : undefined,
                         attention,
-                        props.sidebarCollapse
-                            ? // A navigation into a folded-away Projects list
-                              // shows it while voice points there.
-                              voiceFocus?.reason === "navigation" &&
-                              voiceFocusInProjects(voiceFocus, directory)
-                                ? new Set(
-                                      [...sidebarCollapse.collapsed].filter(
-                                          (id) =>
-                                              id !==
-                                              happyAgentSectionId(voiceFocus.target.connectionId),
-                                      ),
-                                  )
-                                : sidebarCollapse.collapsed
-                            : undefined,
+                        props.sidebarCollapse ? sidebarCollapse.collapsed : undefined,
                     ),
                     sidebarCollapse.collapsed,
                     voiceFocus,
@@ -4681,7 +4558,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
     // with, which is the same test the sidebar's own update control makes.
     const paletteSubject: HappyAgentPaletteSubject = {
         bots: active?.bots ?? [],
-        tasks: active?.tasks ?? NO_TASKS,
         chatId: props.chatId,
         groupId: props.groupId,
         happyAgentId: active?.id ?? props.happyAgentId,
@@ -4696,7 +4572,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         ...(active?.session?.artifacts ? { artifacts: active.session.artifacts.search() } : {}),
         ...(active?.session?.search ? { search: active.session.search } : {}),
         workspaceCreateProjectId: workspaceCreateTarget?.projectId,
-        taskCreateAvailable: taskCreateTarget !== undefined,
+        sessionStartAvailable,
         // A window that keeps no fold of its own leaves it to the shell, which
         // nothing outside it can reach, so no row offers it.
         ...(props.sidebarVisibility ? { sidebar: { hidden: sidebarVisibility.hidden } } : {}),
@@ -4714,6 +4590,9 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 projectsVisibility,
                 active?.id ?? props.happyAgentId,
             ).projectsHidden,
+            pinned: new Set(
+                happyAgentSidebarPins(pins, active?.id ?? props.happyAgentId).map((pin) => pin.id),
+            ),
         },
     };
     const paletteActions: HappyAgentPaletteActions = {
@@ -4728,7 +4607,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         onSettingsOpen: props.onSettingsOpen,
         onSettingsSectionOpen: props.onSettingsSectionOpen,
         onUpdateApply: props.onUpdateApply,
-        onTaskCreateOpen: props.onTaskCreateOpen,
+        sessionStart: () => sessionStart("command_palette"),
         onSurfaceOpen: props.onSurfaceOpen,
         ...(artifactOpen ? { onArtifactOpen: artifactOpen } : {}),
         ...(props.onSurfaceOpen && active?.session?.surfaces
@@ -4781,23 +4660,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 </CreationTabbedPane>
             );
 
-        // A task is made on the addressed machine, as a bot is. A bug report is
-        // a task with its own draft, on the same surface.
-        if ((props.taskCreateOpen || props.bugReportCreateOpen) && active?.session?.workspace)
-            return (
-                <CreationTabbedPane label={props.bugReportCreateOpen ? "Bug report" : "New task"}>
-                    <HappyAgentCreateTaskSurface
-                        purpose={props.bugReportCreateOpen ? "bugReport" : "task"}
-                        happyAgentOnline={activeHappyAgentOnline}
-                        providerUsage={active.session.providerUsage}
-                        workspace={active.session.workspace}
-                        {...(activeAvailability?.refusal === undefined
-                            ? {}
-                            : { unavailable: activeAvailability.refusal })}
-                    />
-                </CreationTabbedPane>
-            );
-
         // The artifacts belong to the addressed machine, like its inbox. A
         // machine that keeps none says so here rather than showing an empty
         // catalog, in case its address was reached some other way. Their
@@ -4836,7 +4698,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                         places={{
                             bots: active.bots,
                             projects: active.projects,
-                            tasks: active.tasks ?? [],
                         }}
                     />
                 </>
@@ -4899,7 +4760,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     clock={active.session.clock}
                     files={bibleFiles}
                     onSettingsOpen={() => props.onSettingsSectionOpen?.("bible")}
-                    onTaskOpen={taskOpen}
                     online={activeHappyAgentOnline}
                     {...(activeAvailability?.refusal === undefined
                         ? {}
@@ -4945,9 +4805,6 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                                 props.onChatSelect(active.id, bot.workspaceId, bot.conversation.id);
                                 return;
                             }
-                            case "task":
-                                taskOpen(subject.id as HappyAgentTaskId);
-                                return;
                         }
                     }}
                     artifactTitles={session.artifacts?.titles() ?? artifactTitlesStoreNoop}
@@ -5009,23 +4866,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                         )
                     }
                     onTargetOpen={(surface) => {
-                        if (surfaceTargetOpen(active, surface)) return;
-                        // A task the reader is not in is joined, and then opened.
-                        const target = surface.target;
-                        if (target?.state !== "available" || target.kind !== "task") return;
-                        if (!activeHappyAgentOnline()) return;
-                        void workspace
-                            .taskJoin(target.id)
-                            .then(() =>
-                                taskJoinedThen(workspace, target.id, (task) =>
-                                    props.onChatSelect(
-                                        active.id,
-                                        task.workspaceId,
-                                        task.conversation.id,
-                                    ),
-                                ),
-                            )
-                            .catch(() => undefined);
+                        surfaceTargetOpen(active, surface);
                     }}
                     clock={session.clock}
                     places={surfacePlacesOf(active)}
@@ -5209,18 +5050,18 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                             // surface header is gone.
                             navigationChrome="integrated"
                             sidebarCollapsedLayout="overlay"
-                            {...(taskCreateTarget !== undefined
+                            {...(sessionStartAvailable
                                 ? {
                                       sidebarCollapsedAction: {
-                                          label: "New task",
-                                          shortcut: APP_SHORTCUTS.taskCreate,
-                                          onClick: () => props.onTaskCreateOpen?.(taskCreateTarget),
+                                          label: "New session",
+                                          shortcut: APP_SHORTCUTS.sessionStart,
+                                          onClick: () => sessionStart("workspace"),
                                       },
                                   }
                                 : {})}
-                            // The open sidebar's New task row is the one Create on
+                            // The open sidebar's New session row is the one Create on
                             // screen; the header offers it only while the sidebar hides.
-                            sidebarOwnsCreate={sidebarTaskCreateHappyAgent !== undefined}
+                            sidebarOwnsCreate={sidebarCreateHappyAgent !== undefined}
                         >
                             {routeContent()}
                         </AppShell>
@@ -5243,16 +5084,15 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                                 ]}
                             />
                         ) : null}
-                        {/* Cmd-N belongs to the window too: a task is made from wherever
-                the reader is, as the New task row under Search makes one. Bound only
-                while the machine on screen can make one, so an older Happy
-                Agent leaves the chord to do nothing at all. */}
-                        {taskCreateTarget !== undefined ? (
+                        {/* Cmd-N belongs to the window too: a session is started from
+                wherever the reader is, as the New session row under Search starts
+                one. Bound only while the machine on screen can take one. */}
+                        {sessionStartAvailable ? (
                             <WindowShortcuts
                                 actions={[
                                     {
-                                        run: () => props.onTaskCreateOpen?.(taskCreateTarget),
-                                        shortcut: APP_SHORTCUTS.taskCreate,
+                                        run: () => sessionStart("shortcut"),
+                                        shortcut: APP_SHORTCUTS.sessionStart,
                                     },
                                 ]}
                             />
@@ -5262,21 +5102,12 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 the sidebar, and Create belongs to the window: both are reached
                 from chrome that is on every route, so a cog or a Create that
                 answered on the workspace and did nothing on the inbox would not
-                be a control. Being outside the screen is also what lets a task
-                being written survive the route notifications underneath it. */}
+                be a control. */}
                         {active?.session?.workspace ? (
                             <>
                                 <HappyAgentWindowDialogs
                                     projects={active.projects}
                                     happyAgentOnline={activeHappyAgentOnline}
-                                    onTaskOpen={(task) => {
-                                        active.session?.workspace.taskBrowseClose();
-                                        props.onChatSelect(
-                                            active.id,
-                                            task.workspaceId,
-                                            task.conversation.id,
-                                        );
-                                    }}
                                     workspace={active.session.workspace}
                                     {...(activeAvailability?.refusal === undefined
                                         ? {}
@@ -5348,15 +5179,14 @@ interface HappyAgentPaletteSubject {
     happyAgentId: string;
     projects: readonly HappyAgentProjectGroup[];
     bots: readonly HappyAgentBot[];
-    tasks: readonly HappyAgentTask[];
     groupId?: string;
     chatId?: string;
     /** Whether the machine can be asked to do anything at this moment. */
     online: boolean;
     /** The project a new workspace would be made in, when there is one. */
     workspaceCreateProjectId?: HappyAgentProjectId;
-    /** Whether a new task can be made on this machine right now. */
-    taskCreateAvailable: boolean;
+    /** Whether a new session can be started on this machine right now. */
+    sessionStartAvailable: boolean;
     updateReady?: { readonly action: "refresh" | "restart"; readonly version?: string };
     workspace?: HappyAgentWorkspaceStore;
     /** The machine's Surfaces, which a typed query searches by name and by open todo. */
@@ -5401,7 +5231,8 @@ interface HappyAgentPaletteActions {
     onSettingsOpen(): void;
     onSettingsSectionOpen?(section: string): void;
     onUpdateApply?(): void;
-    onTaskCreateOpen?(happyAgentId: string): void;
+    /** Starts a session where the reader is, or outside any project. */
+    sessionStart(): void;
     onSurfaceOpen?(happyAgentId: string, surfaceId: string): void;
     onArtifactOpen?(happyAgentId: string, artifactId: string): void;
     /** Opens a vault on one of its folders or files. */
@@ -5410,18 +5241,14 @@ interface HappyAgentPaletteActions {
 
 /**
  * The part of the offer only the open workspace can answer: which sessions it
- * has closed, what its strip currently holds, whether it can take another chat,
- * and which session each of its groups would resume.
+ * has closed, what its strip currently holds, and which session each of its groups would resume.
  */
 interface HappyAgentPaletteFacts {
     readonly archivedSessions: readonly HappyAgentSessionSummary[];
     readonly tabs: readonly CommandPaletteTab[];
-    readonly sessionCreateAvailable: boolean;
     readonly groupResume?: ReadonlyMap<HappyAgentGroupId, HappyAgentSessionId>;
     /** The open workspace's secondary pane, when it has one to show. */
     readonly panel?: { readonly open: boolean };
-    /** Every task the machine lists, joined or not, archived or not. */
-    readonly taskDirectory?: readonly HappyAgentTask[];
     /** The sessions this window opened, most recently first. */
     readonly visits: readonly HappyAgentRecentTabMemory[];
 }
@@ -5433,7 +5260,6 @@ interface HappyAgentPaletteFacts {
  */
 const PALETTE_WORKSPACE_ABSENT: HappyAgentPaletteFacts = {
     archivedSessions: [],
-    sessionCreateAvailable: false,
     tabs: [],
     visits: [],
 };
@@ -5465,40 +5291,23 @@ function paletteTabs(
     );
 }
 
-/**
- * The workspace's answer, read once for whichever palette surface is showing.
- *
- * Whether another chat may be started here is the workspace's own rule, taken
- * from the same three facts the workspace surface's own control reads, so the
- * palette never offers a New chat that screen would have greyed out.
- */
+/** The workspace's answer, read once for whichever palette surface is showing. */
 function paletteFacts(
     workspace: HappyAgentWorkspaceSnapshot,
     panel: HappyAgentPanelSnapshot,
     groupId: string | undefined,
-    online: boolean,
 ): HappyAgentPaletteFacts {
     const rows = workspace.list.projects.type === "ready" ? workspace.list.projects.value : [];
     const openGroup = openGroupFind(
         rows,
         workspace.list.bots,
-        tasksOpenable(workspace.list),
-        workspace.list.tasksArchived,
         groupId,
         workspace.address.conversationId,
     );
     return {
         archivedSessions: workspace.list.archivedSessions,
         groupResume: workspace.groupResume,
-        sessionCreateAvailable:
-            online &&
-            !workspace.conversationDelegated &&
-            openGroup?.singleConversationId === undefined &&
-            openGroup?.create !== undefined &&
-            workspace.groupAccess.conversationRefusal === undefined &&
-            workspaceLifecyclePhase(openGroup.lifecycle) !== "creating",
         tabs: paletteTabs(workspace, openGroup),
-        taskDirectory: workspace.list.taskDirectory,
         visits: workspace.recentTabs,
         // The pane the workspace's own toggle shows, on the same condition:
         // a checkout still being prepared has nothing to put in it.
@@ -5531,7 +5340,7 @@ function HappyAgentCommandPaletteSurface(
     return (
         <HappyAgentCommandPalette
             {...props}
-            facts={paletteFacts(workspace, panel, props.groupId, props.online)}
+            facts={paletteFacts(workspace, panel, props.groupId)}
         />
     );
 }
@@ -5544,22 +5353,19 @@ function paletteContext(
     return {
         archivedSessions: facts.archivedSessions,
         bots: subject.bots,
-        tasks: subject.tasks,
         chatId: subject.chatId,
         groupId: subject.groupId,
         happyAgentId: subject.happyAgentId,
         projects: subject.projects,
-        sessionCreateAvailable: facts.sessionCreateAvailable,
+        sessionCreateAvailable: subject.sessionStartAvailable,
         tabs: facts.tabs,
         updateReady: subject.updateReady,
         workspaceCreateAvailable:
             subject.online &&
             subject.workspace !== undefined &&
             subject.workspaceCreateProjectId !== undefined,
-        taskCreateAvailable: subject.taskCreateAvailable,
         ...(subject.sidebar ? { sidebar: subject.sidebar } : {}),
         ...(facts.panel ? { panel: facts.panel } : {}),
-        ...(facts.taskDirectory ? { taskDirectory: facts.taskDirectory } : {}),
         sidebarListing: subject.sidebarListing,
         visits: facts.visits,
     };
@@ -5927,8 +5733,7 @@ function paletteCommandRun(
             // sidebar row does; one never visited falls back to its first chat.
             const resume =
                 props.facts.groupResume?.get(command.groupId as HappyAgentGroupId) ??
-                openGroupFind(props.projects, props.bots, props.tasks, [], command.groupId)
-                    ?.conversations[0]?.id;
+                openGroupFind(props.projects, props.bots, command.groupId)?.conversations[0]?.id;
             props.onChatSelect(command.happyAgentId, command.groupId, resume);
             return;
         }
@@ -5941,28 +5746,9 @@ function paletteCommandRun(
                 command.fileKind,
             );
             return;
-        case "sessionCreate": {
-            const workspace = props.workspace;
-            const group = openGroupFind(
-                props.projects,
-                props.bots,
-                props.tasks,
-                [],
-                props.groupId,
-                props.chatId,
-            );
-            if (
-                !workspace ||
-                !group?.create ||
-                group.singleConversationId !== undefined ||
-                !props.happyAgentOnline()
-            )
-                return;
-            void workspace
-                .conversationCreate(group.id, group.create, "command_palette")
-                .catch(() => undefined);
+        case "sessionCreate":
+            props.sessionStart();
             return;
-        }
         case "workspaceCreate": {
             const workspace = props.workspace;
             const projectId = props.workspaceCreateProjectId;
@@ -5970,9 +5756,6 @@ function paletteCommandRun(
             void workspace.worktreeCreate(projectId).catch(() => undefined);
             return;
         }
-        case "taskCreate":
-            if (props.taskCreateAvailable) props.onTaskCreateOpen?.(props.happyAgentId);
-            return;
         case "settingsOpen":
             props.onSettingsOpen();
             return;
@@ -6082,7 +5865,7 @@ function artifactTime(value: number): string {
 
 /**
  * How the artifact surfaces name places, people, and moments: the window's own
- * names for this Happy Agent's bots, tasks, projects, and conversations, and
+ * names for this Happy Agent's bots, projects, and conversations, and
  * the people the artifact stores have read.
  */
 function artifactLabels(
@@ -6099,7 +5882,7 @@ function artifactLabels(
 
 /**
  * Every place the catalog can be narrowed to: each kind of place, then each
- * bot, task, project, and workspace this window lists, by the name it lists
+ * bot, project, and workspace this window lists, by the name it lists
  * it under.
  */
 function artifactSourceChoices(
@@ -6107,12 +5890,10 @@ function artifactSourceChoices(
 ): readonly HappyAgentArtifactSourceChoice[] {
     return [
         { kind: "bot", label: "Any bot" },
-        { kind: "task", label: "Any task" },
         { kind: "project", label: "Any project root" },
         { kind: "workspace", label: "Any workspace" },
         { kind: "agent", label: "Any other conversation" },
         ...places.bots.map((bot) => ({ kind: "bot" as const, id: bot.id, label: bot.name })),
-        ...places.tasks.map((task) => ({ kind: "task" as const, id: task.id, label: task.name })),
         ...places.projects.flatMap((project) => [
             { kind: "project" as const, id: project.id, label: project.name },
             ...project.worktrees.map((worktree) => ({
@@ -6343,7 +6124,7 @@ function HappyAgentSurfaceContent(props: {
     places: SurfacePlaces;
     /** Why this Happy Agent cannot currently accept network actions. */
     unavailable?: string;
-    /** Opens what an artifact, bot, or task Surface points at, joining a task first. */
+    /** Opens what an artifact or bot Surface points at. */
     onTargetOpen: (surface: HappyAgentSurface) => void;
     /** The shared chat the address opens beside the Surface, when it does. */
     chat?: { readonly groupId: string; readonly chatId: string };
@@ -6500,16 +6281,12 @@ function HappyAgentSurfaceContent(props: {
                     surface={view}
                 />
             );
-        if (
-            surface.type.kind === "artifact" ||
-            surface.type.kind === "bot" ||
-            surface.type.kind === "task"
-        )
+        if (surface.type.kind === "artifact" || surface.type.kind === "bot")
             return (
                 <HappyAgentSurfaceReferencePage
                     {...(chat ? { chat } : {})}
                     onOpen={() => props.onTargetOpen(surface)}
-                    reference={surfaceReferenceView(surface, props.places)}
+                    reference={surfaceReferenceView(surface)}
                     surface={view}
                 />
             );
@@ -6640,43 +6417,12 @@ function HappyAgentSurfaceChat(props: {
 
 const SURFACE_CHAT_LOADING = { type: "loading" } as const;
 
-/**
- * Hands the task to `open` once the reader's join of it has landed, and
- * never if the host refuses it. Joining answers as soon as it is asked, so
- * the task is among the reader's Tasks only once the host has answered.
- */
-export function taskJoinedThen(
-    workspace: HappyAgentWorkspaceStore,
-    taskId: HappyAgentTaskId,
-    open: (task: HappyAgentTask) => void,
-): void {
-    const settled = (): boolean => {
-        const list = workspace.get().list;
-        const task = list.tasks.find((entry) => entry.id === taskId);
-        if (task !== undefined) open(task);
-        return task !== undefined || !list.tasksJoining.has(taskId);
-    };
-    if (settled()) return;
-    const unsubscribe = workspace.subscribe(() => {
-        if (settled()) unsubscribe();
-    });
-}
-
 /** What a reference Surface's page says about what it points at. */
-function surfaceReferenceView(
-    surface: HappyAgentSurface,
-    places: SurfacePlaces,
-): HappyAgentSurfaceReferenceView {
+function surfaceReferenceView(surface: HappyAgentSurface): HappyAgentSurfaceReferenceView {
     const target = surface.target;
     if (target === undefined) return { phase: "resolving" };
     if (target.state === "unavailable") return { phase: "unavailable", kind: target.kind };
-    const joined = target.kind !== "task" || places.tasks.some((task) => task.id === target.id);
-    return {
-        phase: "available",
-        kind: target.kind,
-        name: target.name,
-        action: joined ? "open" : "join",
-    };
+    return { phase: "available", kind: target.kind, name: target.name };
 }
 
 /** A document Surface, read from its own store for as long as it is on screen. */
@@ -7307,14 +7053,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     // reasons are kept apart all the way down to the controls: a composer reads
     // this one, while file and terminal actions read the write refusal above it.
     const openGroupChatRefusal = access.conversationRefusal;
-    const openGroup = openGroupFind(
-        rows,
-        workspace.list.bots,
-        tasksOpenable(workspace.list),
-        workspace.list.tasksArchived,
-        props.groupId,
-        props.chatId,
-    );
+    const openGroup = openGroupFind(rows, workspace.list.bots, props.groupId, props.chatId);
     // The host supplies capabilities and labels for its operating system.
     const fileActions = workspace.fileActions;
     const fileReveal: FileReveal | undefined =
@@ -7345,7 +7084,6 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     const artifactPlaces: HappyAgentArtifactPlaces = {
         bots: workspace.list.bots,
         projects: rows,
-        tasks: workspace.list.tasks,
     };
     // A bot and each subtask are separate single-chat destinations, even when
     // they share a workspace. Only the root bot gets bot-specific content.
@@ -7508,7 +7246,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         conversation.type === "ready" ? conversation.value.subagents : [],
     );
     // What the work changed: the checkout's own diff where Git keeps one, and
-    // the conversation's edits where it does not, such as a task's folder.
+    // the conversation's edits where it does not, such as a bot's folder.
     const floatyFromGit = (openGroup?.changes.length ?? 0) > 0;
     const floatyEdits =
         floatyFromGit || conversation.type !== "ready"
@@ -7610,8 +7348,6 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         const currentGroup = openGroupFind(
             currentRows,
             current.list.bots,
-            tasksOpenable(current.list),
-            current.list.tasksArchived,
             current.address.groupId,
             current.address.conversationId,
         );
@@ -7768,8 +7504,8 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         conversationArchiveRun(archive);
     };
     /**
-     * What Cmd-W archives when it lands on a conversation: a project's chat,
-     * a task, or a subtask the reader may archive. Undefined for a tab it only
+     * What Cmd-W archives when it lands on a conversation: a session or a bot's
+     * subtask. Undefined for a tab it only
      * closes — a file, a tool, the review, a detached subagent — and for a
      * bot, which Cmd-W never archives.
      */
@@ -7781,8 +7517,6 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         const currentGroup = openGroupFind(
             current.list.projects.type === "ready" ? current.list.projects.value : [],
             current.list.bots,
-            tasksOpenable(current.list),
-            current.list.tasksArchived,
             current.address.groupId,
             current.address.conversationId,
         );
@@ -7791,17 +7525,11 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         if (currentGroup.singleConversationId === undefined)
             return { kind: "session", conversationId };
         if (currentGroup.singleConversationId !== tabId) return undefined;
-        const task = current.list.tasks.find((candidate) => candidate.conversation.id === tabId);
-        if (task)
-            return task.canArchive ? { kind: "task", taskId: task.id, conversationId } : undefined;
-        // A bot's subtask is always the reader's to archive; a task's, when
-        // the task itself is.
-        const inSubtasks = (roots: readonly Pick<HappyAgentTask, "subtasks">[]) =>
-            happyAgentBotSubtasks(roots).some((subtask) => subtask.conversation.id === tabId);
-        const archivable =
-            inSubtasks(current.list.bots) ||
-            current.list.tasks.some((root) => root.canArchive && inSubtasks([root]));
-        return archivable ? { kind: "subtask", conversationId } : undefined;
+        return happyAgentBotSubtasks(current.list.bots).some(
+            (subtask) => subtask.conversation.id === tabId,
+        )
+            ? { kind: "subtask", conversationId }
+            : undefined;
     };
     const conversationArchiveRun = (target: HappyAgentConversationArchiveConfirmSnapshot) => {
         switch (target.kind) {
@@ -7814,8 +7542,6 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                 const inOpenGroup = openGroupFind(
                     current.list.projects.type === "ready" ? current.list.projects.value : [],
                     current.list.bots,
-                    tasksOpenable(current.list),
-                    current.list.tasksArchived,
                     current.address.groupId,
                     current.address.conversationId,
                 )?.conversations.some((summary) => summary.id === target.conversationId);
@@ -7826,9 +7552,6 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                         .catch(() => undefined);
                 return;
             }
-            case "task":
-                void props.workspace.taskArchive(target.taskId).catch(() => undefined);
-                return;
             case "subtask":
                 void props.workspace.subtaskArchive(target.conversationId).catch(() => undefined);
                 return;
@@ -7844,16 +7567,9 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     // never reaches it.
     const sweepableTabs = groupTabs.filter((entry) => entry.id !== detachedConversationId);
     // The band names what the main content shows, where tabs used to be. The
-    // conversation is named by its session and renamed in place; a bot's or a
-    // task's is renamed as the bot or the task, and a subagent's or a
-    // subtask's is the daemon's to write. A review, a tool or a file laid over
+    // conversation is named by its session and renamed in place; a bot's is
+    // renamed as the bot, and a subagent's or a subtask's is the daemon's to write. A review, a tool or a file laid over
     // the conversation names itself and offers the way back to it.
-    const openTask =
-        openGroup?.singleConversationId === undefined
-            ? undefined
-            : tasksOpenable(workspace.list).find(
-                  (task) => task.conversation.id === openGroup.singleConversationId,
-              );
     const openSession = openGroup?.conversations.find((summary) => summary.id === props.chatId);
     const titleRename =
         (rename: (name: string) => Promise<boolean>) =>
@@ -7892,13 +7608,6 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
             renameLabel="Rename bot"
             title={openBot.name}
         />
-    ) : openTask ? (
-        <PaneTitle
-            icon="tasks"
-            onRename={titleRename((name) => props.workspace.taskRename(openTask.id, name))}
-            renameLabel="Rename task"
-            title={openTask.name}
-        />
     ) : openGroup.singleConversationId !== undefined ? (
         <PaneTitle title={openGroup.name} />
     ) : openSession ? (
@@ -7928,12 +7637,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     // A tab is an agent when it is one of this group's chats, or the detached
     // one; a session's id is the daemon's agent id.
     const tabAgentNoun = (tabId: string): AgentNoun =>
-        agentNounOf(
-            workspace.list.bots,
-            [...workspace.list.tasks, ...workspace.list.tasksArchived],
-            tabId,
-            tabId === detachedConversationId,
-        );
+        agentNounOf(workspace.list.bots, tabId, tabId === detachedConversationId);
     const tabAgentLink = (tabId: string): string | undefined =>
         tabId === detachedConversationId ||
         openGroup?.conversations.some((summary) => summary.id === tabId)
@@ -7972,8 +7676,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
             groupId,
             agentId ??
                 workspace.groupResume.get(groupId) ??
-                openGroupFind(rows, workspace.list.bots, workspace.list.tasks, [], groupId)
-                    ?.conversations[0]?.id,
+                openGroupFind(rows, workspace.list.bots, groupId)?.conversations[0]?.id,
         );
     // The `happy://` links a document names read and open the way a message's
     // do, from the same snapshots this surface already holds.
@@ -9162,7 +8865,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                            explains why it is empty without repeating this action. */
                         props.workspacesUnavailable ? (
                             <EmptyState
-                                description="Pick a bot or a task in the sidebar."
+                                description="Pick a bot in the sidebar."
                                 icon="chat"
                                 size="panel"
                                 title="Nothing open"
@@ -11150,8 +10853,7 @@ function happyAgentTurnElapsedMs(
  * and Create. Both are reached from chrome that is on every route — the cog on a
  * sidebar row, the Create row above it — so they are mounted once beside the
  * screen instead of inside one of them, and they answer the same way wherever
- * the reader happens to be. Being outside the screen is also what keeps a task
- * being written alive while the surface behind it changes.
+ * the reader happens to be.
  *
  * One subscription serves both: this is a single window-level adapter onto one
  * materialized store, so the routes that render no workspace surface still see
@@ -11160,7 +10862,6 @@ function happyAgentTurnElapsedMs(
 function HappyAgentWindowDialogs(props: {
     projects: readonly HappyAgentProjectGroup[];
     happyAgentOnline: () => boolean;
-    onTaskOpen: (task: HappyAgentTask) => void;
     unavailable?: string;
     workspace: HappyAgentWorkspaceStore;
 }) {
@@ -11201,15 +10902,6 @@ function HappyAgentWindowDialogs(props: {
                         : { submitDisabledReason: props.unavailable })}
                 />
             ) : null}
-            {workspace.taskBrowseOpen
-                ? happyAgentTaskBrowseDialog(
-                      workspace.list,
-                      props.workspace,
-                      props.onTaskOpen,
-                      props.happyAgentOnline,
-                      props.unavailable,
-                  )
-                : null}
         </>
     );
 }
@@ -11493,61 +11185,6 @@ function HappyAgentHarnessDialogs(props: {
         );
     }
     return null;
-}
-
-/**
- * Every active task on the machine, to join or to open. A joined task offers
- * Open instead, and a join waiting on the host spins on its own button; the
- * list itself is the host's, so a task joined from another window turns into
- * Open here on its own.
- */
-function happyAgentTaskBrowseDialog(
-    list: HappyAgentWorkspaceSnapshot["list"],
-    store: HappyAgentWorkspaceStore,
-    onTaskOpen: (task: HappyAgentTask) => void,
-    happyAgentOnline: () => boolean,
-    unavailable?: string,
-): ReactNode {
-    const joined = new Set(list.tasks.map((task) => task.id));
-    const joinFailure = list.taskDirectory
-        .map((task) => ({ task, failure: list.taskFailures.get(task.id) }))
-        .find((entry) => entry.failure?.action === "join");
-    return (
-        <HappyAgentTaskBrowseDialog
-            onClose={() => store.taskBrowseClose()}
-            onJoin={(id) => {
-                if (happyAgentOnline())
-                    void store.taskJoin(id as HappyAgentTaskId).catch(() => undefined);
-            }}
-            onOpen={(id) => {
-                const task = list.tasks.find((entry) => entry.id === id);
-                if (task) onTaskOpen(task);
-            }}
-            tasks={list.taskDirectory.map((task) => ({
-                id: task.id,
-                name: task.name,
-                joined: joined.has(task.id),
-                ...(list.tasksJoining.has(task.id) ? { joining: true } : {}),
-                // A standalone machine's tasks are all the reader's own, so
-                // they are listed without anybody's face or name.
-                ...(task.owner === null
-                    ? {}
-                    : {
-                          owner: {
-                              ...(task.owner.name === undefined ? {} : { name: task.owner.name }),
-                              placeholderSeed: task.owner.userId ?? task.id,
-                              ...(task.owner.avatar === undefined
-                                  ? {}
-                                  : { imageUrl: task.owner.avatar.url }),
-                          },
-                      }),
-            }))}
-            {...(joinFailure?.failure
-                ? { error: `“${joinFailure.task.name}”: ${joinFailure.failure.error.message}` }
-                : {})}
-            {...(unavailable === undefined ? {} : { joinDisabledReason: unavailable })}
-        />
-    );
 }
 
 /**
@@ -11896,11 +11533,11 @@ function HappyAgentCreateBotSurface(props: {
                         store.botCreateAttachmentRemove(attachmentId)
                     }
                     onComposerAttachmentsSelect={(files) => store.botCreateAttachmentsAdd(files)}
-                    onComposerFocusChange={(focused) => store.botCreateTaskFocusUpdate(focused)}
+                    onComposerFocusChange={(focused) => store.botCreateMessageFocusUpdate(focused)}
                     onComposerSend={() => {
-                        if (props.happyAgentOnline()) store.botCreateTaskSend();
+                        if (props.happyAgentOnline()) store.botCreateMessageSend();
                     }}
-                    onComposerValueChange={(value) => store.botCreateTaskUpdate(value)}
+                    onComposerValueChange={(value) => store.botCreateMessageUpdate(value)}
                 />
             }
             emptyContent={
@@ -11919,105 +11556,6 @@ function HappyAgentCreateBotSurface(props: {
                             void store.botCreateSubmit().catch(() => undefined);
                     }}
                     submitting={botCreate.submitting}
-                    {...(props.unavailable === undefined
-                        ? {}
-                        : { submitDisabledReason: props.unavailable })}
-                />
-            }
-            entries={NO_ENTRIES}
-        />
-    );
-}
-
-/**
- * Where a task is made: the conversation it is about to become, with what a
- * task is in the body and the task's own composer under it. Sending is the one
- * way the task is made: it makes the task and says the first thing to it, and
- * the host names the task from that message. The composer is the draft's own,
- * for the reason the bot surface gives.
- */
-function HappyAgentCreateTaskSurface(props: {
-    /** Which draft the route addresses; the other purpose's is never shown here. */
-    purpose: HappyAgentTaskCreatePurpose;
-    happyAgentOnline: () => boolean;
-    providerUsage?: HappyAgentProviderUsageStore;
-    unavailable?: string;
-    workspace: HappyAgentWorkspaceStore;
-}) {
-    const snapshot = useSyncExternalStore(
-        reactFrameSubscribe(props.workspace),
-        props.workspace.get,
-        props.workspace.get,
-    );
-    const taskCreate = snapshot.taskCreate;
-    const modelUsageWatch = useComposerModelUsageWatch(props.providerUsage);
-    if (!taskCreate || taskCreate.purpose !== props.purpose) return null;
-    const store = props.workspace;
-    const menus = taskCreate.menus;
-    return (
-        <ConversationView
-            agentAuthor={agentAuthor}
-            dock={
-                <HappyAgentComposerDock
-                    composer={taskCreate.composer}
-                    composerFocusOnType
-                    composerFocusKey={taskCreate.composer.get().scopeId}
-                    composerLeadingControl={
-                        menus ? (
-                            <HappyAgentSessionControls
-                                fields={["permission", "tier"]}
-                                menuPlacement="above"
-                                variant="ghost"
-                                menus={menus}
-                                onEffortChange={(effort?: HappyAgentThinkingLevel) =>
-                                    store.taskCreateEffortUpdate(effort)
-                                }
-                                onModelChange={(selection: HappyAgentModelSelection) =>
-                                    store.taskCreateModelUpdate(selection)
-                                }
-                                onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
-                                    store.taskCreatePermissionModeUpdate(mode)
-                                }
-                                onServiceTierChange={(tier?: HappyAgentServiceTier) =>
-                                    store.taskCreateServiceTierUpdate(tier)
-                                }
-                            />
-                        ) : undefined
-                    }
-                    composerControls={
-                        menus ? (
-                            <ComposerModelControl
-                                {...happyAgentComposerModelControlProps(menus, {
-                                    usageWatch: modelUsageWatch,
-                                    ...chiefOfStaffNameProps(snapshot.list.bots),
-                                    onChiefOfStaffAsk: (request) =>
-                                        store.chiefOfStaffDraftAppend(request),
-                                    onEffortChange: (effort?: HappyAgentThinkingLevel) =>
-                                        store.taskCreateEffortUpdate(effort),
-                                    onModelChange: (selection: HappyAgentModelSelection) =>
-                                        store.taskCreateModelUpdate(selection),
-                                })}
-                            />
-                        ) : undefined
-                    }
-                    composerFooterControl={<ComposerFooterBar note="Sending creates the task" />}
-                    composerPlaceholder="What should it work on?"
-                    submitDisabled={props.unavailable !== undefined}
-                    onComposerAttachmentRemove={(attachmentId) =>
-                        store.taskCreateAttachmentRemove(attachmentId)
-                    }
-                    onComposerAttachmentsSelect={(files) => store.taskCreateAttachmentsAdd(files)}
-                    onComposerFocusChange={(focused) => store.taskCreateMessageFocusUpdate(focused)}
-                    onComposerSend={() => {
-                        if (props.happyAgentOnline()) store.taskCreateMessageSend();
-                    }}
-                    onComposerValueChange={(value) => store.taskCreateMessageUpdate(value)}
-                />
-            }
-            emptyContent={
-                <HappyAgentCreateTaskPage
-                    purpose={taskCreate.purpose}
-                    {...(taskCreate.error === undefined ? {} : { error: taskCreate.error })}
                     {...(props.unavailable === undefined
                         ? {}
                         : { submitDisabledReason: props.unavailable })}

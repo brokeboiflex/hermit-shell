@@ -39,13 +39,6 @@ export type GptLiveNavigationTarget =
           readonly groupId: string;
           readonly sessionId: string;
           readonly botId: string;
-      }
-    | {
-          readonly kind: "task";
-          readonly connectionId: string;
-          readonly groupId: string;
-          readonly sessionId: string;
-          readonly taskId: string;
       };
 
 export interface GptLiveDesktopSource {

@@ -14,8 +14,8 @@ const leave = { icon: "close", label: "Leave", reveal: "hover" } as const;
 
 const sections = (): SidebarSection[] => [
     {
-        id: "tasks",
-        label: "Tasks",
+        id: "recents",
+        label: "Recents",
         items: [
             { action: leave, id: "working", kind: "project", label: "Working", status: "working" },
             { action: leave, id: "unread", kind: "project", label: "Unread", unread: true },

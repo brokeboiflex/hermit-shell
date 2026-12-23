@@ -56,10 +56,9 @@ export interface HappyAgentSurfaceChatToggle {
  */
 export function HappyAgentSurfaceHeader(props: HappyAgentSurfaceHeaderProps) {
     const creator = props.surface.creator;
-    // An artifact, bot, or task was made elsewhere; who kept it here only added it.
+    // An artifact or bot was made elsewhere; who kept it here only added it.
     const kind = props.surface.type.kind;
-    const credit =
-        kind === "artifact" || kind === "bot" || kind === "task" ? "Added by" : "Created by";
+    const credit = kind === "artifact" || kind === "bot" ? "Added by" : "Created by";
     // A chat Surface is itself a chat among people, so the one with its agent
     // is named for the agent rather than as a second chat.
     const agentChat = kind === "chat";

@@ -42,11 +42,15 @@ const DEBOUNCE_MS = 120;
 const LIMIT = 20;
 const OFF: HappyAgentSearchSnapshot = { status: "off" };
 
-/** One wire result as its product variant; a person takes their photo from the team. */
+/**
+ * One wire result as its product variant; a person takes their photo from the
+ * team. A Happy Agent's own tasks are not part of this product, so one it finds
+ * is no hit here.
+ */
 function hitProject(
     result: SearchResult,
     photos: ReadonlyMap<string, string | undefined>,
-): HappyAgentSearchHit {
+): HappyAgentSearchHit | undefined {
     const base = { key: result.key, rank: result.rank };
     switch (result.type) {
         case "vault_file":
@@ -153,6 +157,7 @@ function hitProject(
                 name: result.name,
             };
         case "agent":
+            if (result.kind === "task") return undefined;
             return {
                 ...base,
                 type: "agent",
@@ -223,7 +228,7 @@ export function happyAgentSearchStoreCreate(deps: HappyAgentSearchDeps): HappyAg
                 set({
                     status: "ready",
                     query,
-                    hits: response.results.map((result) => hitProject(result, photos)),
+                    hits: response.results.flatMap((result) => hitProject(result, photos) ?? []),
                     partial: response.partial,
                 });
             },

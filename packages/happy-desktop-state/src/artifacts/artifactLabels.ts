@@ -11,7 +11,6 @@ import type {
  */
 export interface HappyAgentArtifactNames {
     readonly bot?: (botId: string) => string | undefined;
-    readonly task?: (taskId: string) => string | undefined;
     readonly project?: (projectId: string) => string | undefined;
     readonly workspace?: (workspaceId: string) => string | undefined;
     /** A conversation's title. */
@@ -29,8 +28,6 @@ export function happyAgentArtifactSourceLabel(
     switch (source.kind) {
         case "bot":
             return names.bot?.(source.botId) ?? "A bot";
-        case "task":
-            return names.task?.(source.taskId) ?? "A task";
         case "project":
             return names.project?.(source.projectId) ?? "A project";
         case "workspace": {

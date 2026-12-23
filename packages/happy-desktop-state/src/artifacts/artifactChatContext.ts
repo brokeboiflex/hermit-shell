@@ -1,6 +1,6 @@
 import { happyAgentBotSubtasks } from "../happyAgent/happyAgentBotSubtasks.js";
 import type { HappyAgentProjectGroup } from "../happyAgent/happyAgentProjectGroupProject.js";
-import type { HappyAgentBot, HappyAgentTask } from "../happyAgent/happyAgentTypes.js";
+import type { HappyAgentBot } from "../happyAgent/happyAgentTypes.js";
 import type { HappyAgentArtifactChatContext } from "./artifactCatalogStore.js";
 import type { HappyAgentArtifactNames } from "./artifactLabels.js";
 
@@ -8,18 +8,16 @@ import type { HappyAgentArtifactNames } from "./artifactLabels.js";
 export interface HappyAgentArtifactPlaces {
     readonly projects: readonly HappyAgentProjectGroup[];
     readonly bots: readonly HappyAgentBot[];
-    readonly tasks: readonly HappyAgentTask[];
 }
 
 /**
  * The lists a chat's artifacts can be narrowed to, from where the window has
  * the chat open.
  *
- * The daemon records an agent's artifact against the first bot, task,
- * workspace, or project root found walking up from that agent, and always
- * names the acting conversation beside it. So a bot's or a task's own chat is
- * that bot or task, which also holds what its subtasks made; a subtask is its
- * own conversation; and a chat in a project root or a workspace is its own
+ * The daemon records an agent's artifact against the first bot, workspace,
+ * or project root found walking up from that agent, and always names the
+ * acting conversation beside it. So a bot's own chat is that bot, which also
+ * holds what its subtasks made; a subtask is its own conversation; and a chat in a project root or a workspace is its own
  * conversation, inside a place that holds every chat there. A group with no
  * chat open is narrowed to nothing, since there is no chat to sit beside.
  */
@@ -31,14 +29,11 @@ export function happyAgentArtifactChatContext(
     if (groupId === undefined || chatId === undefined) return undefined;
     const bot = places.bots.find((candidate) => candidate.workspaceId === groupId);
     if (bot?.conversation.id === chatId) return { chat: { by: "source", kind: "bot", id: bot.id } };
-    const task = places.tasks.find((candidate) => candidate.workspaceId === groupId);
-    if (task?.conversation.id === chatId)
-        return { chat: { by: "source", kind: "task", id: task.id } };
     const chat = { by: "agent", agentId: chatId } as const;
-    const subtask = happyAgentBotSubtasks([...places.bots, ...places.tasks]).some(
+    const subtask = happyAgentBotSubtasks(places.bots).some(
         (candidate) => candidate.conversation.id === chatId,
     );
-    if (subtask || bot !== undefined || task !== undefined) return { chat };
+    if (subtask || bot !== undefined) return { chat };
     for (const project of places.projects) {
         if (project.id === groupId)
             return {
@@ -81,12 +76,10 @@ export function happyAgentArtifactNames(
             worktree.conversations.forEach(titled);
         }
     }
-    for (const root of [...places.bots, ...places.tasks]) titled(root.conversation);
-    for (const subtask of happyAgentBotSubtasks([...places.bots, ...places.tasks]))
-        titled(subtask.conversation);
+    for (const root of places.bots) titled(root.conversation);
+    for (const subtask of happyAgentBotSubtasks(places.bots)) titled(subtask.conversation);
     return {
         bot: (botId) => places.bots.find((bot) => bot.id === botId)?.name,
-        task: (taskId) => places.tasks.find((task) => task.id === taskId)?.name,
         project: (projectId) => places.projects.find((project) => project.id === projectId)?.name,
         workspace: (workspaceId) => workspaces.get(workspaceId),
         agent: (agentId) => conversations.get(agentId),

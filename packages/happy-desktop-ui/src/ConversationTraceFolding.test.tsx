@@ -306,10 +306,6 @@ it.each(
         projectCreateFailures: new Map(),
         subtaskFailures: new Map(),
         tasks: [],
-        taskDirectory: [],
-        tasksArchived: [],
-        tasksJoining: new Set(),
-        taskFailures: new Map(),
     } as unknown as HappyAgentSessionListSnapshot;
     let acquisitions = 0;
     const client = new Proxy(

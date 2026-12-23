@@ -17,7 +17,7 @@ import type {
 
 /**
  * How the artifact surfaces put places, people, and moments into words. The
- * owner knows what this Happy Agent's bots, tasks, projects, conversations,
+ * owner knows what this Happy Agent's bots, projects, conversations,
  * and people are called and how the window writes a time, so it supplies all
  * three; the surfaces only decide where each one goes.
  */

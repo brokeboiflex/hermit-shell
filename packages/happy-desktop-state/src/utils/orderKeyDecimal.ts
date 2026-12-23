@@ -8,7 +8,7 @@ const ORDER_DIGITS = "0123456789";
  * client mints optimistically for a move is exactly the key the daemon mints
  * for the same neighbours, and confirming the move changes nothing on screen.
  * It is a different format from the base-62 keys in `fractionalIndexing.ts`:
- * the daemon's catalogs (Surfaces, todos, tasks, bots) all use this one.
+ * the daemon's catalogs (Surfaces, todos, bots) all use this one.
  */
 export function orderKeyDecimalBetween(before: string | null, after: string | null): string {
     const lower = before ?? "";

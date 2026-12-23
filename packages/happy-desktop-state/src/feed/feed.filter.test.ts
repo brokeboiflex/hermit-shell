@@ -25,13 +25,13 @@ function item(index: number, type: string): FeedItem {
 }
 
 /**
- * A long feed in which highlights are rare: one task in every six entries,
+ * A long feed in which highlights are rare: one artifact in every six entries,
  * the rest Surface entries. (A bot's entry waits for the bot catalog, which
  * this daemon does not serve.)
  */
 function feedSparse(count: number): FeedItem[] {
     return Array.from({ length: count }, (_, index) =>
-        item(count - index, index % 6 === 0 ? "task" : "surface"),
+        item(count - index, index % 6 === 0 ? "artifact" : "surface"),
     );
 }
 
@@ -95,10 +95,10 @@ it("filters on the client and reads on until a screen of highlights shows, witho
     feed.page.filterUpdate("highlights");
 
     expect(feed.kept).toEqual(["highlights"]);
-    // Nine tasks are held so far: older pages are read until twenty show.
+    // Nine artifacts are held so far: older pages are read until twenty show.
     await until(() => feed.page.get().items.length >= 20 && !feed.page.get().loadingMore);
     const shown = feed.page.get();
-    expect(shown.items.every((entry) => entry.subject.type === "task")).toBe(true);
+    expect(shown.items.every((entry) => entry.subject.type === "artifact")).toBe(true);
     expect(shown.hasMore).toBe(true);
     expect(shown.filteredUnread).toBe(shown.items.length);
     // This daemon cannot filter, so nothing asked it to.
@@ -127,7 +127,7 @@ it("closes only the highlights shown, by name, when the daemon cannot read all o
     expect(held.filter((entry) => entry.seenAt !== null)).toHaveLength(10);
     expect(
         held
-            .filter((entry) => entry.subject.type !== "task")
+            .filter((entry) => entry.subject.type !== "artifact")
             .every((entry) => entry.seenAt === null),
     ).toBe(true);
 });
@@ -136,7 +136,7 @@ it("asks the daemon for highlights and their count when it can filter", async ()
     const items = [
         item(6, "artifact"),
         item(5, "surface"),
-        item(4, "task"),
+        item(4, "artifact"),
         item(3, "surface"),
         item(2, "artifact"),
         item(1, "surface"),
@@ -150,12 +150,12 @@ it("asks the daemon for highlights and their count when it can filter", async ()
     // The highlights already held show at once while the daemon is asked.
     expect(feed.page.get().items.map((entry) => entry.id)).toEqual(["item-6", "item-4", "item-2"]);
     await until(() => feed.daemon.callCount("getFeed") === 2);
-    expect(subjectsAsked(feed.daemon)).toEqual([undefined, ["artifact", "task"]]);
+    expect(subjectsAsked(feed.daemon)).toEqual([undefined, ["artifact"]]);
     await until(() => feed.page.get().filteredUnread === 3);
 
     // A live entry about another kind is not one of the daemon's highlights.
     feed.deliver(item(7, "surface"));
-    feed.deliver(item(8, "task"));
+    feed.deliver(item(8, "artifact"));
     await until(() => feed.page.get().items[0]?.id === "item-8");
     expect(feed.page.get().items.some((entry) => entry.id === "item-7")).toBe(false);
 
@@ -164,14 +164,14 @@ it("asks the daemon for highlights and their count when it can filter", async ()
     await until(() => feed.daemon.callCount("markFeedReadAll") === 1);
     const request = feed.daemon.calls.find((call) => call.method === "markFeedReadAll")!
         .args[0] as { through?: string; subjects?: readonly string[] };
-    expect(request).toMatchObject({ through: "000008", subjects: ["artifact", "task"] });
+    expect(request).toMatchObject({ through: "000008", subjects: ["artifact"] });
     await until(() => feed.page.get().filteredUnread === 0);
     const closed = feed.daemon.feedItems().filter((entry) => entry.seenAt !== null);
     expect(closed.map((entry) => entry.subject.type).sort()).toEqual([
         "artifact",
         "artifact",
-        "task",
-        "task",
+        "artifact",
+        "artifact",
     ]);
 
     // All again: the filtered list has gaps, so it is read over.
@@ -191,6 +191,6 @@ it("opens on the filter the reader kept", async () => {
     expect(feed.page.get().filter).toBe("highlights");
     await until(() => !feed.page.get().loading);
     expect(feed.page.get().items.map((entry) => entry.id)).toEqual(["item-2"]);
-    expect(subjectsAsked(feed.daemon)).toEqual([["artifact", "task"]]);
+    expect(subjectsAsked(feed.daemon)).toEqual([["artifact"]]);
     expect(feed.kept).toEqual([]);
 });

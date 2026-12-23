@@ -7,11 +7,7 @@
  */
 
 import type { HappyAgentArtifactId } from "../artifacts/artifactTypes.js";
-import type {
-    HappyAgentBotId,
-    HappyAgentSessionId,
-    HappyAgentTaskId,
-} from "../happyAgent/happyAgentTypes.js";
+import type { HappyAgentBotId, HappyAgentSessionId } from "../happyAgent/happyAgentTypes.js";
 
 declare const happyAgentSurfaceIdBrand: unique symbol;
 declare const happyAgentSurfaceTodoIdBrand: unique symbol;
@@ -59,12 +55,12 @@ export type HappyAgentSurfaceType =
      * its earlier versions under the vault's retention policy.
      */
     | { readonly kind: "vault" }
-    /** One artifact, bot, or task, kept among the Surfaces; opening it opens that. */
+    /** One artifact or bot, kept among the Surfaces; opening it opens that. */
     | { readonly kind: HappyAgentSurfaceReferenceKind }
     | { readonly kind: "unsupported"; readonly type: string };
 
 /** What a reference Surface can point at. */
-export type HappyAgentSurfaceReferenceKind = "artifact" | "bot" | "task";
+export type HappyAgentSurfaceReferenceKind = "artifact" | "bot";
 
 /**
  * Whether a Surface of this type can have a shared chat. A type this build
@@ -80,7 +76,6 @@ export function happyAgentSurfaceChatSupported(type: HappyAgentSurfaceType): boo
         case "vault":
         case "artifact":
         case "bot":
-        case "task":
             return true;
         case "unsupported":
             return false;
@@ -110,13 +105,6 @@ export type HappyAgentSurfaceTarget =
           readonly name: string;
           /** The bot has an avatar. */
           readonly hasImage: boolean;
-          readonly version: string;
-      }
-    | {
-          readonly state: "available";
-          readonly kind: "task";
-          readonly id: HappyAgentTaskId;
-          readonly name: string;
           readonly version: string;
       }
     | { readonly state: "unavailable"; readonly kind: HappyAgentSurfaceReferenceKind };
@@ -153,7 +141,7 @@ export interface HappyAgentSurface {
      */
     readonly creatorUserId: string | null;
     /**
-     * For an artifact, bot, or task Surface, what it points at, as the daemon
+     * For an artifact or bot Surface, what it points at, as the daemon
      * resolved it for this reader. Absent until it has been resolved: for a
      * Surface this window made or heard of by event, until the catalog is read.
      */

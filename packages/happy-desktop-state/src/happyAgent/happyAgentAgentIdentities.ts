@@ -1,12 +1,8 @@
 import { HappyAgentApiError, type HappyAgentClient } from "@slopus/happy-agent-client";
-import type {
-    ConversationAgentFace,
-    ConversationAgentIdentity,
-} from "../conversation/conversationEntry.js";
+import type { ConversationAgentIdentity } from "../conversation/conversationEntry.js";
 import type { ChatElement } from "../happyAgentConnection/index.js";
 import { happyAgentBotSubtasks } from "./happyAgentBotSubtasks.js";
 import type { HappyAgentSessionListSnapshot } from "./happyAgentSessionListStore.js";
-import type { HappyAgentTask } from "./happyAgentTypes.js";
 
 /**
  * Who an agent is, for a transcript that received a message from it. Happy
@@ -26,21 +22,10 @@ export interface HappyAgentAgentIdentitySource {
 }
 
 /**
- * A task's face, by the same rules as its row: in a team its owner's photo,
- * else the owner's own placeholder; a task nobody owns, or every task on a
- * standalone machine, wears the placeholder its own id picks.
- */
-function taskFace(task: HappyAgentTask): ConversationAgentFace {
-    const owner = task.owner;
-    if (owner?.avatar !== undefined) return { kind: "image", url: owner.avatar.url };
-    return { kind: "placeholder", seed: owner?.userId ?? task.id };
-}
-
-/**
- * Every agent the session list names, by agent id: each bot and task by its
- * own name and face, and every other conversation — a subtask, a project's
- * session — by its title and the placeholder its id picks. Bots and tasks
- * come last so they win over a conversation listed under a project too.
+ * Every agent the session list names, by agent id: each bot by its own name
+ * and face, and every other conversation — a subtask, a project's session — by
+ * its title and the placeholder its id picks. Bots come last so they win over a
+ * conversation listed under a project too.
  */
 export function happyAgentAgentIdentitiesIndex(
     list: HappyAgentSessionListSnapshot,
@@ -58,10 +43,7 @@ export function happyAgentAgentIdentitiesIndex(
             project.conversations.forEach(titled);
             for (const worktree of project.worktrees) worktree.conversations.forEach(titled);
         }
-    for (const subtask of happyAgentBotSubtasks([...list.bots, ...list.taskDirectory]))
-        titled(subtask.conversation);
-    for (const task of list.taskDirectory)
-        index.set(task.conversation.id, { name: task.name, face: taskFace(task) });
+    for (const subtask of happyAgentBotSubtasks(list.bots)) titled(subtask.conversation);
     for (const bot of list.bots)
         index.set(bot.conversation.id, {
             name: bot.name,

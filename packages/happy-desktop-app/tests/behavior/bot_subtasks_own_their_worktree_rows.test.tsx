@@ -143,8 +143,6 @@ function workspace(actions: {
     const snapshot = {
         list: {
             bots: BOTS,
-            tasks: [],
-            taskDirectory: [],
             projects: { type: "ready" as const, value: PROJECTS },
         },
         conversation: { type: "unloaded" as const },
@@ -337,6 +335,7 @@ it("lists a subtask's worktree once, under its bot, with the worktree's line del
     // The bot's tree carries both subtasks; the Projects section keeps only the
     // worktree no bot owns, so the subtask's checkout is not listed twice.
     expect(rowIds(container)).toEqual([
+        "new-chat",
         "feed",
         "artifacts",
         "local/ws_debugger",
@@ -405,13 +404,14 @@ it("hides and shows the whole Projects list from its heading, kept in the foldin
     const { container } = view({ sidebarCollapse });
     const toggle = () =>
         container.querySelector<HTMLButtonElement>(
-            '[data-happy-desktop-ui="sidebar-section-secondary-action"]',
+            '[data-section-id="happy-agent:local"] [data-happy-desktop-ui="sidebar-section-disclosure"]',
         )!;
-    expect(toggle().getAttribute("aria-label")).toBe("Hide projects");
+    expect(toggle().getAttribute("aria-label")).toBe("Collapse Projects");
 
     fireEvent.click(toggle());
     // The heading stays with its controls; only the project rows go.
     expect(rowIds(container)).toEqual([
+        "new-chat",
         "feed",
         "artifacts",
         "local/ws_debugger",
@@ -420,12 +420,12 @@ it("hides and shows the whole Projects list from its heading, kept in the foldin
         "local/ses_dedupe",
     ]);
     expect(container.textContent).toContain("Projects");
-    expect(toggle().getAttribute("aria-label")).toBe("Show projects");
+    expect(toggle().getAttribute("aria-label")).toBe("Expand Projects");
     expect(sidebarCollapse.get().collapsed.size).toBe(1);
 
     fireEvent.click(toggle());
     expect(rowIds(container)).toContain("local/wt_free");
-    expect(toggle().getAttribute("aria-label")).toBe("Hide projects");
+    expect(toggle().getAttribute("aria-label")).toBe("Collapse Projects");
 });
 
 it("moves a subtask among its siblings with Alt+Arrow, through the subtask reorder", () => {
@@ -439,10 +439,10 @@ it("moves a subtask among its siblings with Alt+Arrow, through the subtask reord
     const { container } = view({ subtaskReorder });
     const row = (id: string) => container.querySelector(`[data-item-id="local/${id}"]`)!;
 
-    // The first of the bot's two tasks moves below the second, carrying its child.
+    // The first of the bot's two subtasks moves below the second, carrying its child.
     fireEvent.keyDown(row("ses_flicker"), { key: "ArrowDown", altKey: true });
     expect(subtaskReorder).toHaveBeenLastCalledWith("ses_flicker", "ses_dedupe");
-    // A task with no sibling has nowhere to go.
+    // A subtask with no sibling has nowhere to go.
     fireEvent.keyDown(row("ses_notes"), { key: "ArrowUp", altKey: true });
     expect(subtaskReorder).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();

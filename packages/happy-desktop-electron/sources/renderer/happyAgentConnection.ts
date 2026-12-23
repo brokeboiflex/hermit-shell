@@ -157,7 +157,6 @@ export interface HappyAgentSession {
     readonly genUiActions: () => import("happy-desktop-state").HappyAgentGenUiActions | undefined;
     readonly dailyUsage: () => import("happy-desktop-state").HappyAgentDailyUsageStore | undefined;
     readonly voiceSettings: HappyAgentVoiceSettingsStore;
-    readonly taskSettings: () => import("happy-desktop-state").HappyAgentTaskSettingsStore;
     readonly surfaceSettings: () => import("happy-desktop-state").HappyAgentSurfaceSettingsStore;
     readonly workspace: HappyAgentWorkspaceStore;
     readonly instructions: HappyAgentInstructionsStore;
@@ -669,7 +668,6 @@ export function happyAgentConnectionOpen(input: {
                     genUiActions: () => client.genUiActions(),
                     dailyUsage: () => client.dailyUsage(),
                     voiceSettings: client.voiceSettings(),
-                    taskSettings: () => client.taskSettings(),
                     surfaceSettings: () => client.surfaceSettings(),
                     workspace: preparedWorkspace,
                     instructions: client.instructions(),

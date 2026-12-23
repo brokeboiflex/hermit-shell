@@ -61,10 +61,6 @@ import type {
 import { happyAgentModelStoreCreate, type HappyAgentModelStore } from "./happyAgentModelStore.js";
 import type { HappyAgentModelPreferencePersistence } from "./happyAgentModelStore.js";
 import {
-    happyAgentTaskSettingsStoreCreate,
-    type HappyAgentTaskSettingsStore,
-} from "./happyAgentTaskSettingsStore.js";
-import {
     happyAgentSurfaceSettingsStoreCreate,
     type HappyAgentSurfaceSettingsStore,
 } from "./happyAgentSurfaceSettingsStore.js";
@@ -296,8 +292,6 @@ export interface HappyAgentWorkspaceClient {
      * shared, so every settings window edits the same prompt draft.
      */
     voiceSettings(): HappyAgentVoiceSettingsStore;
-    /** The authenticated person's task autojoin preference, materialized on first access. */
-    taskSettings(): HappyAgentTaskSettingsStore;
     /** The authenticated person's Surface autojoin preference, materialized on first access. */
     surfaceSettings(): HappyAgentSurfaceSettingsStore;
     /**
@@ -733,7 +727,6 @@ export function happyAgentWorkspaceClientCreate(
     let genUiActions: HappyAgentGenUiActions | undefined;
     let dailyUsageStore: HappyAgentDailyUsageStore | undefined;
     let voiceSettingsStore: HappyAgentVoiceSettingsStore | undefined;
-    let taskSettingsStore: HappyAgentTaskSettingsStore | undefined;
     let surfaceSettingsStore: HappyAgentSurfaceSettingsStore | undefined;
     let instructionsStore: HappyAgentInstructionsStore | undefined;
     let securityPolicyStore: HappyAgentSecurityPolicyStore | undefined;
@@ -1183,14 +1176,6 @@ export function happyAgentWorkspaceClientCreate(
             dailyUsageStore ??= happyAgentDailyUsageStoreCreate({ read });
             return dailyUsageStore;
         },
-        taskSettings() {
-            if (disposed) throw new Error("The Hermit Agent client is disposed.");
-            taskSettingsStore ??= happyAgentTaskSettingsStoreCreate({
-                client: deps.client,
-                sync: deps.connection.sync,
-            });
-            return taskSettingsStore;
-        },
         surfaceSettings() {
             if (disposed) throw new Error("The Hermit Agent client is disposed.");
             surfaceSettingsStore ??= happyAgentSurfaceSettingsStoreCreate({
@@ -1393,8 +1378,6 @@ export function happyAgentWorkspaceClientCreate(
             dailyUsageStore = undefined;
             voiceSettingsStore?.[Symbol.dispose]();
             voiceSettingsStore = undefined;
-            taskSettingsStore?.[Symbol.dispose]();
-            taskSettingsStore = undefined;
             surfaceSettingsStore?.[Symbol.dispose]();
             surfaceSettingsStore = undefined;
             instructionsStore?.[Symbol.dispose]();

@@ -115,8 +115,6 @@ export function happyAgentArtifactSourceId(source: HappyAgentArtifactSource): st
     switch (source.kind) {
         case "bot":
             return source.botId;
-        case "task":
-            return source.taskId;
         case "project":
             return source.projectId;
         case "workspace":

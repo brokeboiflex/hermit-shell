@@ -16,7 +16,6 @@ import type {
     HappyAgentBotId,
     HappyAgentGroupId,
     HappyAgentSessionId,
-    HappyAgentTaskId,
 } from "../happyAgent/happyAgentTypes.js";
 import { UserError } from "../types.js";
 import { cuid2Create } from "../utils/cuid2Create.js";
@@ -46,18 +45,12 @@ import {
 } from "./surfaceTypes.js";
 
 /** The events that can change what a reference Surface resolves to. */
-const TARGET_EVENT_TYPES = [
-    "artifact.updated",
-    "artifact.deleted",
-    "bot.updated",
-    "task.updated",
-] as const;
+const TARGET_EVENT_TYPES = ["artifact.updated", "artifact.deleted", "bot.updated"] as const;
 
-/** The artifact, bot, or task a reference Surface is made to point at. */
+/** The artifact or bot a reference Surface is made to point at. */
 export type HappyAgentSurfaceReference =
     | { readonly kind: "artifact"; readonly id: HappyAgentArtifactId }
-    | { readonly kind: "bot"; readonly id: HappyAgentBotId }
-    | { readonly kind: "task"; readonly id: HappyAgentTaskId };
+    | { readonly kind: "bot"; readonly id: HappyAgentBotId };
 
 /**
  * The Surface that points at `reference`, among those whose target this
@@ -104,8 +97,6 @@ function pendingTarget(
                 hasImage: false,
                 version: "",
             };
-        case "task":
-            return { state: "available", kind: "task", id: reference.id, name, version: "" };
     }
 }
 
@@ -277,7 +268,7 @@ export type HappyAgentSurfaceCreateInput =
           readonly image?: Blob;
       }
     /**
-     * An artifact, bot, or task kept among the Surfaces. The name is the
+     * An artifact or bot kept among the Surfaces. The name is the
      * Surface's own label, shown only while the target cannot be.
      */
     | {
@@ -310,7 +301,7 @@ export interface HappyAgentSurfaceCatalogStore {
      */
     surfaceCreate(input: HappyAgentSurfaceCreateInput): HappyAgentSurfaceId | undefined;
     /**
-     * Puts an artifact, bot, or task among the reader's Surfaces: joins the
+     * Puts an artifact or bot among the reader's Surfaces: joins the
      * Surface that already points at it, or makes one named `name`. Nothing
      * happens when the reader already has it.
      */
@@ -460,7 +451,7 @@ interface PendingCreate {
     readonly mutationId: string;
     readonly kind: HappyAgentSurfaceCreateKind | HappyAgentSurfaceReferenceKind;
     readonly name: string;
-    /** What an artifact, bot, or task Surface points at. */
+    /** What an artifact or bot Surface points at. */
     readonly reference?: HappyAgentSurfaceReference;
     /** Where it goes in the reader's sidebar until the daemon says. */
     readonly orderKey: string;
@@ -517,7 +508,6 @@ const CREATE_NOUNS = {
     vault: "vaults",
     artifact: "artifacts",
     bot: "bots",
-    task: "tasks",
 } as const satisfies Record<HappyAgentSurfaceCreateKind | HappyAgentSurfaceReferenceKind, string>;
 
 /** One Surface of each kind, as the reader calls it. */
@@ -530,14 +520,13 @@ const KIND_NOUNS = {
     vault: "vault",
     artifact: "artifact",
     bot: "bot",
-    task: "task",
 } as const satisfies Record<HappyAgentSurfaceCreateKind | HappyAgentSurfaceReferenceKind, string>;
 
-/** Whether a Surface only keeps an artifact, bot, or task in the sidebar. */
+/** Whether a Surface only keeps an artifact or bot in the sidebar. */
 function referenceKindIs(
     kind: HappyAgentSurfaceCreateKind | HappyAgentSurfaceReferenceKind,
 ): kind is HappyAgentSurfaceReferenceKind {
-    return kind === "artifact" || kind === "bot" || kind === "task";
+    return kind === "artifact" || kind === "bot";
 }
 
 /** Why a Surface's chat could not be opened, in words for the reader. */
@@ -1076,15 +1065,13 @@ export function happyAgentSurfaceCatalogStoreCreate(
 
     /** Whether a Surface points at something this reader has not had resolved yet. */
     const unresolved = (surface: HappyAgentSurface): boolean =>
-        (surface.type.kind === "artifact" ||
-            surface.type.kind === "bot" ||
-            surface.type.kind === "task") &&
+        (surface.type.kind === "artifact" || surface.type.kind === "bot") &&
         surface.target === undefined;
 
     let targetsTimer: ReturnType<typeof setTimeout> | undefined;
     /**
      * Reads the catalog again soon, so references resolve anew. Changes to
-     * tasks and bots arrive in bursts, so the reads they ask for are joined.
+     * artifacts and bots arrive in bursts, so the reads they ask for are joined.
      */
     const targetsResolve = (): void => {
         if (targetsTimer !== undefined || disposed) return;
@@ -1095,7 +1082,7 @@ export function happyAgentSurfaceCatalogStoreCreate(
     };
 
     /**
-     * Whether a change to one artifact, bot, or task can change what a
+     * Whether a change to one artifact or bot can change what a
      * reference here resolves to: one points at it, or one this reader cannot
      * see yet may be it.
      */
@@ -1273,10 +1260,6 @@ export function happyAgentSurfaceCatalogStoreCreate(
                 }
                 if (raw.type === "bot.updated") {
                     if (targetAffected("bot", raw.payload.botId)) targetsResolve();
-                    continue;
-                }
-                if (raw.type === "task.updated") {
-                    if (targetAffected("task", raw.payload.taskId)) targetsResolve();
                     continue;
                 }
                 const event = happyAgentSurfaceEventProject(endpoint, raw);
@@ -1550,9 +1533,7 @@ export function happyAgentSurfaceCatalogStoreCreate(
                             const target = input.reference;
                             if (target.kind === "artifact")
                                 return { ...base, type: "artifact", artifactId: target.id };
-                            if (target.kind === "bot")
-                                return { ...base, type: "bot", botId: target.id };
-                            return { ...base, type: "task", taskId: target.id };
+                            return { ...base, type: "bot", botId: target.id };
                         }
                         default:
                             return {

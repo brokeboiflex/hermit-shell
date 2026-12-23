@@ -182,16 +182,6 @@ const SECTIONS: SidebarSection[] = [
         label: "Bots",
     },
     {
-        id: "tasks",
-        items: [
-            { id: "t1", kind: "agent", label: "update-progress-blueprints", status: "working" },
-            { id: "t2", kind: "agent", label: "release-preview-4" },
-            { id: "t3", kind: "agent", label: "inbox-free-text-replies" },
-            { id: "t4", kind: "agent", label: "sandbox-network-proxy" },
-        ],
-        label: "Tasks",
-    },
-    {
         id: "projects",
         items: [
             { id: "p1", kind: "project", label: "happy-desktop" },
@@ -199,6 +189,16 @@ const SECTIONS: SidebarSection[] = [
             { id: "p3", kind: "project", label: "happy" },
         ],
         label: "Projects",
+    },
+    {
+        id: "recents",
+        items: [
+            { id: "t1", kind: "workspace", label: "update-progress-blueprints" },
+            { id: "t2", kind: "workspace", label: "release-preview-4" },
+            { id: "t3", kind: "workspace", label: "inbox-free-text-replies" },
+            { id: "t4", kind: "workspace", label: "sandbox-network-proxy" },
+        ],
+        label: "Recents",
     },
 ];
 

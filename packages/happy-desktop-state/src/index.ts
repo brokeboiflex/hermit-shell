@@ -274,9 +274,9 @@ export type {
 } from "./happyAgent/happyAgentUserSettings.js";
 export * from "./happyAgent/happyAgentSidebarCollapseStore.js";
 export * from "./happyAgent/happyAgentAttentionStore.js";
-export * from "./happyAgent/happyAgentTaskSettingsStore.js";
 export type { HappyAgentAutoJoinSettingsStore } from "./happyAgent/happyAgentAutoJoinSettings.js";
 export * from "./happyAgent/happyAgentSurfaceSettingsStore.js";
+export * from "./happyAgent/happyAgentSidebarPinsStore.js";
 export * from "./happyAgent/happyAgentSidebarTree.js";
 export * from "./happyAgent/happyAgentSidebarVisibilityStore.js";
 export * from "./happyAgent/happyAgentChiefOfStaffRequest.js";
@@ -287,12 +287,6 @@ export * from "./happyAgent/happyAgentHostServices.js";
 export * from "./happyAgent/happyAgentTypes.js";
 export { happyAgentBotSubtasks, happyAgentTaskDepths } from "./happyAgent/happyAgentBotSubtasks.js";
 export type { HappyAgentSubtaskRoot } from "./happyAgent/happyAgentBotSubtasks.js";
-export {
-    HAPPY_AGENT_TASKS_VERSION,
-    HAPPY_AGENT_TASK_CREATE_VERSION,
-    happyAgentTasksBrowsable,
-    happyAgentTasksJoined,
-} from "./happyAgent/happyAgentTasks.js";
 export * from "./happyAgent/happyAgentWindowStore.js";
 export * from "./happyAgent/happyAgentWorkspaceMemory.js";
 export * from "./happyAgent/happyAgentWorkspaceStore.js";

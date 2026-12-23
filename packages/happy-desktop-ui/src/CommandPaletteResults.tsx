@@ -20,9 +20,9 @@ import { type ImageMark } from "./imageMark";
 export type CommandPaletteRowEmphasis = "update";
 /**
  * A face in the leading place, drawn by Avatar at its smallest size. `agent` is
- * the rounded tile a bot, a task, or a project wears; `human` the round one a
+ * the rounded tile a bot or a project wears; `human` the round one a
  * person wears. A tile with no picture may hold a glyph instead of initials, as
- * a task or the home project's does.
+ * the home project's does.
  */
 export type CommandPaletteResultsAvatar = {
     initials: string;

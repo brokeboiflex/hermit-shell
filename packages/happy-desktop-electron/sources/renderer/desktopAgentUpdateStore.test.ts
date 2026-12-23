@@ -105,8 +105,6 @@ function directoryCreate() {
                     projectsStatus,
                     status,
                     subtaskFailures: new Map(),
-                    taskFailures: new Map(),
-                    tasks: [],
                 },
             ],
         };

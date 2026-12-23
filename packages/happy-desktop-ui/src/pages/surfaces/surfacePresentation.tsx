@@ -55,8 +55,6 @@ export function surfaceTypeIcon(type: HappyAgentSurfaceType): IconName {
             return "package";
         case "bot":
             return "agents";
-        case "task":
-            return "tasks";
         case "unsupported":
             return "package";
     }
@@ -66,8 +64,8 @@ export function surfaceTypeIcon(type: HappyAgentSurfaceType): IconName {
  * The glyph and tile hue a Surface's sidebar row wears when it has no picture
  * of its own, as the phone's home list draws it (iOS `Rows.surfaceGlyph` and
  * `RowView.tint`, Android `RowTile.surface`). The phone gives a kept artifact
- * and a type it does not know the document's mark; a kept task or bot takes
- * the hue the phone gives a task's or a bot's row.
+ * and a type it does not know the document's mark; a kept bot takes the hue
+ * the phone gives a bot's row.
  */
 export function surfaceSidebarMark(type: HappyAgentSurfaceType): {
     readonly icon: IconName;
@@ -84,8 +82,6 @@ export function surfaceSidebarMark(type: HappyAgentSurfaceType): {
             return { icon: "pulse", tint: "teal" };
         case "chat":
             return { icon: "users", tint: "teal" };
-        case "task":
-            return { icon: "tasks", tint: "orange" };
         case "bot":
             return { icon: "agents", tint: "indigo" };
         case "document":
@@ -114,8 +110,6 @@ export function surfaceTypeLabel(type: HappyAgentSurfaceType): string {
             return "Artifact";
         case "bot":
             return "Bot";
-        case "task":
-            return "Task";
         case "unsupported":
             return `Unsupported type “${type.type}”`;
     }

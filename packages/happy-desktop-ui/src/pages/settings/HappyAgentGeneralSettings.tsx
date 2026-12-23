@@ -393,7 +393,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                                 size="sm"
                             />
                         }
-                        description="Leave Projects out of the sidebar on every connection. Bots and tasks stay."
+                        description="Leave Projects out of the sidebar on every connection. Bots, Pinned and Recents stay."
                         htmlFor={projectsId}
                         label="Hide projects"
                     />

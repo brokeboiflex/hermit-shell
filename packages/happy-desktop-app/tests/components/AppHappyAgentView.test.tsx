@@ -82,8 +82,6 @@ function workspace(): HappyAgentWorkspaceStore {
     const snapshot = {
         list: {
             bots: [],
-            tasks: [],
-            taskDirectory: [],
             projects: {
                 type: "ready" as const,
                 value: [
@@ -264,6 +262,7 @@ it("lists each project with its sessions nested under it, and no session tabs", 
     // View somewhere to open it, and this one does not, so it is absent here
     // rather than depending on which mode the test runner happens to build in.
     expect(rows.map((row) => row.getAttribute("data-item-id"))).toEqual([
+        "new-chat",
         "feed",
         "artifacts",
         "local/prj_one",
@@ -271,11 +270,11 @@ it("lists each project with its sessions nested under it, and no session tabs", 
     ]);
     // The row is the project's name alone; its path would crowd the name out,
     // and the heading over the open project states it in full.
-    expect(rows[2]?.textContent).toContain("happy");
-    expect(rows[2]?.textContent).not.toContain("~/happy");
+    expect(rows[3]?.textContent).toContain("happy");
+    expect(rows[3]?.textContent).not.toContain("~/happy");
 
     // The session is a row of its own under the project; the strip holds no sessions.
-    expect(rows[3]?.textContent).toContain("Fix token rotation race");
+    expect(rows[4]?.textContent).toContain("Fix token rotation race");
     expect(container.querySelector('[data-happy-desktop-ui="tab"]')).toBeNull();
 });
 

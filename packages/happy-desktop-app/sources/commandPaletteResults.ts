@@ -10,7 +10,6 @@ import type {
     HappyAgentSurface,
     HappyAgentSurfaceActiveTodo,
     HappyAgentSurfaceId,
-    HappyAgentTask,
     HappyAgentWorktreeGroup,
     HappyAgentLinkOpenPlacement,
     HappyAgentSearchHit,
@@ -61,7 +60,7 @@ import { APP_SHORTCUTS } from "./appShortcuts";
 export type CommandPaletteGlyph =
     | { readonly kind: "icon"; readonly name: IconName }
     /**
-     * The rounded tile the sidebar gives a bot, a task, or a project: its
+     * The rounded tile the sidebar gives a bot or a project: its
      * picture, else its glyph, else the live placeholder its seed picks, else
      * its initials.
      */
@@ -115,7 +114,6 @@ export type CommandPaletteCommand =
       }
     | { readonly kind: "sessionCreate" }
     | { readonly kind: "workspaceCreate" }
-    | { readonly kind: "taskCreate" }
     | { readonly kind: "settingsOpen" }
     | { readonly kind: "settingsSectionOpen"; readonly section: string }
     | { readonly kind: "updateApply" }
@@ -273,21 +271,16 @@ export interface CommandPaletteContext {
     readonly projects: readonly HappyAgentProjectGroup[];
     /** The machine's bots, the hidden ones included: those are found, not suggested. */
     readonly bots: readonly HappyAgentBot[];
-    /** The tasks the reader has joined, in their own order: the sidebar's Tasks. */
-    readonly tasks: readonly HappyAgentTask[];
     /**
-     * Every task the machine lists, joined or not, archived or not — what the
-     * task browser offers. Absent where the workspace has not been read.
-     */
-    readonly taskDirectory?: readonly HappyAgentTask[];
-    /**
-     * What the sidebar on screen lists at its top level: the joined tasks, the
-     * bots the reader has not hidden, and the projects with their worktrees
-     * unless Projects is switched off.
+     * What the sidebar on screen lists as rows of their own: the bots the
+     * reader has not hidden, what they pinned, Recents, and the projects with
+     * their worktrees unless Projects is switched off.
      */
     readonly sidebarListing: {
         readonly botsHidden: ReadonlySet<string>;
         readonly projectsHidden: boolean;
+        /** The ids of the projects and sessions the reader pinned. */
+        readonly pinned: ReadonlySet<string>;
     };
     /**
      * The sessions this window has opened, most recently first, as the
@@ -312,12 +305,10 @@ export interface CommandPaletteContext {
      * offers to update and then does nothing is worse than no row.
      */
     readonly updateReady?: { readonly action: "refresh" | "restart"; readonly version?: string };
-    /** Whether a new chat can be started where the reader currently is. */
+    /** Whether a new session can be started on the addressed Happy Agent. */
     readonly sessionCreateAvailable: boolean;
     /** Whether a new workspace can be made in the addressed project. */
     readonly workspaceCreateAvailable: boolean;
-    /** Whether a new task can be made on the addressed Happy Agent. */
-    readonly taskCreateAvailable: boolean;
     /**
      * The window's fold of its left side, when this window owns one. Absent,
      * nothing outside the shell can fold it, so no row offers to.
@@ -424,7 +415,7 @@ const SETTINGS_JUMPS: readonly {
         section: "sharing",
         sectionLabel: "Notifications",
         icon: "bell",
-        keywords: "notifications sharing join tasks shared docs todo lists calendars autojoin",
+        keywords: "notifications sharing join shared docs todo lists calendars autojoin",
     },
     {
         id: "settings:account",
@@ -680,22 +671,6 @@ function initialsOf(name: string): string {
 }
 
 /**
- * A task's face, as its sidebar row wears it: in a team the owner's photo,
- * else the owner's placeholder; a task nobody owns, or any task on a
- * standalone machine, the placeholder its own id picks.
- */
-function taskGlyph(task: HappyAgentTask): CommandPaletteGlyph {
-    const owner = task.owner;
-    return {
-        kind: "avatar",
-        initials: owner?.name === undefined ? "" : initialsOf(owner.name),
-        ...(owner?.avatar
-            ? { imageUrl: owner.avatar.url }
-            : { placeholderSeed: owner?.userId ?? task.id }),
-    };
-}
-
-/**
  * A bot's face, as its sidebar row wears it: its picture, else the placeholder
  * its id picks; the Chief of Staff never wears one.
  */
@@ -733,7 +708,7 @@ function subtasksOf(subtasks: readonly HappyAgentBotSubtask[]): HappyAgentBotSub
 }
 
 /**
- * One piece of top-level work the palette can open — a task, a bot, a project
+ * One piece of top-level work the palette can open — a bot, a project
  * or one of its worktrees, a project's chat, a closed session — with
  * what orders it against the rest.
  *
@@ -745,12 +720,11 @@ function subtasksOf(subtasks: readonly HappyAgentBotSubtask[]): HappyAgentBotSub
  */
 interface WorkOffer {
     readonly row: CommandPaletteCommandRow;
-    /** Its search key: `agent:` and the conversation for a chat, a task, or a bot. */
+    /** Its search key: `agent:` and the conversation for a chat or a bot. */
     readonly key: string;
     /**
-     * 0 for a top-level row of the sidebar on screen, 1 for any other live
-     * work, 2 for work that is over — an archived task, a closed session —
-     * which sinks below every live answer however well it matches.
+     * 0 for a row the sidebar on screen lists on its own, 1 for any other live
+     * work, 2 for work that is over — a closed session — which sinks below every live answer however well it matches.
      */
     readonly tier: 0 | 1 | 2;
     /** Sessions whose visit is a visit to this work: its own and its subtasks'. */
@@ -769,10 +743,10 @@ const NONE: ReadonlySet<string> = new Set();
  * Everything the reader could open on this machine, each once, as the sidebar
  * on screen would place it.
  *
- * The sidebar's top level is the joined tasks, the bots not hidden, and the
- * projects with their worktrees unless Projects is switched off. Everything else — tasks not joined or
- * archived, hidden bots, a project's chats, sessions the host has closed — is
- * still found, below.
+ * The sidebar lists the bots not hidden, what the reader pinned, Recents — the
+ * sessions and worktrees outside any project — and the projects with their
+ * worktrees unless Projects is switched off. Everything else — hidden bots, a
+ * project's chats, sessions the host has closed — is still found, below.
  */
 function workOffers(context: CommandPaletteContext): WorkOffer[] {
     const happyAgentId = context.happyAgentId;
@@ -794,41 +768,6 @@ function workOffers(context: CommandPaletteContext): WorkOffer[] {
     // The checkouts a subtask works in are that subtask's, not rows of their own.
     const subtaskWorkspaces = new Set<string>();
 
-    const joined = new Set(context.tasks.map((task) => task.id as string));
-    const tasks = [
-        ...context.tasks,
-        ...(context.taskDirectory ?? []).filter((task) => !joined.has(task.id)),
-    ];
-    for (const task of tasks) {
-        const subtasks = subtasksOf(task.subtasks);
-        for (const subtask of subtasks) subtaskWorkspaces.add(subtask.workspaceId);
-        const listed = joined.has(task.id) && !task.archived;
-        push({
-            key: `agent:${task.conversation.id}`,
-            tier: task.archived ? 2 : listed ? 0 : 1,
-            sessions: new Set([
-                task.conversation.id,
-                ...subtasks.map((sub) => sub.conversation.id),
-            ]),
-            groups: NONE,
-            keywords: subtasks.map((subtask) => subtask.conversation.title),
-            updatedAt: task.conversation.updatedAt,
-            row: {
-                kind: "command",
-                id: `task:${task.id}`,
-                title: task.name,
-                meta: task.archived
-                    ? "Archived task"
-                    : !joined.has(task.id)
-                      ? "Task you have not joined"
-                      : task.owner?.name
-                        ? `Task · ${task.owner.name}`
-                        : "Task",
-                glyph: taskGlyph(task),
-                command: chatOpen(task.workspaceId, task.conversation.id),
-            },
-        });
-    }
     for (const bot of context.bots) {
         const subtasks = subtasksOf(bot.subtasks);
         for (const subtask of subtasks) subtaskWorkspaces.add(subtask.workspaceId);
@@ -860,9 +799,12 @@ function workOffers(context: CommandPaletteContext): WorkOffer[] {
     }
     const projectsListed = !listing.projectsHidden;
     for (const project of context.projects) {
+        // Home is no row of its own: Recents lists what is in it.
+        const home = project.kind === "home";
+        const listed = projectsListed || listing.pinned.has(project.id);
         push({
             key: `project:${project.id}`,
-            tier: projectsListed ? 0 : 1,
+            tier: listed && !home ? 0 : 1,
             sessions: NONE,
             groups: new Set([project.id]),
             keywords: [],
@@ -880,7 +822,7 @@ function workOffers(context: CommandPaletteContext): WorkOffer[] {
             if (subtaskWorkspaces.has(worktree.id)) continue;
             push({
                 key: `workspace:${worktree.id}`,
-                tier: projectsListed ? 0 : 1,
+                tier: listed || home ? 0 : 1,
                 sessions: NONE,
                 groups: new Set([worktree.id]),
                 keywords: [],
@@ -896,7 +838,8 @@ function workOffers(context: CommandPaletteContext): WorkOffer[] {
             });
         }
     }
-    // A project's chats are its tabs, not sidebar rows.
+    // A project's chats are nested under it, so only the ones pinned or in
+    // Recents rank with the sidebar's own rows.
     for (const project of context.projects) {
         const groups = [
             { worktree: undefined, conversations: project.conversations },
@@ -909,7 +852,11 @@ function workOffers(context: CommandPaletteContext): WorkOffer[] {
             for (const summary of conversations)
                 push({
                     key: `agent:${summary.id}`,
-                    tier: 1,
+                    tier:
+                        listing.pinned.has(summary.id) ||
+                        (project.kind === "home" && worktree === undefined)
+                            ? 0
+                            : 1,
                     sessions: new Set([summary.id]),
                     groups: NONE,
                     keywords: [],
@@ -1103,7 +1050,7 @@ function surfaceGlyph(surface: HappyAgentSurface): CommandPaletteGlyph {
  * belongs in: documents; todo lists and the open todos in the joined ones; and
  * every other Surface that has a page of its own — calendars, chats, monitors.
  *
- * A Surface that only points at an artifact, a bot, or a task is left out: the
+ * A Surface that only points at an artifact or a bot is left out: the
  * thing itself is already found under its own name. So is one this build
  * cannot show. A Surface the reader has not joined is found too, below the
  * joined ones it matches as well as.
@@ -1126,8 +1073,7 @@ function surfaceRows(input: CommandPaletteInput): {
     });
     for (const surface of sources.surfaces) {
         const kind = surface.type.kind;
-        if (kind === "artifact" || kind === "bot" || kind === "task" || kind === "unsupported")
-            continue;
+        if (kind === "artifact" || kind === "bot" || kind === "unsupported") continue;
         const joined = sources.joined.has(surface.id);
         const type = surfaceTypeLabel(surface.type);
         const rank = rowRank(query, surface.name, type);
@@ -1382,24 +1328,12 @@ function actionOffers(
             row: {
                 kind: "command",
                 id: "action:session-create",
-                title: "New chat",
+                title: "New session",
                 glyph: { kind: "icon", name: "plus" },
-                shortcut: APP_SHORTCUTS.sessionCreate,
+                shortcut: APP_SHORTCUTS.sessionStart,
                 command: { kind: "sessionCreate" },
             },
-            keywords: "session conversation start",
-        });
-    if (context.taskCreateAvailable)
-        offers.push({
-            row: {
-                kind: "command",
-                id: "action:task-create",
-                title: "New task",
-                glyph: { kind: "icon", name: "tasks" },
-                shortcut: APP_SHORTCUTS.taskCreate,
-                command: { kind: "taskCreate" },
-            },
-            keywords: "create start work",
+            keywords: "chat conversation create start work",
         });
     if (context.workspaceCreateAvailable)
         offers.push({
@@ -1461,7 +1395,7 @@ function actionOffers(
  * the reader is most likely to open next — the sidebar's own rows first, the
  * one opened most recently on top, then other work they could return to. What
  * the window is already showing is left out: the row Enter would run should go
- * somewhere. Archived tasks and closed sessions are offered only when there is
+ * somewhere. Closed sessions are offered only when there is
  * no live work at all.
  *
  * A machine with nothing to open yet would leave the palette blank, so it
@@ -1570,10 +1504,9 @@ function eventDayText(start: number, allDay: boolean): string {
           });
 }
 
-/** What a chat, task, subtask, or bot the Happy Agent found is, as its row says. */
+/** What a chat, subtask, or bot the Happy Agent found is, as its row says. */
 const AGENT_KIND_LABEL = {
     chat: "Chat",
-    task: "Task",
     subtask: "Subtask",
     bot: "Bot",
 } as const;

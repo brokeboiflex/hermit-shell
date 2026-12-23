@@ -14,12 +14,12 @@ import { LottieScene } from "./LottieScene";
 
 export type SidebarBugReportProps = {
     /**
-     * Starts a new task with the bug-report template as its unsent first
+     * Starts a new session with the bug-report template as its unsent first
      * message. Resolves once it is there; a rejection's message is shown on
      * the card.
      */
     readonly onReport: () => Promise<void>;
-    /** Why no task can be started right now; the button is then disabled. */
+    /** Why no session can be started right now; the button is then disabled. */
     readonly reportUnavailable?: string;
     /**
      * A post on X addressed to the team, for the person to finish; absent
@@ -41,7 +41,7 @@ export type SidebarBugReportProps = {
  * action).
  *
  * The card is short on purpose: the crow, one button that starts a
- * troubleshooting task from the bug-report template — nothing is sent — and,
+ * troubleshooting session from the bug-report template — nothing is sent — and,
  * when the host gives them, links for reporting in public. The crow plays each
  * time the card opens, because the popover mounts its content on opening.
  */

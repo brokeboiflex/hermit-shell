@@ -40,11 +40,6 @@ function store(botCreate: (input: HappyAgentBotCreateInput) => Promise<HappyAgen
         worktreeCreateFailures: new Map(),
         projectCreateFailures: new Map(),
         subtaskFailures: new Map(),
-        tasks: [],
-        taskDirectory: [],
-        tasksArchived: [],
-        tasksJoining: new Set(),
-        taskFailures: new Map(),
     } as unknown as HappyAgentSessionListSnapshot;
     const loading = { type: "loading" } as const;
     const client = new Proxy(

@@ -789,7 +789,6 @@
     "task_created": {
       "tier": "usage",
       "clients": [
-        "desktop",
         "ios",
         "android"
       ],

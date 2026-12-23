@@ -18,6 +18,6 @@ export const APP_SHORTCUTS = {
      */
     sidebarToggle: APP_SHELL_SIDEBAR_SHORTCUT,
     tabClose: commandShortcut("w"),
-    /** Opens the new-task surface on the active Happy Agent, as its Tasks heading's + does. */
-    taskCreate: commandShortcut("n"),
+    /** Starts a session where the reader is, or outside any project, as the New session row does. */
+    sessionStart: commandShortcut("n"),
 } as const;

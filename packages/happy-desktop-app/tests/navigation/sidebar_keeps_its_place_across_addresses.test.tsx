@@ -75,8 +75,6 @@ function workspace(): HappyAgentWorkspaceStore {
     const snapshot = {
         list: {
             bots: [],
-            tasks: [],
-            taskDirectory: [],
             projects: { type: "ready" as const, value: PROJECTS },
         },
         conversation: { type: "unloaded" as const },
@@ -210,7 +208,6 @@ it("keeps the sidebar's scroll element and its scroll wherever a click or an add
         "/surfaces/local/srf_one",
         "/inbox/local",
         "/bots/new/local",
-        "/tasks/new/local",
         "/artifacts/local/art_one",
         "/chats/local/prj_one",
     ]) {
@@ -227,5 +224,12 @@ it("leaves the sidebar as it was across a click, a hover and an address", async 
     await act(() => window.router.history.push("/surfaces/local/srf_one"));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
-    expect(window.rows()).toEqual(["feed", "artifacts", "local/prj_one", "local/ses_one"]);
+    expect(window.rows()).toEqual([
+        "new-chat",
+        "feed",
+        "artifacts",
+        "create",
+        "local/prj_one",
+        "local/ses_one",
+    ]);
 });

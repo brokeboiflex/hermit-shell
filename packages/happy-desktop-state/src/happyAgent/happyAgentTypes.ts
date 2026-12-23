@@ -15,7 +15,6 @@ declare const happyAgentProjectIdBrand: unique symbol;
 declare const happyAgentWorktreeIdBrand: unique symbol;
 declare const happyAgentTerminalIdBrand: unique symbol;
 declare const happyAgentBotIdBrand: unique symbol;
-declare const happyAgentTaskIdBrand: unique symbol;
 declare const happyAgentBrowserNetworkIdBrand: unique symbol;
 
 /** Branded session identifier (CUID2 on the wire) so ids are not interchangeable with plain strings. */
@@ -47,9 +46,6 @@ export type HappyAgentTerminalId = string & { readonly [happyAgentTerminalIdBran
 
 /** Branded identifier of a bot the daemon owns durably (CUID2 on the wire). */
 export type HappyAgentBotId = string & { readonly [happyAgentBotIdBrand]: true };
-
-/** Branded identifier of a task the daemon owns durably (CUID2 on the wire). */
-export type HappyAgentTaskId = string & { readonly [happyAgentTaskIdBrand]: true };
 
 /**
  * A bot: one persistent assistant, one dedicated workspace, one conversation
@@ -116,51 +112,6 @@ export interface HappyAgentBotCreating {
     readonly workspaceId: HappyAgentWorktreeId;
     /** The chosen name, or what the host will call an unnamed bot until its first message. */
     readonly name: string;
-}
-
-/**
- * Who a team task belongs to. A task has no face of its own, so in a team its
- * row wears this person's. Every field is optional: a team task may name
- * nobody, and a named owner may have no picture or not have been read yet.
- */
-export interface HappyAgentTaskOwner {
-    /** The team member; absent when nobody was identified. */
-    readonly userId?: string;
-    readonly name?: string;
-    /** The owner's photo, drawn at whatever size the row is. */
-    readonly avatar?: { readonly url: string; readonly thumbhash: string };
-}
-
-/**
- * A task: one piece of work with one permanent conversation, like a bot, but
- * with no avatar of its own, an owner, and a place in each member's own list.
- *
- * The workspace is what the conversation is addressed through, so `workspaceId`
- * is the group id a route names — a task is opened the way a bot is. Unlike a
- * bot's, that workspace cannot be browsed yet: the host answers its file,
- * terminal, and git routes with 404, so a task is never offered those panels.
- */
-export interface HappyAgentTask {
-    readonly id: HappyAgentTaskId;
-    readonly workspaceId: HappyAgentWorktreeId;
-    readonly name: string;
-    /** A generated short name; absent until there is one. */
-    readonly shortName?: string;
-    readonly conversation: ConversationSummary;
-    readonly subtasks: readonly HappyAgentBotSubtask[];
-    /**
-     * The team member it belongs to, or `null` on a standalone Happy Agent,
-     * where every task is the reader's own and no owner is shown.
-     */
-    readonly owner: HappyAgentTaskOwner | null;
-    readonly path: string;
-    readonly displayPath: string;
-    readonly createdAt: number;
-    readonly archived: boolean;
-    /** Whether the reader may archive and unarchive it. */
-    readonly canArchive: boolean;
-    /** The reader's place in it; absent until they join. */
-    readonly membership?: { readonly orderKey: string };
 }
 
 /** An active interactive task; its workspace may be shared with its parent. */
@@ -741,12 +692,6 @@ export interface HappyAgentProjectCatalog {
     readonly worktrees: readonly HappyAgentWorktree[];
     /** Every active bot, in the order the host keeps them. */
     readonly bots: readonly HappyAgentBot[];
-    /**
-     * Every task the host holds, oldest first, archived ones included. Each
-     * carries the reader's membership when they have joined it; the reader's
-     * own list is these, sorted by that membership.
-     */
-    readonly tasks: readonly HappyAgentTask[];
 }
 
 // ---------------------------------------------------------------------------

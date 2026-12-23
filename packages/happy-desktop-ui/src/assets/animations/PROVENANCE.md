@@ -65,15 +65,13 @@ external image assets; its one `assets` entry is a precomposition. The
 supplied file records no author or upstream license metadata. It is a
 different drawing from `wand.json`, which keeps its own meaning.
 
-The scene means **a piece of work is about to begin**. It stands over the title
-of the page a new task is made on, where the clapper board stood before it.
+The scene means **a piece of work is about to begin**. No page plays it now.
 
 ## Stills
 
-`stills/robot.webp` and `stills/magic-wand.webp` are 240×240 renders of
-`robot.json` at frame 179 and `magic-wand.json` at frame 0, the frames each
-scene rests on in the create pages. They were drawn by the same dotLottie
-player and encoded as WebP; `LottieScene` shows them under the canvas until the
+`stills/robot.webp` is a 240×240 render of `robot.json` at frame 179, the frame
+the scene rests on in the create page. It was drawn by the same dotLottie
+player and encoded as WebP; `LottieScene` shows it under the canvas until the
 player has drawn its first frame, so the picture is there when the page is.
 
 ## Where these came from

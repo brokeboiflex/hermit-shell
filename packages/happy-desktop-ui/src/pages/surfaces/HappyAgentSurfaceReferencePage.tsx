@@ -25,15 +25,13 @@ export type HappyAgentSurfaceReferenceView =
           readonly kind: HappyAgentSurfaceReferenceKind;
           /** The target's own, current name. */
           readonly name: string;
-          /** A task the reader is not in is joined before it can be opened. */
-          readonly action: "open" | "join";
       }
     | { readonly phase: "unavailable"; readonly kind: HappyAgentSurfaceReferenceKind };
 
 export interface HappyAgentSurfaceReferencePageProps {
     surface: HappyAgentSurfaceView;
     reference: HappyAgentSurfaceReferenceView;
-    /** Opens the target where it always opens, or joins the task first. */
+    /** Opens the target where it always opens. */
     onOpen: () => void;
     /** The Surface's shared chat, toggled from the header. */
     chat?: HappyAgentSurfaceChatToggle;
@@ -45,22 +43,19 @@ export interface HappyAgentSurfaceReferencePageProps {
 const OPEN_LABELS = {
     artifact: "Open artifact",
     bot: "Open chat",
-    task: "Open chat",
 } as const satisfies Record<HappyAgentSurfaceReferenceKind, string>;
 
 const GONE = {
     artifact: "It was deleted, or you can’t see it. It stays here in case it comes back.",
     bot: "It was archived, or you can’t see it. It stays here in case it comes back.",
-    task: "It was archived, or you can’t see it. It stays here in case it comes back.",
 } as const satisfies Record<HappyAgentSurfaceReferenceKind, string>;
 
 /**
- * HappyAgentSurfaceReferencePage — an artifact, bot, or task kept among the
- * Surfaces, when opening its row did not go straight to it: it has not been
- * resolved yet, it is a task the reader is not in, or it is no longer there
- * for them. Opening an available one goes where it always opens — the
- * artifact viewer, or the bot's or task's own chat — so this page never
- * stands in for that.
+ * HappyAgentSurfaceReferencePage — an artifact or bot kept among the Surfaces,
+ * when opening its row did not go straight to it: it has not been resolved
+ * yet, or it is no longer there for this reader. Opening an available one goes
+ * where it always opens — the artifact viewer, or the bot's own chat — so this
+ * page never stands in for that.
  *
  * A target that is gone is said quietly, not as a failure: the Surface keeps
  * its place and its name, and comes back to life if the target does.
@@ -79,18 +74,10 @@ export function HappyAgentSurfaceReferencePage(props: HappyAgentSurfaceReference
                                 <Icon name={surfaceTypeIcon({ kind: reference.kind })} />
                             </EmptyMedia>
                             <EmptyTitle>{reference.name}</EmptyTitle>
-                            {reference.action === "join" ? (
-                                <EmptyDescription>
-                                    You’re not in this task yet. Joining puts it in your Tasks and
-                                    opens its chat.
-                                </EmptyDescription>
-                            ) : null}
                         </EmptyHeader>
                         <EmptyContent>
                             <Button onClick={props.onOpen} variant="outline">
-                                {reference.action === "join"
-                                    ? "Join task"
-                                    : OPEN_LABELS[reference.kind]}
+                                {OPEN_LABELS[reference.kind]}
                             </Button>
                         </EmptyContent>
                     </Empty>

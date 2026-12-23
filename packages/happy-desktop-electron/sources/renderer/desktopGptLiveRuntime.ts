@@ -64,7 +64,7 @@ export function desktopGptLiveRuntimeCreate(options: {
             const router = connectionUis.get(target.connectionId)?.router;
             if (!router) throw new UserError("This Desktop connection is no longer open.");
             directory.happyAgentActivate(target.connectionId);
-            if (target.kind === "session" || target.kind === "bot" || target.kind === "task")
+            if (target.kind === "session" || target.kind === "bot")
                 await router.navigate({
                     to: "/chats/$happyAgentId/$groupId/$chatId",
                     params: {

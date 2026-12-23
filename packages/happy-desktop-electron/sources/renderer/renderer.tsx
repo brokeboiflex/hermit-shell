@@ -42,6 +42,7 @@ import {
     mobilePairingMethodDefault,
     mobilePairingMethodStoreCreate,
     projectsVisibilityStoreOwnedCreate,
+    happyAgentSidebarPinsStoreOwnedCreate,
     statusBarStoreCreate,
     gptLiveStoreCreate,
     gptLiveExperimentsConnect,
@@ -68,6 +69,7 @@ import {
     type ExperimentsStore,
     type MobilePairingMethodStore,
     type ProjectsVisibilityStore,
+    type HappyAgentSidebarPinsStore,
     type StatusBarStore,
     type UsageAnalyticsStore,
     type GptLiveStore,
@@ -164,6 +166,7 @@ import {
     desktopProjectsVisibilityPersistence,
     desktopProjectsVisibilityLegacyConsume,
 } from "./desktopProjectsVisibility";
+import { desktopSidebarPinsPersistence } from "./desktopSidebarPins";
 import { desktopStatusBarPersistence } from "./desktopStatusBar";
 import { desktopAvatarsAnimated } from "./desktopAvatarsAnimated";
 import { desktopChatWallpaper } from "./desktopChatWallpaper";
@@ -450,6 +453,7 @@ function HappyAgentBoundary(props: {
     experiments: ExperimentsStore;
     mobilePairingMethod: MobilePairingMethodStore;
     projectsVisibility: ProjectsVisibilityStore;
+    sidebarPins: HappyAgentSidebarPinsStore;
     statusBar: StatusBarStore;
     keepAwake: KeepAwakeStore;
     platform: "desktop" | "web";
@@ -505,6 +509,7 @@ function HappyAgentBoundary(props: {
                 experiments: props.experiments,
                 mobilePairingMethod: props.mobilePairingMethod,
                 projectsVisibility: props.projectsVisibility,
+                sidebarPins: props.sidebarPins,
                 statusBar: props.statusBar,
                 gptLive: props.gptLive,
                 usageAnalytics: props.usageAnalytics,
@@ -725,6 +730,7 @@ interface DesktopRendererProps {
     experiments: ExperimentsStore;
     mobilePairingMethod: MobilePairingMethodStore;
     projectsVisibility: ProjectsVisibilityStore;
+    sidebarPins: HappyAgentSidebarPinsStore;
     statusBar: StatusBarStore;
     gptLive: GptLiveStore;
     usageAnalytics: UsageAnalyticsStore;
@@ -818,6 +824,11 @@ function DesktopScreens(props: DesktopRendererProps) {
         props.projectsVisibility.get,
         props.projectsVisibility.get,
     );
+    const sidebarPins = useSyncExternalStore(
+        props.sidebarPins.subscribe,
+        props.sidebarPins.get,
+        props.sidebarPins.get,
+    );
     const attention = useSyncExternalStore(
         props.attention.subscribe,
         props.attention.get,
@@ -860,6 +871,7 @@ function DesktopScreens(props: DesktopRendererProps) {
                         entry,
                         projectsVisibility,
                         attention,
+                        sidebarPins,
                     );
                     return {
                         id: entry.id,
@@ -870,7 +882,12 @@ function DesktopScreens(props: DesktopRendererProps) {
                         status: entry.status,
                         working: listed.some((conversation) => conversation.activity === "running"),
                         unread:
-                            happyAgentEntryUnreadCount(entry, projectsVisibility, attention) > 0,
+                            happyAgentEntryUnreadCount(
+                                entry,
+                                projectsVisibility,
+                                attention,
+                                sidebarPins,
+                            ) > 0,
                         ...(entry.node?.avatar ? { avatar: entry.node.avatar } : {}),
                         // A call pointing into a machine not on screen is said on its
                         // rail button, the one place that machine is visible.
@@ -930,6 +947,7 @@ function DesktopScreens(props: DesktopRendererProps) {
                                     experiments={props.experiments}
                                     mobilePairingMethod={props.mobilePairingMethod}
                                     projectsVisibility={props.projectsVisibility}
+                                    sidebarPins={props.sidebarPins}
                                     statusBar={props.statusBar}
                                     gptLive={props.gptLive}
                                     usageAnalytics={props.usageAnalytics}
@@ -1190,6 +1208,7 @@ function DesktopRuntimeContent(
             experiments={props.experiments}
             mobilePairingMethod={props.mobilePairingMethod}
             projectsVisibility={props.projectsVisibility}
+            sidebarPins={props.sidebarPins}
             statusBar={props.statusBar}
             keepAwake={props.keepAwake}
             gptLive={props.gptLive}
@@ -1526,6 +1545,12 @@ if (mediaPreviewBridge) {
                     consume: desktopProjectsVisibilityLegacyConsume,
                 },
             });
+        // What each person pinned in the sidebar is kept by the daemon too, so it
+        // follows them to another window.
+        const { store: sidebarPins, connectionFollow: sidebarPinsFollow } =
+            happyAgentSidebarPinsStoreOwnedCreate({
+                persistence: desktopSidebarPinsPersistence(),
+            });
         // Which optional controls the status bar shows: the window's own choice.
         const statusBar = statusBarStoreCreate(desktopStatusBarPersistence());
         // Active-title motion is also this window's own choice. The store keeps
@@ -1599,11 +1624,13 @@ if (mediaPreviewBridge) {
                 preferencesFor(id);
                 const attentionStop = attentionFollow(id, source);
                 const projectsVisibilityStop = projectsVisibilityFollow(id, source);
+                const sidebarPinsStop = sidebarPinsFollow(id, source);
                 const modelStop = modelPreferences.get(id)?.connectionFollow(source);
                 const chatWallpaperStop = chatWallpaperSync.connectionFollow(id, source);
                 return () => {
                     attentionStop();
                     projectsVisibilityStop();
+                    sidebarPinsStop();
                     modelStop?.();
                     chatWallpaperStop();
                 };
@@ -1706,6 +1733,7 @@ if (mediaPreviewBridge) {
                         completionChimeWanted({
                             attention: attention.get(),
                             projectsVisibility: projectsVisibility.get(),
+                            sidebarPins: sidebarPins.get(),
                             directory: happyAgents.get(),
                             happyAgentId,
                             sessionId,
@@ -1977,7 +2005,7 @@ if (mediaPreviewBridge) {
         // about the screen that happens to be open, so the Dock is marked from
         // the same directory the sidebar reads rather than from any one Happy Agent.
         appDisposers.push(
-            dockUnreadPublish(happyAgents, projectsVisibility, attention, (count) =>
+            dockUnreadPublish(happyAgents, projectsVisibility, attention, sidebarPins, (count) =>
                 desktopBridge.dockUnreadSet(count),
             ),
         );
@@ -1987,6 +2015,7 @@ if (mediaPreviewBridge) {
             directory: happyAgents,
             projectsVisibility,
             attention,
+            sidebarPins,
             fire: (event) => desktopBridge.appHookFire(event),
         });
         appHooks = appHooksPublisher;
@@ -2052,6 +2081,7 @@ if (mediaPreviewBridge) {
                         experiments={experiments}
                         mobilePairingMethod={mobilePairingMethod}
                         projectsVisibility={projectsVisibility}
+                        sidebarPins={sidebarPins}
                         statusBar={statusBar}
                         gptLive={gptLive}
                         usageAnalytics={analytics.preference}

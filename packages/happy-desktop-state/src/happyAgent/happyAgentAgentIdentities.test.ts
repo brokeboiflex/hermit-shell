@@ -12,15 +12,12 @@ import type {
     HappyAgentBot,
     HappyAgentBotId,
     HappyAgentBotSubtask,
-    HappyAgentTask,
-    HappyAgentTaskId,
     HappyAgentWorktreeId,
 } from "./happyAgentTypes.js";
 
 /* A message from another agent names its sender in the transcript the way the
- * rest of the window does — a bot by its name and picture, a task by its name
- * and its row's face, a subtask by its title — while the agent id stays in the
- * message itself for the receiving model to reply to. An agent nobody can name
+ * rest of the window does — a bot by its name and picture, a
+ * subtask by its title — while the agent id stays in the message itself for the receiving model to reply to. An agent nobody can name
  * is left to its id. */
 
 const conversation = (id: string, title: string) => ({
@@ -52,50 +49,25 @@ const BOT: HappyAgentBot = {
     subtasks: [subtask("agent_subtask", "Write the changelog")],
 };
 
-const task = (id: string, name: string, owner: HappyAgentTask["owner"]): HappyAgentTask => ({
-    id: id as HappyAgentTaskId,
-    workspaceId: `ws_${id}` as HappyAgentWorktreeId,
-    name,
-    conversation: conversation(`agent_${id}`, name),
-    subtasks: [],
-    owner,
-    path: `/tasks/${id}`,
-    displayPath: `~/tasks/${id}`,
-    createdAt: 1,
-    archived: false,
-    canArchive: false,
-});
-
-const list = (
-    bots: readonly HappyAgentBot[],
-    tasks: readonly HappyAgentTask[],
-): HappyAgentSessionListSnapshot =>
+const list = (bots: readonly HappyAgentBot[]): HappyAgentSessionListSnapshot =>
     ({
         projects: { type: "ready", value: [] },
         bots,
-        tasks,
-        taskDirectory: tasks,
     }) as unknown as HappyAgentSessionListSnapshot;
 
-it("names a bot, a task, and a subtask the way their own rows do", () => {
+it("names a bot and a subtask the way their own rows do", () => {
     const index = happyAgentAgentIdentitiesIndex(
-        list(
-            [
-                BOT,
-                {
-                    ...BOT,
-                    id: "bot_plain" as HappyAgentBotId,
-                    conversation: conversation("agent_plain", "Plain"),
-                    name: "Plain",
-                    avatar: undefined,
-                    subtasks: [],
-                },
-            ],
-            [
-                task("team", "Fix invoice rounding", { userId: "usr_ann", name: "Ann Lee" }),
-                task("standalone", "Ship the launch", null),
-            ],
-        ),
+        list([
+            BOT,
+            {
+                ...BOT,
+                id: "bot_plain" as HappyAgentBotId,
+                conversation: conversation("agent_plain", "Plain"),
+                name: "Plain",
+                avatar: undefined,
+                subtasks: [],
+            },
+        ]),
     );
     expect(index.get("agent_bot")).toEqual({
         name: "Release helper",
@@ -105,16 +77,6 @@ it("names a bot, a task, and a subtask the way their own rows do", () => {
     expect(index.get("agent_plain")).toEqual({
         name: "Plain",
         face: { kind: "placeholder", seed: "bot_plain" },
-    });
-    // A team task without its owner's photo wears the owner's own placeholder.
-    expect(index.get("agent_team")).toEqual({
-        name: "Fix invoice rounding",
-        face: { kind: "placeholder", seed: "usr_ann" },
-    });
-    // Standalone: nobody owns it, so it wears the placeholder its own id picks.
-    expect(index.get("agent_standalone")).toEqual({
-        name: "Ship the launch",
-        face: { kind: "placeholder", seed: "standalone" },
     });
     expect(index.get("agent_subtask")).toEqual({
         name: "Write the changelog",
@@ -130,7 +92,7 @@ it("asks the host once for an agent nothing lists, and leaves one it refuses unn
     );
     const source = happyAgentAgentIdentitySourceCreate({
         client: { getAgent } as never,
-        list: { get: () => list([BOT], []), subscribe: () => () => undefined },
+        list: { get: () => list([BOT]), subscribe: () => () => undefined },
     });
     const changed = vi.fn();
     source.subscribe(changed);
@@ -163,7 +125,7 @@ it("names an agent the host no longer has as deleted, asking about it once", asy
     );
     const source = happyAgentAgentIdentitySourceCreate({
         client: { getAgent } as never,
-        list: { get: () => list([BOT], []), subscribe: () => () => undefined },
+        list: { get: () => list([BOT]), subscribe: () => () => undefined },
     });
     const changed = vi.fn();
     source.subscribe(changed);
@@ -218,13 +180,8 @@ function activities(
 }
 
 it("puts the sender's name and face on the row and leaves the id in the message", () => {
-    const index = happyAgentAgentIdentitiesIndex(
-        list([BOT], [task("standalone", "Ship the launch", null)]),
-    );
-    const rows = activities(
-        ["agent_bot", "agent_standalone", "agent_subtask", "agent_unknown"],
-        index,
-    );
+    const index = happyAgentAgentIdentitiesIndex(list([BOT]));
+    const rows = activities(["agent_bot", "agent_subtask", "agent_unknown"], index);
     expect(rows).toEqual([
         {
             kind: "agentMessage",
@@ -232,13 +189,6 @@ it("puts the sender's name and face on the row and leaves the id in the message"
             agentName: "Release helper",
             agentFace: { kind: "image", url: "http://happy-agent.test/v0/bots/bot_helper/avatar" },
             text: envelope("agent_bot"),
-        },
-        {
-            kind: "agentMessage",
-            agentId: "agent_standalone",
-            agentName: "Ship the launch",
-            agentFace: { kind: "placeholder", seed: "standalone" },
-            text: envelope("agent_standalone"),
         },
         {
             kind: "agentMessage",

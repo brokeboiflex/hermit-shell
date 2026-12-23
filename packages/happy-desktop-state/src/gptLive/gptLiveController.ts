@@ -15,7 +15,7 @@ import type {
 import type { HappyAgentModelStore } from "../happyAgent/happyAgentModelStore.js";
 import type { ComposerSource } from "../modules/composer/composerState.js";
 import { gptLiveAppStateRead, type GptLiveAppState } from "./gptLiveAppState.js";
-import type { GptLiveDesktopSource } from "./gptLiveDesktopSource.js";
+import type { GptLiveDesktopSource, GptLiveNavigationTarget } from "./gptLiveDesktopSource.js";
 import type { GptLiveRuntimeEvent, GptLiveVoiceFocus } from "./gptLiveRuntime.js";
 import { GPT_LIVE_VOICE_FOCUS_MS } from "./gptLiveStore.js";
 import {
@@ -53,12 +53,15 @@ const targetKey = (target: LiveDesktopTarget | null) =>
               "projectId" in target ? target.projectId : null,
               "workspaceId" in target ? target.workspaceId : null,
               "botId" in target ? target.botId : null,
-              "taskId" in target ? target.taskId : null,
           ]);
 const targetEqual = (a: LiveDesktopTarget | null, b: LiveDesktopTarget | null) =>
     targetKey(a) === targetKey(b);
 
-/** What this desktop can do beyond the base protocol, offered to a Happy Agent that lists them. */
+/**
+ * What this desktop can do beyond the base protocol, offered to a Happy Agent
+ * that lists them. `taskCreate` is the daemon's name for the one way voice
+ * starts work; here that starts a session.
+ */
 export const GPT_LIVE_DESKTOP_CAPABILITIES = [
     "appState",
     "voiceFocus",
@@ -100,7 +103,6 @@ function appStateStructureKey(appState: GptLiveAppState): string {
             server.catalog,
             server.models,
             server.bots.map((bot) => [bot.target, bot.name]),
-            server.tasks.map((task) => [task.target, task.name]),
             server.projects.map((project) => [
                 project.target,
                 project.name,
@@ -159,8 +161,7 @@ export function gptLiveControllerCreate(options: {
     let started = false;
     let revision = 1;
     let capabilities = new Set(options.capabilities ?? []);
-    const contextOf = () =>
-        gptLiveDesktopContextRead(options.windowId, source, capabilities.has("appState"));
+    const contextOf = () => gptLiveDesktopContextRead(options.windowId, source);
     const decisionRead = (context: LiveDesktopContext) => {
         const active = source
             .get()
@@ -257,7 +258,7 @@ export function gptLiveControllerCreate(options: {
         // and activity stream separately and cannot rewrite accepted context.
         return { revision, context: acceptedContext };
     };
-    const targetListed = (target: LiveDesktopTarget) => {
+    const targetListed = (target: LiveDesktopTarget): target is GptLiveNavigationTarget => {
         const current = contextRead().context;
         if (target.kind === "project")
             return current.projects.some((item) => targetEqual(item.target, target));
@@ -265,19 +266,8 @@ export function gptLiveControllerCreate(options: {
             return current.workspaces.some((item) => targetEqual(item.target, target));
         if (target.kind === "bot")
             return current.bots.some((item) => targetEqual(item.target, target));
-        if (target.kind === "task")
-            return (
-                source
-                    .get()
-                    .connections.find((item) => item.id === target.connectionId)
-                    ?.workspace?.get()
-                    .list.tasks.some(
-                        (task) =>
-                            task.id === target.taskId &&
-                            task.workspaceId === target.groupId &&
-                            task.conversation.id === target.sessionId,
-                    ) ?? false
-            );
+        // The daemon can still name a task; this desktop lists none.
+        if (target.kind === "task") return false;
         return targetAdvertised(current, target);
     };
     const sessionUpdate = (
@@ -659,7 +649,11 @@ export function gptLiveControllerCreate(options: {
      * be seen. Ending the call, or voice pointing somewhere else meanwhile,
      * cancels it before anything moves.
      */
-    const navigationHold = async (target: LiveDesktopTarget, id: string, signal: AbortSignal) => {
+    const navigationHold = async (
+        target: GptLiveNavigationTarget,
+        id: string,
+        signal: AbortSignal,
+    ) => {
         if (!focusShowing(focus) || !targetEqual(focus.target, target))
             focusPublish({ id: `navigation-${id}`, target, reason: "navigation" });
         const held = focus!;
@@ -697,7 +691,7 @@ export function gptLiveControllerCreate(options: {
         });
     };
     const creationFinish = async (
-        target: LiveDesktopTarget,
+        target: GptLiveNavigationTarget,
         prompt: string | undefined,
         before: LiveDesktopTarget | null,
         signal: AbortSignal,
@@ -714,7 +708,7 @@ export function gptLiveControllerCreate(options: {
                     `Created ${target.kind} in ${target.connectionId}, but the view changed. Do not repeat creation; find it in the Desktop catalog.`,
                 );
             await duringCall(Promise.resolve(source.targetOpen(target)), signal);
-            if (target.kind === "session" || target.kind === "bot" || target.kind === "task") {
+            if (target.kind === "session" || target.kind === "bot") {
                 await conversationLoaded(target, signal);
                 const connection = sessionFind(target, true);
                 activeCheck(target, connection.workspace);
@@ -767,7 +761,7 @@ export function gptLiveControllerCreate(options: {
         if (action.type === "taskCreate" && !capabilities.has("taskCreate"))
             throw new Refusal(
                 "unavailable",
-                "This Hermit Agent has not enabled task creation by voice. Nothing was created.",
+                "This Hermit Agent has not enabled starting work by voice. Nothing was created.",
             );
         if (action.type === "sessionModelChange" && !capabilities.has("sessionModelChange"))
             throw new Refusal(
@@ -783,16 +777,13 @@ export function gptLiveControllerCreate(options: {
             watches.delete(key);
             return { status: "succeeded", output: { type: "ack" } };
         }
-        // Older Happy Agents may still ask; voice now makes tasks instead.
+        // Older Happy Agents may still ask; `taskCreate` is how voice starts work now.
         if (
             action.type === "workspaceCreate" ||
             action.type === "sessionCreate" ||
             action.type === "botCreate"
         )
-            throw new Refusal(
-                "unavailable",
-                "Voice no longer creates workspaces, sessions, or bots. Nothing was created.",
-            );
+            throw new Refusal("unavailable", "Voice does not create this. Nothing was created.");
         check(request.contextRevision, signal);
         if (action.type === "desktopOpen") {
             const target = action.target;
@@ -818,7 +809,7 @@ export function gptLiveControllerCreate(options: {
                     "failed",
                     "Navigation was requested, but the view changed before the target could be verified. Inspect the current Desktop state.",
                 );
-            if (target.kind === "session" || target.kind === "bot" || target.kind === "task")
+            if (target.kind === "session" || target.kind === "bot")
                 await conversationLoaded(target, signal);
             options.receive({ type: "actionStatusUpdated", message: `Opened ${target.kind}.` });
             return { status: "succeeded", output: { type: "ack" } };
@@ -845,7 +836,7 @@ export function gptLiveControllerCreate(options: {
             const before = contextRead().context.activeTarget;
             const created = await duringCall(
                 workspace
-                    .voiceTaskCreate({
+                    .voiceSessionCreate({
                         ...(action.name === undefined ? {} : { name: action.name }),
                         ...(model
                             ? { model: { providerId: model.providerId, modelId: model.modelId } }
@@ -854,18 +845,17 @@ export function gptLiveControllerCreate(options: {
                     .catch((error: unknown) => {
                         throw new Refusal(
                             "failed",
-                            `${error instanceof Error ? error.message.slice(0, 768) : "Task creation or setup was not confirmed."} Do not repeat creation automatically; inspect the task list.`,
+                            `${error instanceof Error ? error.message.slice(0, 768) : "Starting the session was not confirmed."} Do not repeat creation automatically; inspect the session list.`,
                         );
                     }),
                 signal,
             );
             return creationFinish(
                 {
-                    kind: "task",
+                    kind: "session",
                     connectionId: action.connectionId,
-                    groupId: created.location.groupId,
-                    sessionId: created.location.sessionId,
-                    taskId: created.taskId,
+                    groupId: created.groupId,
+                    sessionId: created.sessionId,
                 },
                 action.text,
                 before,

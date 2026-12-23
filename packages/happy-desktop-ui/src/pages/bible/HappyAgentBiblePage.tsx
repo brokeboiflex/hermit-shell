@@ -141,8 +141,6 @@ export interface HappyAgentBiblePageProps {
     onAdditionDismiss(id: number): void;
     /** Opens Settings › Bible. */
     onSettingsOpen(): void;
-    /** Opens the task whose agent is merging; absent where there is none to open. */
-    onMergeTaskOpen?(): void;
     className?: string;
     "data-testid"?: string;
     style?: CSSProperties;
@@ -245,15 +243,6 @@ export function HappyAgentBiblePage(props: HappyAgentBiblePageProps) {
                                     variant="ghost"
                                 >
                                     See why
-                                </Button>
-                            ) : null}
-                            {bible.state === "merging" && props.onMergeTaskOpen ? (
-                                <Button
-                                    onClick={() => props.onMergeTaskOpen?.()}
-                                    size="sm"
-                                    variant="ghost"
-                                >
-                                    Open merge task
                                 </Button>
                             ) : null}
                             <Button

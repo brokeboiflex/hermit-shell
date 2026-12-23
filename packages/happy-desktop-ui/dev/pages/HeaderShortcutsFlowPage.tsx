@@ -4,7 +4,6 @@ import { CommandPaletteResults } from "../../src/CommandPaletteResults";
 import { ConnectionShell, type ConnectionShellItem } from "../../src/ConnectionShell";
 import { ConnectionSurface } from "../../src/ConnectionSurface";
 import { HappyAgentCreateBotPage } from "../../src/HappyAgentCreateBotPage";
-import { HappyAgentCreateTaskPage } from "../../src/HappyAgentCreateTaskPage";
 import type { MenuItem } from "../../src/Menu";
 import { commandShortcut } from "../../src/keyboardShortcut";
 import { ModalOverlay } from "../../src/ModalOverlay";
@@ -15,7 +14,6 @@ import { WindowCover } from "../../src/WindowOverlay";
 import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
 import { DialogScreen } from "../specimenDialog";
 import { botCreationSpecimen } from "./HappyAgentCreateBotBlueprintPage";
-import { taskCreationSpecimen } from "./HappyAgentCreateTaskBlueprintPage";
 
 export const componentNumber = "P-029";
 const noop = () => {};
@@ -23,9 +21,8 @@ const windows = [
     { width: 1100, height: 760 },
     { width: 720, height: 640 },
 ];
-const screens = ["task", "bot", "palette"] as const;
+const screens = ["bot", "palette"] as const;
 const labels: Record<(typeof screens)[number], string> = {
-    task: "New task",
     bot: "New bot",
     palette: "Command palette",
 };
@@ -48,7 +45,7 @@ const connections: ConnectionShellItem[] = [
 
 /**
  * The window as the app assembles it — connection rail, connection surface,
- * shell, sidebar — so the creation screens wear the workspace's own tab strip,
+ * shell, sidebar — so the creation screen wears the workspace's own tab strip,
  * as every other screen does, and the palette's dim reaches the rail as well
  * as the sidebar.
  */
@@ -58,7 +55,7 @@ export function HeaderShortcutsFlowPage() {
             number={componentNumber}
             title="Creation headers and window palette"
             contract="Props only"
-            summary="Both creation screens head their content with the workspace's tab strip, one tab naming what is being made; header controls name their chords in a tooltip, and the palette's dim covers the whole window, connection rail included."
+            summary="The creation screen heads its content with the workspace's tab strip, one tab naming what is being made; header controls name their chords in a tooltip, and the palette's dim covers the whole window, connection rail included."
         >
             {windows.flatMap((window) =>
                 screens.map((screen, index) => {
@@ -84,7 +81,7 @@ export function HeaderShortcutsFlowPage() {
                                             sidebarCollapsedLayout="overlay"
                                             sidebarDefaultWidth={250}
                                             sidebarCollapsedAction={{
-                                                label: "New task",
+                                                label: "New session",
                                                 onClick: noop,
                                                 shortcut: commandShortcut("n"),
                                             }}
@@ -92,8 +89,7 @@ export function HeaderShortcutsFlowPage() {
                                             sidebar={
                                                 <Sidebar
                                                     activeItemId=""
-                                                    composeActive={screen === "task"}
-                                                    composeLabel="New task"
+                                                    composeLabel="New session"
                                                     composeShortcut={commandShortcut("n")}
                                                     onCompose={noop}
                                                     createRow={{
@@ -141,18 +137,6 @@ export function HeaderShortcutsFlowPage() {
                                                             ],
                                                         },
                                                         {
-                                                            id: "tasks",
-                                                            label: "Tasks",
-                                                            items: [
-                                                                {
-                                                                    id: "release",
-                                                                    kind: "agent",
-                                                                    label: "Release desktop",
-                                                                    icon: "tasks",
-                                                                },
-                                                            ],
-                                                        },
-                                                        {
                                                             id: "projects",
                                                             label: "Projects",
                                                             items: [
@@ -161,6 +145,17 @@ export function HeaderShortcutsFlowPage() {
                                                                     kind: "project",
                                                                     label: "happy-desktop",
                                                                     icon: "branch",
+                                                                },
+                                                            ],
+                                                        },
+                                                        {
+                                                            id: "recents",
+                                                            label: "Recents",
+                                                            items: [
+                                                                {
+                                                                    id: "release",
+                                                                    kind: "workspace",
+                                                                    label: "Release desktop",
                                                                 },
                                                             ],
                                                         },
@@ -176,26 +171,19 @@ export function HeaderShortcutsFlowPage() {
                                                 tabs={[
                                                     {
                                                         id: "create",
-                                                        label: labels[
-                                                            screen === "bot" ? "bot" : "task"
-                                                        ],
+                                                        label: labels.bot,
                                                         closable: false,
                                                     },
                                                 ]}
                                             >
-                                                {screen === "bot"
-                                                    ? botCreationSpecimen(
-                                                          <HappyAgentCreateBotPage
-                                                              name=""
-                                                              onNameChange={noop}
-                                                              onSubmit={noop}
-                                                          />,
-                                                          "",
-                                                      )
-                                                    : taskCreationSpecimen(
-                                                          <HappyAgentCreateTaskPage />,
-                                                          "",
-                                                      )}
+                                                {botCreationSpecimen(
+                                                    <HappyAgentCreateBotPage
+                                                        name=""
+                                                        onNameChange={noop}
+                                                        onSubmit={noop}
+                                                    />,
+                                                    "",
+                                                )}
                                             </TabbedPane>
                                         </AppShell>
                                         {screen === "palette" && open ? (
@@ -223,8 +211,8 @@ export function HeaderShortcutsFlowPage() {
                                                                             id: "release",
                                                                             kind: "command",
                                                                             title: "Release desktop",
-                                                                            icon: "tasks",
-                                                                            meta: "Task",
+                                                                            icon: "chat",
+                                                                            meta: "Session",
                                                                         },
                                                                     ],
                                                                 },

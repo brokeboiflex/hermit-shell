@@ -1,9 +1,6 @@
 import type { HappyAgentBotSubtask } from "./happyAgentTypes.js";
 
-/**
- * A conversation that delegates subtasks: a bot's, or a task's. Both carry the
- * same explicit tree, so every walk over it takes either.
- */
+/** A conversation that delegates subtasks: a bot's own, with the tree under it. */
 export interface HappyAgentSubtaskRoot {
     readonly conversation: { readonly id: string };
     readonly subtasks: readonly HappyAgentBotSubtask[];
@@ -28,8 +25,8 @@ export function happyAgentBotSubtasks(
 const TASK_DEPTH_LIMIT = 32;
 
 /**
- * How many tasks each root conversation sits below, by conversation id: a bot's
- * or task's own conversation is 0, a subtask it delegated is 1, that subtask's
+ * How many tasks each conversation sits below, by conversation id: a bot's own
+ * conversation is 0, a subtask it delegated is 1, that subtask's
  * subtask 2, and so on, following each task's place in its parent's
  * `subtasks`. A conversation reached twice keeps its first depth, and anything
  * past the limit is left out rather than counted, so a malformed tree cannot

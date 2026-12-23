@@ -2,11 +2,6 @@ import type { MutationRejectedDelta, HappyAgentConnection } from "../happyAgentC
 import type { HappyAgentClient } from "@slopus/happy-agent-client";
 import { createStore } from "zustand/vanilla";
 import { happyAgentBotSubtasks, type HappyAgentSubtaskRoot } from "./happyAgentBotSubtasks.js";
-import {
-    happyAgentTasksArchived,
-    happyAgentTasksBrowsable,
-    happyAgentTasksJoined,
-} from "./happyAgentTasks.js";
 import type { ConversationSummary } from "../conversation/conversationSummary.js";
 import type { Loadable } from "../conversation/loadable.js";
 import { UserError } from "../types.js";
@@ -19,7 +14,6 @@ import {
 } from "./happyAgentProjectGroupProject.js";
 import {
     HAPPY_AGENT_GROUP_UNLISTED_REFUSAL,
-    HAPPY_AGENT_TASK_ARCHIVED_REFUSAL,
     HAPPY_AGENT_SURFACE_CHAT_OTHER_REFUSAL,
     HAPPY_AGENT_GROUP_UNREAD_REFUSAL,
     happyAgentProjectWriteRefusal,
@@ -55,8 +49,6 @@ import type {
     HappyAgentSessionId,
     HappyAgentSessionSummary,
     HappyAgentSlashCommand,
-    HappyAgentTask,
-    HappyAgentTaskId,
     HappyAgentWorktree,
     HappyAgentWorktreeId,
 } from "./happyAgentTypes.js";
@@ -88,23 +80,6 @@ export interface HappyAgentSessionListSnapshot {
      * host lists is taken out of here in the same publication that lists it.
      */
     readonly botsCreating: readonly HappyAgentBotCreating[];
-    /**
-     * The reader's own tasks: the active ones they have joined, in their own
-     * order. A task they have just left or moved is shown that way at once and
-     * kept so until the host's own list agrees or refuses.
-     */
-    readonly tasks: readonly HappyAgentTask[];
-    /** Every active task, joined or not, oldest first: what the reader can browse and join. */
-    readonly taskDirectory: readonly HappyAgentTask[];
-    /** Every archived task, oldest first: an open one stays readable where it is. */
-    readonly tasksArchived: readonly HappyAgentTask[];
-    /** Tasks this window has asked to join and the host has not listed as joined yet. */
-    readonly tasksJoining: ReadonlySet<HappyAgentTaskId>;
-    /**
-     * Task acts the host refused, by task. The reason stays beside the task until
-     * the reader acts on it again; archive refusals name who may archive it.
-     */
-    readonly taskFailures: ReadonlyMap<HappyAgentTaskId, HappyAgentTaskFailure>;
     /** Sessions the host still holds but has taken out of their workspace strips. */
     readonly archivedSessions: readonly HappyAgentSessionSummary[];
     /** Last failed create/fork/reset, surfaced without rejecting the action. */
@@ -153,12 +128,6 @@ export interface HappyAgentSessionListSnapshot {
      * identity, so a refusal can never land on a later attempt's row.
      */
     readonly worktreeCreateFailures: ReadonlyMap<HappyAgentWorktreeId, UserError>;
-}
-
-/** A refused act on one task, and the host's reason. */
-export interface HappyAgentTaskFailure {
-    readonly action: "join" | "leave" | "reorder" | "archive" | "unarchive" | "rename";
-    readonly error: UserError;
 }
 
 /** A refused act on one bot subtask, and the host's reason. */
@@ -252,28 +221,6 @@ export interface HappyAgentBotCreateInput {
     readonly selection?: HappyAgentSelection;
 }
 
-/**
- * What `taskCreate` answers with: the task, and the address of its one
- * conversation. The list carries the task, at the top of the reader's own list,
- * by the time this is handed back.
- */
-export interface HappyAgentTaskCreation {
-    readonly taskId: HappyAgentTaskId;
-    readonly location: HappyAgentSessionLocation;
-}
-
-/**
- * Everything decided about a task before the host is asked for it. Nothing is
- * required: an absent name has the host call it "New Task" until its first
- * message says what it is for; an absent selection leaves the conversation on
- * the host's own defaults.
- */
-export interface HappyAgentTaskCreateInput {
-    readonly name?: string;
-    /** The model, effort, access mode, and speed its conversation starts with. */
-    readonly selection?: HappyAgentSelection;
-}
-
 export type HappyAgentSessionListOutput = {
     readonly type: "sessionCreated";
     readonly location: HappyAgentSessionLocation;
@@ -355,7 +302,11 @@ export interface HappyAgentSessionListStore {
      * host refuses creation, having withdrawn the row.
      */
     botCreate(input: HappyAgentBotCreateInput): Promise<HappyAgentBotCreation>;
-    /** Renames a bot the way `taskRename` renames a task. */
+    /**
+     * Renames a bot. The row wears the new name at once and keeps it through
+     * any read that predates the rename; resolves `true` once the host has
+     * taken it, `false` when it refused and the old name is back.
+     */
     botRename(botId: string, name: string): Promise<boolean>;
     /**
      * Archives a bot, preserving its dedicated folder for a later restore. It
@@ -368,41 +319,12 @@ export interface HappyAgentSessionListStore {
     /** Moves one bot after `afterId`, or to the front of the bot list when null. */
     botReorder(botId: HappyAgentBotId, afterId: HappyAgentBotId | null): Promise<void>;
     /**
-     * Creates a task owned by the reader, which the host puts at the top of
-     * their own list. Resolves once this list carries it, with the address of
-     * its conversation; rejects with a displayable reason when the host refuses.
-     */
-    taskCreate(input: HappyAgentTaskCreateInput): Promise<HappyAgentTaskCreation>;
-    /**
-     * Renames a task for everyone. The row wears the new name at once and
-     * keeps it through any read that predates the rename; resolves `true` once
-     * the host has taken it, `false` when it refused and the old name is back.
-     */
-    taskRename(taskId: HappyAgentTaskId, name: string): Promise<boolean>;
-    /**
-     * Retitles a plain session the way `taskRename` renames a task: its row and
+     * Retitles a plain session the way `botRename` renames a bot: its row and
      * every place that names it wear the title at once and keep it through any
      * read that predates the rename; resolves `true` once the host has taken
      * it, `false` when it refused and the old title is back.
      */
     sessionRename(sessionId: HappyAgentSessionId, title: string): Promise<boolean>;
-    /** Joins a task, which the host puts at the top of the reader's own list. */
-    taskJoin(taskId: HappyAgentTaskId): Promise<void>;
-    /**
-     * Leaves a task: it goes from the reader's list at once and stays gone
-     * unless the host refuses. It never archives the task for anyone else.
-     * Answers the way `botArchive` does.
-     */
-    taskLeave(taskId: HappyAgentTaskId): Promise<boolean>;
-    /** Moves one joined task after `afterId` in the reader's list, or first when null. */
-    taskReorder(taskId: HappyAgentTaskId, afterId: HappyAgentTaskId | null): Promise<void>;
-    /**
-     * Archives a task for everyone. It goes from the reader's list at once; the
-     * host decides who may, and its refusal brings the row back with the reason
-     * in `taskFailures`. Answers the way `botArchive` does.
-     */
-    taskArchive(taskId: HappyAgentTaskId): Promise<boolean>;
-    taskUnarchive(taskId: HappyAgentTaskId): Promise<void>;
     /**
      * Archives one bot subtask by its conversation. The host stops the task and
      * its descendants but archives only the task, keeping its history and its
@@ -591,14 +513,10 @@ export interface HappyAgentSessionListDeps {
     readonly connectActions: Pick<
         HappyAgentConnection,
         | "archiveBot"
-        | "archiveTask"
         | "archiveWorkspace"
         | "createBot"
         | "createSession"
-        | "createTask"
         | "createWorkspace"
-        | "joinTask"
-        | "leaveTask"
         | "sessionCreationWait"
         | "workspaceCreationWait"
         | "markSessionRead"
@@ -607,9 +525,7 @@ export interface HappyAgentSessionListDeps {
         | "reorderProject"
         | "reorderSession"
         | "reorderSubtask"
-        | "reorderTask"
         | "reorderWorkspace"
-        | "renameTask"
         | "renameSession"
         | "renameWait"
         | "setBotAvatar"
@@ -619,7 +535,6 @@ export interface HappyAgentSessionListDeps {
         | "setSessionArchived"
         | "switchModel"
         | "sessionModeSaveWait"
-        | "unarchiveTask"
     > & {
         readonly projects: Pick<HappyAgentConnection["projects"], "archive" | "clone">;
     };
@@ -696,9 +611,6 @@ export function happyAgentSessionListStoreCreate(
         new Map();
     const NO_BOT_FAILURES: ReadonlyMap<HappyAgentBotId, HappyAgentBotFailure> = new Map();
     const NO_BOTS_CREATING: readonly HappyAgentBotCreating[] = [];
-    const NO_TASKS: readonly HappyAgentTask[] = [];
-    const NO_TASK_FAILURES: ReadonlyMap<HappyAgentTaskId, HappyAgentTaskFailure> = new Map();
-    const NO_TASKS_JOINING: ReadonlySet<HappyAgentTaskId> = new Set();
 
     const store = createStore<HappyAgentSessionListSnapshot>()(() => ({
         archivedSessions: [],
@@ -710,18 +622,12 @@ export function happyAgentSessionListStoreCreate(
         projects: { type: "loading" },
         sessionCreateFailures: NO_SESSION_CREATE_FAILURES,
         subtaskFailures: NO_SUBTASK_FAILURES,
-        taskDirectory: NO_TASKS,
-        tasksArchived: NO_TASKS,
-        taskFailures: NO_TASK_FAILURES,
-        tasks: NO_TASKS,
-        tasksJoining: NO_TASKS_JOINING,
         worktreeCreateFailures: NO_WORKTREE_CREATE_FAILURES,
     }));
 
     const EMPTY_CATALOG: HappyAgentProjectCatalog = {
         bots: [],
         projects: [],
-        tasks: [],
         worktrees: [],
     };
 
@@ -933,26 +839,14 @@ export function happyAgentSessionListStoreCreate(
         string,
         { readonly sessionId: HappyAgentSessionId; readonly action: "archive" | "reorder" }
     >();
-    /** Mutations acting on one task, by mutation, so a refusal finds its task. */
-    const taskMutations = new Map<
-        string,
-        { readonly taskId: HappyAgentTaskId; readonly action: HappyAgentTaskFailure["action"] }
-    >();
     /**
-     * Tasks the reader left here, by the mutation leaving them. Each stays out of
-     * the reader's list until the host's own catalog no longer lists the
-     * membership, or the leave is refused.
+     * Bots and bot subtasks archived here, by the mutation archiving them.
+     * Each stays out of the lists until the host's catalog no longer carries it
+     * as it was, or the archive is refused.
      */
-    const taskLeaves = new Map<HappyAgentTaskId, string>();
-    /**
-     * Tasks, bots and bot subtasks archived here, by the mutation archiving
-     * them. Like a leave, each stays out of the lists until the host's catalog
-     * no longer carries it as it was, or the archive is refused.
-     */
-    const taskArchives = new Map<HappyAgentTaskId, string>();
     const botArchives = new Map<HappyAgentBotId, string>();
     const subtaskArchives = new Map<HappyAgentSessionId, string>();
-    /** Who waits on each pending leave or archive: `true` once the catalog agrees, `false` if refused. */
+    /** Who waits on each pending archive: `true` once the catalog agrees, `false` if refused. */
     const removalWaiters = new Map<string, ((taken: boolean) => void)[]>();
     const removalSettle = (mutationId: string, taken: boolean): void => {
         const waiting = removalWaiters.get(mutationId);
@@ -966,22 +860,11 @@ export function happyAgentSessionListStoreCreate(
             if (waiting) waiting.push(resolve);
             else removalWaiters.set(mutationId, [resolve]);
         });
-    /** Forgets the pending leave or archive one mutation made, wherever it is held. */
+    /** Forgets the pending archive one mutation made, wherever it is held. */
     const removalForget = (mutationId: string): void => {
-        for (const pending of [taskLeaves, taskArchives, botArchives, subtaskArchives] as Map<
-            string,
-            string
-        >[])
+        for (const pending of [botArchives, subtaskArchives] as Map<string, string>[])
             for (const [id, held] of pending) if (held === mutationId) pending.delete(id);
     };
-    /** Tasks the reader asked to join, by the mutation joining them. */
-    const taskJoins = new Map<HappyAgentTaskId, string>();
-    /**
-     * The reader's list as this window last arranged it, held over every read
-     * until the host lists the same order or refuses the move.
-     */
-    let taskOrder: { readonly mutationId: string; readonly order: readonly string[] } | undefined;
-
     /**
      * A picture for a bot that the host has not served back yet. The row wears
      * the local copy meanwhile, so a bot made and given a face in one act has
@@ -1075,8 +958,6 @@ export function happyAgentSessionListStoreCreate(
         readonly reject: (error: Error) => void;
     }
     const botWaiters = new Map<HappyAgentBotId, HappyAgentBotWaiter[]>();
-    /** Callers waiting for this list to carry a task it was just told about. */
-    const taskWaiters = new Map<HappyAgentTaskId, HappyAgentBotWaiter[]>();
     /** Takes every waiter on one worktree out of the registry, ready to settle. */
     const worktreeWaitersTake = (
         worktreeId: HappyAgentWorktreeId,
@@ -1238,10 +1119,10 @@ export function happyAgentSessionListStoreCreate(
     };
 
     /**
-     * Names this window gave tasks, bots and sessions that the host has not
-     * listed yet, by the task's, bot's or session's id. Each is laid over every catalog read until a
-     * read carries it, so a read taken before the rename landed never puts the
-     * old name back for a frame; a refusal takes it off.
+     * Names this window gave bots and sessions that the host has not listed
+     * yet, by the bot's or session's id. Each is laid over every catalog read
+     * until a read carries it, so a read taken before the rename landed never
+     * puts the old name back for a frame; a refusal takes it off.
      */
     const nameIntents = new Map<string, { readonly name: string; readonly mutationId: string }>();
     const nameIntentsApply = <Row extends { readonly id: string; readonly name: string }>(
@@ -1285,26 +1166,16 @@ export function happyAgentSessionListStoreCreate(
         return changed ? applied : sessions;
     };
     /**
-     * Renames a task or a bot in place and sends it: the row wears the name at
-     * once, and the answer says whether the host took it.
+     * Renames a bot in place and sends it: the row wears the name at once, and
+     * the answer says whether the host took it.
      */
-    const nameSave = async (
-        kind: "tasks" | "bots",
-        id: string,
-        name: string,
-        send: () => string,
-    ): Promise<boolean> => {
+    const botNameSave = async (id: string, name: string, send: () => string): Promise<boolean> => {
         const mutationId = await mutate(async () => {
-            const rows: readonly { readonly id: string }[] = internal.getState().catalog[kind];
-            if (!rows.some((row) => row.id === id)) return undefined;
-            if (kind === "tasks") taskFailureWithdraw(id as HappyAgentTaskId);
+            if (!internal.getState().catalog.bots.some((bot) => bot.id === id)) return undefined;
             const sent = connectMutationTrack(send());
             nameIntents.set(id, { name, mutationId: sent });
             internal.setState((state) => ({
-                catalog:
-                    kind === "tasks"
-                        ? { ...state.catalog, tasks: nameIntentsApply(state.catalog.tasks) }
-                        : { ...state.catalog, bots: nameIntentsApply(state.catalog.bots) },
+                catalog: { ...state.catalog, bots: nameIntentsApply(state.catalog.bots) },
             }));
             publish();
             return sent;
@@ -1318,7 +1189,7 @@ export function happyAgentSessionListStoreCreate(
 
     /**
      * Sibling orders of bot subtasks this window moved and the host has not yet
-     * echoed, keyed by the parent's conversation — the bot's own or a task's.
+     * echoed, keyed by the parent's conversation — the bot's own or a subtask's.
      * Each is laid over every catalog read until the host's tree lists the
      * same order, and dropped when the move it belongs to is refused.
      */
@@ -1556,7 +1427,7 @@ export function happyAgentSessionListStoreCreate(
             }
         if (subtaskArchives.size > 0) {
             const listed = new Set(
-                happyAgentBotSubtasks(subtaskRoots(catalog)).map((task) => task.conversation.id),
+                happyAgentBotSubtasks(catalog.bots).map((task) => task.conversation.id),
             );
             for (const [sessionId, mutationId] of subtaskArchives)
                 if (!listed.has(sessionId)) {
@@ -1573,115 +1444,8 @@ export function happyAgentSessionListStoreCreate(
         return subtaskArchivesApply(bots);
     };
 
-    /**
-     * The three task lists depend only on the immutable catalog array. A project-session
-     * update keeps that array, so it must not filter/sort all tasks or deep-compare the
-     * resulting lists again. Local intents are applied below, never stored in this cache.
-     */
-    let taskCatalogLists:
-        | {
-              readonly source: readonly HappyAgentTask[];
-              readonly joined: readonly HappyAgentTask[];
-              readonly joinedPositions: readonly number[];
-              readonly browsable: readonly HappyAgentTask[];
-              readonly archived: readonly HappyAgentTask[];
-          }
-        | undefined;
-
-    /**
-     * The reader's list and the browsable directory, with this window's pending
-     * leaves and moves laid over the host's catalog. Each pending act is settled
-     * here the moment the catalog agrees with it, so it never outlives the
-     * answer it was waiting for.
-     */
-    const tasksProject = (
-        catalogTasks: readonly HappyAgentTask[],
-    ): {
-        readonly tasks: readonly HappyAgentTask[];
-        readonly taskDirectory: readonly HappyAgentTask[];
-        readonly tasksArchived: readonly HappyAgentTask[];
-    } => {
-        for (const [taskId, mutationId] of taskLeaves) {
-            const task = catalogTasks.find((candidate) => candidate.id === taskId);
-            if (task?.membership === undefined) {
-                taskLeaves.delete(taskId);
-                taskMutations.delete(mutationId);
-                pendingMutationIds.delete(mutationId);
-                removalSettle(mutationId, true);
-            }
-        }
-        for (const [taskId, mutationId] of taskArchives) {
-            const task = catalogTasks.find((candidate) => candidate.id === taskId);
-            if (task === undefined || task.archived) {
-                taskArchives.delete(taskId);
-                taskMutations.delete(mutationId);
-                pendingMutationIds.delete(mutationId);
-                removalSettle(mutationId, true);
-            }
-        }
-        for (const [taskId, mutationId] of taskJoins) {
-            const task = catalogTasks.find((candidate) => candidate.id === taskId);
-            if (task === undefined || task.membership !== undefined) {
-                taskJoins.delete(taskId);
-                taskMutations.delete(mutationId);
-                pendingMutationIds.delete(mutationId);
-            }
-        }
-        if (taskCatalogLists?.source !== catalogTasks) {
-            const previous = taskCatalogLists;
-            let joined: readonly HappyAgentTask[];
-            let joinedPositions: readonly number[];
-            // Metadata and conversation updates cannot change membership order. Reuse
-            // its source positions only while every partition/sort input is unchanged.
-            if (
-                previous !== undefined &&
-                previous.source.length === catalogTasks.length &&
-                catalogTasks.every((task, index) => {
-                    const before = previous.source[index]!;
-                    return (
-                        task === before ||
-                        (task.id === before.id &&
-                            task.archived === before.archived &&
-                            task.membership?.orderKey === before.membership?.orderKey)
-                    );
-                })
-            ) {
-                joinedPositions = previous.joinedPositions;
-                joined = joinedPositions.map((position) => catalogTasks[position]!);
-            } else {
-                joined = happyAgentTasksJoined(catalogTasks);
-                const positions = new Map(catalogTasks.map((task, index) => [task, index]));
-                joinedPositions = joined.map((task) => positions.get(task)!);
-            }
-            taskCatalogLists = {
-                source: catalogTasks,
-                joined,
-                joinedPositions,
-                browsable: happyAgentTasksBrowsable(catalogTasks),
-                archived: happyAgentTasksArchived(catalogTasks),
-            };
-        }
-        const listed = taskCatalogLists.joined;
-        let joined = subtaskArchivesApply(
-            taskLeaves.size === 0 && taskArchives.size === 0
-                ? listed
-                : listed.filter((task) => !taskLeaves.has(task.id) && !taskArchives.has(task.id)),
-        );
-        if (taskOrder !== undefined) {
-            if (orderMatches(joined, taskOrder.order)) {
-                taskMutations.delete(taskOrder.mutationId);
-                taskOrder = undefined;
-            } else joined = orderByIds(joined, taskOrder.order);
-        }
-        return {
-            tasks: joined,
-            taskDirectory: taskCatalogLists.browsable,
-            tasksArchived: taskCatalogLists.archived,
-        };
-    };
-
     /** Keeps each unchanged row's previous object, and the previous list when nothing moved. */
-    const tasksPreserve = <Row extends { readonly id: string }>(
+    const rowsPreserve = <Row extends { readonly id: string }>(
         previous: readonly Row[],
         next: readonly Row[],
     ): readonly Row[] => {
@@ -1692,15 +1456,15 @@ export function happyAgentSessionListStoreCreate(
         let changed = previous.length !== next.length;
         let merged: Row[] | undefined;
         for (let index = 0; index < next.length; index += 1) {
-            const task = next[index]!;
+            const row = next[index]!;
             let before: Row | undefined = previous[index];
-            if (before?.id !== task.id) {
-                byId ??= new Map(previous.map((row) => [row.id, row]));
-                before = byId.get(task.id);
+            if (before?.id !== row.id) {
+                byId ??= new Map(previous.map((entry) => [entry.id, entry]));
+                before = byId.get(row.id);
             }
-            const kept = before !== undefined && deepEqual(before, task) ? before : task;
+            const kept = before !== undefined && deepEqual(before, row) ? before : row;
             if (kept !== previous[index]) changed = true;
-            if (kept !== task) {
+            if (kept !== row) {
                 merged ??= next.slice();
                 merged[index] = kept;
             }
@@ -1709,32 +1473,6 @@ export function happyAgentSessionListStoreCreate(
         // Its next unchanged publication can then take the constant-time identity check.
         return changed ? (merged ?? next) : previous;
     };
-
-    const tasksJoiningProject = (
-        previous: ReadonlySet<HappyAgentTaskId>,
-    ): ReadonlySet<HappyAgentTaskId> => {
-        if (taskJoins.size === 0) return NO_TASKS_JOINING;
-        if (
-            previous.size === taskJoins.size &&
-            [...taskJoins.keys()].every((id) => previous.has(id))
-        )
-            return previous;
-        return new Set(taskJoins.keys());
-    };
-
-    /** Acting on a task again withdraws the reason its last act was refused. */
-    const taskFailureWithdraw = (taskId: HappyAgentTaskId): void => {
-        const { taskFailures } = store.getState();
-        if (!taskFailures.has(taskId)) return;
-        const failures = new Map(taskFailures);
-        failures.delete(taskId);
-        store.setState({ ...store.getState(), taskFailures: failures });
-    };
-
-    /** Every conversation that delegates subtasks: the bots', then the tasks'. */
-    const subtaskRoots = (
-        catalog: HappyAgentProjectCatalog = internal.getState().catalog,
-    ): readonly HappyAgentSubtaskRoot[] => [...catalog.bots, ...catalog.tasks];
 
     const publish = (
         projected: readonly HappyAgentProjectGroup[] = projectLocal(
@@ -1749,9 +1487,8 @@ export function happyAgentSessionListStoreCreate(
         // Bots are taken from the catalog, less what was archived here: the
         // host owns their order, and nothing in this surface rearranges them.
         const projectedBots = botsProject(internal.getState().catalog);
-        const taskLists = tasksProject(internal.getState().catalog.tasks);
         store.setState((previous) => {
-            const bots = tasksPreserve(previous.bots, projectedBots);
+            const bots = rowsPreserve(previous.bots, projectedBots);
             // An unchanged project keeps its previous object — and with it the
             // identity of the worktrees and conversation rows nested inside it — so a
             // reconcile that changed one session does not replace every project row,
@@ -1766,10 +1503,6 @@ export function happyAgentSessionListStoreCreate(
                     ? happyAgentProjectGroupsPreserve(previous.projects.value, ordered)
                     : ordered;
             const botsCreating = botsCreatingProject(bots, previous.botsCreating);
-            const tasks = tasksPreserve(previous.tasks, taskLists.tasks);
-            const taskDirectory = tasksPreserve(previous.taskDirectory, taskLists.taskDirectory);
-            const tasksArchived = tasksPreserve(previous.tasksArchived, taskLists.tasksArchived);
-            const tasksJoining = tasksJoiningProject(previous.tasksJoining);
             // The revision alone is worth a notification: a read that confirmed the
             // list is unchanged is still the host's answer, and it is what a
             // subscriber waiting on authoritative truth is waiting for. A
@@ -1780,10 +1513,6 @@ export function happyAgentSessionListStoreCreate(
                 previous.projects.value === projects &&
                 previous.bots === bots &&
                 previous.botsCreating === botsCreating &&
-                previous.tasks === tasks &&
-                previous.taskDirectory === taskDirectory &&
-                previous.tasksArchived === tasksArchived &&
-                previous.tasksJoining === tasksJoining &&
                 previous.archivedSessions === archivedSessions &&
                 previous.catalogRevision === catalogRevision
             )
@@ -1795,10 +1524,6 @@ export function happyAgentSessionListStoreCreate(
                 botsCreating,
                 catalogRevision,
                 projects: { type: "ready", value: projects },
-                taskDirectory,
-                tasks,
-                tasksArchived,
-                tasksJoining,
             };
         });
     };
@@ -1882,13 +1607,12 @@ export function happyAgentSessionListStoreCreate(
                 const bots = nameIntentsApply(
                     subtaskOrdersApply(botAvatarIntentsApply(snapshot.catalog.bots)),
                 );
-                const tasks = nameIntentsApply(subtaskOrdersApply(snapshot.catalog.tasks));
                 internal.setState({
                     archivedSessions,
                     catalog:
-                        bots === snapshot.catalog.bots && tasks === snapshot.catalog.tasks
+                        bots === snapshot.catalog.bots
                             ? snapshot.catalog
-                            : { ...snapshot.catalog, bots, tasks },
+                            : { ...snapshot.catalog, bots },
                     catalogListed: true,
                     sessionsLocal,
                     snapshot,
@@ -1959,7 +1683,6 @@ export function happyAgentSessionListStoreCreate(
                 publish(projected, archivedSessions);
                 worktreesSettle();
                 botsSettle();
-                tasksSettle();
                 projectArchivesConfirmAbsent();
                 worktreeArchivesConfirmAbsent();
             }
@@ -2019,29 +1742,6 @@ export function happyAgentSessionListStoreCreate(
             botWaiters.delete(bot.id);
             for (const waiter of waiting) waiter.resolve();
         }
-    };
-
-    /** Settles everyone waiting on a joined task this list now carries. */
-    const tasksSettle = (): void => {
-        if (taskWaiters.size === 0) return;
-        for (const task of store.getState().tasks) {
-            const waiting = taskWaiters.get(task.id);
-            if (!waiting) continue;
-            taskWaiters.delete(task.id);
-            for (const waiter of waiting) waiter.resolve();
-        }
-    };
-
-    /** Resolves once the reader's own list carries the task, as `botListed` does for a bot. */
-    const taskListed = (taskId: HappyAgentTaskId): Promise<void> => {
-        if (store.getState().tasks.some((task) => task.id === taskId)) return Promise.resolve();
-        return new Promise<void>((resolve, reject) => {
-            const waiting = taskWaiters.get(taskId);
-            const waiter: HappyAgentBotWaiter = { resolve, reject };
-            if (waiting) waiting.push(waiter);
-            else taskWaiters.set(taskId, [waiter]);
-            void reconcile();
-        });
     };
 
     /**
@@ -2186,24 +1886,6 @@ export function happyAgentSessionListStoreCreate(
                 : previous.sessionCreateFailures;
         // A refused rename's name comes off; the reconcile below puts the host's back.
         nameIntentWithdraw(rejection.mutationId);
-        const refusedTask = taskMutations.get(rejection.mutationId);
-        taskMutations.delete(rejection.mutationId);
-        if (refusedTask !== undefined) {
-            if (taskLeaves.get(refusedTask.taskId) === rejection.mutationId)
-                taskLeaves.delete(refusedTask.taskId);
-            if (taskArchives.get(refusedTask.taskId) === rejection.mutationId)
-                taskArchives.delete(refusedTask.taskId);
-            if (taskJoins.get(refusedTask.taskId) === rejection.mutationId)
-                taskJoins.delete(refusedTask.taskId);
-            if (taskOrder?.mutationId === rejection.mutationId) taskOrder = undefined;
-        }
-        const taskFailures =
-            refusedTask === undefined
-                ? store.getState().taskFailures
-                : new Map(store.getState().taskFailures).set(refusedTask.taskId, {
-                      action: refusedTask.action,
-                      error,
-                  });
         const refusedSubtask = subtaskMutations.get(rejection.mutationId);
         subtaskMutations.delete(rejection.mutationId);
         if (
@@ -2217,7 +1899,7 @@ export function happyAgentSessionListStoreCreate(
                 botArchives.delete(botId);
                 botFailures = new Map(botFailures).set(botId, { action: "archive", error });
             }
-        // A refused leave or archive puts its row back in this same publication.
+        // A refused archive puts its row back in this same publication.
         const refusedRemoval = removalWaiters.has(rejection.mutationId);
         const subtaskFailures =
             refusedSubtask === undefined
@@ -2245,10 +1927,9 @@ export function happyAgentSessionListStoreCreate(
             projectCreateFailures,
             sessionCreateFailures,
             subtaskFailures,
-            taskFailures,
             worktreeCreateFailures,
         });
-        if (reordered !== undefined || refusedTask !== undefined || refusedRemoval) publish();
+        if (reordered !== undefined || refusedRemoval) publish();
         removalSettle(rejection.mutationId, false);
         if (rejection.action === "create_workspace") {
             worktreeWaiterReject(rejection.mutationId as HappyAgentWorktreeId, error.message);
@@ -2303,21 +1984,6 @@ export function happyAgentSessionListStoreCreate(
     };
     const storeUnsub = store.subscribe(notify);
 
-    /**
-     * Whether a task in the reader's list is addressed through this workspace.
-     * One being left or archived here still answers until the host agrees, so
-     * its open conversation is not refused while its row is already gone.
-     */
-    const taskWorkspaceListed = (groupId: HappyAgentGroupId): boolean =>
-        store.getState().tasks.some((task) => task.workspaceId === groupId) ||
-        internal
-            .getState()
-            .catalog.tasks.some(
-                (task) =>
-                    task.workspaceId === groupId &&
-                    (taskLeaves.has(task.id) || taskArchives.has(task.id)),
-            );
-
     /** Whether a group id still names something this list would show a reader. */
     const groupListed = (groupId: HappyAgentGroupId): boolean => {
         const { catalog } = internal.getState();
@@ -2328,12 +1994,7 @@ export function happyAgentSessionListStoreCreate(
             // project and so appears in neither list above. It is listed for as
             // long as the bot is.
             catalog.bots.some((bot) => bot.workspaceId === groupId) ||
-            // A task is addressed the same way, through a workspace of its own,
-            // and is listed for as long as it is in the reader's list.
-            taskWorkspaceListed(groupId) ||
-            happyAgentBotSubtasks(subtaskRoots(catalog)).some(
-                (task) => task.workspaceId === groupId,
-            )
+            happyAgentBotSubtasks(catalog.bots).some((task) => task.workspaceId === groupId)
         );
     };
 
@@ -2374,7 +2035,6 @@ export function happyAgentSessionListStoreCreate(
             if (expired) {
                 pendingMutationIds.delete(expired);
                 subtaskMutations.delete(expired);
-                taskMutations.delete(expired);
                 const sessionId = sessionArchiveMutationIds.get(expired);
                 sessionArchiveMutationIds.delete(expired);
                 if (sessionId && sessionArchiveIntents.get(sessionId)?.mutationId === expired)
@@ -2567,20 +2227,9 @@ export function happyAgentSessionListStoreCreate(
             if (project !== undefined) return happyAgentProjectWriteRefusal(project);
             if (
                 catalog.bots.some((bot) => bot.workspaceId === groupId) ||
-                taskWorkspaceListed(groupId) ||
-                happyAgentBotSubtasks(subtaskRoots(catalog)).some(
-                    (task) => task.workspaceId === groupId,
-                )
+                happyAgentBotSubtasks(catalog.bots).some((task) => task.workspaceId === groupId)
             )
                 return undefined;
-            // A task the reader has not joined is open to them all the same:
-            // joining only puts it in their list.
-            if (catalog.tasks.some((task) => !task.archived && task.workspaceId === groupId))
-                return undefined;
-            // An archived task still answers for its conversation, which stays
-            // readable where it is open, and takes nothing new.
-            if (catalog.tasks.some((task) => task.archived && task.workspaceId === groupId))
-                return HAPPY_AGENT_TASK_ARCHIVED_REFUSAL;
             // A Surface chat's workspace is made with the chat, like a bot's,
             // and is there for that chat alone.
             const surfaceChat = surfaceChatRefusal(groupId, sessionId);
@@ -2604,20 +2253,9 @@ export function happyAgentSessionListStoreCreate(
             // way for the same reason a project does.
             if (
                 catalog.bots.some((bot) => bot.workspaceId === groupId) ||
-                taskWorkspaceListed(groupId) ||
-                happyAgentBotSubtasks(subtaskRoots(catalog)).some(
-                    (task) => task.workspaceId === groupId,
-                )
+                happyAgentBotSubtasks(catalog.bots).some((task) => task.workspaceId === groupId)
             )
                 return undefined;
-            // A task the reader has not joined is open to them all the same:
-            // joining only puts it in their list.
-            if (catalog.tasks.some((task) => !task.archived && task.workspaceId === groupId))
-                return undefined;
-            // An archived task still answers for its conversation, which stays
-            // readable where it is open, and takes nothing new.
-            if (catalog.tasks.some((task) => task.archived && task.workspaceId === groupId))
-                return HAPPY_AGENT_TASK_ARCHIVED_REFUSAL;
             // A Surface chat's workspace is made with the chat, like a bot's,
             // and is there for that chat alone.
             const surfaceChat = surfaceChatRefusal(groupId, sessionId);
@@ -2628,7 +2266,7 @@ export function happyAgentSessionListStoreCreate(
         },
         sessionDelegated(sessionId) {
             if (
-                happyAgentBotSubtasks(subtaskRoots()).some(
+                happyAgentBotSubtasks(internal.getState().catalog.bots).some(
                     (task) => task.conversation.id === sessionId,
                 )
             )
@@ -2665,17 +2303,12 @@ export function happyAgentSessionListStoreCreate(
             // reply arrives while its chat is on screen would keep its dot
             // until something else cleared it.
             const bot = catalog.bots.find((candidate) => candidate.conversation.id === sessionId);
-            const ownTask = catalog.tasks.find(
-                (candidate) => candidate.conversation.id === sessionId,
-            );
-            const subtask = happyAgentBotSubtasks(subtaskRoots(catalog)).find(
+            const subtask = happyAgentBotSubtasks(catalog.bots).find(
                 (task) => task.conversation.id === sessionId,
             );
             const unread =
                 session === undefined
-                    ? bot?.conversation.unread === true ||
-                      ownTask?.conversation.unread === true ||
-                      subtask?.conversation.unread === true
+                    ? bot?.conversation.unread === true || subtask?.conversation.unread === true
                     : session.unreadReason !== undefined;
             if (!unread && knownUnread !== true) return;
             if (session?.unreadReason !== undefined) {
@@ -2685,11 +2318,7 @@ export function happyAgentSessionListStoreCreate(
                     ),
                 });
                 publish();
-            } else if (
-                bot?.conversation.unread === true ||
-                ownTask?.conversation.unread === true ||
-                subtask?.conversation.unread === true
-            ) {
+            } else if (bot?.conversation.unread === true || subtask?.conversation.unread === true) {
                 const tasksRead = (
                     tasks: readonly HappyAgentBotSubtask[],
                 ): readonly HappyAgentBotSubtask[] => {
@@ -2710,13 +2339,7 @@ export function happyAgentSessionListStoreCreate(
                     });
                     return changed ? next : tasks;
                 };
-                const rootRead = <
-                    Root extends HappyAgentSubtaskRoot & {
-                        readonly conversation: HappyAgentBot["conversation"];
-                    },
-                >(
-                    candidate: Root,
-                ): Root => {
+                const botRead = (candidate: HappyAgentBot): HappyAgentBot => {
                     const own = candidate.conversation.id === sessionId;
                     const subtasks = tasksRead(candidate.subtasks);
                     if (!own && subtasks === candidate.subtasks) return candidate;
@@ -2729,11 +2352,7 @@ export function happyAgentSessionListStoreCreate(
                     };
                 };
                 internal.setState((state) => ({
-                    catalog: {
-                        ...state.catalog,
-                        bots: state.catalog.bots.map(rootRead),
-                        tasks: state.catalog.tasks.map(rootRead),
-                    },
+                    catalog: { ...state.catalog, bots: state.catalog.bots.map(botRead) },
                 }));
                 publish();
             }
@@ -3026,7 +2645,7 @@ export function happyAgentSessionListStoreCreate(
             }
         },
         botRename: (botId, name) =>
-            nameSave("bots", botId, name, () =>
+            botNameSave(botId, name, () =>
                 deps.connectActions.renameGroup({ kind: "bot", botId }, name),
             ),
         botArchive: (botId) =>
@@ -3044,7 +2663,7 @@ export function happyAgentSessionListStoreCreate(
                 const pending = subtaskArchives.get(sessionId);
                 if (pending !== undefined) return pending;
                 if (
-                    !happyAgentBotSubtasks(subtaskRoots()).some(
+                    !happyAgentBotSubtasks(internal.getState().catalog.bots).some(
                         (task) => task.conversation.id === sessionId,
                     )
                 )
@@ -3083,21 +2702,20 @@ export function happyAgentSessionListStoreCreate(
                     });
                     return changed ? next : tasks;
                 };
-                const { bots, tasks } = internal.getState().catalog;
-                const parentId = subtaskParentFind(subtaskRoots(), sessionId);
+                const { bots } = internal.getState().catalog;
+                const parentId = subtaskParentFind(internal.getState().catalog.bots, sessionId);
                 if (parentId === undefined) return;
                 let moved = false;
-                const rootReorder = <Root extends HappyAgentSubtaskRoot>(root: Root): Root => {
-                    const subtasks = siblingsReorder(root.subtasks);
-                    if (subtasks === root.subtasks) return root;
+                const botReorder = (bot: HappyAgentBot): HappyAgentBot => {
+                    const subtasks = siblingsReorder(bot.subtasks);
+                    if (subtasks === bot.subtasks) return bot;
                     moved = true;
-                    return { ...root, subtasks };
+                    return { ...bot, subtasks };
                 };
-                const nextBots = bots.map(rootReorder);
-                const nextTasks = tasks.map(rootReorder);
+                const nextBots = bots.map(botReorder);
                 if (!moved) return;
                 internal.setState((state) => ({
-                    catalog: { ...state.catalog, bots: nextBots, tasks: nextTasks },
+                    catalog: { ...state.catalog, bots: nextBots },
                 }));
                 publish();
                 subtaskFailureWithdraw(sessionId);
@@ -3110,7 +2728,7 @@ export function happyAgentSessionListStoreCreate(
                 // the row back under the hand that just moved it.
                 subtaskOrders.set(parentId, {
                     mutationId,
-                    order: (subtaskSiblingsFind([...nextBots, ...nextTasks], parentId) ?? []).map(
+                    order: (subtaskSiblingsFind(nextBots, parentId) ?? []).map(
                         (task) => task.conversation.id,
                     ),
                 });
@@ -3141,46 +2759,6 @@ export function happyAgentSessionListStoreCreate(
                 publish();
                 connectMutationTrack(deps.connectActions.reorderBot(botId, afterId));
             }),
-        taskCreate: async (input) => {
-            store.setState({ ...store.getState(), mutationError: undefined });
-            const name = input.name?.trim();
-            const request = deps.connectActions.createTask(
-                name === undefined || name.length === 0 ? undefined : name,
-            );
-            const taskId = request.taskId as HappyAgentTaskId;
-            let created = false;
-            try {
-                const task = await request.task;
-                created = true;
-                // What the composer showed while the first message was written
-                // is what the conversation runs with, applied the way a new
-                // bot's is.
-                if (input.selection !== undefined)
-                    await Promise.all(
-                        botSelectionApply(task.agent.id, input.selection).map((id) =>
-                            deps.connectActions.sessionModeSaveWait(id),
-                        ),
-                    );
-                await taskListed(taskId);
-                return {
-                    taskId,
-                    location: {
-                        groupId: task.workspaceId as HappyAgentGroupId,
-                        sessionId: task.agent.id as HappyAgentSessionId,
-                    },
-                };
-            } catch (error) {
-                const failure = created
-                    ? new UserError(
-                          `${name ? `“${name}”` : "The new task"} was created, but its setup was not confirmed: ${happyAgentUserError(error).message} Check the task before trying again.`,
-                      )
-                    : new UserError(
-                          `${name ? `“${name}”` : "The new task"} may not have been created: ${happyAgentUserError(error).message} Check the task list before trying again.`,
-                      );
-                if (!disposed) store.setState({ ...store.getState(), mutationError: failure });
-                throw failure;
-            }
-        },
         sessionRename: async (sessionId, title) => {
             const mutationId = await mutate(async () => {
                 if (!sessionsOf().some((session) => session.id === sessionId)) return undefined;
@@ -3220,81 +2798,6 @@ export function happyAgentSessionListStoreCreate(
                 },
             );
         },
-        taskRename: (taskId, name) =>
-            nameSave("tasks", taskId, name, () => {
-                const mutationId = deps.connectActions.renameTask(taskId, name);
-                taskMutations.set(mutationId, { taskId, action: "rename" });
-                return mutationId;
-            }),
-        taskJoin: (taskId) =>
-            mutate(async () => {
-                const task = internal.getState().catalog.tasks.find((entry) => entry.id === taskId);
-                if (task === undefined || task.archived) return;
-                taskFailureWithdraw(taskId);
-                if (task.membership !== undefined || taskJoins.has(taskId)) return;
-                const mutationId = connectMutationTrack(deps.connectActions.joinTask(taskId));
-                taskMutations.set(mutationId, { taskId, action: "join" });
-                taskJoins.set(taskId, mutationId);
-                publish();
-            }),
-        taskLeave: (taskId) =>
-            removal(() => {
-                const pending = taskLeaves.get(taskId);
-                if (pending !== undefined) return pending;
-                const task = internal.getState().catalog.tasks.find((entry) => entry.id === taskId);
-                if (task?.membership === undefined) return true;
-                taskFailureWithdraw(taskId);
-                // The row goes under the hand that closed it. The host's answer
-                // takes the membership away; a refusal brings the row back.
-                const mutationId = connectMutationTrack(deps.connectActions.leaveTask(taskId));
-                taskMutations.set(mutationId, { taskId, action: "leave" });
-                taskLeaves.set(taskId, mutationId);
-                return mutationId;
-            }),
-        taskReorder: (taskId, afterId) =>
-            mutate(async () => {
-                const listed = store.getState().tasks;
-                if (!listed.some((task) => task.id === taskId)) return;
-                if (afterId !== null && !listed.some((task) => task.id === afterId)) return;
-                taskFailureWithdraw(taskId);
-                const order = reorderedIds(
-                    listed.map((task) => task.id),
-                    taskId,
-                    afterId,
-                );
-                const mutationId = connectMutationTrack(
-                    deps.connectActions.reorderTask(taskId, afterId),
-                );
-                taskMutations.set(mutationId, { taskId, action: "reorder" });
-                // Held over every read until the host's own list agrees, so a
-                // catalog published for something else meanwhile cannot put the
-                // row back under the hand that just moved it.
-                taskOrder = { mutationId, order };
-                publish();
-            }),
-        taskArchive: (taskId) =>
-            removal(() => {
-                const pending = taskArchives.get(taskId);
-                if (pending !== undefined) return pending;
-                const task = internal.getState().catalog.tasks.find((entry) => entry.id === taskId);
-                if (task === undefined || task.archived) return true;
-                if (!task.canArchive) return false;
-                taskFailureWithdraw(taskId);
-                // The row goes under the hand that archived it; a refusal,
-                // which names who may archive it, brings the row back.
-                const mutationId = connectMutationTrack(deps.connectActions.archiveTask(taskId));
-                taskMutations.set(mutationId, { taskId, action: "archive" });
-                taskArchives.set(taskId, mutationId);
-                return mutationId;
-            }),
-        taskUnarchive: (taskId) =>
-            mutate(async () => {
-                const task = internal.getState().catalog.tasks.find((entry) => entry.id === taskId);
-                if (task === undefined || !task.archived || !task.canArchive) return;
-                taskFailureWithdraw(taskId);
-                const mutationId = connectMutationTrack(deps.connectActions.unarchiveTask(taskId));
-                taskMutations.set(mutationId, { taskId, action: "unarchive" });
-            }),
         projectRename: (projectId, name) =>
             mutate(async () => {
                 // The new name shows immediately: renaming is a direct
@@ -3410,9 +2913,8 @@ export function happyAgentSessionListStoreCreate(
             worktreeWaiters.clear();
             for (const waiter of waiters) waiter.reject(cancelled);
             for (const mutationId of removalWaiters.keys()) removalSettle(mutationId, false);
-            const botWaiting = [...botWaiters.values(), ...taskWaiters.values()].flat();
+            const botWaiting = [...botWaiters.values()].flat();
             botWaiters.clear();
-            taskWaiters.clear();
             for (const waiter of botWaiting) waiter.reject(cancelled);
             for (const mutationId of projectArchiveWaiters.keys()) {
                 projectArchiveSettle(mutationId, {
@@ -3480,7 +2982,7 @@ function sessionReadLocally(session: HappyAgentSessionSummary): HappyAgentSessio
     return read;
 }
 
-/** A bot's or task's chat the reader just opened: nothing in it is unread any more. */
+/** A bot's or subtask's chat the reader just opened: nothing in it is unread any more. */
 function conversationReadLocally(conversation: ConversationSummary): ConversationSummary {
     const { unreadCount: _count, unreadMentioned: _mentioned, ...read } = conversation;
     return { ...read, unread: false };

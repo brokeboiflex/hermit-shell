@@ -19,7 +19,6 @@ import {
     type HappyAgentProjectGroup,
     type HappyAgentSurface,
     type HappyAgentSurfacePerson,
-    type HappyAgentTask,
     type HappyAgentWorkspaceStore,
     type FeedSubject,
 } from "happy-desktop-state";
@@ -33,7 +32,7 @@ import {
     type HappyAgentFeedFace,
     type HappyAgentFeedSubjectKind,
 } from "happy-desktop-ui";
-import { botFace, ownerInitials, taskFace } from "../agentFaces";
+import { botFace, ownerInitials } from "../agentFaces";
 import { reactFrameSubscribe } from "../reactFrameSubscribe";
 
 /** The clusters of a page showing its other list: nothing is read for them. */
@@ -63,8 +62,6 @@ interface FeedWorld {
     readonly projects: readonly HappyAgentProjectGroup[];
     /** The active bots, as the sidebar shows them. */
     readonly bots: readonly HappyAgentBot[];
-    /** Every task, joined or not, archived or not. */
-    readonly tasks: readonly HappyAgentTask[];
     readonly surfaces: readonly HappyAgentSurface[];
     readonly titles: HappyAgentArtifactTitlesSnapshot;
     /** People, agents, archived bots, todos, and the reader, read as entries name them. */
@@ -110,7 +107,7 @@ function personFace(person: HappyAgentSurfacePerson | undefined, name: string, s
 
 /**
  * Who made a change, by the name and face the window knows them by now. An
- * agent is its bot's or task's face and name, or its conversation's title; a
+ * agent is its bot's face and name, or its conversation's title; a
  * person is their photo and name from the user directory. The one person of a
  * standalone installation is credited with no id at all, and is the reader.
  * One the window cannot name — a person or agent since deleted — is left out
@@ -121,13 +118,6 @@ function feedActorOf(actor: FeedActor, world: FeedWorld): HappyAgentFeedActor | 
         const agentId = actor.agentId;
         const bot = feedBotFind(world, (each) => each.agentId === agentId);
         if (bot) return { key: `agent:${agentId}`, name: feedBotName(bot), face: feedBotFace(bot) };
-        const task = world.tasks.find((each) => each.conversation.id === agentId);
-        if (task)
-            return {
-                key: `agent:${agentId}`,
-                name: task.name,
-                face: { type: "agent", ...taskFace(task) },
-            };
         const read = world.references.agents.get(agentId);
         const name =
             world.names.agent?.(agentId) ?? (read?.type === "ready" ? read.value.title : undefined);
@@ -181,7 +171,7 @@ interface FeedSubjectShown {
 }
 
 /**
- * A subject as its own store has it: a bot's name and face, a task's, a
+ * A subject as its own store has it: a bot's name and face, a
  * Surface's name and picture, an artifact's title and type. A subject the
  * window does not hold — a kind it does not know, or one since gone — is not
  * shown at all.
@@ -192,16 +182,6 @@ function feedSubjectOf(subject: FeedSubject, world: FeedWorld): FeedSubjectShown
         case "bot": {
             const bot = feedBotFind(world, (each) => each.id === id);
             return bot && { kind: "bot", title: feedBotName(bot), face: feedBotFace(bot) };
-        }
-        case "task": {
-            const task = world.tasks.find((each) => each.id === id);
-            return (
-                task && {
-                    kind: "task",
-                    title: task.name,
-                    face: { type: "agent", ...taskFace(task) },
-                }
-            );
         }
         case "surface": {
             const surface = world.surfaces.find((each) => each.id === id);
@@ -286,7 +266,6 @@ function feedClusterKind(kind: string): HappyAgentFeedClusterKind {
     switch (kind) {
         case "everything":
         case "team":
-        case "task":
         case "bot":
         case "surface":
         case "project":
@@ -305,7 +284,7 @@ interface FeedPlaceShown {
 
 /**
  * A cluster in words: everything and the team by their own names, and a
- * place by its task's, bot's, Surface's, project's, or workspace's current
+ * place by its bot's, Surface's, project's, or workspace's current
  * name and face. The daemon names a place's cluster `<kind>:<id>`; one the
  * window does not hold is not shown.
  */
@@ -317,7 +296,6 @@ function feedPlaceOf(place: HappyAgentFeedPlace, world: FeedWorld): FeedPlaceSho
     const id = place.cluster.slice(prefix.length);
     switch (place.kind) {
         case "bot":
-        case "task":
         case "surface": {
             const subject = feedSubjectOf({ type: place.kind, id }, world);
             return (
@@ -381,7 +359,7 @@ const peekEntryId = (entry: HappyAgentFeedPeekEntry): string =>
 export function HappyAgentFeedSurface(props: {
     feed: HappyAgentFeed;
     clock: HappyAgentClockStore;
-    /** The workspace whose list names projects, workspaces, bots, tasks, and conversations. */
+    /** The workspace whose list names projects, workspaces, bots, and conversations. */
     workspace: HappyAgentWorkspaceStore;
     /** The live titles of artifacts, which artifact entries are named by. */
     artifactTitles: HappyAgentArtifactTitlesStore;
@@ -432,15 +410,13 @@ export function HappyAgentFeedSurface(props: {
         );
     const list = workspace.list;
     const projects = list.projects.type === "ready" ? list.projects.value : PROJECTS_NONE;
-    const tasks = [...list.taskDirectory, ...list.tasksArchived];
     const world: FeedWorld = {
         projects,
         bots: list.bots,
-        tasks,
         surfaces: props.surfaces,
         titles,
         references,
-        names: happyAgentArtifactNames({ projects, bots: list.bots, tasks }, PEOPLE_NAMES_NONE),
+        names: happyAgentArtifactNames({ projects, bots: list.bots }, PEOPLE_NAMES_NONE),
     };
     const everything = clusters.clusters.find((cluster) => cluster.cluster === "*")?.state ?? null;
     const peek = clusters.peek;

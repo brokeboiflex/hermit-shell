@@ -15,8 +15,6 @@ import type {
     Question,
     Run,
     SlashCommand,
-    Task,
-    TaskMembership,
     UsageBreakdown,
     Workspace,
 } from "@slopus/happy-agent-client";
@@ -35,8 +33,6 @@ import type {
     ProjectGroup,
     SessionState,
     SessionUsage,
-    TaskGroup,
-    TaskOwner,
     ToolPresentation,
     UserInputRequest,
     WorkspaceGroup,
@@ -920,7 +916,7 @@ export function projectBots(
 }
 
 /**
- * The active, user-interactive children of one bot or task conversation, in the
+ * The active, user-interactive children of one bot conversation, in the
  * daemon's explicit tree order. A child sharing its owner's folder reports the
  * owner's path; one with a worktree of its own reports that checkout's.
  */
@@ -962,129 +958,6 @@ function agentSubtasksProject(
                 ),
             };
         });
-}
-
-/**
- * Every task the host holds, oldest first, each carrying the caller's own
- * membership when they have joined it.
- *
- * The caller's list is not ordered here: membership order is the caller's, and
- * the surface that lists joined tasks sorts them by it. Archived tasks are kept,
- * marked, because a membership outlives an archive and the host says so.
- *
- * `ownerOf` resolves the person a task belongs to. It is supplied by the
- * connection, which is what knows whether this is a team or a standalone
- * daemon and which user profiles it has read.
- */
-export function projectTasks(
-    tasks: readonly Task[],
-    memberships: readonly TaskMembership[],
-    workspaceOf: (workspaceId: string) => Workspace | undefined,
-    endpoint: string,
-    config: DaemonConfig,
-    ownerOf: (task: Task) => TaskOwner | null,
-    drafts: ReadonlyMap<string, AgentDraftSnapshot> = new Map(),
-    modes: ReadonlyMap<string, MessageMode | null> = new Map(),
-    /** Also invalidated by membership and owner-profile changes, not only session context. */
-    rows?: WeakMap<Task, TaskGroup>,
-): readonly TaskGroup[] {
-    let membershipByTask = taskMembershipIndexes.get(memberships);
-    if (membershipByTask === undefined) {
-        membershipByTask = new Map(
-            memberships.map((membership) => [membership.taskId, membership]),
-        );
-        taskMembershipIndexes.set(memberships, membershipByTask);
-    }
-    return [...tasks]
-        .sort((left, right) =>
-            left.createdAt === right.createdAt
-                ? left.id < right.id
-                    ? -1
-                    : left.id > right.id
-                      ? 1
-                      : 0
-                : left.createdAt - right.createdAt,
-        )
-        .map((task) => {
-            const cached = rows?.get(task);
-            if (cached !== undefined) return cached;
-            const membership = membershipByTask.get(task.id);
-            const value: TaskGroup = {
-                id: task.id,
-                workspaceId: task.workspaceId,
-                name: task.name,
-                ...(task.shortName === undefined ? {} : { shortName: task.shortName }),
-                path: computePath(task.compute),
-                createdAt: task.createdAt,
-                archived: task.status === "archived" || task.archivedAt !== null,
-                canArchive: task.canArchive === true,
-                ...(membership === undefined
-                    ? {}
-                    : {
-                          membership: {
-                              orderKey: membership.orderKey,
-                              joinedAt: membership.joinedAt,
-                          },
-                      }),
-                owner: ownerOf(task),
-                session: taskSessionUnread(
-                    projectAgent(
-                        task.agent,
-                        workspaceOf(task.workspaceId),
-                        endpoint,
-                        config,
-                        drafts.get(task.agent.id),
-                        modes.get(task.agent.id),
-                    ),
-                    membership?.unread ?? null,
-                ),
-                subtasks: agentSubtasksProject(
-                    task.agent,
-                    task,
-                    workspaceOf,
-                    endpoint,
-                    config,
-                    drafts,
-                    modes,
-                ),
-                unread: unreadOf([task.agent]),
-            };
-            rows?.set(task, value);
-            return value;
-        });
-}
-
-/** Membership arrays are immutable; owner updates need neither rebuild nor retain old indexes. */
-const taskMembershipIndexes = new WeakMap<
-    readonly TaskMembership[],
-    ReadonlyMap<string, TaskMembership>
->();
-
-const taskSessionCache = new WeakMap<
-    GroupSession,
-    { readonly unread: NonNullable<TaskMembership["unread"]>; readonly session: GroupSession }
->();
-
-/**
- * A task's chat as its reader sees it: what is unread is their own membership's
- * mark when it has one, since the agent's mark is shared by everyone in the
- * task. The same pair always gives back the same session.
- */
-function taskSessionUnread(session: GroupSession, unread: TaskMembership["unread"]): GroupSession {
-    if (unread == null) return session;
-    const cached = taskSessionCache.get(session);
-    if (cached?.unread === unread) return cached.session;
-    const value: GroupSession = {
-        ...session,
-        unread: {
-            reason: "turn_finished",
-            since: unread.since,
-            ...(unread.count === undefined ? {} : { count: unread.count }),
-            ...(unread.reason === "mentioned" ? { mentioned: true as const } : {}),
-        },
-    };
-    taskSessionCache.set(session, { unread, session: value });
-    return value;
 }
 
 function projectWorkspace(

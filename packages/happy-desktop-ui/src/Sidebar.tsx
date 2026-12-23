@@ -394,18 +394,6 @@ export type SidebarSection = {
         icon?: IconName;
         title?: string;
     };
-    /**
-     * The act that fills a section, as one quiet row in place of the rows it
-     * has none of, reported through `onSectionAction` as `empty`. The row goes
-     * once the section has rows; the heading's own control stays.
-     */
-    emptyAction?: {
-        /** Keeps the row in its place while the act is unavailable, so nothing below it moves. */
-        disabled?: boolean;
-        /** Defaults to `plus`. */
-        icon?: IconName;
-        label: string;
-    };
     id: string;
     /** Renders only the labeled action row, useful as a hierarchy heading. */
     headingOnly?: boolean;
@@ -413,6 +401,12 @@ export type SidebarSection = {
     label?: string;
     /** A controlled fold for a whole work section. */
     collapsed?: boolean;
+    /**
+     * Something under this heading is unread. Drawn only while the section is
+     * folded, as the row's own unread dot at the heading's trailing edge: an
+     * open section's rows already say it themselves.
+     */
+    unread?: boolean;
     /**
      * What went wrong with this section, said under its heading until it
      * clears. It is the section's, not a row's, in both directions: an add that
@@ -633,9 +627,9 @@ export type SidebarProps = Omit<HTMLAttributes<HTMLElement>, "style"> & {
      */
     itemFoldControls?: boolean;
     /**
-     * Invoked by a section's heading control or by its empty state's button
-     * or `emptyAction` row. The two are reported apart because they are different acts on the
-     * same section — adding something to it, and the one act an empty section
+     * Invoked by a section's heading control or by its empty state's button.
+     * The two are reported apart because they are different acts on the same
+     * section — adding something to it, and the one act an empty section
      * offers instead — and a caller that conflated them would run the wrong one.
      */
     onSectionAction?: (sectionId: string, source: SidebarSectionActionSource) => void;
@@ -2454,7 +2448,18 @@ function SidebarSectionActions({
                     aria-haspopup={action!.menuItems ? "menu" : undefined}
                     aria-keyshortcuts={action!.shortcut?.aria}
                     aria-label={action!.label}
-                    className={HEADING_ACTION_PLACES[index + first] ?? HEADING_ACTION_PLACES[0]}
+                    className={cn(
+                        HEADING_ACTION_PLACES[index + first] ?? HEADING_ACTION_PLACES[0],
+                        // The stock row action's own reveal (`showOnHover`).
+                        (action!.reveal ?? "hover") === "always"
+                            ? undefined
+                            : [
+                                  "transition-opacity not-data-busy:opacity-0 focus-visible:opacity-100 aria-expanded:opacity-100",
+                                  source === "heading"
+                                      ? "group-hover/section-head:opacity-100"
+                                      : "group-hover/section:opacity-100",
+                              ],
+                    )}
                     data-busy={action!.busy ? "" : undefined}
                     data-happy-desktop-ui={
                         source === "heading"
@@ -4523,12 +4528,13 @@ export function Sidebar(props: SidebarProps) {
                                     open={section.collapsed !== true}
                                     render={<SidebarGroup />}
                                     // The carried tree composes above every section it crosses.
-                                    className={
+                                    className={cn(
+                                        "group/section",
                                         sectionDrag?.moved ||
-                                        (dropped?.carried && dropped.listId === section.id)
+                                            (dropped?.carried && dropped.listId === section.id)
                                             ? "z-2"
-                                            : undefined
-                                    }
+                                            : undefined,
+                                    )}
                                     data-carrying={
                                         sectionDrag?.moved ||
                                         (dropped?.carried && dropped.listId === section.id)
@@ -4546,7 +4552,7 @@ export function Sidebar(props: SidebarProps) {
                                            head is a box of its own so a cross-section drag
                                            can glide it with the rows. */
                                         <div
-                                            className="relative"
+                                            className="group/section-head relative"
                                             data-collapsed={section.collapsed ? "" : undefined}
                                             data-happy-desktop-ui="sidebar-section-head"
                                             data-lanes={
@@ -4619,6 +4625,22 @@ export function Sidebar(props: SidebarProps) {
                                                     ) : null}
                                                 </SidebarGroupLabel>
                                             )}
+                                            {section.collapsed && section.unread ? (
+                                                /* Where a row's own unread dot stands. It gives
+                                                   way to the heading's controls, which come up
+                                                   in the same place. */
+                                                <span
+                                                    aria-label="Unread"
+                                                    className={cn(
+                                                        "pointer-events-none absolute top-3 right-2 size-2 rounded-full bg-sidebar-primary transition-opacity",
+                                                        headingActions === null
+                                                            ? undefined
+                                                            : "group-focus-within/section-head:opacity-0 group-hover/section-head:opacity-0",
+                                                    )}
+                                                    data-happy-desktop-ui="sidebar-section-unread"
+                                                    role="img"
+                                                />
+                                            ) : null}
                                             {headingActions}
                                         </div>
                                     ) : null}
@@ -4811,44 +4833,16 @@ export function Sidebar(props: SidebarProps) {
                                                     )}
                                                 </SidebarMenu>
                                             </div>
-                                            {(section.tail && tailCount > 0) ||
-                                            (section.items.length === 0 && section.emptyAction) ? (
+                                            {section.tail && tailCount > 0 ? (
                                                 <SidebarMenu>
-                                                    {section.tail && tailCount > 0 ? (
-                                                        <SidebarSectionTail
-                                                            expanded={section.tail.expanded}
-                                                            hiddenCount={tailCount}
-                                                            sectionLabel={
-                                                                section.label ?? section.id
-                                                            }
-                                                            onToggle={() =>
-                                                                local.onSectionTailToggle?.(
-                                                                    section.id,
-                                                                )
-                                                            }
-                                                        />
-                                                    ) : null}
-                                                    {section.items.length === 0 &&
-                                                    section.emptyAction ? (
-                                                        <SidebarRow
-                                                            active={false}
-                                                            disabled={section.emptyAction.disabled}
-                                                            item={{
-                                                                icon:
-                                                                    section.emptyAction.icon ??
-                                                                    "plus",
-                                                                id: "empty",
-                                                                kind: "action",
-                                                                label: section.emptyAction.label,
-                                                            }}
-                                                            onSelect={() =>
-                                                                local.onSectionAction?.(
-                                                                    section.id,
-                                                                    "empty",
-                                                                )
-                                                            }
-                                                        />
-                                                    ) : null}
+                                                    <SidebarSectionTail
+                                                        expanded={section.tail.expanded}
+                                                        hiddenCount={tailCount}
+                                                        sectionLabel={section.label ?? section.id}
+                                                        onToggle={() =>
+                                                            local.onSectionTailToggle?.(section.id)
+                                                        }
+                                                    />
                                                 </SidebarMenu>
                                             ) : null}
                                             {section.items.length === 0 && section.empty ? (

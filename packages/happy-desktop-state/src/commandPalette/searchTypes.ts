@@ -110,11 +110,11 @@ export type HappyAgentSearchHit =
           readonly type: "agent";
           readonly agentId: HappyAgentSessionId;
           readonly title: string;
-          readonly kind: "chat" | "task" | "subtask" | "bot";
+          readonly kind: "chat" | "subtask" | "bot";
           readonly archived: boolean;
           /** The workspace holding the conversation, a project's own for its root; `null` when unknown. */
           readonly workspaceId: HappyAgentGroupId | null;
-          /** The project owning that workspace; `null` for bots, tasks, and their subtasks. */
+          /** The project owning that workspace; `null` for bots and their subtasks. */
           readonly projectId: HappyAgentProjectId | null;
       })
     | (HappyAgentSearchHitFields & {

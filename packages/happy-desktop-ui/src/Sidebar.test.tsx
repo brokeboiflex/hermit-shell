@@ -1125,7 +1125,11 @@ it("offers a section's secondary heading control beside its action", async () =>
                         id: "projects",
                         label: "Projects",
                         action: { icon: "plus", label: "Add project", reveal: "always" },
-                        secondaryAction: { icon: "eye-off", label: "Hide projects" },
+                        secondaryAction: {
+                            icon: "eye-off",
+                            label: "Hide projects",
+                            reveal: "always",
+                        },
                         items: [
                             { id: "happy", kind: "project", label: "Happy", initials: "H" },
                             {
@@ -1141,7 +1145,7 @@ it("offers a section's secondary heading control beside its action", async () =>
                         id: "hidden",
                         label: "Hidden",
                         action: { icon: "plus", label: "Add hidden", reveal: "always" },
-                        secondaryAction: { icon: "eye", label: "Show hidden" },
+                        secondaryAction: { icon: "eye", label: "Show hidden", reveal: "always" },
                         items: [],
                     },
                 ]}

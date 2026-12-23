@@ -22,7 +22,7 @@ export function SidebarBugReportPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="The bug glyph in the sidebar footer, just before the theme menu, and the card it opens above the footer where a Hermit Agent update's card stands: the crow, one button that starts a new task with the bug-report template as its unsent first message. Hermit passes no public links, so the X and Discord row stays out."
+            summary="The bug glyph in the sidebar footer, just before the theme menu, and the card it opens above the footer where a Hermit Agent update's card stands: the crow, one button that starts a new session with the bug-report template as its unsent first message. Hermit passes no public links, so the X and Discord row stays out."
             title="Sidebar bug report"
         >
             <Specimen

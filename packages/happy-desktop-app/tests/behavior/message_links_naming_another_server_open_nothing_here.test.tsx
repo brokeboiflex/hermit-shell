@@ -36,7 +36,6 @@ const list = {
         ],
     },
     bots: [],
-    tasks: [],
 } as unknown as HappyAgentSessionListSnapshot;
 
 function messageRender(instanceId: string | undefined) {

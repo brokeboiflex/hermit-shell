@@ -890,7 +890,7 @@ it("cancels a slow Desktop action at fifty seconds and remains able to read stat
     const f = await fixture();
     const frames: Parameters<Parameters<typeof gptLiveControllerCreate>[0]["send"]>[0][] = [];
     const creation = vi
-        .spyOn(f.workspace, "voiceTaskCreate")
+        .spyOn(f.workspace, "voiceSessionCreate")
         .mockImplementation(() => new Promise(() => {}));
     vi.useFakeTimers();
     const controller = gptLiveControllerCreate({
@@ -1324,7 +1324,7 @@ function controllerFor(
             }),
             subscribe: () => () => {},
             targetOpen: (target) => {
-                if (target.kind === "session" || target.kind === "bot" || target.kind === "task")
+                if (target.kind === "session" || target.kind === "bot")
                     f.workspace.conversationOpen(
                         target.sessionId as HappyAgentSessionId,
                         target.groupId as HappyAgentProjectId,
@@ -1342,8 +1342,11 @@ const resultOf = (
     actionId: string,
 ) => frames.find((frame) => frame.type === "actionResult" && frame.actionId === actionId);
 
-it("creates one acknowledged task with its opening text as a local-only draft and blocks a later permission question", async () => {
-    const f = await fixture();
+it("creates one acknowledged session with its opening text as a local-only draft and blocks a later permission question", async () => {
+    // Voice starts work outside any project, which is where Home's sessions are.
+    const f = await fixture(false, (daemon) => {
+        daemon.projectSeed({ id: "project-home", name: "Home", avatar: { kind: "home" } });
+    });
     const frames: Parameters<Parameters<typeof gptLiveControllerCreate>[0]["send"]>[0][] = [];
     const controller = controllerFor(f, frames);
     let created: Awaited<ReturnType<typeof f.workspace.voiceSessionAcquire>> | undefined;
@@ -1368,7 +1371,7 @@ it("creates one acknowledged task with its opening text as a local-only draft an
                 result: { status: "refused", code: "notFound" },
             }),
         );
-        expect(f.daemon.callCount("createTask")).toBe(0);
+        expect(f.daemon.callCount("createAgent")).toBe(0);
         const request = {
             type: "actionRequested" as const,
             actionId: "create-draft",
@@ -1387,7 +1390,7 @@ it("creates one acknowledged task with its opening text as a local-only draft an
             expect(resultOf(frames, "create-draft")).toMatchObject({
                 result: {
                     status: "succeeded",
-                    output: { type: "created", target: { kind: "task", connectionId: "local" } },
+                    output: { type: "created", target: { kind: "session", connectionId: "local" } },
                 },
             }),
         );
@@ -1403,12 +1406,11 @@ it("creates one acknowledged task with its opening text as a local-only draft an
             sessionId: newId,
             groupId: f.workspace.get().address.groupId,
         });
-        expect(f.workspace.get().list.tasks.map((task) => task.name)).toContain("Approval check");
         created = await f.workspace.voiceSessionAcquire(newId);
         expect(created.draftRead()).toMatchObject({ text: "Approve", voiceDraft: true });
         // A repeated request is answered from the ledger, never made again.
         controller.actionReceive(request);
-        expect(f.daemon.callCount("createTask")).toBe(1);
+        expect(f.daemon.callCount("createAgent")).toBe(1);
         expect(f.daemon.callCount("sendMessage")).toBe(0);
         expect(
             JSON.stringify(f.daemon.calls.filter((call) => call.method === "saveAgentDraft")),

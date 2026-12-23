@@ -6,7 +6,6 @@ import {
     type HappyAgentBibleStore,
     type HappyAgentChiefOfStaffRequest,
     type HappyAgentClockStore,
-    type HappyAgentTaskId,
 } from "happy-desktop-state";
 import {
     HappyAgentBibleSettings,
@@ -33,8 +32,6 @@ export function AppBibleSettings(props: {
     readonly clock?: HappyAgentClockStore;
     readonly unavailable?: string;
     online(): boolean;
-    /** Opens the task whose agent is merging; absent where tasks cannot be opened from here. */
-    readonly onTaskOpen?: (taskId: HappyAgentTaskId) => void;
     /** Writes a request into the Chief of Staff's draft and opens it; absent where there is none. */
     readonly chiefOfStaffAsk?: (request: HappyAgentChiefOfStaffRequest) => Promise<void>;
 }) {
@@ -45,11 +42,6 @@ export function AppBibleSettings(props: {
         props.clock?.get ?? clockStopped,
         props.clock?.get ?? clockStopped,
     );
-    const mergeTaskId =
-        snapshot.bible.kind === "ready" && snapshot.bible.status.state === "merging"
-            ? snapshot.bible.status.mergeTaskId
-            : null;
-    const taskOpen = props.onTaskOpen;
     const ask = props.chiefOfStaffAsk;
     const { remote } = snapshot;
     return (
@@ -70,9 +62,6 @@ export function AppBibleSettings(props: {
             onDisconnect={() => {
                 if (props.online()) bible.remoteDisconnect();
             }}
-            {...(mergeTaskId !== null && taskOpen
-                ? { onMergeTaskOpen: () => taskOpen(mergeTaskId) }
-                : {})}
             {...(ask
                 ? {
                       onFailureAssist: () => {

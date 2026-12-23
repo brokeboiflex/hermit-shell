@@ -48,7 +48,7 @@ function suggestionsWith(mark: string): CommandPaletteResultsSection[] {
             caption: "Recent",
             rows: [
                 // The sidebar's rows lead, last opened first, each in the mark its
-                // sidebar row wears: a bot's picture, a project's, the tasks glyph.
+                // sidebar row wears: a bot's picture, a project's, a session's glyph.
                 {
                     kind: "command",
                     id: "bot-happy",
@@ -67,17 +67,17 @@ function suggestionsWith(mark: string): CommandPaletteResultsSection[] {
                 },
                 {
                     kind: "command",
-                    id: "task-release",
-                    avatar: { icon: "tasks", initials: "", type: "agent" },
-                    meta: "Task",
+                    id: "chat-release",
+                    icon: "chat",
+                    meta: "Session",
                     shortcut: NUMBERS[2],
                     title: "Release desktop",
                 },
                 {
                     kind: "command",
-                    id: "task-onboarding",
-                    avatar: { initials: "KS", type: "agent" },
-                    meta: "Task · Kirill",
+                    id: "chat-onboarding",
+                    icon: "chat",
+                    meta: "Session",
                     shortcut: NUMBERS[3],
                     title: "Onboarding copy pass",
                 },
@@ -112,9 +112,9 @@ const searched: CommandPaletteResultsSection[] = [
             },
             {
                 kind: "command",
-                id: "task-cmdk",
-                avatar: { icon: "tasks", initials: "", type: "agent" },
-                meta: "Task",
+                id: "chat-cmdk",
+                icon: "chat",
+                meta: "Session",
                 shortcut: NUMBERS[1],
                 title: "Fix Cmd K search",
             },
@@ -126,9 +126,9 @@ const searched: CommandPaletteResultsSection[] = [
         rows: [
             {
                 kind: "command",
-                id: "task-old",
-                avatar: { icon: "tasks", initials: "", type: "agent" },
-                meta: "Archived task",
+                id: "chat-old",
+                icon: "history",
+                meta: "Closed",
                 shortcut: NUMBERS[2],
                 title: "Search experiment, take one",
             },
@@ -392,7 +392,7 @@ export function CommandPaletteResultsPage() {
                 <BodySpecimen
                     activeIndex={0}
                     sections={suggestions}
-                    detail="empty query · the waiting update, then the sidebar's tasks, bots, and projects in their sidebar marks, last opened first, then other live work · no subtasks or archived work · ⌘1…⌘9 on the rows · highlight on the first row"
+                    detail="empty query · the waiting update, then the sidebar's bots, projects, and sessions in their sidebar marks, last opened first, then other live work · no subtasks or archived work · ⌘1…⌘9 on the rows · highlight on the first row"
                     label="Suggestions"
                     number="PR-01"
                     rule="640px card width · stock CommandItem rows · CommandGroup captions"
@@ -418,7 +418,7 @@ export function CommandPaletteResultsPage() {
                 <BodySpecimen
                     activeIndex={0}
                     sections={searched}
-                    detail="a typed query such as “search” · live work first, archived tasks and closed sessions last however well they match · ⌘1…⌘9 count on across sections"
+                    detail="a typed query such as “search” · live work first, closed sessions last however well they match · ⌘1…⌘9 count on across sections"
                     label="Work and archived"
                     number="PR-07"
                     rule="stock CommandItem rows · CommandShortcut on rows that open something"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HappyAgentProjectGroup } from "../happyAgent/happyAgentProjectGroupProject.js";
-import type { HappyAgentBot, HappyAgentTask } from "../happyAgent/happyAgentTypes.js";
+import type { HappyAgentBot } from "../happyAgent/happyAgentTypes.js";
 import {
     happyAgentArtifactChatContext,
     happyAgentArtifactNames,
@@ -39,24 +39,12 @@ const places: HappyAgentArtifactPlaces = {
             ],
         } as unknown as HappyAgentBot,
     ],
-    tasks: [
-        {
-            id: "task-1",
-            name: "Quarterly report",
-            workspaceId: "task-workspace",
-            conversation: conversation("task-chat"),
-            subtasks: [],
-        } as unknown as HappyAgentTask,
-    ],
 };
 
 describe("happyAgentArtifactChatContext", () => {
-    it("narrows a bot's and a task's own chat to the bot and the task", () => {
+    it("narrows a bot's own chat to the bot", () => {
         expect(happyAgentArtifactChatContext(places, "bot-workspace", "bot-chat")).toEqual({
             chat: { by: "source", kind: "bot", id: "bot-1" },
-        });
-        expect(happyAgentArtifactChatContext(places, "task-workspace", "task-chat")).toEqual({
-            chat: { by: "source", kind: "task", id: "task-1" },
         });
     });
 
@@ -96,12 +84,11 @@ describe("happyAgentArtifactNames", () => {
     it("names places, conversations, and people the window knows, and nothing else", () => {
         const names = happyAgentArtifactNames(places, new Map([["user-1", "Steve"]]));
         expect(names.bot?.("bot-1")).toBe("Release bot");
-        expect(names.task?.("task-1")).toBe("Quarterly report");
         expect(names.project?.("project-1")).toBe("happy-desktop");
         expect(names.workspace?.("worktree-1")).toBe("artifacts");
         expect(names.agent?.("worktree-chat")).toBe("Worktree chat");
         expect(names.agent?.("bot-subtask")).toBe("Draft notes");
-        expect(names.agent?.("task-chat")).toBeUndefined();
+        expect(names.agent?.("unlisted-chat")).toBeUndefined();
         expect(names.user?.("user-1")).toBe("Steve");
         expect(names.user?.("user-2")).toBeUndefined();
     });

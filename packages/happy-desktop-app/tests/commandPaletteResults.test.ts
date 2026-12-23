@@ -10,12 +10,11 @@ import type {
     HappyAgentSearchHit,
     HappyAgentRecentTabMemory,
     HappyAgentSessionId,
+    HappyAgentSessionSummary,
     HappyAgentSurface,
     HappyAgentSurfaceActiveTodo,
     HappyAgentSurfaceId,
     HappyAgentSurfaceTodoId,
-    HappyAgentTask,
-    HappyAgentTaskId,
     HappyAgentVaultItemId,
     HappyAgentWorktreeGroup,
     HappyAgentWorktreeId,
@@ -42,42 +41,43 @@ const conversation = (id: string, title: string, minutesAgo: number) => ({
     participants: [],
 });
 
-const task = (
+const bot = (
     id: string,
     name: string,
     minutesAgo: number,
-    options: { subtasks?: HappyAgentTask["subtasks"]; archived?: boolean } = {},
-): HappyAgentTask => ({
-    id: id as HappyAgentTaskId,
+    subtasks: HappyAgentBot["subtasks"] = [],
+): HappyAgentBot => ({
+    id: id as HappyAgentBotId,
     workspaceId: `ws_${id}` as HappyAgentWorktreeId,
     name,
+    username: id,
+    orderKey: id,
     conversation: conversation(`ses_${id}`, name, minutesAgo),
-    subtasks: options.subtasks ?? [],
-    owner: null,
-    path: `/Users/happy/Tasks/${id}`,
-    displayPath: `~/Tasks/${id}`,
-    createdAt: 1,
-    archived: options.archived === true,
-    canArchive: true,
-    membership: { orderKey: id },
+    subtasks,
+    path: `/Users/happy/Bots/${id}`,
+    displayPath: `~/Bots/${id}`,
 });
+
+const closed = (id: string, title: string, minutesAgo: number): HappyAgentSessionSummary =>
+    ({
+        id: `ses_${id}` as HappyAgentSessionId,
+        projectId: "prj_infra" as HappyAgentProjectId,
+        title,
+        archivedAt: NOW,
+        updatedAt: NOW - minutesAgo * MINUTE,
+    }) as HappyAgentSessionSummary;
 
 const NOTES = {
     workspaceId: "ws_release" as HappyAgentWorktreeId,
-    path: "/Users/happy/Tasks/release",
+    path: "/Users/happy/Bots/release",
     // The subtask changed last of everything here.
     conversation: conversation("ses_notes", "Write the changelog", 1),
     subtasks: [],
 };
 
-const TASKS: readonly HappyAgentTask[] = [
-    task("cmdk", "Fix Cmd K search", 5),
-    task("release", "Release desktop", 40, { subtasks: [NOTES] }),
-];
-
-// Archived, never joined: found by name, but only below every live answer —
-// even one that matches worse.
-const OLD_TASK = task("search_old", "Search experiment, take one", 2, { archived: true });
+// Closed: found by name, but only below every live answer — even one that
+// matches worse.
+const OLD = closed("search_old", "Search experiment, take one", 2);
 
 const BOTS: readonly HappyAgentBot[] = [
     {
@@ -92,6 +92,8 @@ const BOTS: readonly HappyAgentBot[] = [
         avatar: { url: PHOTO, thumbhash: "h" },
         subtasks: [],
     },
+    bot("cmdk", "Fix Cmd K search", 5),
+    bot("release", "Release desktop", 40, [NOTES]),
 ];
 
 // A project whose folder name contains "search", holding a chat whose title does not.
@@ -122,15 +124,12 @@ const input = (overrides: Partial<CommandPaletteInput> = {}): CommandPaletteInpu
     happyAgentId: "local",
     projects: PROJECTS,
     bots: BOTS,
-    tasks: TASKS,
-    taskDirectory: [...TASKS, OLD_TASK],
-    sidebarListing: { botsHidden: new Set(), projectsHidden: false },
+    sidebarListing: { botsHidden: new Set(), projectsHidden: false, pinned: new Set() },
     visits: [],
-    archivedSessions: [],
+    archivedSessions: [OLD],
     tabs: [],
     sessionCreateAvailable: false,
     workspaceCreateAvailable: false,
-    taskCreateAvailable: false,
     query: "",
     themeMode: "system",
     scrollbarVisibility: "automatic",
@@ -141,11 +140,11 @@ const input = (overrides: Partial<CommandPaletteInput> = {}): CommandPaletteInpu
 
 const ids = (result: ReturnType<typeof commandPaletteResults>) => result.rows.map((row) => row.id);
 
-it("opens on the sidebar's work, last opened first, then other work; never a subtask or archived work", () => {
+it("opens on the sidebar's work, last opened first, then other work; never a subtask or a closed session", () => {
     const result = commandPaletteResults(
         input({
             chatId: "ses_cmdk",
-            // The reader went to Happy, then to the project, then back to the task.
+            // The reader went to Happy, then to the project, then back to Cmd K.
             visits: [
                 visit("ws_cmdk", "ses_cmdk"),
                 visit("prj_infra", "ses_index"),
@@ -155,25 +154,30 @@ it("opens on the sidebar's work, last opened first, then other work; never a sub
     );
     expect(result.sections.map((section) => section.id)).toEqual(["recent"]);
     expect(ids(result)).toEqual([
-        // The sidebar's rows: the task on screen is left out, the visited ones
+        // The sidebar's rows: the bot on screen is left out, the visited ones
         // lead in the order they were visited, the rest follow by last change.
         "workspace:prj_infra",
         "bot:bot_happy",
-        "task:release",
+        "bot:release",
         // Other work: the project chat the reader opened.
         "chat:ses_index",
     ]);
     expect(ids(result)).not.toContain("chat:ses_notes");
-    // The archived task changed more recently than anything here, but it is over.
-    expect(ids(result)).not.toContain("task:search_old");
+    // The closed session changed more recently than anything here, but it is over.
+    expect(ids(result)).not.toContain("chat:ses_search_old");
 });
 
-it("offers archived work in the empty palette only when nothing live is left", () => {
+it("offers closed sessions in the empty palette only when nothing live is left", () => {
+    // The one project is what the window is already showing.
     const result = commandPaletteResults(
-        input({ bots: [], projects: [], tasks: [], taskDirectory: [OLD_TASK] }),
+        input({
+            bots: [],
+            groupId: "prj_infra",
+            projects: PROJECTS.map((project) => ({ ...project, conversations: [] })),
+        }),
     );
     expect(result.sections.map((section) => section.id)).toEqual(["recent"]);
-    expect(ids(result)).toEqual(["task:search_old"]);
+    expect(ids(result)).toEqual(["chat:ses_search_old"]);
 });
 
 it("puts the sidebar first: a hidden bot or a project left out of the sidebar sinks", () => {
@@ -182,11 +186,12 @@ it("puts the sidebar first: a hidden bot or a project left out of the sidebar si
             sidebarListing: {
                 botsHidden: new Set(["bot_happy"]),
                 projectsHidden: true,
+                pinned: new Set(),
             },
             visits: [visit("ws_happy", "ses_happy"), visit("prj_infra", "ses_index")],
         }),
     );
-    expect(ids(result).slice(0, 2)).toEqual(["task:cmdk", "task:release"]);
+    expect(ids(result).slice(0, 2)).toEqual(["bot:cmdk", "bot:release"]);
     expect(result.rows.find((row) => row.id === "bot:bot_happy")).toMatchObject({
         meta: "Hidden bot",
     });
@@ -200,7 +205,7 @@ it("wears the sidebar's marks: pictures in rounded tiles, else the placeholder i
     expect(rows.find((row) => row.id === "workspace:prj_infra")).toMatchObject({
         glyph: { kind: "avatar", initials: "S", imageUrl: PHOTO },
     });
-    expect(rows.find((row) => row.id === "task:cmdk")).toMatchObject({
+    expect(rows.find((row) => row.id === "bot:cmdk")).toMatchObject({
         glyph: { kind: "avatar", placeholderSeed: "cmdk" },
     });
 });
@@ -210,16 +215,16 @@ it("searches titles only, sidebar work first, and lets a subtask's title find it
     expect(result.sections.map((section) => section.id)).toEqual(["results", "archived"]);
     expect(ids(result)).toEqual([
         "workspace:prj_infra",
-        "task:cmdk",
+        "bot:cmdk",
         // Its title starts with the query, which "Fix Cmd K search" does not,
-        // but it is archived, so it answers last.
-        "task:search_old",
+        // but it is closed, so it answers last.
+        "chat:ses_search_old",
     ]);
     // The project's chat lives in a "search" folder but is not called that.
     expect(ids(result)).not.toContain("chat:ses_index");
 
     const parent = commandPaletteResults(input({ query: "changelog" }));
-    expect(ids(parent)).toEqual(["task:release"]);
+    expect(ids(parent)).toEqual(["bot:release"]);
 });
 
 it("ranks a recently opened match above an older one of the same quality", () => {
@@ -227,7 +232,7 @@ it("ranks a recently opened match above an older one of the same quality", () =>
         input({ query: "e", visits: [visit("ws_release", "ses_notes")] }),
     );
     const work = result.sections.find((section) => section.id === "results");
-    expect(work?.rows[0]?.id).toBe("task:release");
+    expect(work?.rows[0]?.id).toBe("bot:release");
 });
 
 it("answers “fold sidebar” with the sidebar's own action and chord", () => {
@@ -250,11 +255,11 @@ it("answers “fold sidebar” with the sidebar's own action and chord", () => {
 });
 
 it("lists a section with a better answer first", () => {
-    // "Hide sidebar" starts with what was typed; the task only contains it.
+    // "Hide sidebar" starts with what was typed; the bot only contains it.
     const result = commandPaletteResults(
         input({
             query: "hide",
-            tasks: [...TASKS, task("hidden", "Why tasks hide on reload", 1)],
+            bots: [...BOTS, bot("hidden", "Why rows hide on reload", 1)],
             sidebar: { hidden: false },
         }),
     );
@@ -300,15 +305,12 @@ it("numbers the first nine rows that open something for ⌘1…⌘9, never an ac
     );
 
     // Actions keep their own chords and settings their controls; the work and
-    // the archived work below them are counted on in the order shown.
+    // the closed sessions below them are counted on in the order shown.
     const typed = commandPaletteResults(
         input({
             query: "hide",
-            tasks: [...TASKS, task("hidden", "Why tasks hide on reload", 1)],
-            taskDirectory: [
-                ...TASKS,
-                task("hidden_old", "Hide the old banner", 1, { archived: true }),
-            ],
+            bots: [...BOTS, bot("hidden", "Why rows hide on reload", 1)],
+            archivedSessions: [closed("hidden_old", "Hide the old banner", 1)],
             sidebar: { hidden: false },
         }),
     );
@@ -319,25 +321,25 @@ it("numbers the first nine rows that open something for ⌘1…⌘9, never an ac
         "archived",
     ]);
     expect(typed.numbered.map((index) => typed.rows[index]!.id)).toEqual([
-        "task:hidden",
-        "task:hidden_old",
+        "bot:hidden",
+        "chat:ses_hidden_old",
     ]);
     expect(typed.rows.find((row) => row.id === "action:sidebar-toggle")).toMatchObject({
         shortcut: { caps: APP_SHORTCUTS.sidebarToggle.caps },
     });
-    expect(typed.rows.find((row) => row.id === "task:hidden")).toMatchObject({
+    expect(typed.rows.find((row) => row.id === "bot:hidden")).toMatchObject({
         shortcut: { caps: commandShortcut("1").caps },
     });
-    expect(typed.rows.find((row) => row.id === "task:hidden_old")).toMatchObject({
+    expect(typed.rows.find((row) => row.id === "chat:ses_hidden_old")).toMatchObject({
         shortcut: { caps: commandShortcut("2").caps },
     });
 
     // Only nine chords exist.
     const many = commandPaletteResults(
         input({
-            query: "task",
-            tasks: Array.from({ length: 12 }, (_, index) =>
-                task(`t${index}`, `Task ${index}`, index),
+            query: "helper",
+            bots: Array.from({ length: 12 }, (_, index) =>
+                bot(`t${index}`, `Helper ${index}`, index),
             ),
         }),
     );
@@ -420,7 +422,7 @@ it("finds documents, open todos, artifacts, and other shared Surfaces by name", 
     );
     expect(result.sections.map((section) => section.id)).toEqual(["results", "archived"]);
     // One list, the better match first whatever it is: every title here starts with
-    // the query but the task's. Among equals, what the reader joined or the sidebar
+    // the query but Cmd K's. Among equals, what the reader joined or the sidebar
     // lists comes first, then what changed last.
     expect(ids(result)).toEqual([
         "artifact:art_deck",
@@ -433,8 +435,8 @@ it("finds documents, open todos, artifacts, and other shared Surfaces by name", 
         // A todo is found by what it says, never by its list's name, and below the
         // lists themselves.
         "todo:todo_copy",
-        "task:cmdk",
-        "task:search_old",
+        "bot:cmdk",
+        "chat:ses_search_old",
     ]);
     // A deleted artifact is not offered; a calendar is another shared Surface; a
     // Surface that only points at an artifact is found under the artifact's own title.
@@ -509,10 +511,10 @@ const REMOTE: readonly HappyAgentSearchHit[] = [
         rank: 3,
         agentId: "ses_search_old" as HappyAgentSessionId,
         title: "Search experiment, take one",
-        kind: "task",
+        kind: "chat",
         archived: true,
-        workspaceId: "ws_search_old" as HappyAgentWorktreeId,
-        projectId: null,
+        workspaceId: "prj_infra" as HappyAgentProjectId,
+        projectId: "prj_infra" as HappyAgentProjectId,
     },
     {
         type: "agent",
@@ -591,7 +593,7 @@ it("fuses the Hermit Agent's answer into the found rows, best match first, keepi
             archived: false,
         },
     });
-    expect(ids(after).filter((id) => id === "task:search_old")).toHaveLength(1);
+    expect(ids(after).filter((id) => id === "chat:ses_search_old")).toHaveLength(1);
 });
 
 it("keeps the rows the reader has passed where they were when the Hermit Agent answers", () => {
@@ -668,7 +670,7 @@ it("opens a found message in its conversation, and leaves out what the desktop c
 
 const HIDE = {
     query: "hide",
-    tasks: [...TASKS, task("hidden", "Why tasks hide on reload", 1)],
+    bots: [...BOTS, bot("hidden", "Why rows hide on reload", 1)],
     sidebar: { hidden: false },
 };
 const HIDE_REMOTE: readonly HappyAgentSearchHit[] = [
@@ -689,7 +691,7 @@ const HIDE_REMOTE: readonly HappyAgentSearchHit[] = [
 ];
 
 it("puts the results first when the Hermit Agent answers before the reader moves the highlight", () => {
-    // "Hide sidebar" outranks the task that only contains the word, until the answer arrives.
+    // "Hide sidebar" outranks the bot that only contains the word, until the answer arrives.
     expect(commandPaletteResults(input(HIDE)).sections.map((section) => section.id)).toEqual([
         "actions",
         "results",

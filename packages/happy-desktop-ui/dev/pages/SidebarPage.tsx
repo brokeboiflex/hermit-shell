@@ -165,71 +165,104 @@ const workspaceSections: SidebarSection[] = [
 const PHOTO =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAT0lEQVR4nGPorvk+ufrTrOp3i6perqx8srHiwY6K2wfKrzNgFT1edokBq+j5srMMWEWvlZ5kwCp6r+QIA1bRp8X7GbCKvi3ezYBV9EvRNgD7aoNVazUeBQAAAABJRU5ErkJggg==";
 /*
- * One Happy Agent as the app lists it: its bots, then the reader's joined tasks
- * in their own order, then its projects. A task is a bot's row worn by its
- * owner's face — their photo, their initials without one, and the bot
- * placeholder when nobody was identified — with Leave as its hover control and
- * its delegated subtasks nested under it the way a bot's are.
+/*
+ * One Happy Agent as the app lists it: its bots, what the reader pinned, its
+ * projects, and Recents — the sessions started outside any project. Every
+ * heading folds its section; a folded one keeps the unread dot of the rows it
+ * puts away.
  */
 const agentSections: SidebarSection[] = [
     {
-        action: { icon: "plus", label: "New bot", reveal: "always" },
+        action: { icon: "plus", label: "New bot", reveal: "hover" },
+        collapsed: false,
         id: "agent-bots",
         items: [{ initials: "N", id: "bot-nova", kind: "project", label: "Nova" }],
         label: "Bots",
     },
     {
-        action: { icon: "search", label: "Browse tasks", reveal: "always" },
-        id: "agent-tasks",
+        collapsed: false,
+        id: "agent-pinned",
         items: [
-            {
-                action: { icon: "close", label: "Leave Ship the launch", reveal: "hover" },
-                id: "task-launch",
-                imageUrl: PHOTO,
-                initials: "AL",
-                kind: "project",
-                label: "Ship the launch",
-                status: "working",
-            },
-            {
-                depth: 1,
-                id: "task-launch-checklist",
-                kind: "workspace",
-                label: "Write the checklist",
-            },
-            {
-                action: { icon: "close", label: "Leave Fix invoice rounding", reveal: "hover" },
-                id: "task-billing",
-                initials: "BD",
-                kind: "project",
-                label: "Fix invoice rounding",
-                unread: true,
-            },
-            {
-                action: { icon: "close", label: "Leave Triage nightly failures", reveal: "hover" },
-                icon: "tasks",
-                id: "task-orphan",
-                kind: "project",
-                label: "Triage nightly failures",
-            },
+            { id: "pin-launch", kind: "workspace", label: "Ship the launch", status: "working" },
+            { initials: "D", id: "pin-design", kind: "project", label: "design-system" },
         ],
-        label: "Tasks",
+        label: "Pinned",
     },
     {
-        action: { icon: "plus", label: "Add project", reveal: "always" },
+        action: { icon: "plus", label: "Add project", reveal: "hover" },
+        collapsed: false,
         id: "agent-projects",
         items: [
             {
-                action: { icon: "plus", label: "New workspace", reveal: "hover" },
+                action: { icon: "plus", label: "New session", reveal: "hover" },
                 id: "agent-project",
                 initials: "H",
                 kind: "project",
                 label: "happy",
             },
+            { depth: 1, id: "agent-project-session", kind: "workspace", label: "Fix the build" },
         ],
         label: "Projects",
     },
+    {
+        action: { icon: "plus", label: "New session", reveal: "hover" },
+        collapsed: false,
+        id: "agent-recents",
+        items: [
+            {
+                id: "recent-billing",
+                kind: "workspace",
+                label: "Fix invoice rounding",
+                reorderable: false,
+                unread: true,
+            },
+            {
+                id: "recent-triage",
+                kind: "workspace",
+                label: "Triage nightly failures",
+                reorderable: false,
+            },
+        ],
+        label: "Recents",
+    },
 ];
+/** The same sections with nothing pinned yet. */
+const agentSectionsUnpinned: SidebarSection[] = agentSections.map((section) =>
+    section.id === "agent-pinned"
+        ? {
+              ...section,
+              empty: { description: "Right-click a session or project to pin it." },
+              items: [],
+          }
+        : section,
+);
+
+function FoldingSectionsDemo(props: {
+    readonly folded?: readonly string[];
+    readonly sections: readonly SidebarSection[];
+}) {
+    const [folded, foldedSet] = useState<ReadonlySet<string>>(new Set(props.folded));
+    const [active, activeSet] = useState("recent-triage");
+    return (
+        <Sidebar
+            activeItemId={active}
+            onItemAction={() => {}}
+            onItemSelect={activeSet}
+            onSectionAction={() => {}}
+            onSectionCollapseToggle={(id) => {
+                const next = new Set(folded);
+                if (!next.delete(id)) next.add(id);
+                foldedSet(next);
+            }}
+            sections={props.sections.map((section) => ({
+                ...section,
+                collapsed: folded.has(section.id),
+                unread: section.items.some((item) => item.unread === true),
+            }))}
+            title="This Mac"
+        />
+    );
+}
 /*
  * A project whose worktrees are in every phase of their own life at once. Each
  * row is the same workspace row, so the specimen shows what the reader actually
@@ -844,7 +877,7 @@ const LIST_ROWS: SidebarItem[] = [
     { id: "divider", kind: "separator", label: "" },
     { collapsed: false, id: "bots", kind: "section", label: "Bots" },
     { emoji: "🤖", id: "release-bot", kind: "view", label: "Release bot" },
-    { collapsed: false, id: "tasks", kind: "section", label: "Tasks" },
+    { collapsed: false, id: "recents", kind: "section", label: "Recents" },
     {
         changeStats: { added: 628, deleted: 364 },
         emoji: "🎨",
@@ -1359,7 +1392,7 @@ const UPDATE_NOTES: readonly {
                 items: ["Sidebar sorts work by topic", "New work appears instantly"],
                 total: 2,
             },
-            fixes: { items: ["Reliable task and bot names"], total: 1 },
+            fixes: { items: ["Reliable session and bot names"], total: 1 },
             from: "0.4.105",
             kind: "list",
             releaseCount: 1,
@@ -1384,7 +1417,7 @@ const UPDATE_NOTES: readonly {
             },
             fixes: {
                 items: [
-                    "Reliable task and bot names",
+                    "Reliable session and bot names",
                     "No freezes with many MCP tools",
                     "Failure switch menu stays current",
                 ],
@@ -1414,7 +1447,7 @@ const UPDATE_NOTES: readonly {
             },
             fixes: {
                 items: [
-                    "Reliable task and bot names",
+                    "Reliable session and bot names",
                     "Sidebar edits no longer collide",
                     "Hostile replies cannot freeze chat",
                     "No freezes with many MCP tools",
@@ -1504,24 +1537,24 @@ const SHORTCUT_SECTIONS: SidebarSection[] = [
 
 function InlineRenameDemo() {
     const [items, setItems] = useState<SidebarItem[]>([
-        { id: "rename-task", kind: "agent", label: "Sidebar polish", initials: "SP" },
-        { id: "rename-unread", kind: "agent", label: "Unread task", unread: true },
-        { id: "rename-working", kind: "agent", label: "Working task", status: "working" },
+        { id: "rename-session", kind: "agent", label: "Sidebar polish", initials: "SP" },
+        { id: "rename-unread", kind: "agent", label: "Unread session", unread: true },
+        { id: "rename-working", kind: "agent", label: "Working session", status: "working" },
         { id: "rename-project", kind: "project", label: "Hermit desktop" },
         { id: "rename-worktree", kind: "workspace", label: "Sidebar branch", depth: 1 },
     ]);
     return (
         <Frame height={260}>
             <Sidebar
-                activeItemId="rename-task"
+                activeItemId="rename-session"
                 itemMenuItems={() => [
                     { kind: "item", id: "rename", label: "Rename", icon: "edit" },
-                    { kind: "item", id: "leave", label: "Leave task", icon: "close" },
+                    { kind: "item", id: "pin", label: "Pin", icon: "pin" },
                     { kind: "separator" },
                     {
                         kind: "item",
                         id: "archive",
-                        label: "Archive task",
+                        label: "Archive",
                         icon: "archive",
                         danger: true,
                     },
@@ -1892,23 +1925,38 @@ export function SidebarPage() {
             </Specimen>
 
             <Specimen
-                detail="Bots, then the reader's joined tasks in their own order, then projects. A task wears its owner's photo, their initials, or the bot placeholder; Leave waits for hover, and Browse tasks heads the list."
-                label="Bots, tasks, and projects"
+                detail="Every heading folds its section with the chevron right after its name; its plus comes up on hover. Pinned leads what the reader works in, Projects follow, and Recents holds the sessions started outside a project, newest first. Folded, a heading keeps a dot at its trailing edge while something under it is unread, and with nothing pinned Pinned says how to pin."
+                label="Bots, Pinned, Projects, and Recents"
                 number="02f"
                 stage="app"
             >
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <Frame height={420}>
-                        <Sidebar
-                            activeItemId="task-billing"
-                            onItemAction={() => {}}
-                            onItemSelect={() => {}}
-                            onSectionAction={() => {}}
-                            sections={agentSections}
-                            title="This Mac"
-                        />
-                    </Frame>
-                    <DimensionRule label="task row = bot row · 32 px · owner face 16 px · leave on hover" />
+                <div style={{ display: "flex", gap: "16px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <Frame height={480}>
+                            <FoldingSectionsDemo sections={agentSections} />
+                        </Frame>
+                        <DimensionRule label="heading 32 px · chevron after the name · plus on hover" />
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <Frame height={480}>
+                            <FoldingSectionsDemo
+                                folded={[
+                                    "agent-bots",
+                                    "agent-pinned",
+                                    "agent-projects",
+                                    "agent-recents",
+                                ]}
+                                sections={agentSections}
+                            />
+                        </Frame>
+                        <DimensionRule label="all folded · Recents unread · dot 8 px, 8 px from the edge" />
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <Frame height={480}>
+                            <FoldingSectionsDemo sections={agentSectionsUnpinned} />
+                        </Frame>
+                        <DimensionRule label="nothing pinned" />
+                    </div>
                 </div>
             </Specimen>
 
@@ -1967,7 +2015,7 @@ export function SidebarPage() {
             </Specimen>
 
             <Specimen
-                detail="An empty section keeps its heading and offers one quiet row in place of its rows; a section waiting on something else says so instead"
+                detail="An empty section keeps its heading and says in one quiet line what would fill it, with its one act beside the line where there is one"
                 label="Empty sections"
                 number="04"
                 stage="app"
@@ -1981,25 +2029,19 @@ export function SidebarPage() {
                             onSectionAction={() => {}}
                             sections={[
                                 {
-                                    action: { icon: "plus", label: "New task", reveal: "hover" },
-                                    emptyAction: { label: "New" },
-                                    id: "tasks",
+                                    empty: {
+                                        description: "Right-click a session or project to pin it.",
+                                    },
+                                    id: "pinned",
                                     items: [],
-                                    label: "Tasks",
+                                    label: "Pinned",
                                 },
                                 {
-                                    action: { icon: "plus", label: "Add channel" },
-                                    emptyAction: { disabled: true, label: "New" },
-                                    id: "shared",
+                                    action: { icon: "plus", label: "New session", reveal: "hover" },
+                                    empty: { description: "No sessions yet." },
+                                    id: "recents",
                                     items: [],
-                                    label: "Shared",
-                                },
-                                {
-                                    action: { icon: "compose", label: "New message" },
-                                    emptyAction: { icon: "compose", label: "New" },
-                                    id: "dms",
-                                    items: [],
-                                    label: "Humans",
+                                    label: "Recents",
                                 },
                                 {
                                     empty: {
@@ -2016,7 +2058,7 @@ export function SidebarPage() {
                             title="Empty workspace"
                         />
                     </Frame>
-                    <DimensionRule label="empty row 32 px · Shared unavailable · Projects waiting on sign-in" />
+                    <DimensionRule label="one line under the heading · Projects waiting on sign-in" />
                 </div>
             </Specimen>
 

@@ -435,7 +435,7 @@ const spacesList = (): SidebarSection[] => [
             { collapsed: false, id: "bots", kind: "section", label: "Bots" },
             { icon: "doc", id: "b1", kind: "view", label: "Bot one" },
             { icon: "doc", id: "b2", kind: "view", label: "Bot two" },
-            { collapsed: true, id: "tasks", kind: "section", label: "Tasks" },
+            { collapsed: true, id: "recents", kind: "section", label: "Recents" },
             { icon: "doc", id: "t1", kind: "view", label: "Task one" },
             { collapsed: false, id: "later", kind: "section", label: "Later" },
             { icon: "doc", id: "l1", kind: "view", label: "Later one" },
@@ -502,7 +502,7 @@ it("drags a section with its rows as one block, expanded or folded", async () =>
     for (const [index, gap] of gaps().entries()) expect(gap).toBeCloseTo(restingGaps[index]!, 1);
     // Tasks, then Later with its row, made room together where Bots stood.
     finish(root);
-    await expect.poll(() => Math.abs(top("tasks") - start)).toBeLessThan(1);
+    await expect.poll(() => Math.abs(top("recents") - start)).toBeLessThan(1);
     expect(top("l1") - top("later")).toBeCloseTo(restingGaps[0]!, 1);
     event(body, "pointerup", target);
     expect(moves.at(-1)).toEqual({ afterId: "later", id: "bots" });
@@ -510,12 +510,12 @@ it("drags a section with its rows as one block, expanded or folded", async () =>
 
     // Folded: Tasks carried to the top lands first; its hidden rows are the
     // document's to carry.
-    const folded = top("tasks");
-    event(row("tasks"), "pointerdown", folded + 4);
+    const folded = top("recents");
+    event(row("recents"), "pointerdown", folded + 4);
     event(body, "pointermove", folded - 4);
     event(body, "pointermove", top("search") + 2);
     event(body, "pointerup", top("search") + 2);
-    expect(moves.at(-1)).toEqual({ afterId: null, id: "tasks" });
+    expect(moves.at(-1)).toEqual({ afterId: null, id: "recents" });
     await settle();
 
     // A plain row still moves on its own, between single rows.

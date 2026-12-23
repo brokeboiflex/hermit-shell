@@ -23,7 +23,7 @@ const TONES: ToneName[] = ["violet", "ember", "mint", "ocean", "rose", "amber", 
 const TINTS: ReadonlyArray<{ tint: AvatarTint; icon: IconName }> = [
     { tint: "blue", icon: "doc" },
     { tint: "green", icon: "tasks" },
-    { tint: "orange", icon: "tasks" },
+    { tint: "orange", icon: "chat" },
     { tint: "indigo", icon: "agents" },
     { tint: "purple", icon: "doc" },
     { tint: "red", icon: "calendar" },

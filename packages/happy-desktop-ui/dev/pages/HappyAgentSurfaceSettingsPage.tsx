@@ -101,12 +101,6 @@ export function HappyAgentSurfaceSettingsPage() {
                             { icon: "settings", id: "general", label: "General" },
                             {
                                 group: "Team",
-                                icon: "check-circle",
-                                id: "tasks",
-                                label: "Tasks",
-                            },
-                            {
-                                group: "Team",
                                 icon: "files",
                                 id: "surfaces",
                                 label: "Shared",

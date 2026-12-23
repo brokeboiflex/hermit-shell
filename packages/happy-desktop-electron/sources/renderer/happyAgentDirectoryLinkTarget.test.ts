@@ -21,8 +21,6 @@ function entry(
         botsCreating: [],
         projectsStatus: "loading",
         subtaskFailures: new Map(),
-        tasks: [],
-        taskFailures: new Map(),
         ...patch,
     } as HappyAgentDirectoryEntry;
 }

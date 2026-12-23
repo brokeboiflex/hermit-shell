@@ -84,7 +84,7 @@ export function ButtonPage() {
                         }}
                     >
                         <Button icon="plus" size="small" variant="secondary">
-                            New task
+                            New session
                         </Button>
                         <Button icon="send" size="medium" variant="primary">
                             Send to agent

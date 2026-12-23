@@ -49,7 +49,7 @@ export type HappyAgentArtifactNarrowing =
 
 /**
  * The chat a list sits beside, as the two narrower lists it offers. `chat` is
- * the chat itself — its bot, its task, or its one conversation — and `place`
+ * the chat itself — its bot, or its one conversation — and `place`
  * is the project root or workspace it works in, present only when that lists
  * more than the chat does.
  */

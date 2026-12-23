@@ -157,7 +157,6 @@ export type HappyAgentArtifactCoverAspect = "wide" | "square";
  */
 export type HappyAgentArtifactSource =
     | { readonly kind: "bot"; readonly botId: string; readonly agentId: string | null }
-    | { readonly kind: "task"; readonly taskId: string; readonly agentId: string | null }
     | { readonly kind: "project"; readonly projectId: string; readonly agentId: string | null }
     | {
           readonly kind: "workspace";
@@ -266,7 +265,7 @@ export interface HappyAgentArtifactVersion {
 /**
  * Which artifacts a list holds. Every field narrows; an empty filter is the
  * whole catalog. `source` names a kind, and optionally one place of that kind:
- * a bot, a task, a project root, a workspace, or a lone conversation.
+ * a bot, a project root, a workspace, or a lone conversation.
  */
 export interface HappyAgentArtifactFilter {
     readonly type?: Exclude<HappyAgentArtifactType, "unknown">;

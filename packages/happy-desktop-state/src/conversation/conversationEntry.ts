@@ -93,8 +93,8 @@ export interface ConversationMessageProjection {
 
 /**
  * How an agent is pictured, the same way its own row pictures it: a bot's
- * picture or a team task's owner's photo, or for anything with no picture of
- * its own the live placeholder its seed picks — the ID the phone picks it by.
+ * picture, or for anything with no picture of its own the live placeholder its
+ * seed picks — the ID the phone picks it by.
  */
 export type ConversationAgentFace =
     | { readonly kind: "image"; readonly url: string }
@@ -482,7 +482,7 @@ export type ConversationActivity =
           readonly kind: "agentMessage";
           /** The sending agent, exactly as Happy Agent identified it. */
           readonly agentId: string;
-          /** That agent's name — a bot's, a task's, or a session's title — when known. */
+          /** That agent's name — a bot's, or a session's title — when known. */
           readonly agentName?: string;
           /** How that agent is pictured wherever else it is listed, when known. */
           readonly agentFace?: ConversationAgentFace;

@@ -5,7 +5,6 @@ import {
     type GroupsChanges,
     type GroupSession,
     type ProjectGroup,
-    type TaskGroup,
     type WorkspaceGroup,
     type HappyAgentConnection,
     type HappyAgentGitChangedFile,
@@ -25,8 +24,6 @@ import {
     type HappyAgentSessionId,
     type HappyAgentSessionStatus,
     type HappyAgentSessionSummary,
-    type HappyAgentTask,
-    type HappyAgentTaskId,
     type HappyAgentThinkingLevel,
     type HappyAgentWorktree,
     type HappyAgentWorktreeId,
@@ -57,7 +54,6 @@ export function happyAgentCatalogSourceCreate(
     const publish = (
         projects: readonly ProjectGroup[],
         bots: readonly BotGroup[],
-        tasks: readonly TaskGroup[],
         changes: GroupsChanges | undefined,
     ): void => {
         if (disposed) return;
@@ -66,8 +62,8 @@ export function happyAgentCatalogSourceCreate(
             (previous !== undefined &&
                 changes !== undefined &&
                 !skipped &&
-                catalogChanged(previous, projects, bots, tasks, changes.projects)) ||
-            catalogProject(projects, bots, tasks, base);
+                catalogChanged(previous, projects, bots, changes.projects)) ||
+            catalogProject(projects, bots, base);
         skipped = false;
         for (const waiter of waiting) waiter.resolve(snapshot);
         waiting.clear();
@@ -84,12 +80,12 @@ export function happyAgentCatalogSourceCreate(
     const start = (): void => {
         if (disposed || connection) return;
         connection = happyAgent.connectGroups({
-            onChange: (projects, state, bots, tasks, changes) => {
+            onChange: (projects, state, bots, changes) => {
                 if (!state.sessionsComplete) {
                     skipped = true;
                     return;
                 }
-                publish(projects, bots, tasks, changes);
+                publish(projects, bots, changes);
             },
             onError: fail,
         });
@@ -130,7 +126,7 @@ export function happyAgentCatalogSourceCreate(
 }
 
 /**
- * One catalog as the connection's groups state it. Bot/task projections keep their
+ * One catalog as the connection's groups state it. Bot projections keep their
  * source-array identity; projects, worktrees and the flat session list are drawn from the
  * project groups the first time anyone reads them, so a publish that changed one
  * project costs that project, and readers that only look up a project by id never
@@ -149,9 +145,7 @@ class CatalogSnapshot implements HappyAgentSessionCatalogSnapshot {
         readonly at: ReadonlyMap<string, number>,
         /** Immutable inputs, so unrelated updates do not even scan these collections. */
         readonly botsSource: readonly BotGroup[],
-        readonly tasksSource: readonly TaskGroup[],
         bots: readonly HappyAgentBot[],
-        tasks: readonly HappyAgentTask[],
         readonly archivedSessions: readonly HappyAgentSessionSummary[],
         readonly changes?: HappyAgentSessionCatalogChanges,
     ) {
@@ -159,7 +153,6 @@ class CatalogSnapshot implements HappyAgentSessionCatalogSnapshot {
         let worktrees: readonly HappyAgentWorktree[] | undefined;
         this.catalog = {
             bots,
-            tasks,
             get projects() {
                 return (projects ??= groups.map((group) => group.project));
             },
@@ -191,7 +184,6 @@ class CatalogSnapshot implements HappyAgentSessionCatalogSnapshot {
 function catalogProject(
     groups: readonly ProjectGroup[],
     botGroups: readonly BotGroup[],
-    taskGroups: readonly TaskGroup[],
     baseUrl: string,
 ): CatalogSnapshot {
     const projected = groups.map((group) => groupProject(group, baseUrl));
@@ -200,15 +192,11 @@ function catalogProject(
         projected,
         new Map(groups.map((group, at) => [group.id, at])),
         botGroups,
-        taskGroups,
         // A bot's conversation is stated on the bot and deliberately kept out of
         // the flat session list: that list is grouped under projects, and a bot
         // is not one. The chat itself is opened by id, which needs no catalog
         // entry.
         botGroups.map(botProject),
-        // A task's conversation is stated on the task for the same reason a
-        // bot's is, and its subtasks nest under it the same way.
-        taskGroups.map(taskProject),
         archivedSessionsProject(projected),
     );
 }
@@ -223,7 +211,6 @@ function catalogChanged(
     previous: CatalogSnapshot,
     groups: readonly ProjectGroup[],
     botGroups: readonly BotGroup[],
-    taskGroups: readonly TaskGroup[],
     changed: ReadonlySet<string>,
 ): CatalogSnapshot | undefined {
     if (groups.length !== previous.groupsSource.length) return undefined;
@@ -255,13 +242,9 @@ function catalogChanged(
         projected ?? previous.groups,
         previous.at,
         botGroups,
-        taskGroups,
         botGroups === previous.botsSource
             ? previous.catalog.bots
             : elementsReuse(previous.catalog.bots, botGroups.map(botProject)),
-        taskGroups === previous.tasksSource
-            ? previous.catalog.tasks
-            : elementsReuse(previous.catalog.tasks, taskGroups.map(taskProject)),
         archivedSessions,
         { previous: previous.revision, projects },
     );
@@ -362,9 +345,8 @@ function subtasksProject(tasks: BotGroup["subtasks"]): readonly HappyAgentBotSub
     }));
 }
 
-/* The connection hands back the very same bot and task groups for the ones nothing changed in. */
+/* The connection hands back the very same bot groups for the ones nothing changed in. */
 const botProjections = new WeakMap<BotGroup, HappyAgentBot>();
-const taskProjections = new WeakMap<TaskGroup, HappyAgentTask>();
 
 function botProject(bot: BotGroup): HappyAgentBot {
     const cached = botProjections.get(bot);
@@ -384,37 +366,6 @@ function botProject(bot: BotGroup): HappyAgentBot {
         ...(bot.avatar === undefined ? {} : { avatar: bot.avatar }),
     };
     botProjections.set(bot, value);
-    return value;
-}
-
-function taskProject(task: TaskGroup): HappyAgentTask {
-    const cached = taskProjections.get(task);
-    if (cached !== undefined) return cached;
-    const value: HappyAgentTask = {
-        id: task.id as HappyAgentTaskId,
-        workspaceId: task.workspaceId as HappyAgentWorktreeId,
-        name: task.name,
-        ...(task.shortName === undefined ? {} : { shortName: task.shortName }),
-        conversation: happyAgentConversationSummaryProject(conversationProject(task.session)),
-        subtasks: subtasksProject(task.subtasks),
-        owner:
-            task.owner === null
-                ? null
-                : {
-                      ...(task.owner.userId === undefined ? {} : { userId: task.owner.userId }),
-                      ...(task.owner.name === undefined ? {} : { name: task.owner.name }),
-                      ...(task.owner.avatar === undefined ? {} : { avatar: task.owner.avatar }),
-                  },
-        path: task.path,
-        displayPath: task.path,
-        createdAt: task.createdAt,
-        archived: task.archived,
-        canArchive: task.canArchive,
-        ...(task.membership === undefined
-            ? {}
-            : { membership: { orderKey: task.membership.orderKey } }),
-    };
-    taskProjections.set(task, value);
     return value;
 }
 

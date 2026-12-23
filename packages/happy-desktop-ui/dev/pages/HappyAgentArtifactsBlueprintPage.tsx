@@ -37,7 +37,6 @@ export const componentNumber = "P-017";
 
 const names: HappyAgentArtifactNames = {
     bot: (id) => (id === "bot-1" ? "Release notes bot" : undefined),
-    task: (id) => (id === "task-1" ? "Quarterly report" : undefined),
     project: (id) => (id === "project-1" ? "happy-desktop" : undefined),
     workspace: (id) => (id === "workspace-1" ? "artifacts" : undefined),
     agent: (id) => (id === "agent-1" ? "Draft the launch post" : undefined),
@@ -60,7 +59,6 @@ const labels: HappyAgentArtifactLabels = {
 
 const sources: readonly HappyAgentArtifactSourceChoice[] = [
     { kind: "bot", label: "Any bot" },
-    { kind: "task", label: "Any task" },
     { kind: "project", label: "Any project" },
     { kind: "workspace", label: "Any workspace" },
     { kind: "agent", label: "Any conversation" },
@@ -206,7 +204,7 @@ const report = artifact("report", "document", "Q3 report", {
     thumbnail: coverThumbnail(coverRevenue),
     entry: file("report.pdf", "application/pdf", 1_482_113),
     size: 1_482_113,
-    source: { kind: "task", taskId: "task-1", agentId: "agent-3" },
+    source: { kind: "bot", botId: "bot-1", agentId: "agent-3" },
     createdBy: { kind: "user", userId: null },
     updatedBy: { kind: "user", userId: null },
 });

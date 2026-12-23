@@ -84,8 +84,6 @@ const connectionsPersistence: HappyAgentConnectionsPersistence = {
 const PROJECT_ADD_IDLE: HappyAgentProjectAddSnapshot = { pending: false };
 const NO_SUBTASK_FAILURES: HappyAgentSessionListSnapshot["subtaskFailures"] = new Map();
 const NO_BOT_FAILURES: HappyAgentSessionListSnapshot["botFailures"] = new Map();
-const NO_TASKS: HappyAgentSessionListSnapshot["tasks"] = [];
-const NO_TASK_FAILURES: HappyAgentSessionListSnapshot["taskFailures"] = new Map();
 
 /** Where signing in again to one server stands. */
 export type HappyAgentDirectorySignIn =
@@ -132,10 +130,6 @@ export interface HappyAgentDirectoryEntry {
     readonly subtaskFailures: HappyAgentSessionListSnapshot["subtaskFailures"];
     /** Bots whose archive the host refused, with the reason to show. */
     readonly botFailures: HappyAgentSessionListSnapshot["botFailures"];
-    /** This Happy Agent's tasks the reader has joined, in the reader's own order. */
-    readonly tasks: HappyAgentSessionListSnapshot["tasks"];
-    /** Task acts the host refused, with the reason to show. */
-    readonly taskFailures: HappyAgentSessionListSnapshot["taskFailures"];
     readonly session?: HappyAgentSession;
     readonly setup?: HappyAgentConnectionHandle["setup"];
     /** The server refused this window's sign-in; absent while it holds. */
@@ -284,8 +278,6 @@ function projectsRead(
     | "projectAdd"
     | "subtaskFailures"
     | "botFailures"
-    | "tasks"
-    | "taskFailures"
 > {
     const workspace = session.workspace.get();
     const projects = workspace.list.projects;
@@ -298,8 +290,6 @@ function projectsRead(
         projectAdd: workspace.projectAdd,
         subtaskFailures: workspace.list.subtaskFailures,
         botFailures: workspace.list.botFailures,
-        tasks: workspace.list.tasks,
-        taskFailures: workspace.list.taskFailures,
     };
 }
 
@@ -314,8 +304,6 @@ function projectsMatch(
         | "projectAdd"
         | "subtaskFailures"
         | "botFailures"
-        | "tasks"
-        | "taskFailures"
     >,
 ): boolean {
     return (
@@ -325,9 +313,7 @@ function projectsMatch(
         entry.projectsStatus === next.projectsStatus &&
         entry.projectAdd === next.projectAdd &&
         entry.subtaskFailures === next.subtaskFailures &&
-        entry.botFailures === next.botFailures &&
-        entry.tasks === next.tasks &&
-        entry.taskFailures === next.taskFailures
+        entry.botFailures === next.botFailures
     );
 }
 
@@ -424,8 +410,6 @@ export function happyAgentDirectoryStoreCreate(
             projectAdd: PROJECT_ADD_IDLE,
             subtaskFailures: NO_SUBTASK_FAILURES,
             botFailures: NO_BOT_FAILURES,
-            tasks: NO_TASKS,
-            taskFailures: NO_TASK_FAILURES,
             status: "connecting",
         },
     };
@@ -663,8 +647,6 @@ export function happyAgentDirectoryStoreCreate(
             projectAdd: PROJECT_ADD_IDLE,
             subtaskFailures: NO_SUBTASK_FAILURES,
             botFailures: NO_BOT_FAILURES,
-            tasks: NO_TASKS,
-            taskFailures: NO_TASK_FAILURES,
             session: undefined,
             setup: undefined,
         };
@@ -1097,8 +1079,6 @@ export function happyAgentDirectoryStoreCreate(
                             projectAdd: PROJECT_ADD_IDLE,
                             subtaskFailures: NO_SUBTASK_FAILURES,
                             botFailures: NO_BOT_FAILURES,
-                            tasks: NO_TASKS,
-                            taskFailures: NO_TASK_FAILURES,
                             status: "connecting",
                         },
                     };

@@ -34,14 +34,11 @@ import {
     type SendMessageRequest,
     type ServiceMessage,
     type StoredUserSetting,
-    type Task,
-    type TaskMembership,
     type User,
     type UserMessage,
     type Workspace,
 } from "@slopus/happy-agent-client";
 import { MINIMUM_HAPPY_AGENT_VERSION } from "../happyAgentConnection/compatibility.js";
-import { generateKeyBetween } from "../utils/fractionalIndexing.js";
 
 /**
  * A programmable in-memory Happy Agent daemon for state-package tests.
@@ -73,24 +70,6 @@ export interface FakeHappyAgentDaemon {
     /** Seed one agent inside a workspace (or a project's root workspace). */
     agentSeed(workspaceId: string, overrides?: Partial<Agent>): Agent;
     agentGet(agentId: string): Agent;
-    /**
-     * Add a task with its own agent and workspace. `canArchive` is what the
-     * task routes and the bootstrap answer for the viewer; `joinedKey` makes
-     * the viewer a member at that place in their own list, and `joinedUnread`
-     * is that membership's unread mark.
-     */
-    taskSeed(
-        overrides?: Partial<Omit<Task, "agent">> & {
-            readonly id?: string;
-            readonly joinedKey?: string;
-            readonly joinedUnread?: TaskMembership["unread"];
-        },
-    ): Task;
-    taskGet(taskId: string): Task;
-    /** The viewer's membership in one task, as the task routes answer it. */
-    taskMembershipGet(taskId: string): TaskMembership | null;
-    /** Replace one task wholesale, bumping nothing; the next read serves it. */
-    taskReplace(task: Task): void;
     /** Add or replace a team member `getUsers` answers for. */
     userSeed(user: User): void;
     /** Change what `getProfile` and the desktop bootstrap say about the viewer. */
@@ -400,8 +379,6 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
     let profile: Profile = { email: null, name: null, photo: null, updatedAt: 1, version: "v1" };
     let profilePhoto: { data: Uint8Array; contentType: string; etag: string } | undefined;
     let profilePhotoCounter = 0;
-    const tasks = new Map<string, Task>();
-    const memberships = new Map<string, TaskMembership>();
     const users = new Map<string, User>();
     const projects: Project[] = [];
     const workspaces: Workspace[] = [];
@@ -567,88 +544,6 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
             ...project,
             agents: [...agents.values()].filter((agent) => agent.workspaceId === project.id),
         }));
-
-    const taskRequired = (taskId: string): Task => {
-        const task = tasks.get(taskId);
-        if (task === undefined)
-            throw new HappyAgentApiError(404, `Unknown task ${taskId}.`, "not_found", null);
-        return task;
-    };
-    const taskResponse = (taskId: string) => ({
-        task: taskRequired(taskId),
-        membership: memberships.get(taskId) ?? null,
-    });
-    const membershipsOrdered = (): TaskMembership[] =>
-        [...memberships.values()].sort((left, right) =>
-            left.orderKey < right.orderKey ? -1 : left.orderKey > right.orderKey ? 1 : 0,
-        );
-    /** Makes a task the caller joins at the top of their list, under any names they chose. */
-    const taskMake = (request: {
-        readonly id?: string;
-        readonly workspaceId?: string;
-        readonly agentId?: string;
-        readonly name?: string;
-    }) => {
-        // Retried with the same id, the task already made is answered again.
-        if (request.id !== undefined && tasks.has(request.id)) return taskResponse(request.id);
-        const id = request.id ?? `task-${String((idCounter += 1))}`;
-        const workspaceId = request.workspaceId ?? `taskws-${id}`;
-        const name = request.name ?? "New Task";
-        const agent = seedAgent(workspaceId, {
-            ...(request.agentId === undefined ? {} : { id: request.agentId }),
-            title: name,
-        });
-        const task: Task = {
-            archivedAt: null,
-            canArchive: profile.userId !== undefined,
-            compute: { path: `/tmp/tasks/${id}`, type: "host" },
-            createdAt: 1,
-            creatorAgentId: null,
-            folderName: id,
-            name,
-            ownerUserId: profile.userId ?? null,
-            status: "active",
-            updatedAt: 1,
-            version: versionOf((versionCounter += 1)),
-            agent,
-            id,
-            workspaceId,
-        };
-        tasks.set(id, task);
-        // The maker joins it, at the top of their own list.
-        const first = membershipsOrdered()[0];
-        const membership: TaskMembership = {
-            joinedAt: 1,
-            orderKey: generateKeyBetween(null, first?.orderKey ?? null),
-            taskId: id,
-            userId: profile.userId ?? null,
-        };
-        memberships.set(id, membership);
-        emit("task.created", { task });
-        emit("agent.created", { agent });
-        emit("task.joined", { membership });
-        return taskResponse(id);
-    };
-    const taskArchivalSet = (taskId: string, ifMatch: string, archived: boolean) => {
-        const current = taskRequired(taskId);
-        if (current.canArchive !== true)
-            throw new HappyAgentApiError(403, "Only the owner can archive.", "forbidden", null);
-        if (current.version !== ifMatch)
-            throw new HappyAgentApiError(409, "The task changed.", "conflict", null);
-        const changes = {
-            archivedAt: archived ? 2 : null,
-            status: archived ? ("archived" as const) : ("active" as const),
-        };
-        const next: Task = { ...current, ...changes, version: versionOf((versionCounter += 1)) };
-        tasks.set(taskId, next);
-        emit("task.updated", {
-            taskId,
-            previousVersion: current.version,
-            version: next.version,
-            changes,
-        });
-        return taskResponse(taskId);
-    };
 
     const profileVersionRequire = (ifMatch: string | undefined): void => {
         if (ifMatch === undefined)
@@ -937,8 +832,6 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
                 profile,
                 projects: projectsWithAgents(),
                 workspaces: workspacesWithAgents(),
-                tasks: [...tasks.values()],
-                taskMemberships: [...memberships.values()],
                 ...(userSettingsSupported ? { userSettings: userSettingsOrdered() } : {}),
             };
         },
@@ -988,106 +881,6 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
                     return user ? [user] : [];
                 }),
             };
-        },
-        async getTask(taskId: string, ...rest: unknown[]) {
-            await record("getTask", [taskId, ...rest]);
-            return taskResponse(taskId);
-        },
-        async createTask(
-            request: {
-                readonly id?: string;
-                readonly workspaceId?: string;
-                readonly agentId?: string;
-                readonly name?: string;
-            } = {},
-            ...rest: unknown[]
-        ) {
-            await record("createTask", [request, ...rest]);
-            return taskMake(request);
-        },
-        async renameTask(
-            taskId: string,
-            request: { readonly name: string },
-            options: { readonly ifMatch: string },
-        ) {
-            await record("renameTask", [taskId, request, options]);
-            const current = taskRequired(taskId);
-            if (current.version !== options.ifMatch)
-                throw new HappyAgentApiError(409, "The task changed.", "conflict", null);
-            const agent = agentBump(current.agent.id, { title: request.name });
-            const changes = { name: request.name, agent };
-            const next: Task = {
-                ...current,
-                ...changes,
-                version: versionOf((versionCounter += 1)),
-            };
-            tasks.set(taskId, next);
-            emit("task.updated", {
-                taskId,
-                previousVersion: current.version,
-                version: next.version,
-                changes,
-            });
-            return taskResponse(taskId);
-        },
-        async joinTask(taskId: string, ...rest: unknown[]) {
-            await record("joinTask", [taskId, ...rest]);
-            taskRequired(taskId);
-            const existing = memberships.get(taskId);
-            if (existing) return taskResponse(taskId);
-            const first = membershipsOrdered()[0];
-            const membership: TaskMembership = {
-                joinedAt: 1,
-                orderKey: generateKeyBetween(null, first?.orderKey ?? null),
-                taskId,
-                userId: profile.userId ?? null,
-            };
-            memberships.set(taskId, membership);
-            emit("task.joined", { membership });
-            return taskResponse(taskId);
-        },
-        async leaveTask(taskId: string, ...rest: unknown[]) {
-            await record("leaveTask", [taskId, ...rest]);
-            taskRequired(taskId);
-            const membership = memberships.get(taskId);
-            if (membership) {
-                memberships.delete(taskId);
-                emit("task.left", { membership });
-            }
-            return taskResponse(taskId);
-        },
-        async reorderTask(
-            taskId: string,
-            request: { readonly afterId: string | null },
-            ...rest: unknown[]
-        ) {
-            await record("reorderTask", [taskId, request, ...rest]);
-            const current = memberships.get(taskId);
-            if (current === undefined)
-                throw new HappyAgentApiError(404, "Not a member.", "not_found", null);
-            const others = membershipsOrdered().filter((entry) => entry.taskId !== taskId);
-            const index =
-                request.afterId === null
-                    ? -1
-                    : others.findIndex((entry) => entry.taskId === request.afterId);
-            const membership: TaskMembership = {
-                ...current,
-                orderKey: generateKeyBetween(
-                    others[index]?.orderKey ?? null,
-                    others[index + 1]?.orderKey ?? null,
-                ),
-            };
-            memberships.set(taskId, membership);
-            emit("task.reordered", { membership });
-            return taskResponse(taskId);
-        },
-        async archiveTask(taskId: string, options: { readonly ifMatch: string }) {
-            await record("archiveTask", [taskId, options]);
-            return taskArchivalSet(taskId, options.ifMatch, true);
-        },
-        async unarchiveTask(taskId: string, options: { readonly ifMatch: string }) {
-            await record("unarchiveTask", [taskId, options]);
-            return taskArchivalSet(taskId, options.ifMatch, false);
         },
         async watchGit(...args: unknown[]) {
             await record("watchGit", args);
@@ -1376,16 +1169,7 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
         },
         async markAgentRead(agentId: string, ...rest: unknown[]) {
             await record("markAgentRead", [agentId, ...rest]);
-            const read = agentBump(agentId, { unread: null });
-            // Opening a task's chat also clears the caller's own mark on that task.
-            const task = [...tasks.values()].find((entry) => entry.agent.id === agentId);
-            const membership = task === undefined ? undefined : memberships.get(task.id);
-            if (membership?.unread != null) {
-                const cleared: TaskMembership = { ...membership, unread: null };
-                memberships.set(cleared.taskId, cleared);
-                emit("task.membership.updated", { membership: cleared });
-            }
-            return { agent: read };
+            return { agent: agentBump(agentId, { unread: null }) };
         },
         async archiveAgent(agentId: string, ...rest: unknown[]) {
             await record("archiveAgent", [agentId, ...rest]);
@@ -1405,7 +1189,7 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
                 request.workspaceId,
                 request.id === undefined ? {} : { id: request.id },
             );
-            return { agent };
+            return { agent, slashCommands: [] };
         },
         async stopProcess(agentId: string, processId: string, ...rest: unknown[]) {
             await record("stopProcess", [agentId, processId, ...rest]);
@@ -1528,46 +1312,6 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
         return agent;
     }
 
-    function seedTask(
-        overrides: Partial<Omit<Task, "agent">> & {
-            readonly id?: string;
-            readonly joinedKey?: string;
-            readonly joinedUnread?: TaskMembership["unread"];
-        } = {},
-    ): Task {
-        const { joinedKey, joinedUnread, ...fields } = overrides;
-        const id = fields.id ?? `task-${String((idCounter += 1))}`;
-        const workspaceId = fields.workspaceId ?? `taskws-${id}`;
-        const agent = seedAgent(workspaceId, { title: fields.name ?? id });
-        const task: Task = {
-            archivedAt: null,
-            canArchive: false,
-            compute: { path: `/tmp/tasks/${id}`, type: "host" },
-            createdAt: 1,
-            creatorAgentId: null,
-            folderName: id,
-            name: id,
-            ownerUserId: null,
-            status: "active",
-            updatedAt: 1,
-            version: versionOf((versionCounter += 1)),
-            ...fields,
-            agent,
-            id,
-            workspaceId,
-        };
-        tasks.set(id, task);
-        if (joinedKey !== undefined)
-            memberships.set(id, {
-                joinedAt: 1,
-                orderKey: joinedKey,
-                taskId: id,
-                userId: profile.userId ?? null,
-                ...(joinedUnread === undefined ? {} : { unread: joinedUnread }),
-            });
-        return task;
-    }
-
     return {
         client: client as unknown as HappyAgentClient,
         calls,
@@ -1592,12 +1336,6 @@ export function fakeHappyAgentDaemonCreate(): FakeHappyAgentDaemon {
         workspaceSeed: seedWorkspace,
         agentSeed: seedAgent,
         agentGet: agentRequired,
-        taskSeed: seedTask,
-        taskGet: taskRequired,
-        taskMembershipGet: (taskId) => memberships.get(taskId) ?? null,
-        taskReplace(task) {
-            tasks.set(task.id, task);
-        },
         userSeed(user) {
             users.set(user.id, user);
         },

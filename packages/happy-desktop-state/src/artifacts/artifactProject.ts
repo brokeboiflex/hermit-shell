@@ -62,10 +62,6 @@ export function happyAgentArtifactSourceProject(
             const bot = source as Extract<ArtifactSource, { kind: "bot" }>;
             return { kind: "bot", botId: bot.botId, agentId: bot.agentId };
         }
-        case "task": {
-            const task = source as Extract<ArtifactSource, { kind: "task" }>;
-            return { kind: "task", taskId: task.taskId, agentId: task.agentId };
-        }
         case "project": {
             const project = source as Extract<ArtifactSource, { kind: "project" }>;
             return { kind: "project", projectId: project.projectId, agentId: project.agentId };

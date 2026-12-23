@@ -48,7 +48,7 @@ export interface HappyAgentFeedTodoReference {
 
 /**
  * Everything feed entries name that the window's other stores do not hold,
- * each read by id once and kept current from its events. Tasks, Surfaces,
+ * each read by id once and kept current from its events. Surfaces,
  * projects and workspaces are not here: the window already syncs all of them.
  */
 export interface HappyAgentFeedReferencesSnapshot {

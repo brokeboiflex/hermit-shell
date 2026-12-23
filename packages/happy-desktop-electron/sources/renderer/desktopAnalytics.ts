@@ -1191,9 +1191,6 @@ export function desktopAnalyticsCreate(options: {
                 case "workspaceCreated":
                     track(happyAgentId, "workspace_created", outcomeOf(activity.result));
                     return;
-                case "taskCreated":
-                    track(happyAgentId, "task_created", outcomeOf(activity.result));
-                    return;
                 case "failureActionClicked":
                     track(happyAgentId, "chat_failure_action_clicked", {
                         kind: analyticsFailureKind(activity.failure),

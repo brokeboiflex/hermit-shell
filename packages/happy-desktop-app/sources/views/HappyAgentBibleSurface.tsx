@@ -7,7 +7,6 @@ import type {
     HappyAgentBibleSnapshot,
     HappyAgentBibleStore,
     HappyAgentClockStore,
-    HappyAgentTaskId,
 } from "happy-desktop-state";
 import {
     filePreviewKind,
@@ -64,7 +63,6 @@ export function HappyAgentBibleSurface(props: {
     readonly unavailable?: string;
     online(): boolean;
     onSettingsOpen(): void;
-    onTaskOpen(taskId: HappyAgentTaskId): void;
 }) {
     const { bible, files } = props;
     const status = useSyncExternalStore(bible.subscribe, bible.get, bible.get);
@@ -72,10 +70,6 @@ export function HappyAgentBibleSurface(props: {
     const now = useSyncExternalStore(props.clock.subscribe, props.clock.get, props.clock.get);
     const root = snapshot.directories.get("");
     const rootEmpty = root === undefined || root.entries.length === 0;
-    const mergeTaskId =
-        status.bible.kind === "ready" && status.bible.status.state === "merging"
-            ? status.bible.status.mergeTaskId
-            : null;
     const file = snapshot.file === null ? undefined : fileView(snapshot.file);
     return (
         <HappyAgentBiblePage
@@ -115,9 +109,6 @@ export function HappyAgentBibleSurface(props: {
             }}
             onNoteTitleChange={(title) => files.noteTitleUpdate(title)}
             onSettingsOpen={props.onSettingsOpen}
-            {...(mergeTaskId === null
-                ? {}
-                : { onMergeTaskOpen: () => props.onTaskOpen(mergeTaskId) })}
             {...(props.unavailable === undefined ? {} : { unavailable: props.unavailable })}
         />
     );

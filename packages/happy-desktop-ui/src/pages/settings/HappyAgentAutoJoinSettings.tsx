@@ -19,15 +19,12 @@ export interface HappyAgentAutoJoinSettingsProps {
 /** Shared presentation for the per-user membership preferences. */
 export function HappyAgentAutoJoinSettings(
     props: HappyAgentAutoJoinSettingsProps & {
-        readonly entity: "task" | "Surface";
         readonly label: string;
         readonly description: string;
         readonly unsupportedMessage?: string;
     },
 ) {
     const id = useId();
-    // What the banners call the preference; the Surface one is autojoin.
-    const Noun = { task: "Task", Surface: "Autojoin" }[props.entity];
     return (
         // Rows only: HappyAgentConnectionSettingsSection names the connection
         // and says once when it is unreachable; `unavailable` only disables here.
@@ -35,17 +32,17 @@ export function HappyAgentAutoJoinSettings(
             {props.error || props.saveError || props.status === "unsupported" ? (
                 <div className="flex flex-col gap-2">
                     {props.error ? (
-                        <Banner tone="danger" title={`${Noun} settings unavailable`}>
+                        <Banner tone="danger" title="Autojoin settings unavailable">
                             {props.error}
                         </Banner>
                     ) : null}
                     {props.saveError ? (
-                        <Banner tone="danger" title={`${Noun} preference not saved`}>
+                        <Banner tone="danger" title="Autojoin preference not saved">
                             {props.saveError}
                         </Banner>
                     ) : null}
                     {props.status === "unsupported" ? (
-                        <Banner tone="neutral" title={`${Noun} settings unavailable`}>
+                        <Banner tone="neutral" title="Autojoin settings unavailable">
                             {props.unsupportedMessage ??
                                 "This connection does not provide user settings."}
                         </Banner>

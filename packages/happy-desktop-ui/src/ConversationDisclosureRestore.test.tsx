@@ -92,10 +92,6 @@ function workspaceCreate(cached: boolean) {
         projectCreateFailures: new Map(),
         subtaskFailures: new Map(),
         tasks: [],
-        taskDirectory: [],
-        tasksArchived: [],
-        tasksJoining: new Set(),
-        taskFailures: new Map(),
     } as unknown as HappyAgentSessionListSnapshot;
     const chats = new Map(
         ["a", "b"].map((id) => {

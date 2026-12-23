@@ -194,20 +194,20 @@ function DesktopWindow(props: { children: ReactNode; active: string }) {
                                 ],
                             },
                             {
-                                id: "tasks",
-                                label: "Tasks",
+                                id: "recents",
+                                label: "Recents",
                                 items: [
                                     {
                                         id: "paddle",
                                         kind: "agent",
                                         label: "Paddle game",
-                                        icon: "tasks",
+                                        icon: "chat",
                                     },
                                     {
                                         id: "release",
                                         kind: "agent",
                                         label: "Release notes",
-                                        icon: "tasks",
+                                        icon: "chat",
                                     },
                                 ],
                             },

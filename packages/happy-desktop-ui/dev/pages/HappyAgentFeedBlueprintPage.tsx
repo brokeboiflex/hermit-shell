@@ -135,10 +135,9 @@ const lead: readonly HappyAgentFeedEntry[] = [
         unread: true,
     },
     {
-        id: "e-task",
-        subject: "task",
-        title: "Migrate the billing tables to the new schema",
-        face: steve.face,
+        id: "e-document",
+        subject: "document",
+        title: "Billing tables migration plan",
         actors: [steve],
         actorCount: 1,
         created: true,
@@ -214,14 +213,12 @@ const lead: readonly HappyAgentFeedEntry[] = [
 /** A long history behind the lead entries, for the virtualized column. */
 const history: readonly HappyAgentFeedEntry[] = Array.from({ length: 400 }, (_, index) => ({
     id: `e-history-${String(index)}`,
-    subject: (["task", "artifact", "document", "bot"] as const)[index % 4]!,
+    subject: (["todoList", "artifact", "document", "bot"] as const)[index % 4]!,
     ...(index % 4 === 1 ? { artifactType: "image" as const } : {}),
     title: `Earlier work ${String(index + 1)}`,
     ...(index % 4 === 3
         ? { face: { type: "agent", initials: "", placeholderSeed: `bot-history-${String(index)}` } }
-        : index % 4 === 0
-          ? { face: steve.face }
-          : {}),
+        : {}),
     actors: [index % 3 === 0 ? steve : research],
     actorCount: 1,
     created: index % 2 === 0,
@@ -232,10 +229,8 @@ const history: readonly HappyAgentFeedEntry[] = Array.from({ length: 400 }, (_, 
 
 const entries = [...lead, ...history];
 
-/** The artifacts and tasks, as the Highlights filter keeps them. */
-const highlights = entries.filter(
-    (entry) => entry.subject === "artifact" || entry.subject === "task",
-);
+/** The artifacts, as the Highlights filter keeps them. */
+const highlights = entries.filter((entry) => entry.subject === "artifact");
 
 const ready = <Item,>(items: readonly Item[]): HappyAgentFeedListState<Item> => ({
     items,
@@ -247,13 +242,6 @@ const ready = <Item,>(items: readonly Item[]): HappyAgentFeedListState<Item> => 
 const clusters: readonly HappyAgentFeedCluster[] = [
     { id: "*", kind: "everything", label: "Everything", state: "subscribed" },
     { id: "team", kind: "team", label: "Team", state: "subscribed" },
-    {
-        id: "task:billing",
-        kind: "task",
-        label: "Migrate the billing tables",
-        face: steve.face,
-        state: "subscribed",
-    },
     {
         id: "bot:release",
         kind: "bot",
@@ -304,10 +292,7 @@ function LiveFeed() {
     const [items, itemsSet] = useState<readonly HappyAgentFeedEntry[]>(entries.slice(0, 24));
     const [view, viewSet] = useState<HappyAgentFeedView>("activity");
     const [filter, filterSet] = useState<HappyAgentFeedFilter>("all");
-    const shown =
-        filter === "all"
-            ? items
-            : items.filter((item) => item.subject === "artifact" || item.subject === "task");
+    const shown = filter === "all" ? items : items.filter((item) => item.subject === "artifact");
     const [peek, peekSet] = useState<string | undefined>(undefined);
     const [turn, turnSet] = useState(0);
     const fold = () => {
@@ -354,7 +339,7 @@ export function HappyAgentFeedBlueprintPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="What happened on a Hermit Agent, for one reader: new tasks, bots, Surfaces, and artifacts, and changes to them, newest change first. Unseen changes fold into one entry per subject; an artifact with a cover or a summary is a post, its long summary opened in place; Highlights keeps the artifacts and tasks; the places activity gathers from can be muted, followed, or peeked into."
+            summary="What happened on a Hermit Agent, for one reader: new bots, Surfaces, and artifacts, and changes to them, newest change first. Unseen changes fold into one entry per subject; an artifact with a cover or a summary is a post, its long summary opened in place; Highlights keeps the artifacts; the places activity gathers from can be muted, followed, or peeked into."
             title="HappyAgentFeed"
         >
             <FullScreenSpecimen
@@ -378,7 +363,7 @@ export function HappyAgentFeedBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="Highlights: only the artifacts and tasks, covered artifacts as posts."
+                detail="Highlights: only the artifacts, covered artifacts as posts."
                 label="Highlights"
                 number="10"
                 screen="10-highlights-1100x760"
@@ -458,7 +443,7 @@ export function HappyAgentFeedBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="No artifacts or tasks yet."
+                detail="No artifacts yet."
                 label="Highlights, empty"
                 number="12"
                 screen="12-highlights-empty-1100x760"

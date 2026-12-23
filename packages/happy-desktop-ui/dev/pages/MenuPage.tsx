@@ -118,18 +118,15 @@ const states: MenuItem[] = [
     { kind: "item", id: "remove", label: "Remove", icon: "close", danger: true },
 ];
 
-/* A task row's menu in the sidebar: lucide icons at the item's stock size-4. */
-const taskRow: MenuItem[] = [
-    { kind: "item", id: "surface", label: "Add to top of sidebar", icon: "plus" },
-    { kind: "item", id: "link", label: "Copy link to task", icon: "link" },
-    { kind: "separator" },
-    { kind: "item", id: "rename", label: "Rename task", icon: "edit" },
-    { kind: "item", id: "leave", label: "Leave task", icon: "close" },
+/* A session row's menu in the sidebar: lucide icons at the item's stock size-4. */
+const sessionRow: MenuItem[] = [
+    { kind: "item", id: "pin", label: "Pin", icon: "pin" },
+    { kind: "item", id: "link", label: "Copy link to session", icon: "link" },
     { kind: "separator" },
     {
         kind: "item",
         id: "archive",
-        label: "Archive task",
+        label: "Archive session",
         icon: "archive",
         danger: true,
     },
@@ -410,7 +407,7 @@ export function MenuPage() {
                     stage="app"
                 >
                     <div className="p-7">
-                        <MenuSpecimen items={taskRow} width={200} />
+                        <MenuSpecimen items={sessionRow} width={200} />
                     </div>
                 </Specimen>
 

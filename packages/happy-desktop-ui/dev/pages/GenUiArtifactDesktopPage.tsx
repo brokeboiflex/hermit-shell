@@ -256,14 +256,14 @@ function DesktopWindow(props: { children: ReactNode }) {
                         onItemSelect={noop}
                         sections={[
                             {
-                                id: "tasks",
-                                label: "Tasks",
+                                id: "recents",
+                                label: "Recents",
                                 items: [
                                     {
                                         id: "release",
                                         kind: "agent",
                                         label: "Ship 2.41",
-                                        icon: "tasks",
+                                        icon: "chat",
                                     },
                                 ],
                             },

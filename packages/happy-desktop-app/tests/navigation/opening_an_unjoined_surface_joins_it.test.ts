@@ -60,7 +60,7 @@ function windowWith() {
                 {
                     id: "local",
                     session: {
-                        workspace: { get: () => ({ list: { bots: [], tasks: [] } }) },
+                        workspace: { get: () => ({ list: { bots: [] } }) },
                         surfaces: { catalog: () => catalog },
                     },
                 },

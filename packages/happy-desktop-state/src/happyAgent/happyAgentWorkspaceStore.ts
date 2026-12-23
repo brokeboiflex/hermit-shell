@@ -134,7 +134,6 @@ import type {
     HappyAgentSessionListSnapshot,
     HappyAgentSessionListStore,
     HappyAgentSessionLocation,
-    HappyAgentTaskCreation,
 } from "./happyAgentSessionListStore.js";
 import type {
     HappyAgentBackgroundProcess,
@@ -143,7 +142,6 @@ import type {
     HappyAgentChangedFileDocument,
     HappyAgentFileSearchResult,
     HappyAgentBotId,
-    HappyAgentTaskId,
     HappyAgentGitChangedFile,
     HappyAgentGoal,
     HappyAgentGroupId,
@@ -874,10 +872,6 @@ export interface HappyAgentWorkspaceSnapshot {
     readonly workspaceFilesLoading: boolean;
     /** The bot being made, while that surface is open. */
     readonly botCreate?: HappyAgentBotCreateSnapshot;
-    /** The task being made, while that surface is open. */
-    readonly taskCreate?: HappyAgentTaskCreateSnapshot;
-    /** Present while the list of every task is open for the reader to join one. */
-    readonly taskBrowseOpen?: true;
     /** Where adding a folder to this machine as a project stands. */
     readonly projectAdd: HappyAgentProjectAddSnapshot;
     /** GitHub project being cloned onto a peer Happy Agent, while its dialog is open. */
@@ -958,33 +952,6 @@ export interface HappyAgentBotCreateSnapshot {
     /** A refused creation, said on the surface rather than thrown away. */
     readonly error?: string;
 }
-
-/**
- * A task being made. It is made the way a bot is — a name that may be left
- * blank for the host to give from the first message, and the first message
- * written in the composer its conversation will have.
- */
-export interface HappyAgentTaskCreateSnapshot {
-    /**
-     * What the task is for: an ordinary task, or a bug report. A bug report is
-     * the same task with a draft of its own, so making one never touches the
-     * ordinary new-task draft, and coming back to either finds it as it was.
-     */
-    readonly purpose: HappyAgentTaskCreatePurpose;
-    /** The chosen name. Blank, the host names the task from its first message. */
-    readonly name: string;
-    /** The composer the first message is written in; see `HappyAgentBotCreateSnapshot`. */
-    readonly composer: ComposerSource;
-    /** The pickers the task's conversation will start with, once the catalog is read. */
-    readonly menus?: HappyAgentMenusSnapshot;
-    /** True while the task is being made; the surface stays up and inert. */
-    readonly submitting: boolean;
-    /** A refused creation, said on the surface rather than thrown away. */
-    readonly error?: string;
-}
-
-/** What a task being made is for; each purpose keeps its own draft. */
-export type HappyAgentTaskCreatePurpose = "task" | "bugReport";
 
 /** Which files the panel lists. */
 export type HappyAgentFileScope = "changed" | "all";
@@ -1298,7 +1265,6 @@ export type HappyAgentRenameSnapshot = {
     readonly submitting: boolean;
 } & (
     | { readonly kind: "bot"; readonly botId: string }
-    | { readonly kind: "task"; readonly taskId: HappyAgentTaskId }
     | { readonly kind: "project"; readonly projectId: HappyAgentProjectId }
     | {
           readonly kind: "workspace";
@@ -1361,11 +1327,6 @@ export type HappyAgentGroupArchiveSnapshot =
  */
 export type HappyAgentConversationArchiveConfirmSnapshot =
     | { readonly kind: "session"; readonly conversationId: HappyAgentSessionId }
-    | {
-          readonly kind: "task";
-          readonly taskId: HappyAgentTaskId;
-          readonly conversationId: HappyAgentSessionId;
-      }
     | { readonly kind: "subtask"; readonly conversationId: HappyAgentSessionId };
 
 /** Which of the three things a project can say about where its sessions run. */
@@ -1442,8 +1403,8 @@ export type HappyAgentWorkspaceOutput =
     | { readonly type: "groupOpenRequested"; readonly groupId: HappyAgentGroupId }
     /**
      * A group is gone from the host's own catalog: a project archived, here or
-     * from another window or another machine's Happy, with its worktrees; a bot
-     * archived; a task left or closed. Every such group is reported, addressed
+     * from another window or another machine's Happy, with its worktrees; or a
+     * bot archived. Every such group is reported, addressed
      * or not, so the owner can take each out of its navigation: an address
      * naming it names nothing, and a window that steps back must not land on
      * one. A reader standing in it is moved; anyone else stays where they are.
@@ -1644,15 +1605,23 @@ export interface HappyAgentWorkspaceStore {
     /** Retains a concrete target for public-text reads, watches and guarded voice drafts. */
     voiceSessionAcquire(sessionId: HappyAgentSessionId): Promise<HappyAgentVoiceSession>;
     /**
-     * Creates a task the way the sidebar's New task does, its conversation
-     * starting on the named model or else the connection's most recent
-     * selection. Nothing is sent; the controller then opens it and stages its
-     * opening text as a draft.
+     * Starts a session in Home, the way the sidebar's `+` beside Recents does,
+     * on the named model or else the one a new session starts on, and resolves
+     * once the host holds it. Nothing is sent and the window is not turned to
+     * it: the controller opens it and stages its opening text as a draft.
      */
-    voiceTaskCreate(input: {
+    voiceSessionCreate(input: {
         readonly name?: string;
         readonly model?: { readonly providerId: string; readonly modelId: string };
-    }): Promise<HappyAgentTaskCreation>;
+    }): Promise<HappyAgentSessionLocation>;
+    /**
+     * Starts a session in Home whose composer opens holding `draft`, unsent,
+     * and turns the window to it.
+     */
+    homeSessionStart(input: {
+        readonly draft: string;
+        readonly source: HappyAgentConversationSource;
+    }): Promise<void>;
     /** Starts the new conversation described by a slot action and optionally submits its prompt. */
     chatStart(input: HappyAgentWorkspaceNewChatInput): Promise<void>;
     /**
@@ -1713,17 +1682,6 @@ export interface HappyAgentWorkspaceStore {
     botArchive(botId: HappyAgentBotId): Promise<boolean>;
     /** Moves one bot after `afterId`, or to the front of the bot list when null. */
     botReorder(botId: HappyAgentBotId, afterId: HappyAgentBotId | null): Promise<void>;
-    /** Joins a task; the host puts it at the top of the reader's own list. */
-    taskJoin(taskId: HappyAgentTaskId): Promise<void>;
-    /** Leaves a task, taking it out of the reader's list. It never archives the task. */
-    taskLeave(taskId: HappyAgentTaskId): Promise<boolean>;
-    /** Moves one joined task after `afterId` in the reader's list, or first when null. */
-    taskReorder(taskId: HappyAgentTaskId, afterId: HappyAgentTaskId | null): Promise<void>;
-    /** Archives a task for everyone, when the host says the reader may. */
-    taskArchive(taskId: HappyAgentTaskId): Promise<boolean>;
-    /** Opens the list of every task this Happy Agent holds, to join one. */
-    taskBrowseOpen(): void;
-    taskBrowseClose(): void;
     /** Archives one bot subtask by its conversation, keeping its history and workspace. */
     subtaskArchive(sessionId: HappyAgentSessionId): Promise<boolean>;
     /** Moves one bot subtask among its siblings, after `afterId` or first when null. */
@@ -2072,9 +2030,9 @@ export interface HappyAgentWorkspaceStore {
     /** Edits the name of the bot being made. */
     botCreateNameUpdate(name: string): void;
     /** Edits the first message, in the composer that will become the conversation's. */
-    botCreateTaskUpdate(text: string): void;
+    botCreateMessageUpdate(text: string): void;
     /** Whether that composer's text control owns focus. */
-    botCreateTaskFocusUpdate(focused: boolean): void;
+    botCreateMessageFocusUpdate(focused: boolean): void;
     /**
      * Attaches picked, pasted, or dropped files to the first message, exactly
      * as `composerAttachmentsAdd` does for a conversation's: the composer here
@@ -2098,7 +2056,7 @@ export interface HappyAgentWorkspaceStore {
      * the host refuses is reported as an unsent message, with the host's
      * reason, and can be retried from the composer.
      */
-    botCreateTaskSend(): void;
+    botCreateMessageSend(): void;
     /**
      * Makes the bot without saying anything to it. The composer's text and
      * attachments follow the reader into the conversation as its draft, in the
@@ -2107,49 +2065,9 @@ export interface HappyAgentWorkspaceStore {
      */
     botCreateSubmit(): Promise<void>;
     /**
-     * Opens the surface a task is made on, or comes back to the one already
-     * open. It is made the way a bot's is: a name, and the first message in
-     * the composer the task's conversation will have. Opening it puts down a
-     * bot being made, since one surface is made on at a time.
-     */
-    taskCreateOpen(): void;
-    /**
-     * Opens the surface a bug report is made on: a task, with its own draft
-     * beside the ordinary new-task draft rather than in place of it. Each is
-     * kept while the other is open.
-     */
-    bugReportCreateOpen(): void;
-    /** Edits the name of the task being made. */
-    taskCreateNameUpdate(name: string): void;
-    /** Edits the first message, in the composer that will become the conversation's. */
-    taskCreateMessageUpdate(text: string): void;
-    /** Whether that composer's text control owns focus. */
-    taskCreateMessageFocusUpdate(focused: boolean): void;
-    /** Attaches files to the first message, as `botCreateAttachmentsAdd` does. */
-    taskCreateAttachmentsAdd(files: readonly File[]): void;
-    /** Removes one attachment from the first message. */
-    taskCreateAttachmentRemove(attachmentId: string): void;
-    /** Chooses the model the task's conversation starts on; effort and speed follow it. */
-    taskCreateModelUpdate(input: HappyAgentModelSelection): void;
-    taskCreateEffortUpdate(effort?: HappyAgentThinkingLevel): void;
-    taskCreatePermissionModeUpdate(permissionMode: HappyAgentPermissionMode): void;
-    taskCreateServiceTierUpdate(serviceTier?: HappyAgentServiceTier): void;
-    /**
-     * Sends the first message, which makes the task on the way, exactly as
-     * `botCreateTaskSend` makes a bot: the host puts the new task at the top of
-     * the reader's own list, and its conversation is reported through
-     * `conversationOpenRequested` with that message already in it.
-     */
-    taskCreateMessageSend(): void;
-    /** Makes the task without saying anything to it, as `botCreateSubmit` does a bot. */
-    taskCreateSubmit(): Promise<void>;
-    /** Opens the name dialog for a task. Any member may rename it. */
-    taskRenameOpen(taskId: HappyAgentTaskId): void;
-    /**
      * Saves a sidebar label without opening a settings dialog; resolves
      * whether the host took it.
      */
-    taskRename(taskId: HappyAgentTaskId, name: string): Promise<boolean>;
     botRename(botId: string, name: string): Promise<boolean>;
     /**
      * Retitles a plain session from the title over its conversation; the new
@@ -2344,15 +2262,6 @@ function selectionCreateFields(
  */
 /** The composer scope of a bot being made; one per workspace, so one id. */
 const BOT_CREATE_COMPOSER_SCOPE = "bot-create";
-/** The composer scope of a bug report being made, kept apart from the ordinary task's. */
-const BUG_REPORT_CREATE_COMPOSER_SCOPE = "bug-report-create";
-
-/** Whether a draft kind is a task, of either purpose. */
-function createKindTask(
-    kind: "bot" | HappyAgentTaskCreatePurpose,
-): kind is HappyAgentTaskCreatePurpose {
-    return kind === "task" || kind === "bugReport";
-}
 
 /**
  * What a conversation being left holds. `empty`: its whole transcript is
@@ -2453,9 +2362,7 @@ export function happyAgentWorkspaceStoreCreate(
                 botSystemKey: bot.systemKey ?? null,
                 taskDepth: 0,
             };
-        const depth = happyAgentTaskDepths([...snapshot.bots, ...snapshot.tasks]).get(
-            conversationId,
-        );
+        const depth = happyAgentTaskDepths(snapshot.bots).get(conversationId);
         if (depth !== undefined) return { target: "session", botSystemKey: null, taskDepth: depth };
         const projects = snapshot.projects;
         const listed =
@@ -2559,7 +2466,6 @@ export function happyAgentWorkspaceStoreCreate(
     let openInTargetsReading = false;
     let openInTargetsTimer: ReturnType<typeof setInterval> | undefined;
     let rename: HappyAgentRenameSnapshot | undefined;
-    let taskBrowseOpen = false;
     let projectArchive: HappyAgentProjectArchiveSnapshot | undefined;
     let groupArchive: HappyAgentGroupArchiveSnapshot | undefined;
     /** Which submission owns the empty-group confirmation. */
@@ -2607,15 +2513,9 @@ export function happyAgentWorkspaceStoreCreate(
     let catalogRevisionSeen = -1;
     /**
      * Every group id the last authoritative read listed: projects and their
-     * worktrees, bots, tasks, and subtasks. A later read missing one is its removal.
+     * worktrees, bots, and subtasks. A later read missing one is its removal.
      */
     let authoritativeGroupIds: ReadonlySet<string> = new Set();
-    /**
-     * Tasks the reader archived from this window. Closing one is what they asked
-     * for, so its archive takes them off it; a task archived anywhere else stays
-     * readable where it is.
-     */
-    const tasksArchivedHere = new Set<HappyAgentTaskId>();
     // A changed document opens as the rendered change; every other file, having
     // no rendering, opens on the unified diff it falls back to.
     let fileViewMode: HappyAgentFileViewMode = "rendered";
@@ -2818,27 +2718,6 @@ export function happyAgentWorkspaceStoreCreate(
         readonly error?: string;
     }
     let botCreateDraft: BotCreateDraft | undefined;
-    /**
-     * What the draft is making. A task is made on the bot's own machinery —
-     * the same name, composer, and pickers — so one draft serves both and
-     * this says which surface it is published as.
-     */
-    let createKind: "bot" | HappyAgentTaskCreatePurpose = "bot";
-    /**
-     * The task draft of the other purpose, put aside while this one is open:
-     * an ordinary task and a bug report each keep their own words, name,
-     * attachments and pickers. A bot being made still puts the open one down.
-     */
-    const createDraftsParked = new Map<
-        HappyAgentTaskCreatePurpose,
-        {
-            readonly draft: BotCreateDraft;
-            readonly composer: ComposerStore;
-            readonly sessionDraft: HappyAgentSessionDraftStore | undefined;
-            readonly sessionDraftWriter: HappyAgentSessionDraftWriter | undefined;
-            readonly unsubscribeSessionDraft: (() => void) | undefined;
-        }
-    >();
     let botCreateComposer: ComposerStore | undefined;
     /**
      * How the bot's conversation will be configured, materialized from the
@@ -2853,7 +2732,6 @@ export function happyAgentWorkspaceStoreCreate(
     let botCreateSessionDraftGeneration = 0;
     /** The parts composed for the snapshot, rebuilt only when one has changed. */
     let botCreate: HappyAgentBotCreateSnapshot | undefined;
-    let taskCreate: HappyAgentTaskCreateSnapshot | undefined;
     let botCreateComposedFrom:
         | {
               readonly draft: BotCreateDraft;
@@ -3503,8 +3381,6 @@ export function happyAgentWorkspaceStoreCreate(
                 snapshot.workspaceFiles === workspaceFiles &&
                 snapshot.workspaceFilesLoading === workspaceFilesLoading &&
                 snapshot.botCreate === botCreate &&
-                snapshot.taskCreate === taskCreate &&
-                (snapshot.taskBrowseOpen === true) === taskBrowseOpen &&
                 snapshot.projectAdd === projectAdd &&
                 snapshot.projectClone === projectClone
                     ? snapshot
@@ -3537,8 +3413,6 @@ export function happyAgentWorkspaceStoreCreate(
                           projectAdd,
                           ...(projectClone ? { projectClone } : {}),
                           ...(botCreate ? { botCreate } : {}),
-                          ...(taskCreate ? { taskCreate } : {}),
-                          ...(taskBrowseOpen ? { taskBrowseOpen: true as const } : {}),
                           ...(activeMainViewId ? { activeMainViewId } : {}),
                           ...(displayedMainViewId ? { displayedMainViewId } : {}),
                           ...(panelFile ? { panelFile } : {}),
@@ -5302,14 +5176,7 @@ export function happyAgentWorkspaceStoreCreate(
         const snapshot = list.get();
         const bot = snapshot.bots.find((entry) => entry.conversation.id === conversationId);
         if (bot) return bot.workspaceId;
-        const task = snapshot.tasks.find((entry) => entry.conversation.id === conversationId);
-        if (task) return task.workspaceId;
-        // A task the reader has not joined, opened from search.
-        const unjoined = snapshot.taskDirectory.find(
-            (entry) => entry.conversation.id === conversationId,
-        );
-        if (unjoined) return unjoined.workspaceId;
-        const subtask = happyAgentBotSubtasks([...snapshot.bots, ...snapshot.tasks]).find(
+        const subtask = happyAgentBotSubtasks(snapshot.bots).find(
             (entry) => entry.conversation.id === conversationId,
         );
         if (subtask) return subtask.workspaceId;
@@ -5336,21 +5203,10 @@ export function happyAgentWorkspaceStoreCreate(
         // chat could be, and the loop below would never reach it.
         const bot = listSnapshot.bots.find((entry) => entry.conversation.id === conversationId);
         if (bot) return bot.conversation;
-        const task = listSnapshot.tasks.find((entry) => entry.conversation.id === conversationId);
-        if (task) return task.conversation;
-        const subtask = happyAgentBotSubtasks([...listSnapshot.bots, ...listSnapshot.tasks]).find(
+        const subtask = happyAgentBotSubtasks(listSnapshot.bots).find(
             (entry) => entry.conversation.id === conversationId,
         );
         if (subtask) return subtask.conversation;
-        // A task the reader has not joined, opened from search.
-        const unjoined = listSnapshot.taskDirectory.find(
-            (entry) => entry.conversation.id === conversationId,
-        );
-        if (unjoined) return unjoined.conversation;
-        const archived = listSnapshot.tasksArchived.find(
-            (entry) => entry.conversation.id === conversationId,
-        );
-        if (archived) return archived.conversation;
         const projects = listSnapshot.projects;
         if (projects.type !== "ready") return undefined;
         for (const project of projects.value) {
@@ -5579,8 +5435,6 @@ export function happyAgentWorkspaceStoreCreate(
                             conversationId,
                             teammates: client.teammates(),
                             present: conversationPeople(
-                                list.get(),
-                                conversationId,
                                 chatStore?.get().sessionId === conversationId
                                     ? chatStore.get().entries
                                     : [],
@@ -5914,7 +5768,7 @@ export function happyAgentWorkspaceStoreCreate(
 
     /**
      * Resolves a ready, present local project or worktree id and working directory
-     * for harness discovery/import. Bots, tasks, and unavailable/missing checkouts
+     * for harness discovery/import. Bots and unavailable/missing checkouts
      * return nulls so external session import falls back to unfiltered discovery.
      */
     const harnessWorkspaceResolve = (
@@ -6115,7 +5969,6 @@ export function happyAgentWorkspaceStoreCreate(
         const composerState = botCreateComposer && composerSourceOf(botCreateComposer);
         if (botCreateDraft === undefined || composerState === undefined) {
             botCreate = undefined;
-            taskCreate = undefined;
             botCreateComposedFrom = undefined;
             return;
         }
@@ -6128,19 +5981,6 @@ export function happyAgentWorkspaceStoreCreate(
             return;
         botCreateComposedFrom = { draft: botCreateDraft, composer: composerState, session };
         const menus = session === undefined ? {} : { menus: session.menus };
-        if (createKindTask(createKind)) {
-            botCreate = undefined;
-            taskCreate = {
-                purpose: createKind,
-                name: botCreateDraft.name,
-                submitting: botCreateDraft.submitting,
-                ...(botCreateDraft.error === undefined ? {} : { error: botCreateDraft.error }),
-                composer: composerState,
-                ...menus,
-            };
-            return;
-        }
-        taskCreate = undefined;
         botCreate = { ...botCreateDraft, composer: composerState, ...menus };
     };
 
@@ -6256,11 +6096,10 @@ export function happyAgentWorkspaceStoreCreate(
      */
     const botCreateRun = async (message: BotCreateMessage | undefined): Promise<void> => {
         const pending = botCreateDraft;
-        const kind = createKindTask(createKind) ? "task" : "bot";
         // Thrown rather than returned: a send that resolved here would be
         // taken by its composer as confirmed, and clear the words it holds.
-        if (!pending) throw new Error(`No ${kind} is being made.`);
-        if (pending.submitting) throw new Error(`The ${kind} is already being made.`);
+        if (!pending) throw new Error("No bot is being made.");
+        if (pending.submitting) throw new Error("The bot is already being made.");
         // Judged before anything is made, as a group's first message is: a
         // file too large to carry, found out once the bot exists, would leave
         // a bot behind that nobody asked for.
@@ -6273,36 +6112,26 @@ export function happyAgentWorkspaceStoreCreate(
         try {
             // Blank is left out, not sent: an absent name is what asks the
             // host to name it from its first message.
-            created =
-                kind === "task"
-                    ? await list.taskCreate({
-                          ...(name.length === 0 ? {} : { name }),
-                          ...(selection === undefined ? {} : { selection }),
-                      })
-                    : await list.botCreate({
-                          ...(name.length === 0 ? {} : { name }),
-                          ...(selection === undefined ? {} : { selection }),
-                      });
+            created = await list.botCreate({
+                ...(name.length === 0 ? {} : { name }),
+                ...(selection === undefined ? {} : { selection }),
+            });
         } catch (error) {
-            activityRecord(
-                kind === "bot"
-                    ? {
-                          kind: "botCreated",
-                          source: "sidebar",
-                          result: happyAgentActionFailed(error),
-                      }
-                    : { kind: "taskCreated", result: happyAgentActionFailed(error) },
-            );
+            activityRecord({
+                kind: "botCreated",
+                source: "sidebar",
+                result: happyAgentActionFailed(error),
+            });
             if (disposed) return;
             botCreateDraft = { ...pending, submitting: false };
             recompute();
             throw happyAgentUserError(error);
         }
-        activityRecord(
-            kind === "bot"
-                ? { kind: "botCreated", source: "sidebar", result: HAPPY_AGENT_ACTION_OK }
-                : { kind: "taskCreated", result: HAPPY_AGENT_ACTION_OK },
-        );
+        activityRecord({
+            kind: "botCreated",
+            source: "sidebar",
+            result: HAPPY_AGENT_ACTION_OK,
+        });
         if (disposed) return;
         // The next new session starts the way this one did.
         if (selection) client.models.selectionStarted(selection);
@@ -6356,7 +6185,7 @@ export function happyAgentWorkspaceStoreCreate(
             activityRecord({
                 kind: "messageSent",
                 // A bot made from here is always the reader's own, never a system bot.
-                target: kind === "bot" ? "bot" : "session",
+                target: "bot",
                 botSystemKey: null,
                 taskDepth: 0,
                 source: "new_session",
@@ -6381,52 +6210,15 @@ export function happyAgentWorkspaceStoreCreate(
     };
 
     /**
-     * Materializes the draft a bot or a task is made from, or comes back to the
-     * one already open. Asking for the surface while it is already materialized
-     * — coming back to it, or the heading action behind it — must not throw away
-     * what is being written into it; asking for the other kind puts it down,
-     * because one surface is made on at a time.
+     * Materializes the draft a bot is made from, or comes back to the one
+     * already open. Asking for the surface while it is already materialized —
+     * coming back to it, or the heading action behind it — must not throw away
+     * what is being written into it.
      */
-    const createDraftOpen = (kind: "bot" | HappyAgentTaskCreatePurpose): void => {
-        if (disposed) return;
-        if (botCreateDraft && createKind === kind) return;
-        if (botCreateDraft) {
-            if (botCreateDraft.submitting) return;
-            if (createKindTask(createKind) && createKindTask(kind) && botCreateComposer) {
-                // A task of the other purpose is set aside, not put down.
-                createDraftsParked.set(createKind, {
-                    draft: botCreateDraft,
-                    composer: botCreateComposer,
-                    sessionDraft: botCreateSessionDraft,
-                    sessionDraftWriter: botCreateSessionDraftWriter,
-                    unsubscribeSessionDraft: unsubscribeBotCreateSessionDraft,
-                });
-                botCreateComposer = undefined;
-                unsubscribeBotCreateSessionDraft = undefined;
-                botCreateSessionDraft = undefined;
-                botCreateSessionDraftWriter = undefined;
-                botCreateSessionDraftGeneration += 1;
-                botCreateDraft = undefined;
-            } else botCreateRelease(true);
-        }
-        createKind = kind;
-        const parked = createKindTask(kind) ? createDraftsParked.get(kind) : undefined;
-        if (parked && createKindTask(kind)) {
-            createDraftsParked.delete(kind);
-            botCreateDraft = parked.draft;
-            botCreateComposer = parked.composer;
-            botCreateSessionDraft = parked.sessionDraft;
-            botCreateSessionDraftWriter = parked.sessionDraftWriter;
-            unsubscribeBotCreateSessionDraft = parked.unsubscribeSessionDraft;
-            // A catalog read still in flight when it was set aside never landed.
-            if (botCreateSessionDraft === undefined) botCreateSessionDraftEnsure();
-            recompute();
-            return;
-        }
+    const botCreateDraftOpen = (): void => {
+        if (disposed || botCreateDraft) return;
         botCreateDraft = { name: "", submitting: false };
-        const scope =
-            kind === "bugReport" ? BUG_REPORT_CREATE_COMPOSER_SCOPE : BOT_CREATE_COMPOSER_SCOPE;
-        const created: ComposerStore = composerStoreCreate(scope, {
+        const created: ComposerStore = composerStoreCreate(BOT_CREATE_COMPOSER_SCOPE, {
             capabilities: { shellMode: false, commands: [], mentions: false },
             output: (event) => {
                 if (event.type !== "textSubmitted") return;
@@ -6445,25 +6237,6 @@ export function happyAgentWorkspaceStoreCreate(
         botCreateComposer = created;
         botCreateSessionDraftEnsure();
         recompute();
-    };
-
-    const createDraftNameUpdate = (name: string): void => {
-        if (!botCreateDraft || botCreateDraft.submitting) return;
-        botCreateDraft = { ...botCreateDraft, name };
-        recompute();
-    };
-
-    const createDraftSubmit = async (): Promise<void> => {
-        try {
-            await botCreateRun(undefined);
-        } catch (error) {
-            // The surface stays up holding what was typed. It is the only
-            // copy of it, and something that failed to be made is something
-            // the reader will want to try again rather than retype.
-            if (disposed || !botCreateDraft) return;
-            botCreateDraft = { ...botCreateDraft, error: happyAgentUserError(error).message };
-            recompute();
-        }
     };
 
     const releaseGroup = (): void => {
@@ -6526,6 +6299,31 @@ export function happyAgentWorkspaceStoreCreate(
     };
 
     /** Reports a newly created conversation so the router can address it. */
+    /** Starts a session in Home, the catch-all project every session outside a repository is filed in. */
+    const homeSessionCreate = async (
+        selection: HappyAgentSelection | undefined,
+        source: HappyAgentConversationSource,
+    ): Promise<HappyAgentSessionLocation> => {
+        const projects = list.get().projects;
+        const home =
+            projects.type === "ready"
+                ? projects.value.find((project) => project.kind === "home")
+                : undefined;
+        if (home === undefined)
+            throw new UserError("Sessions are still loading. Try again in a moment.");
+        const refusal = groupConversationRefusalFind(home.id);
+        if (refusal) throw new UserError(refusal);
+        const create = {
+            cwd: home.path,
+            ...(selection === undefined ? {} : selectionCreateFields(selection)),
+        };
+        const location = await list.sessionCreate(create);
+        if (!location)
+            throw list.get().mutationError ?? new UserError("The session could not be started.");
+        activityRecord({ kind: "conversationCreated", source, model: activityModel(create) });
+        return location;
+    };
+
     const openRequest = (location: HappyAgentSessionLocation | undefined): void => {
         if (location) output({ type: "conversationOpenRequested", location });
     };
@@ -6882,13 +6680,13 @@ export function happyAgentWorkspaceStoreCreate(
         const snapshot = list.get();
         if (snapshot.projects.type !== "ready") return;
         const previous = subtasksListed;
-        const current = subtaskIndex([...snapshot.bots, ...snapshot.tasks]);
+        const current = subtaskIndex(snapshot.bots);
         subtasksListed = current;
         if (previous === undefined) return;
         const removed = [...previous].filter(([id]) => !current.has(id));
         if (removed.length === 0) return;
         const bots = new Map(
-            [...snapshot.bots, ...snapshot.tasks].map((root) => [
+            snapshot.bots.map((root) => [
                 root.conversation.id,
                 {
                     groupId: root.workspaceId,
@@ -6929,15 +6727,7 @@ export function happyAgentWorkspaceStoreCreate(
         // than as an address the host has never answered for, and so archiving
         // one moves the reader off it the way archiving a project does.
         for (const bot of listSnapshot.bots) listedIds.add(bot.workspaceId);
-        // A joined task is addressed the same way; leaving one moves the reader
-        // off it the way archiving a bot does.
-        for (const task of listSnapshot.tasks) listedIds.add(task.workspaceId);
-        // An archived task stays addressable: its row leaves the sidebar, but a
-        // reader with it open keeps reading it. One they archived themselves
-        // from here is closed, the way leaving one is.
-        for (const task of listSnapshot.tasksArchived)
-            if (!tasksArchivedHere.has(task.id)) listedIds.add(task.workspaceId);
-        for (const subtask of happyAgentBotSubtasks([...listSnapshot.bots, ...listSnapshot.tasks]))
+        for (const subtask of happyAgentBotSubtasks(listSnapshot.bots))
             listedIds.add(subtask.workspaceId);
         // Removed means it was here and is not any more. A group the host has
         // never confirmed is a group still arriving — a worktree just reserved,
@@ -7201,7 +6991,6 @@ export function happyAgentWorkspaceStoreCreate(
                     projectAdd,
                     ...(projectClone ? { projectClone } : {}),
                     ...(botCreate ? { botCreate } : {}),
-                    ...(taskCreate ? { taskCreate } : {}),
                     ...(activeMainViewId ? { activeMainViewId } : {}),
                     ...(displayedMainViewId ? { displayedMainViewId } : {}),
                 },
@@ -7876,27 +7665,31 @@ export function happyAgentWorkspaceStoreCreate(
                 },
             };
         },
-        async voiceTaskCreate(input) {
-            let created: HappyAgentTaskCreation;
-            try {
-                const loaded = await client.models.load();
-                const latest = client.models.get();
-                const models = latest.type === "ready" ? latest : loaded;
-                // What the sidebar's New task would open on, with the named model
-                // in place of the default and that model's own effort and speed.
-                const selection = input.model
-                    ? client.models.modelSelect(models.defaultSelection, input.model)
-                    : models.defaultSelection;
-                created = await list.taskCreate({
-                    ...(input.name === undefined ? {} : { name: input.name }),
-                    selection,
-                });
-            } catch (error) {
-                activityRecord({ kind: "taskCreated", result: happyAgentActionFailed(error) });
-                throw error;
-            }
-            activityRecord({ kind: "taskCreated", result: HAPPY_AGENT_ACTION_OK });
-            return created;
+        async voiceSessionCreate(input) {
+            const loaded = await client.models.load();
+            const latest = client.models.get();
+            const models = latest.type === "ready" ? latest : loaded;
+            // What a new session opens on, with the named model in place of
+            // the default and that model's own effort and speed.
+            const selection = input.model
+                ? client.models.modelSelect(models.defaultSelection, input.model)
+                : models.defaultSelection;
+            const location = await homeSessionCreate(selection, "voice");
+            await list.sessionCreationWait(location.sessionId);
+            if (input.name !== undefined) await list.sessionRename(location.sessionId, input.name);
+            return location;
+        },
+        async homeSessionStart(input) {
+            const models = client.models.get();
+            const location = await homeSessionCreate(
+                models.type === "ready" ? models.defaultSelection : undefined,
+                input.source,
+            );
+            await conversationDraftCarry(location.sessionId, {
+                text: input.draft,
+                attachments: [],
+            });
+            if (!disposed) openRequest(location);
         },
         draftUpdate: (sessionId, message) =>
             writeGuard(sessionConversationRefusal(sessionId), () =>
@@ -8119,26 +7912,6 @@ export function happyAgentWorkspaceStoreCreate(
         botReorder: (botId, afterId) => list.botReorder(botId, afterId),
         subtaskArchive: (sessionId) => list.subtaskArchive(sessionId),
         subtaskReorder: (sessionId, afterId) => list.subtaskReorder(sessionId, afterId),
-        taskJoin: (taskId) => list.taskJoin(taskId),
-        taskLeave: (taskId) => list.taskLeave(taskId),
-        taskReorder: (taskId, afterId) => list.taskReorder(taskId, afterId),
-        taskArchive: (taskId) => {
-            tasksArchivedHere.add(taskId);
-            return list.taskArchive(taskId).then((taken) => {
-                if (!taken) tasksArchivedHere.delete(taskId);
-                return taken;
-            });
-        },
-        taskBrowseOpen() {
-            if (taskBrowseOpen) return;
-            taskBrowseOpen = true;
-            recompute();
-        },
-        taskBrowseClose() {
-            if (!taskBrowseOpen) return;
-            taskBrowseOpen = false;
-            recompute();
-        },
         projectArchive: (projectId) => list.projectArchive(projectId),
         async worktreeCreate(projectId) {
             // The new checkout is forked from the project's own folder, so a
@@ -8788,66 +8561,7 @@ export function happyAgentWorkspaceStoreCreate(
                 throw failure;
             });
         },
-        botCreateOpen() {
-            createDraftOpen("bot");
-        },
-        taskCreateOpen() {
-            createDraftOpen("task");
-        },
-        bugReportCreateOpen() {
-            createDraftOpen("bugReport");
-        },
-        taskCreateNameUpdate(name) {
-            if (createKindTask(createKind)) createDraftNameUpdate(name);
-        },
-        taskCreateMessageUpdate(text) {
-            if (createKindTask(createKind)) botCreateComposer?.getState().textUpdate(text);
-        },
-        taskCreateMessageFocusUpdate(focused) {
-            if (createKindTask(createKind)) botCreateComposer?.getState().focusUpdate(focused);
-        },
-        taskCreateAttachmentsAdd(files) {
-            if (createKindTask(createKind) && botCreateComposer && !botCreateDraft?.submitting)
-                attachmentsAddTo(botCreateComposer, files);
-        },
-        taskCreateAttachmentRemove(attachmentId) {
-            if (createKindTask(createKind) && botCreateComposer && !botCreateDraft?.submitting)
-                attachmentRemoveFrom(botCreateComposer, attachmentId);
-        },
-        taskCreateModelUpdate(input) {
-            if (createKindTask(createKind)) botCreateSessionDraft?.modelUpdate(input);
-        },
-        taskCreateEffortUpdate(effort) {
-            if (createKindTask(createKind)) botCreateSessionDraft?.effortUpdate(effort);
-        },
-        taskCreatePermissionModeUpdate(mode) {
-            if (createKindTask(createKind)) botCreateSessionDraft?.permissionModeUpdate(mode);
-        },
-        taskCreateServiceTierUpdate(tier) {
-            if (createKindTask(createKind)) botCreateSessionDraft?.serviceTierUpdate(tier);
-        },
-        taskCreateMessageSend() {
-            if (!createKindTask(createKind) || botCreateDraft?.submitting) return;
-            botCreateComposer?.getState().textSubmit();
-        },
-        async taskCreateSubmit() {
-            if (createKindTask(createKind)) await createDraftSubmit();
-        },
-        taskRenameOpen(taskId) {
-            if (projectArchive?.submitting) return;
-            const task = list.get().tasks.find((candidate) => candidate.id === taskId);
-            if (!task) return;
-            rename = {
-                kind: "task",
-                taskId,
-                currentName: task.name,
-                draft: task.name,
-                submitting: false,
-            };
-            projectSettingsClose();
-            recompute();
-        },
-        taskRename: (taskId, name) => list.taskRename(taskId, name),
+        botCreateOpen: () => botCreateDraftOpen(),
         botRename: (botId, name) => list.botRename(botId, name),
         sessionRename: (sessionId, title) => list.sessionRename(sessionId, title),
         projectRename: (projectId, name) => list.projectRename(projectId, name),
@@ -8858,10 +8572,13 @@ export function happyAgentWorkspaceStoreCreate(
         botCreatePermissionModeUpdate: (mode) => botCreateSessionDraft?.permissionModeUpdate(mode),
         botCreateServiceTierUpdate: (tier) => botCreateSessionDraft?.serviceTierUpdate(tier),
         botCreateNameUpdate(name) {
-            if (createKind === "bot") createDraftNameUpdate(name);
+            if (!botCreateDraft || botCreateDraft.submitting) return;
+            botCreateDraft = { ...botCreateDraft, name };
+            recompute();
         },
-        botCreateTaskUpdate: (text) => botCreateComposer?.getState().textUpdate(text),
-        botCreateTaskFocusUpdate: (focused) => botCreateComposer?.getState().focusUpdate(focused),
+        botCreateMessageUpdate: (text) => botCreateComposer?.getState().textUpdate(text),
+        botCreateMessageFocusUpdate: (focused) =>
+            botCreateComposer?.getState().focusUpdate(focused),
         botCreateAttachmentsAdd(files) {
             if (botCreateComposer && !botCreateDraft?.submitting)
                 attachmentsAddTo(botCreateComposer, files);
@@ -8870,12 +8587,21 @@ export function happyAgentWorkspaceStoreCreate(
             if (botCreateComposer && !botCreateDraft?.submitting)
                 attachmentRemoveFrom(botCreateComposer, attachmentId);
         },
-        botCreateTaskSend: () => {
+        botCreateMessageSend: () => {
             if (botCreateDraft?.submitting) return;
             botCreateComposer?.getState().textSubmit();
         },
         async botCreateSubmit() {
-            if (createKind === "bot") await createDraftSubmit();
+            try {
+                await botCreateRun(undefined);
+            } catch (error) {
+                // The surface stays up holding what was typed. It is the only
+                // copy of it, and something that failed to be made is something
+                // the reader will want to try again rather than retype.
+                if (disposed || !botCreateDraft) return;
+                botCreateDraft = { ...botCreateDraft, error: happyAgentUserError(error).message };
+                recompute();
+            }
         },
         botRenameOpen(botId) {
             if (projectArchive?.submitting) return;
@@ -8952,10 +8678,7 @@ export function happyAgentWorkspaceStoreCreate(
             const name = pending.draft.trim();
             // Explicitly saving a bot name, even its current placeholder, ends
             // auto-naming eligibility on the daemon.
-            if (
-                name.length === 0 ||
-                (pending.kind !== "bot" && pending.kind !== "task" && name === pending.currentName)
-            ) {
+            if (name.length === 0 || (pending.kind !== "bot" && name === pending.currentName)) {
                 rename = undefined;
                 recompute();
                 return;
@@ -8966,11 +8689,9 @@ export function happyAgentWorkspaceStoreCreate(
             try {
                 await (pending.kind === "bot"
                     ? list.botRename(pending.botId, name)
-                    : pending.kind === "task"
-                      ? list.taskRename(pending.taskId, name)
-                      : pending.kind === "workspace"
-                        ? list.worktreeRename(pending.projectId, pending.worktreeId, name)
-                        : list.projectRename(pending.projectId, name));
+                    : pending.kind === "workspace"
+                      ? list.worktreeRename(pending.projectId, pending.worktreeId, name)
+                      : list.projectRename(pending.projectId, name));
             } finally {
                 // Closed either way: the list store reports a failed rename by
                 // reconciling the old name back, which says more than a dialog
@@ -9346,12 +9067,6 @@ export function happyAgentWorkspaceStoreCreate(
             chiefOfStaffWait = undefined;
             stop();
             botCreateRelease(true);
-            for (const parked of createDraftsParked.values()) {
-                parked.unsubscribeSessionDraft?.();
-                for (const attachment of parked.composer.getState().attachments)
-                    happyAgentComposerAttachmentPreviewRelease(attachment);
-            }
-            createDraftsParked.clear();
             const released = new Set<string>();
             for (const attachments of [
                 ...groupAttachments.values(),
@@ -9509,18 +9224,11 @@ function conversationEqual(
 }
 
 /**
- * The people already in a chat, as far as the window can tell: the owner of
- * the task it belongs to, and everyone whose message is in the loaded part of
- * its transcript.
+ * The people already in a chat, as far as the window can tell: everyone whose
+ * message is in the loaded part of its transcript.
  */
-function conversationPeople(
-    list: HappyAgentSessionListSnapshot,
-    conversationId: HappyAgentSessionId,
-    entries: readonly ConversationEntry[],
-): ReadonlySet<string> {
+function conversationPeople(entries: readonly ConversationEntry[]): ReadonlySet<string> {
     const people = new Set<string>();
-    const owner = list.tasks.find((task) => task.conversation.id === conversationId)?.owner;
-    if (owner?.userId !== undefined) people.add(owner.userId);
     for (const entry of entries) {
         const userId = entry.kind === "message" ? entry.message.sender?.userId : undefined;
         if (userId !== undefined) people.add(userId);

@@ -70,6 +70,8 @@ import {
     PauseIcon,
     PencilIcon,
     PhoneIcon,
+    PinIcon,
+    PinOffIcon,
     PlayIcon,
     PlusIcon,
     PuzzleIcon,
@@ -202,7 +204,9 @@ export type IconName =
     | "undo"
     | "redo"
     | "import"
-    | "list-checks";
+    | "list-checks"
+    | "pin"
+    | "pin-off";
 
 export type IconProps = {
     name: IconName;
@@ -365,6 +369,8 @@ const glyphs: Record<IconName, LucideIcon> = {
     redo: Redo2Icon,
     import: ImportIcon,
     "list-checks": ListChecksIcon,
+    pin: PinIcon,
+    "pin-off": PinOffIcon,
 };
 
 export const iconNames = Object.keys(glyphs) as IconName[];

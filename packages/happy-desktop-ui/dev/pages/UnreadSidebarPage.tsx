@@ -32,11 +32,11 @@ const ROWS: readonly { readonly section: string; readonly rows: readonly Row[] }
         ],
     },
     {
-        section: "Tasks",
+        section: "Projects",
         rows: [
             {
                 item: {
-                    action: { icon: "close", label: "Leave", reveal: "hover" },
+                    action: { icon: "plus", label: "New session", reveal: "hover" },
                     collapsed: true,
                     id: "mention",
                     imageUrl: "people/alice.jpg",
@@ -57,12 +57,12 @@ const ROWS: readonly { readonly section: string; readonly rows: readonly Row[] }
             },
             {
                 item: {
-                    action: { icon: "close", label: "Leave", reveal: "hover" },
+                    action: { icon: "plus", label: "New session", reveal: "hover" },
                     collapsed: false,
                     id: "create",
                     imageUrl: "people/alice.jpg",
                     kind: "project",
-                    label: "Enable Top-Level Task Creation",
+                    label: "Enable Top-Level Creation",
                 },
                 unread: { mentioned: true },
             },
@@ -73,13 +73,13 @@ const ROWS: readonly { readonly section: string; readonly rows: readonly Row[] }
                     depth: 1,
                     id: "create-sub",
                     kind: "workspace",
-                    label: "Universal Task Creation",
+                    label: "Universal Creation",
                 },
                 unread: {},
             },
             {
                 item: {
-                    action: { icon: "close", label: "Leave", reveal: "hover" },
+                    action: { icon: "plus", label: "New session", reveal: "hover" },
                     collapsed: true,
                     id: "pricing",
                     imageUrl: "people/bob.jpg",
@@ -98,7 +98,7 @@ const ROWS: readonly { readonly section: string; readonly rows: readonly Row[] }
             },
             {
                 item: {
-                    action: { icon: "close", label: "Leave", reveal: "hover" },
+                    action: { icon: "plus", label: "New session", reveal: "hover" },
                     id: "support",
                     imageUrl: "people/dana.jpg",
                     kind: "project",
@@ -109,7 +109,7 @@ const ROWS: readonly { readonly section: string; readonly rows: readonly Row[] }
             },
             {
                 item: {
-                    action: { icon: "close", label: "Leave", reveal: "hover" },
+                    action: { icon: "plus", label: "New session", reveal: "hover" },
                     id: "onboarding",
                     imageUrl: "people/carol.jpg",
                     kind: "project",

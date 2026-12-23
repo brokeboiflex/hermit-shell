@@ -18,7 +18,6 @@ import {
     HappyAgentSettingsShell,
     HappyAgentStateSettings,
     HappyAgentSurfaceSettings,
-    HappyAgentTaskSettings,
     HappyAgentUsageSettings,
     type HappyAgentSettingsCategory,
 } from "../../src";
@@ -66,7 +65,7 @@ const descriptions: Record<string, string> = {
     voice: "Voice calls, controller and prompt",
     debug: "Live state, debuggers and renderer profiles",
     general: "Appearance, behavior and new-session defaults",
-    sharing: "Which of other people’s tasks, docs, lists and calendars come to you",
+    sharing: "Which of other people’s docs, lists and calendars come to you",
     "mobile-access": "Use Hermit on your phone with this computer",
     devices: "This computer and the ones linked with it",
     account: "Your name, email and photo",
@@ -210,12 +209,6 @@ export function HappyAgentSettingsFlowPage() {
             </Screen>
             <Screen id="sharing" number="03" screen="03-sharing">
                 <HappyAgentConnectionSettingsSection connectionLabel="This Mac">
-                    <HappyAgentTaskSettings
-                        autoJoinEnabled
-                        connectionLabel="This Mac"
-                        onAutoJoinChange={noop}
-                        status="ready"
-                    />
                     <HappyAgentSurfaceSettings
                         autoJoinEnabled
                         connectionLabel="This Mac"
@@ -224,12 +217,6 @@ export function HappyAgentSettingsFlowPage() {
                     />
                 </HappyAgentConnectionSettingsSection>
                 <HappyAgentConnectionSettingsSection connectionLabel="Design team">
-                    <HappyAgentTaskSettings
-                        autoJoinEnabled={false}
-                        connectionLabel="Design team"
-                        onAutoJoinChange={noop}
-                        status="ready"
-                    />
                     <HappyAgentSurfaceSettings
                         autoJoinEnabled={false}
                         connectionLabel="Design team"

@@ -105,9 +105,11 @@ function modelsOf(
 /**
  * The window as its sidebar shows it, for voice. Servers are the directory's
  * order (this Mac first, then the host's roster); within one, its bots, then
- * the reader's tasks, then its projects, exactly as `happyAgentSidebarTree`
- * arranges them. Only roots are listed: bot and task subtasks, the worktrees
- * they work in, and sessions started by another session, are not.
+ * its projects, exactly as `happyAgentSidebarTree` lists them; Home is the
+ * project whose sessions the sidebar shows as Recents. Only roots are listed:
+ * bot subtasks, the worktrees they work in, and sessions started by another
+ * session, are not. The daemon's schema also has a place for tasks, which this
+ * desktop does not show, so it is always empty.
  */
 export function gptLiveAppStateRead(source: GptLiveDesktopSource): GptLiveAppState {
     const current = source.get();
@@ -160,7 +162,6 @@ export function gptLiveAppStateRead(source: GptLiveDesktopSource): GptLiveAppSta
         if (!workspace || !catalog) continue;
         const tree = happyAgentSidebarTree({
             bots: workspace.list.bots,
-            tasks: workspace.list.tasks,
             projects: catalog.type === "ready" ? catalog.value : [],
         });
         const focusedGroupId =
@@ -183,22 +184,6 @@ export function gptLiveAppStateRead(source: GptLiveDesktopSource): GptLiveAppSta
             name: text(bot.name),
             status: bot.conversation.activity,
             lastActivityAt: lastActivityAt(bot.conversation),
-        }));
-        server.tasks = bounded(
-            tree.tasks,
-            ROW_LIMIT,
-            (task) => task.workspaceId === focusedGroupId,
-        ).map((task) => ({
-            target: {
-                kind: "task",
-                connectionId,
-                groupId: task.workspaceId,
-                sessionId: task.conversation.id,
-                taskId: task.id,
-            },
-            name: text(task.name),
-            status: task.conversation.activity,
-            lastActivityAt: lastActivityAt(task.conversation),
         }));
         server.projects = bounded(
             tree.projects,
@@ -304,7 +289,6 @@ function gptLiveAppStateBound(
             }
             if (over() && !keepProject) remove(server.projects, index);
         }
-        trim(server.tasks, (item) => focusedGroup(item.target));
         trim(server.bots, (item) => focusedGroup(item.target));
     }
     for (const server of servers) trim(server.models);
@@ -348,8 +332,8 @@ function latestSettled(
 }
 
 /**
- * What the active connection has on screen. A bot's or task's own
- * conversation is named as that bot or task, a group with no conversation open
+ * What the active connection has on screen. A bot's own conversation is named
+ * as that bot, a group with no conversation open
  * as its project or workspace, and anything else as the session it is.
  */
 function focusOf(
@@ -380,22 +364,23 @@ function focusOf(
     const bot = server.bots.find(
         (item) => item.target.groupId === groupId && item.target.sessionId === conversationId,
     );
-    const task = server.tasks.find(
-        (item) => item.target.groupId === groupId && item.target.sessionId === conversationId,
-    );
-    const target: GptLiveNavigationTarget = bot?.target ??
-        task?.target ?? { kind: "session", connectionId, groupId, sessionId: conversationId };
+    const target: GptLiveNavigationTarget = bot?.target ?? {
+        kind: "session",
+        connectionId,
+        groupId,
+        sessionId: conversationId,
+    };
     const conversation = workspace.conversation;
     if (conversation.type !== "ready" || conversation.value.conversationId !== conversationId)
         return {
             target,
-            title: bot?.name ?? task?.name ?? null,
+            title: bot?.name ?? null,
             latestMessage: { state: "notLoaded" },
         };
     const latest = latestSettled(conversation.value.entries);
     return {
         target,
-        title: (bot?.name ?? task?.name ?? conversation.value.title)?.slice(0, NAME_LIMIT) ?? null,
+        title: (bot?.name ?? conversation.value.title)?.slice(0, NAME_LIMIT) ?? null,
         latestMessage: latest
             ? {
                   state: "loaded",

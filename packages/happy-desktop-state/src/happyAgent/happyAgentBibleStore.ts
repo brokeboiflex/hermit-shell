@@ -8,7 +8,6 @@ import { happyAgentHealthCapability } from "../happyAgentConnection/happyAgentHe
 import type { HappyAgentSync } from "../happyAgentConnection/happyAgentSync.js";
 import { happyAgentSyncRead } from "../happyAgentConnection/happyAgentSyncRead.js";
 import { happyAgentUserError } from "./happyAgentSupport.js";
-import type { HappyAgentTaskId } from "./happyAgentTypes.js";
 
 const BIBLE_STATES = ["disconnected", "cloning", "syncing", "synced", "merging", "failed"] as const;
 
@@ -37,8 +36,6 @@ export interface HappyAgentBibleStatus {
     readonly syncedAt: number | null;
     /** One sentence a person can act on while `failed`. */
     readonly error: string | null;
-    /** The task whose agent is merging, while `merging`. */
-    readonly mergeTaskId: HappyAgentTaskId | null;
     readonly skipped: readonly HappyAgentBibleSkippedFile[];
     readonly updatedAt: number;
 }
@@ -104,7 +101,6 @@ export function happyAgentBibleStatusProject(status: BibleStatus): HappyAgentBib
         head: status.head,
         syncedAt: status.syncedAt,
         error: status.error,
-        mergeTaskId: status.mergeTaskId as HappyAgentTaskId | null,
         skipped: status.skipped.map(({ path, size }) => ({ path, size })),
         updatedAt: status.updatedAt,
     };

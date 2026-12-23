@@ -52,7 +52,7 @@ const fixture = (): SidebarItem[] => [
     { depth: 1, icon: "doc", id: "s1", kind: "view", label: "Review session" },
     { depth: 1, icon: "doc", id: "a1", kind: "view", label: "Launch todos" },
     { depth: 1, icon: "doc", id: "a2", kind: "view", label: "Launch notes" },
-    { collapsed: true, id: "tasks", kind: "section", label: "Tasks" },
+    { collapsed: true, id: "recents", kind: "section", label: "Recents" },
     { icon: "doc", id: "t1", kind: "view", label: "Task one" },
     { icon: "doc", id: "t2", kind: "view", label: "Task two" },
     { collapsed: false, id: "bots", kind: "section", label: "Bots" },

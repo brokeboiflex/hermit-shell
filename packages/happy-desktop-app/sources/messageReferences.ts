@@ -109,9 +109,9 @@ export function messageReferenceEntities(
             for (const conversation of worktree.conversations) agentAdd(conversation, worktree.id);
         }
     }
-    // A bot's or task's own agent is called by the bot's or task's name, and
-    // so is the workspace it is opened through.
-    for (const owner of [...list.bots, ...list.tasks]) {
+    // A bot's own agent is called by the bot's name, and so is the workspace
+    // it is opened through.
+    for (const owner of list.bots) {
         agentAdd(owner.conversation, owner.workspaceId, owner.name);
         workspaces.set(owner.workspaceId, {
             label: owner.name,
@@ -120,7 +120,7 @@ export function messageReferenceEntities(
             agentId: owner.conversation.id,
         });
     }
-    for (const subtask of happyAgentBotSubtasks([...list.bots, ...list.tasks])) {
+    for (const subtask of happyAgentBotSubtasks(list.bots)) {
         agentAdd(subtask.conversation, subtask.workspaceId);
         if (!workspaces.has(subtask.workspaceId))
             workspaces.set(subtask.workspaceId, {

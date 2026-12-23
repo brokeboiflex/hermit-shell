@@ -102,10 +102,10 @@ const KANBAN: HappyAgentSurfaceView = {
 
 const noop = () => undefined;
 
-/** A task kept among the Surfaces by Ada, as its page's header shows it. */
+/** A bot kept among the Surfaces by Ada, as its page's header shows it. */
 const REFERENCE: HappyAgentSurfaceView = {
-    name: "Rewrite onboarding guide",
-    type: { kind: "task" },
+    name: "Release notes",
+    type: { kind: "bot" },
     creator: { name: "Ada Park" },
     members: MEMBERS.slice(0, 2),
 };
@@ -596,25 +596,25 @@ interface MockSurface {
     readonly view: HappyAgentSurfaceView;
     /** Open todos, for a todo list. */
     readonly count?: number;
-    /** An artifact, bot, or task kept among the Surfaces: what it points at. */
+    /** An artifact or bot kept among the Surfaces: what it points at. */
     readonly reference?: MockReference;
 }
 
 /**
- * What an artifact, bot, or task Surface points at here: the row it opens
+ * What an artifact or bot Surface points at here: the row it opens
  * when it can be opened, and the face that row wears.
  */
 interface MockReference {
     readonly view: HappyAgentSurfaceReferenceView;
     readonly face: Pick<SidebarItem, "archived" | "icon" | "imageUrl" | "initials" | "tint">;
-    /** The row in Artifacts, Bots, or Tasks it opens; absent when it cannot be opened. */
+    /** The row in Artifacts or Bots it opens; absent when it cannot be opened. */
     readonly opens?: string;
 }
 
 function reference(
     id: string,
     name: string,
-    kind: "artifact" | "bot" | "task",
+    kind: "artifact" | "bot",
     mock: MockReference,
 ): MockSurface {
     return {
@@ -638,23 +638,13 @@ const SURFACES: readonly MockSurface[] = [
     reference("ref-chief", "Chief of Staff", "bot", {
         face: { initials: "CS" },
         opens: "chief",
-        view: { phase: "available", kind: "bot", name: "Chief of Staff", action: "open" },
+        view: { phase: "available", kind: "bot", name: "Chief of Staff" },
     }),
     { id: "launch", joined: true, view: KANBAN },
     reference("ref-spec", "Launch spec", "artifact", {
         face: surfaceSidebarMark({ kind: "artifact" }),
         opens: "artifacts",
-        view: { phase: "available", kind: "artifact", name: "Launch spec", action: "open" },
-    }),
-    reference("ref-onboarding", "Rewrite onboarding guide", "task", {
-        face: surfaceSidebarMark({ kind: "task" }),
-        opens: "task-docs",
-        view: {
-            phase: "available",
-            kind: "task",
-            name: "Rewrite onboarding guide",
-            action: "open",
-        },
+        view: { phase: "available", kind: "artifact", name: "Launch spec" },
     }),
     // Deleted since it was kept: its label and the artifact glyph, dimmed, and a quiet page.
     reference("ref-pricing", "Old pricing page", "artifact", {
@@ -734,8 +724,8 @@ const BOTS: readonly SidebarItem[] = [
     { initials: "RN", id: "notes", kind: "agent", label: "Release notes" },
 ];
 
-const TASKS: readonly SidebarItem[] = [
-    { id: "task-docs", initials: "AP", kind: "project", label: "Rewrite onboarding guide" },
+const RECENTS: readonly SidebarItem[] = [
+    { id: "onboarding", kind: "workspace", label: "Rewrite onboarding guide", reorderable: false },
 ];
 
 const PROJECTS: readonly SidebarItem[] = [
@@ -750,7 +740,7 @@ const PROJECTS: readonly SidebarItem[] = [
     { id: "agent", initials: "H", kind: "project", label: "happy-agent" },
 ];
 
-/** Where the app would open the artifact viewer or a bot's or task's chat. */
+/** Where the app would open the artifact viewer or a bot's chat. */
 function MockTarget(props: { readonly item: SidebarItem }) {
     return (
         <div style={{ alignItems: "center", display: "flex", flex: "1 1 0%" }}>
@@ -768,7 +758,7 @@ function MockTarget(props: { readonly item: SidebarItem }) {
  * The window as the app composes it: Artifacts heads the sidebar's first,
  * unheaded group and never moves; the reader's Surfaces follow and are
  * dragged among themselves. The + beside the collapse control makes a todo
- * list. An artifact, bot, or task kept among the Surfaces opens what it points at.
+ * list. An artifact or bot kept among the Surfaces opens what it points at.
  */
 function MockWindow(props: {
     readonly focusOnType?: boolean;
@@ -785,7 +775,7 @@ function MockWindow(props: {
     const [creating, setCreating] = useState<HappyAgentSurfaceCreateKind>();
     const joined = surfaces.filter((surface) => surface.joined);
     const open = surfaces.find((surface) => surface.id === selected);
-    const target = [ARTIFACTS, ...BOTS, ...TASKS].find((item) => item.id === selected);
+    const target = [ARTIFACTS, ...BOTS, ...RECENTS].find((item) => item.id === selected);
     const reorder = (_section: string, move: SidebarReorder) => {
         const moved = surfaces.find((surface) => surface.id === move.id);
         if (!moved) return;
@@ -810,7 +800,7 @@ function MockWindow(props: {
                         onItemAction={noop}
                         onItemReorder={reorder}
                         onItemSelect={(id) => {
-                            // A kept artifact, bot, or task opens what it points at.
+                            // A kept artifact or bot opens what it points at.
                             const surface = surfaces.find((entry) => entry.id === id);
                             setSelected(surface?.reference?.opens ?? id);
                         }}
@@ -836,22 +826,22 @@ function MockWindow(props: {
                             {
                                 action: {
                                     icon: "plus",
-                                    label: "New task",
-                                    reveal: "always",
-                                },
-                                id: "tasks",
-                                label: "Tasks",
-                                items: [...TASKS],
-                            },
-                            {
-                                action: {
-                                    icon: "plus",
                                     label: "Add project",
                                     reveal: "always",
                                 },
                                 id: "projects",
                                 label: "Projects",
                                 items: PROJECTS.map(({ meta: _meta, ...item }) => item),
+                            },
+                            {
+                                action: {
+                                    icon: "plus",
+                                    label: "New session",
+                                    reveal: "always",
+                                },
+                                id: "recents",
+                                label: "Recents",
+                                items: [...RECENTS],
                             },
                         ]}
                     />
@@ -970,8 +960,7 @@ const MENTIONS: Mentionable[] = [
     {
         id: "a2",
         name: "Rewrite onboarding guide",
-        description: "Task",
-        icon: "tasks",
+        icon: "chat",
         initials: "R",
     },
     { id: "f1", name: "docs/house-rules.md", icon: "files", initials: "D" },
@@ -1035,11 +1024,11 @@ export function HappyAgentSurfacesBlueprintPage() {
         <ComponentPage
             contract="Props only"
             number={componentNumber}
-            summary="Shared Surfaces on a Hermit Agent: the sidebar group they head with Artifacts, a todo list whose active todos are dragged into a shared order, a shared document, an artifact, bot, or task kept among them, the state for a type this build cannot show, and the dialog that makes one."
+            summary="Shared Surfaces on a Hermit Agent: the sidebar group they head with Artifacts, a todo list whose active todos are dragged into a shared order, a shared document, an artifact or bot kept among them, the state for a type this build cannot show, and the dialog that makes one."
             title="HappyAgentSurfaces"
         >
             <FullScreenSpecimen
-                detail="Live, in the window. Artifacts heads the first group and never moves; drag a Surface among the others. Chief of Staff, Launch spec, and Rewrite onboarding guide are a bot, an artifact, and a task kept among the Surfaces, wearing their own faces and opening where they always open; Old pricing page was deleted since. + beside the collapse control offers a todo list or a document; ⌘K finds the rest. The list's add field has the caret, and typing anywhere no other control wants lands in it, as in a chat."
+                detail="Live, in the window. Artifacts heads the first group and never moves; drag a Surface among the others. Chief of Staff and Launch spec are a bot and an artifact kept among the Surfaces, wearing their own faces and opening where they always open; Old pricing page was deleted since. + beside the collapse control offers a todo list or a document; ⌘K finds the rest. The list's add field has the caret, and typing anywhere no other control wants lands in it, as in a chat."
                 label="Window"
                 number="00"
                 screen="00-window-1100x760"
@@ -1395,24 +1384,6 @@ export function HappyAgentSurfacesBlueprintPage() {
             </FullScreenSpecimen>
 
             <FullScreenSpecimen
-                detail="A task someone kept among the Surfaces that the reader is not in: joining puts it in their Tasks and opens its chat."
-                label="Reference, a task to join"
-                number="09b"
-                screen="09b-reference-join-720x640"
-            >
-                <HappyAgentSurfaceReferencePage
-                    onOpen={noop}
-                    reference={{
-                        phase: "available",
-                        kind: "task",
-                        name: "Rewrite onboarding guide",
-                        action: "join",
-                    }}
-                    surface={{ ...REFERENCE, name: "Rewrite onboarding guide" }}
-                />
-            </FullScreenSpecimen>
-
-            <FullScreenSpecimen
                 detail="What it pointed at was deleted, archived, or is not the reader's to see: said quietly under the label it was kept by. The row keeps its place."
                 label="Reference, not available"
                 number="09c"
@@ -1618,7 +1589,7 @@ export function HappyAgentSurfacesBlueprintPage() {
             </Specimen>
 
             <Specimen
-                detail="The composer's @ picker, as wide as its composer: the reader's Surfaces first, then the bots, tasks, and chats they can open, then files, each with the glyph of what it is. Choosing a Surface or chat writes the Hermit reference that names it."
+                detail="The composer's @ picker, as wide as its composer: the reader's Surfaces first, then the bots and chats they can open, then files, each with the glyph of what it is. Choosing a Surface or chat writes the Hermit reference that names it."
                 label="Mentioning a Surface or chat"
                 number="12"
                 stage="surface"

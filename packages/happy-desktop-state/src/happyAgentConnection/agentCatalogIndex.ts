@@ -1,11 +1,10 @@
-import type { Agent, Bot, Project, Task, Workspace } from "@slopus/happy-agent-client";
+import type { Agent, Bot, Project, Workspace } from "@slopus/happy-agent-client";
 import { agentTreeFind, agentTreeUpdate } from "./agentSubtasks.js";
 import { replaceResource } from "./projection.js";
 
 /** The owners whose trees carry agents, in the order an agent is looked up across them. */
 export interface AgentCatalog {
     readonly bots: readonly Bot[];
-    readonly tasks: readonly Task[];
     readonly workspaces: readonly Workspace[];
     readonly projects: readonly Project[];
 }
@@ -13,7 +12,7 @@ export interface AgentCatalog {
 /**
  * Where every agent of one catalog lives.
  *
- * An owner is named by its rank: its position in the lookup order bots, tasks, workspaces,
+ * An owner is named by its rank: its position in the lookup order bots, workspaces,
  * projects. An agent is found as the first owner in that order holds it, exactly as a walk of
  * every tree would find it, without walking them.
  */
@@ -23,7 +22,6 @@ export interface AgentCatalogIndex {
     /** The rank of every owner whose tree holds each agent. */
     readonly holders: ReadonlyMap<string, ReadonlySet<number>>;
     readonly botAt: ReadonlyMap<string, number>;
-    readonly taskAt: ReadonlyMap<string, number>;
     readonly workspaceAt: ReadonlyMap<string, number>;
     readonly projectAt: ReadonlyMap<string, number>;
 }
@@ -33,29 +31,21 @@ interface IndexWritable {
     readonly found: Map<string, { readonly agent: Agent; readonly rank: number }>;
     readonly holders: Map<string, Set<number>>;
     readonly botAt: Map<string, number>;
-    readonly taskAt: Map<string, number>;
     readonly workspaceAt: Map<string, number>;
     readonly projectAt: Map<string, number>;
 }
 
 /** The agents an owner of a rank holds at the top of its trees. */
 function rootsAt(catalog: AgentCatalog, rank: number): readonly Agent[] {
-    const { bots, tasks, workspaces, projects } = catalog;
+    const { bots, workspaces, projects } = catalog;
     if (rank < bots.length) return [bots[rank]!.agent];
     rank -= bots.length;
-    if (rank < tasks.length) return [tasks[rank]!.agent];
-    rank -= tasks.length;
     if (rank < workspaces.length) return workspaces[rank]!.agents;
     return projects[rank - workspaces.length]!.agents;
 }
 
 function ownerCount(catalog: AgentCatalog): number {
-    return (
-        catalog.bots.length +
-        catalog.tasks.length +
-        catalog.workspaces.length +
-        catalog.projects.length
-    );
+    return catalog.bots.length + catalog.workspaces.length + catalog.projects.length;
 }
 
 function treesAdd(index: IndexWritable, roots: readonly Agent[], rank: number): void {
@@ -104,7 +94,6 @@ function indexBuild(catalog: AgentCatalog): IndexWritable {
         found: new Map(),
         holders: new Map(),
         botAt: positionsOf(catalog.bots),
-        taskAt: positionsOf(catalog.tasks),
         workspaceAt: positionsOf(catalog.workspaces),
         projectAt: positionsOf(catalog.projects),
     };
@@ -117,8 +106,6 @@ function indexBuild(catalog: AgentCatalog): IndexWritable {
 function sameTrees(previous: AgentCatalog, next: AgentCatalog, rank: number): boolean {
     if (rank < next.bots.length) return previous.bots[rank]!.agent === next.bots[rank]!.agent;
     rank -= next.bots.length;
-    if (rank < next.tasks.length) return previous.tasks[rank]!.agent === next.tasks[rank]!.agent;
-    rank -= next.tasks.length;
     if (rank < next.workspaces.length)
         return previous.workspaces[rank]!.agents === next.workspaces[rank]!.agents;
     rank -= next.workspaces.length;
@@ -203,14 +190,12 @@ export function agentCatalogIndexed(
     const before = previous.catalog;
     if (
         before.bots === catalog.bots &&
-        before.tasks === catalog.tasks &&
         before.workspaces === catalog.workspaces &&
         before.projects === catalog.projects
     )
         return previous;
     if (
         before.bots.length !== catalog.bots.length ||
-        before.tasks.length !== catalog.tasks.length ||
         before.workspaces.length !== catalog.workspaces.length ||
         before.projects.length !== catalog.projects.length
     )
@@ -221,7 +206,6 @@ export function agentCatalogIndexed(
     ): boolean => left === right || left.every((owner, at) => owner.id === right[at]!.id);
     if (
         !ownerIdsSame(before.bots, catalog.bots) ||
-        !ownerIdsSame(before.tasks, catalog.tasks) ||
         !ownerIdsSame(before.workspaces, catalog.workspaces) ||
         !ownerIdsSame(before.projects, catalog.projects)
     )
@@ -270,8 +254,7 @@ export function agentCatalogStore(
     const ranks = new Set<number>(index.holders.get(agent.id));
     if (agent.parentAgentId !== null)
         for (const rank of index.holders.get(agent.parentAgentId) ?? []) ranks.add(rank);
-    const taskBase = catalog.bots.length;
-    const workspaceBase = taskBase + catalog.tasks.length;
+    const workspaceBase = catalog.bots.length;
     const projectBase = workspaceBase + catalog.workspaces.length;
     const workspaceAt = index.workspaceAt.get(agent.workspaceId);
     if (workspaceAt !== undefined) ranks.add(workspaceBase + workspaceAt);
@@ -279,7 +262,6 @@ export function agentCatalogStore(
     if (projectAt !== undefined) ranks.add(projectBase + projectAt);
 
     let bots = catalog.bots;
-    let tasks = catalog.tasks;
     let workspaces = catalog.workspaces;
     let projects = catalog.projects;
     const changed: number[] = [];
@@ -295,21 +277,13 @@ export function agentCatalogStore(
     };
     for (const rank of ranks) {
         if (rank < workspaceBase) {
-            // A bot's or task's row is drawn from the agent embedded in it, so
-            // the same versioned agent event has to reach that copy too —
-            // otherwise the row keeps reporting the status it was created with.
-            if (rank < taskBase) {
-                const bot = bots[rank]!;
-                const next = agentTreeUpdate(bot.agent, agent);
-                if (next === bot.agent) continue;
-                bots = ownersReplace(bots, catalog.bots, rank, { ...bot, agent: next });
-            } else {
-                const at = rank - taskBase;
-                const task = tasks[at]!;
-                const next = agentTreeUpdate(task.agent, agent);
-                if (next === task.agent) continue;
-                tasks = ownersReplace(tasks, catalog.tasks, at, { ...task, agent: next });
-            }
+            // A bot's row is drawn from the agent embedded in it, so the same
+            // versioned agent event has to reach that copy too — otherwise the
+            // row keeps reporting the status it was created with.
+            const bot = bots[rank]!;
+            const next = agentTreeUpdate(bot.agent, agent);
+            if (next === bot.agent) continue;
+            bots = ownersReplace(bots, catalog.bots, rank, { ...bot, agent: next });
         } else if (rank < projectBase) {
             const at = rank - workspaceBase;
             const workspace = workspaces[at]!;
@@ -328,7 +302,7 @@ export function agentCatalogStore(
         changed.push(rank);
     }
     if (changed.length === 0) return catalog;
-    const stored = { bots, tasks, workspaces, projects };
+    const stored = { bots, workspaces, projects };
     indexAdvance(index as IndexWritable, stored, changed);
     return stored;
 }
@@ -336,7 +310,6 @@ export function agentCatalogStore(
 /** The owners of a catalog by kind. */
 export interface AgentCatalogOwners {
     readonly bot: Bot;
-    readonly task: Task;
     readonly workspace: Workspace;
     readonly project: Project;
 }
@@ -368,9 +341,7 @@ export function agentCatalogOwnerUpdate<Kind extends keyof AgentCatalogOwners>(
             ? index.workspaceAt.get(id)
             : kind === "project"
               ? index.projectAt.get(id)
-              : kind === "bot"
-                ? index.botAt.get(id)
-                : index.taskAt.get(id);
+              : index.botAt.get(id);
     if (at === undefined) return undefined;
     const previous = list[at]!;
     const next = update(previous);
@@ -382,32 +353,18 @@ export function agentCatalogOwnerUpdate<Kind extends keyof AgentCatalogOwners>(
     const base =
         kind === "bot"
             ? 0
-            : kind === "task"
+            : kind === "workspace"
               ? catalog.bots.length
-              : kind === "workspace"
-                ? catalog.bots.length + catalog.tasks.length
-                : catalog.bots.length + catalog.tasks.length + catalog.workspaces.length;
+              : catalog.bots.length + catalog.workspaces.length;
     indexAdvance(index as IndexWritable, stored, [base + at]);
     return { catalog: stored, previous, next };
 }
 
 const OWNER_LISTS = {
     bot: "bots",
-    task: "tasks",
     workspace: "workspaces",
     project: "projects",
 } as const satisfies Record<keyof AgentCatalogOwners, keyof AgentCatalog>;
-
-/** The first task rooted at this agent, not a task that only holds it as a subtask. */
-export function agentRootTask(index: AgentCatalogIndex, agentId: string): Task | undefined {
-    const { bots, tasks } = index.catalog;
-    let first = tasks.length;
-    for (const rank of index.holders.get(agentId) ?? []) {
-        const at = rank - bots.length;
-        if (at >= 0 && at < first && tasks[at]!.agent.id === agentId) first = at;
-    }
-    return tasks[first];
-}
 
 /** Names the project of every workspace and project whose trees hold `agentId`. */
 export function agentHolderProjects(
@@ -415,8 +372,8 @@ export function agentHolderProjects(
     agentId: string,
     add: (projectId: string) => void,
 ): void {
-    const { bots, tasks, workspaces, projects } = index.catalog;
-    const workspaceBase = bots.length + tasks.length;
+    const { bots, workspaces, projects } = index.catalog;
+    const workspaceBase = bots.length;
     const projectBase = workspaceBase + workspaces.length;
     for (const rank of index.holders.get(agentId) ?? []) {
         if (rank < workspaceBase) continue;

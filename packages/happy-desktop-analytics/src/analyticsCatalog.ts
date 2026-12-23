@@ -382,7 +382,6 @@ export interface AnalyticsEvents {
     readonly bot_created: {
         readonly source: (typeof ANALYTICS_BOT_SOURCES)[number];
     } & AnalyticsOutcome;
-    readonly task_created: AnalyticsOutcome;
     /**
      * One event across phone and desktop with the same property names; the
      * denominator for failure rates.
@@ -520,7 +519,6 @@ export const ANALYTICS_EVENT_RULES: {
     project_added: { source: oneOf(ANALYTICS_PROJECT_SOURCES), ...OUTCOME_RULES },
     workspace_created: OUTCOME_RULES,
     bot_created: { source: oneOf(ANALYTICS_BOT_SOURCES), ...OUTCOME_RULES },
-    task_created: OUTCOME_RULES,
     message_sent: {
         ...MODEL_RULES,
         source: oneOf(ANALYTICS_MESSAGE_SOURCES),

@@ -23,8 +23,10 @@ const session = (
 });
 
 it("calls a session with no title yet a new task, never by its id", () => {
-    expect(happyAgentConversationSummaryProject(session()).title).toBe("New task");
-    expect(happyAgentConversationSummaryProject(session({ title: "  " })).title).toBe("New task");
+    expect(happyAgentConversationSummaryProject(session()).title).toBe("New session");
+    expect(happyAgentConversationSummaryProject(session({ title: "  " })).title).toBe(
+        "New session",
+    );
     expect(happyAgentConversationSummaryProject(session({ recap: "Fixing the build" })).title).toBe(
         "Fixing the build",
     );

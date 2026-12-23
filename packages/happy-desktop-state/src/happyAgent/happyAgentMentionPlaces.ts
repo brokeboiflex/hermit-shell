@@ -11,7 +11,7 @@ const MENTION_PLACES_LIMIT = 5;
 /**
  * The people, Surfaces, and chats an `@` token names, before the files it
  * does: the reader's teammates, those already in this chat first, then their
- * own Surfaces, then the bots, tasks, and project chats in their list, each
+ * own Surfaces, then the bots and project chats in their list, each
  * written as the `happy://` link that names it, labelled with its name so the
  * words read on any surface that cannot look it up. The chat the draft is
  * written in is not offered to itself.
@@ -56,7 +56,7 @@ export function happyAgentMentionPlaces(input: {
         input.catalog === undefined || !isKnownHappyReferenceKind(surfaceKind)
             ? []
             : input.catalog.joined
-                  // An artifact, bot, or task kept among the Surfaces is
+                  // An artifact or bot kept among the Surfaces is
                   // mentioned as itself, not as the Surface pointing at it.
                   .filter((surface) => surface.target === undefined && matches(surface.name))
                   .slice(0, MENTION_PLACES_LIMIT)
@@ -73,7 +73,7 @@ export function happyAgentMentionPlaces(input: {
     const chatAdd = (
         agentId: string,
         label: string,
-        owner: "bot" | "task" | "conversation",
+        owner: "bot" | "conversation",
         detail?: string,
     ): void => {
         if (chats.length >= MENTION_PLACES_LIMIT) return;
@@ -90,7 +90,6 @@ export function happyAgentMentionPlaces(input: {
         });
     };
     for (const bot of input.list.bots) chatAdd(bot.conversation.id, bot.name, "bot");
-    for (const task of input.list.tasks) chatAdd(task.conversation.id, task.name, "task");
     if (input.list.projects.type === "ready")
         for (const project of input.list.projects.value) {
             for (const conversation of project.conversations)

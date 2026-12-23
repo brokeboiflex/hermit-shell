@@ -19,7 +19,7 @@ export interface BugReportContext extends AppBugReportHost {
 }
 
 /**
- * The first message of a troubleshooting task: the recipe, a line of context,
+ * The first message of a troubleshooting session: the recipe, a line of context,
  * where it was started from, and the three questions. The caret waits at its end.
  */
 export function bugReportDraft(context: BugReportContext): string {

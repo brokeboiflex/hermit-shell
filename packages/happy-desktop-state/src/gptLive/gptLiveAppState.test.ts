@@ -36,7 +36,6 @@ function message(
 interface WorkspaceShape {
     readonly projects?: readonly unknown[];
     readonly bots?: readonly unknown[];
-    readonly tasks?: readonly unknown[];
     readonly address?: { groupId?: string; conversationId?: string };
     readonly tabOrder?: readonly string[];
     readonly conversation?: unknown;
@@ -50,7 +49,6 @@ function workspace(shape: WorkspaceShape): HappyAgentWorkspaceStore {
         list: {
             projects: { type: "ready", value: shape.projects ?? [] },
             bots: shape.bots ?? [],
-            tasks: shape.tasks ?? [],
         },
         conversation: shape.conversation ?? { type: "loading" },
     };
@@ -171,7 +169,7 @@ describe("GPT-Live AppState projection", () => {
         expect(small.servers[0]!.name).toHaveLength(256);
     });
 
-    it("lists servers in directory order and each one's bots, then tasks, then projects, as the sidebar does", () => {
+    it("lists servers in directory order and each one's bots, then projects, as the sidebar tree does", () => {
         const local = workspace({
             bots: [
                 {
@@ -180,15 +178,6 @@ describe("GPT-Live AppState projection", () => {
                     name: "Release bot",
                     conversation: summary("bot-session-1", 5 * MINUTE + 59_999),
                     subtasks: [subtask("subtask-ws", "subtask-session")],
-                },
-            ],
-            tasks: [
-                {
-                    id: "task-1",
-                    workspaceId: "task-ws-1",
-                    name: "Fix the login flow",
-                    conversation: summary("task-session-1", 0),
-                    subtasks: [subtask("task-subtask-ws", "task-subtask-session")],
                 },
             ],
             projects: [
@@ -207,12 +196,6 @@ describe("GPT-Live AppState projection", () => {
                         {
                             id: "subtask-ws",
                             name: "subtask checkout",
-                            lifecycle: { phase: "ready" },
-                            conversations: [],
-                        },
-                        {
-                            id: "task-subtask-ws",
-                            name: "task subtask checkout",
                             lifecycle: { phase: "ready" },
                             conversations: [],
                         },
@@ -282,20 +265,8 @@ describe("GPT-Live AppState projection", () => {
                 lastActivityAt: 5 * MINUTE,
             },
         ]);
-        expect(server!.tasks).toEqual([
-            {
-                target: {
-                    kind: "task",
-                    connectionId: "local",
-                    groupId: "task-ws-1",
-                    sessionId: "task-session-1",
-                    taskId: "task-1",
-                },
-                name: "Fix the login flow",
-                status: "idle",
-                lastActivityAt: null,
-            },
-        ]);
+        // The daemon's schema has a place for tasks; this desktop lists none.
+        expect(server!.tasks).toEqual([]);
         expect(server!.projects).toHaveLength(1);
         const [project] = server!.projects;
         expect(project!.sessions.map((session) => session.target.sessionId)).toEqual([
@@ -331,22 +302,13 @@ describe("GPT-Live AppState projection", () => {
         expect(appState.servers[1]!.models).toEqual([]);
     });
 
-    it("names what is on screen by the bot, task, project or workspace it belongs to", () => {
+    it("names what is on screen by the bot, project or workspace it belongs to", () => {
         const bots = [
             {
                 id: "bot-1",
                 workspaceId: "bot-ws",
                 name: "Release bot",
                 conversation: summary("bot-session"),
-                subtasks: [],
-            },
-        ];
-        const tasks = [
-            {
-                id: "task-1",
-                workspaceId: "task-ws",
-                name: "Fix the login flow",
-                conversation: summary("task-session"),
                 subtasks: [],
             },
         ];
@@ -373,7 +335,7 @@ describe("GPT-Live AppState projection", () => {
                         name: "This Mac",
                         kind: "local",
                         online: true,
-                        workspace: workspace({ bots, tasks, projects, address }),
+                        workspace: workspace({ bots, projects, address }),
                     },
                 ]),
             ).focused;
@@ -381,10 +343,6 @@ describe("GPT-Live AppState projection", () => {
             target: { kind: "bot", botId: "bot-1" },
             title: "Release bot",
             latestMessage: { state: "notLoaded" },
-        });
-        expect(focusOf({ groupId: "task-ws", conversationId: "task-session" })).toMatchObject({
-            target: { kind: "task", taskId: "task-1" },
-            title: "Fix the login flow",
         });
         expect(focusOf({ groupId: "project-1" })).toEqual({
             target: {

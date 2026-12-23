@@ -28,11 +28,6 @@ const sections = (focus: "row" | "folded"): SidebarSection[] => [
         ],
     },
     {
-        id: "tasks",
-        label: "Tasks",
-        items: [{ id: "login", kind: "agent", label: "Fix the login flow", icon: "tasks" }],
-    },
-    {
         id: "projects",
         label: "Projects",
         ...(focus === "folded" ? { voiceFocus: true } : {}),
@@ -48,9 +43,14 @@ const sections = (focus: "row" | "folded"): SidebarSection[] => [
                           depth: 1,
                           voiceFocus: true,
                       },
-                      { id: "tasks-ui", kind: "workspace", label: "tasks-ui", depth: 1 },
+                      { id: "sidebar-ui", kind: "workspace", label: "sidebar-ui", depth: 1 },
                       { id: "agent", kind: "project", label: "happy-agent" },
                   ],
+    },
+    {
+        id: "recents",
+        label: "Recents",
+        items: [{ id: "login", kind: "workspace", label: "Fix the login flow" }],
     },
 ];
 
@@ -67,7 +67,7 @@ function VoiceFocusWindow(props: { focus: "row" | "folded" }) {
                         connectionRail
                         sidebar={
                             <Sidebar
-                                activeItemId="tasks-ui"
+                                activeItemId="sidebar-ui"
                                 onItemSelect={() => undefined}
                                 sections={sections(props.focus)}
                             />

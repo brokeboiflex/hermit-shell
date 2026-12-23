@@ -63,8 +63,6 @@ interface Screen {
     readonly remotePending?: "connect" | "disconnect";
     readonly remoteError?: string;
     readonly unavailable?: string;
-    /** Offers Open task while merging. */
-    readonly mergeOpen?: boolean;
     /** Also shown at the Electron minimum window. */
     readonly narrow?: boolean;
     readonly height?: number;
@@ -158,9 +156,8 @@ const screens: readonly Screen[] = [
     {
         name: "merging",
         label: "Merging",
-        detail: "An agent merges a conflict in a task, which opens from here",
+        detail: "An agent merges a conflict, and syncing resumes after it",
         bible: ready({ ...synced, state: "merging" }),
-        mergeOpen: true,
         narrow: true,
     },
     {
@@ -247,7 +244,6 @@ export function HappyAgentBibleSettingsPage() {
                                         onFailureAssist={asked}
                                         onRemoteChange={noop}
                                         remote={screen.remote ?? ""}
-                                        {...(screen.mergeOpen ? { onMergeTaskOpen: noop } : {})}
                                         {...(screen.remotePending
                                             ? { remotePending: screen.remotePending }
                                             : {})}

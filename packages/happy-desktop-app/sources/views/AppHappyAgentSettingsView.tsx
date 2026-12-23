@@ -21,10 +21,8 @@ import type {
     HappyAgentProviderEntry,
     HappyAgentSettingsSnapshot,
     HappyAgentSettingsStore,
-    HappyAgentTaskSettingsSnapshot,
+    HappyAgentSurfaceSettingsSnapshot,
     HappyAgentSidebarVisibilityStore,
-    HappyAgentTask,
-    HappyAgentTaskId,
     HappyAgentWindowStore,
     KeepAwakeStore,
     StatusBarStore,
@@ -89,7 +87,6 @@ import {
     HappyAgentProfileSettings,
     HappyAgentSecretSettings,
     HappyAgentSettingsShell,
-    HappyAgentTaskSettings,
     HappyAgentSurfaceSettings,
     GptLiveSettings,
     HappyAgentStateSettings,
@@ -115,7 +112,6 @@ import {
 } from "../components/AppMobilePairing";
 import {
     hostHappyAgent,
-    taskJoinedThen,
     type AppHappyAgentDirectorySnapshot,
     type AppHappyAgentDirectoryStore,
     type AppHappyAgentEntry,
@@ -128,7 +124,7 @@ export const HAPPY_AGENT_SETTINGS_CATEGORIES: readonly HappyAgentSettingsCategor
     { icon: "settings", id: "general", label: "General" },
     // The local author identity: the name, email and photo work is authored as.
     { icon: "users", id: "account", label: "Account" },
-    // Which of other people's tasks, docs, lists and calendars come to you. Its
+    // Which of other people's docs, lists and calendars come to you. Its
     // address stays `sharing`, so links to it keep working.
     { icon: "bell", id: "sharing", label: "Notifications" },
     { icon: "mobile", id: "mobile-access", label: "Mobile access" },
@@ -157,7 +153,6 @@ export const HAPPY_AGENT_SETTINGS_DEFAULT_CATEGORY = "general";
 /** Categories that were folded into another, by their old address. */
 export const HAPPY_AGENT_SETTINGS_MOVED_CATEGORIES: Readonly<Record<string, string>> = {
     surfaces: "sharing",
-    tasks: "sharing",
     // Team servers are added and removed by asking the Chief of Staff now.
     servers: "general",
 };
@@ -366,7 +361,7 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
     voice: "Voice calls, controller and prompt",
     debug: "Live state, debuggers and renderer profiles",
     general: "Appearance, behavior and new-session defaults",
-    sharing: "Which of other people’s tasks, docs, lists and calendars come to you",
+    sharing: "Which of other people’s docs, lists and calendars come to you",
     "mobile-access": "Use Hermit on your phone with this computer",
     devices: "This computer and the ones linked with it",
     bible: "Your notes and files, in one repository every agent on every computer uses",
@@ -430,8 +425,6 @@ export interface AppHappyAgentSettingsViewProps {
     happyAgents: AppHappyAgentDirectoryStore;
     onClose(): void;
     onCategorySelect(id: string): void;
-    /** Opens one conversation in the workspace window, such as a task's. */
-    onChatOpen?(happyAgentId: string, groupId: string, chatId: string): void;
     platform?: "desktop" | "web";
     section: string;
     settings: HappyAgentSettingsStore;
@@ -558,28 +551,6 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                   ...(current.message === undefined ? {} : { message: current.message }),
               }).online
             : false;
-    };
-    /**
-     * Opens a task in the workspace window, as the sidebar does: one the
-     * reader has joined at once, and one they are not in once it is joined.
-     */
-    const taskOpen = (taskId: HappyAgentTaskId): void => {
-        const current = hostHappyAgent(props.happyAgents.get());
-        const session = current?.session;
-        const chatOpen = props.onChatOpen;
-        if (!current || !session || !chatOpen) return;
-        const open = (task: HappyAgentTask) =>
-            chatOpen(current.id, task.workspaceId, task.conversation.id);
-        const task = current.tasks?.find((entry) => entry.id === taskId);
-        if (task) {
-            open(task);
-            return;
-        }
-        if (!happyAgentOnline()) return;
-        void session.workspace
-            .taskJoin(taskId)
-            .then(() => taskJoinedThen(session.workspace, taskId, open))
-            .catch(() => undefined);
     };
     // The catalog shown is this machine's: providers are configured in the Happy Agent
     // the window runs on, and the defaults chosen here are the window's own.
@@ -1096,7 +1067,6 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                     {...(bibleStore ? { bible: bibleStore } : {})}
                     online={happyAgentOnline}
                     {...(sessionClock ? { clock: sessionClock } : {})}
-                    {...(props.onChatOpen ? { onTaskOpen: taskOpen } : {})}
                     {...(hostWorkspace
                         ? {
                               chiefOfStaffAsk: (request) =>
@@ -1182,8 +1152,7 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                         key={entry.id}
                         {...entryUnavailable(entry)}
                     >
-                        <AppHappyAgentAutoJoinSettings entry={entry} entity="task" />
-                        <AppHappyAgentAutoJoinSettings entry={entry} entity="surface" />
+                        <AppHappyAgentSurfaceSettings entry={entry} />
                     </HappyAgentConnectionSettingsSection>
                 ))
             ) : section === "account" ? (
@@ -1646,8 +1615,8 @@ const INSTRUCTIONS_PATH = "~/Happy/Config/AGENTS.md";
 const SECURITY_POLICY_PATH = "~/Happy/Config/SECURITY.md";
 
 const noSubscribe = () => () => undefined;
-const autoJoinSettingsLoading: HappyAgentTaskSettingsSnapshot = { status: "loading" };
-const autoJoinSettingsUnloaded = () => autoJoinSettingsLoading;
+const surfaceSettingsLoading: HappyAgentSurfaceSettingsSnapshot = { status: "loading" };
+const surfaceSettingsUnloaded = () => surfaceSettingsLoading;
 
 /** Why a connection's choices cannot be reached right now, said once above its rows. */
 function entryUnavailable(entry: AppHappyAgentEntry): { readonly unavailable?: string } {
@@ -1662,19 +1631,13 @@ function entryUnavailable(entry: AppHappyAgentEntry): { readonly unavailable?: s
 }
 
 /** Each connection owns one preference store and one coarse subscription while this page is open. */
-function AppHappyAgentAutoJoinSettings(props: {
-    readonly entry: AppHappyAgentEntry;
-    readonly entity: "task" | "surface";
-}) {
+function AppHappyAgentSurfaceSettings(props: { readonly entry: AppHappyAgentEntry }) {
     const { entry } = props;
-    const taskStore = props.entity === "task" ? entry.session?.taskSettings?.() : undefined;
-    const surfaceStore =
-        props.entity === "surface" ? entry.session?.surfaceSettings?.() : undefined;
-    const store = taskStore ?? surfaceStore;
+    const store = entry.session?.surfaceSettings?.();
     const snapshot = useSyncExternalStore(
         store?.subscribe ?? noSubscribe,
-        store?.get ?? autoJoinSettingsUnloaded,
-        store?.get ?? autoJoinSettingsUnloaded,
+        store?.get ?? surfaceSettingsUnloaded,
+        store?.get ?? surfaceSettingsUnloaded,
     );
     const availability = entry.session
         ? happyAgentAvailabilityProject(entry.session.connection.get(), true, {
@@ -1690,28 +1653,17 @@ function AppHappyAgentAutoJoinSettings(props: {
               : snapshot.status === "ready" && !snapshot.online
                 ? "Reconnecting to this connection’s user settings."
                 : undefined;
-    const Settings = {
-        task: HappyAgentTaskSettings,
-        surface: HappyAgentSurfaceSettings,
-    }[props.entity];
     return (
-        <Settings
+        <HappyAgentSurfaceSettings
             connectionLabel={entry.label}
-            status={
-                props.entity === "surface" && entry.session && store === undefined
-                    ? "unsupported"
-                    : snapshot.status
-            }
+            status={entry.session && store === undefined ? "unsupported" : snapshot.status}
             autoJoinEnabled={snapshot.status === "ready" ? snapshot.autoJoinEnabled : undefined}
             saving={snapshot.status === "ready" && snapshot.saving}
             error={snapshot.status !== "unsupported" ? snapshot.error?.message : undefined}
             saveError={snapshot.status === "ready" ? snapshot.saveError?.message : undefined}
             unavailable={unavailable}
             onAutoJoinChange={(enabled) => {
-                if (availability?.online) {
-                    if (props.entity === "task") taskStore?.taskAutoJoinUpdate(enabled);
-                    else surfaceStore?.surfaceAutoJoinUpdate(enabled);
-                }
+                if (availability?.online) store?.surfaceAutoJoinUpdate(enabled);
             }}
         />
     );

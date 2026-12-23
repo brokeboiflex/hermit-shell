@@ -30,7 +30,7 @@ import {
 /** Which of the page's two lists is on screen. */
 export type HappyAgentFeedView = "activity" | "following";
 
-/** Which entries Activity shows: every one, or the highlights — artifacts and tasks. */
+/** Which entries Activity shows: every one, or the highlights — artifacts. */
 export type HappyAgentFeedFilter = "all" | "highlights";
 
 export interface HappyAgentFeedPageProps {
@@ -98,13 +98,13 @@ const FILTERS: readonly { readonly value: HappyAgentFeedFilter; readonly label: 
 
 /**
  * HappyAgentFeedPage — what happened on the installation, for one reader:
- * new tasks, bots, documents, todo lists, and artifacts, and changes to them,
+ * new bots, documents, todo lists, and artifacts, and changes to them,
  * newest change first, as stock Items under the day they happened, an
  * ItemSeparator between them. Changes the reader has not looked at
  * fold into one entry per subject, which rises as it takes in more. An
  * artifact with a cover or a summary is drawn as a post, its summary under
  * the row and its cover across the card, and Highlights narrows the list to
- * artifacts and tasks.
+ * artifacts.
  *
  * Beside it, the places the feed gathers from, which the reader can mute,
  * follow again, or peek into without following.
@@ -308,14 +308,13 @@ function FeedActivity(props: HappyAgentFeedPageProps) {
                         ? {
                               loading: "Reading the highlights on this Hermit Agent.",
                               title: "No highlights yet",
-                              description:
-                                  "Artifacts and new tasks appear here, with every change to them.",
+                              description: "Artifacts appear here, with every change to them.",
                           }
                         : {
                               loading: "Reading what happened on this Hermit Agent.",
                               title: "Nothing has happened yet",
                               description:
-                                  "New tasks, bots, documents, todo lists, and artifacts appear here, with every change to them.",
+                                  "New bots, documents, todo lists, and artifacts appear here, with every change to them.",
                           }
                 }
                 label="Activity"

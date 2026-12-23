@@ -28,8 +28,8 @@ const refusal = () =>
 
 async function opened() {
     const daemon = fakeHappyAgentDaemonCreate();
-    const task = daemon.taskSeed({ id: "task_mode", name: "Mode", joinedKey: "a1" });
-    const agentId = task.agent.id;
+    const project = daemon.projectSeed({ id: "project_mode" });
+    const agentId = daemon.agentSeed(project.id, { title: "Mode" }).id;
     daemon.modeSeed(agentId, SAVED);
     daemon.draftSeed(agentId, { value: { ...SAVED, text: "" }, updatedAt: 100 });
     const rejections: MutationRejectedDelta[] = [];

@@ -18,6 +18,8 @@ export interface ConversationSummary {
     /** The start of an unsent composer draft, on one line; absent while there is none. */
     readonly draftPreview?: string;
     readonly activity: "running" | "awaitingInput" | "waiting" | "idle";
+    /** Epoch milliseconds when the conversation was started; absent when its list does not say. */
+    readonly createdAt?: number;
     /** Epoch milliseconds of the newest content, for relative timestamps. */
     readonly updatedAt: number;
     /**

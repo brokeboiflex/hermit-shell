@@ -371,9 +371,9 @@ on every computer.
   once when they are linked (section 3), otherwise within a minute.
 - Files over 50 MB are not synced. They stay where they are, and
   **Settings › Bible** lists them; agents leave a note saying where they are.
-- When two computers change the same lines before syncing, a task named
-  **Merge Bible changes** appears on the computer that found the conflict.
-  Its agent merges both sides and pushes. Open the task to follow or steer it.
+- When two computers change the same lines before syncing, an agent on the
+  computer that found the conflict merges both sides and pushes. **Settings ›
+  Bible** says so while it works.
 - In Hermit Desktop, **Bible** in the sidebar shows the files and reads a
   note as a document; **New note** starts one in `inbox/`, and files dropped
   on the page or picked with **Add files** are copied there. It stays current

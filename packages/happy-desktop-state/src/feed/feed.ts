@@ -129,12 +129,12 @@ export type HappyAgentFeedView = "activity" | "following";
 
 /**
  * Which entries the Activity list shows: every one, or the highlights — the
- * artifacts and tasks, which are the work someone would want to see.
+ * artifacts, which are the work someone would want to see.
  */
 export type HappyAgentFeedFilter = "all" | "highlights";
 
 /** The kinds of subject the Highlights filter keeps, as the daemon names them. */
-export const HAPPY_AGENT_FEED_HIGHLIGHT_SUBJECTS: readonly string[] = ["artifact", "task"];
+export const HAPPY_AGENT_FEED_HIGHLIGHT_SUBJECTS: readonly string[] = ["artifact"];
 
 /** Whether an entry about `subject` belongs in the list `filter` shows. */
 export function happyAgentFeedFilterHas(

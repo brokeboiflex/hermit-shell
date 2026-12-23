@@ -59,7 +59,7 @@ const loaded = (conversationId: string) => ({
 function fixture(
     options: {
         capabilities?: readonly string[];
-        taskCreate?: () => Promise<never>;
+        sessionCreate?: () => Promise<never>;
         sessionAcquire?: HappyAgentWorkspaceStore["voiceSessionAcquire"];
     } = {},
 ) {
@@ -92,7 +92,6 @@ function fixture(
                     subtasks: [],
                 },
             ],
-            tasks: [],
         },
         conversation: { type: "loading" } as { type: string; value?: unknown },
         groupAccess: { conversationRefusal: undefined as string | undefined },
@@ -102,7 +101,7 @@ function fixture(
     };
     const workspace = {
         get: () => snapshot,
-        voiceTaskCreate: options.taskCreate,
+        voiceSessionCreate: options.sessionCreate,
         voiceSessionAcquire: options.sessionAcquire,
         subscribe: (listener: () => void) => {
             listeners.add(listener);
@@ -292,13 +291,13 @@ describe("GPT-Live controller navigation", () => {
         "refuses %s before acquiring or mutating when Hermit Agent accepted no v2 capabilities",
         async (type) => {
             vi.useFakeTimers();
-            const taskCreate = vi.fn(async (): Promise<never> => {
-                throw new Error("An unaccepted task mutation was attempted.");
+            const sessionCreate = vi.fn(async (): Promise<never> => {
+                throw new Error("An unaccepted creation was attempted.");
             });
             const sessionAcquire = vi.fn((): never => {
                 throw new Error("An unaccepted model change acquired a session.");
             });
-            const f = fixture({ taskCreate, sessionAcquire });
+            const f = fixture({ sessionCreate, sessionAcquire });
             f.update((current) => ({
                 ...current,
                 address: { groupId: botTarget.groupId, conversationId: botTarget.sessionId },
@@ -319,7 +318,7 @@ describe("GPT-Live controller navigation", () => {
             expect(f.result("unsupported")).toMatchObject({
                 result: { status: "refused", code: "unavailable" },
             });
-            expect(taskCreate).not.toHaveBeenCalled();
+            expect(sessionCreate).not.toHaveBeenCalled();
             expect(sessionAcquire).not.toHaveBeenCalled();
             expect(f.opened).toEqual([]);
             expect(
@@ -332,31 +331,29 @@ describe("GPT-Live controller navigation", () => {
         },
     );
 
-    it("keeps task creation uncertainty and no-replay advice in voice failures without a raw task ID", async () => {
+    it("keeps creation uncertainty and no-replay advice in voice failures", async () => {
         vi.useFakeTimers();
-        const taskCreate = vi.fn(async () => {
-            throw new Error(
-                "“New task” was created, but its setup was not confirmed. Check the task before trying again.",
-            );
+        const sessionCreate = vi.fn(async () => {
+            throw new Error("The session may not have been started.");
         });
-        const f = fixture({ taskCreate });
+        const f = fixture({ sessionCreate });
         f.controller.start(GPT_LIVE_DESKTOP_CAPABILITIES);
         f.controller.actionReceive(
-            f.request("task", {
+            f.request("work", {
                 type: "taskCreate",
                 connectionId: "local",
-                name: "New task",
+                name: "Changelog",
                 text: "Review the changelog.",
             }),
         );
         await vi.advanceTimersByTimeAsync(0);
-        expect(taskCreate).toHaveBeenCalledTimes(1);
-        expect(f.result("task")).toMatchObject({
+        expect(sessionCreate).toHaveBeenCalledTimes(1);
+        expect(f.result("work")).toMatchObject({
             result: {
                 status: "refused",
                 code: "failed",
                 message: expect.stringContaining(
-                    "Do not repeat creation automatically; inspect the task list.",
+                    "Do not repeat creation automatically; inspect the session list.",
                 ),
             },
         });
@@ -613,7 +610,7 @@ describe("GPT-Live controller navigation", () => {
         await vi.advanceTimersByTimeAsync(GPT_LIVE_NAVIGATION_HOLD_MS);
         const results = f.frames.filter((frame) => frame.type === "actionResult");
         expect(results.map((frame) => frame.actionId)).toEqual(["open", "create"]);
-        // Voice makes tasks now; the older creations are refused, never attempted.
+        // Voice starts work with `taskCreate`; the older creations are refused, never attempted.
         expect(f.result("create")).toMatchObject({
             result: { status: "refused", code: "unavailable" },
         });

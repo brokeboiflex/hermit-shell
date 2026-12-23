@@ -5,6 +5,7 @@ import {
     type HappyAgentAttentionStore,
     type HappyAgentQuestionCreated,
     type HappyAgentRunOutcome,
+    type HappyAgentSidebarPinsStore,
     type ProjectsVisibilityStore,
 } from "happy-desktop-state";
 
@@ -30,6 +31,7 @@ export interface AppHooksSources {
     readonly directory: HappyAgentDirectoryStore;
     readonly projectsVisibility: ProjectsVisibilityStore;
     readonly attention: HappyAgentAttentionStore;
+    readonly sidebarPins: HappyAgentSidebarPinsStore;
     readonly fire: (event: DesktopAppHookEvent) => void;
 }
 
@@ -68,6 +70,7 @@ export function appHooksPublish(sources: AppHooksSources): AppHooksPublisher {
                 entry,
                 sources.projectsVisibility.get(),
                 sources.attention.get(),
+                sources.sidebarPins.get(),
             ).some((conversation) => conversation.id === sessionId);
             if (!notifying) return undefined;
         }
@@ -104,6 +107,7 @@ export function appHooksPublish(sources: AppHooksSources): AppHooksPublisher {
         sources.directory.subscribe(attentionCheck),
         sources.projectsVisibility.subscribe(attentionCheck),
         sources.attention.subscribe(attentionCheck),
+        sources.sidebarPins.subscribe(attentionCheck),
     ];
     attentionCheck();
 
@@ -146,9 +150,8 @@ function entryConversation(
     entry: HappyAgentDirectoryEntry,
     sessionId: string,
 ): ConversationSummary | undefined {
-    const roots = [...entry.bots, ...entry.tasks];
-    for (const root of roots) if (root.conversation.id === sessionId) return root.conversation;
-    for (const subtask of happyAgentBotSubtasks(roots))
+    for (const bot of entry.bots) if (bot.conversation.id === sessionId) return bot.conversation;
+    for (const subtask of happyAgentBotSubtasks(entry.bots))
         if (subtask.conversation.id === sessionId) return subtask.conversation;
     for (const project of entry.projects) {
         for (const conversation of project.conversations)
@@ -169,11 +172,17 @@ function attentionCount(sources: AppHooksSources): {
 } {
     const visibility = sources.projectsVisibility.get();
     const attention = sources.attention.get();
+    const pins = sources.sidebarPins.get();
     let asking = 0;
     let unread = 0;
     let working = 0;
     for (const entry of sources.directory.get().happyAgents) {
-        for (const conversation of happyAgentNotifyingConversations(entry, visibility, attention)) {
+        for (const conversation of happyAgentNotifyingConversations(
+            entry,
+            visibility,
+            attention,
+            pins,
+        )) {
             if (conversation.activity === "awaitingInput") asking += 1;
             else if (conversation.activity === "running" || conversation.activity === "waiting")
                 working += 1;

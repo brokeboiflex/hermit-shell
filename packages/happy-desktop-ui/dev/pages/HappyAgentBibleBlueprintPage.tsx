@@ -110,7 +110,6 @@ interface Screen {
     readonly note?: HappyAgentBibleNoteView;
     readonly additions?: readonly HappyAgentBibleAdditionView[];
     readonly unavailable?: string;
-    readonly mergeOpen?: boolean;
     /** Also shown at the Electron minimum window. */
     readonly narrow?: boolean;
 }
@@ -297,11 +296,10 @@ const screens: readonly Screen[] = [
     {
         name: "merging",
         label: "Merging",
-        detail: "The header opens the merge task",
+        detail: "The header says an agent is merging",
         bible: { kind: "connected", state: "merging", syncedAt: NOW - 3 * MINUTE },
         nodes: tree,
         file: noteOpen,
-        mergeOpen: true,
     },
     {
         name: "failed",
@@ -373,7 +371,6 @@ export function HappyAgentBibleBlueprintPage() {
                                 onNoteSubmit={close}
                                 onNoteTitleChange={noop}
                                 onSettingsOpen={noop}
-                                {...(screen.mergeOpen ? { onMergeTaskOpen: noop } : {})}
                                 {...(screen.treeLoading ? { treeLoading: true } : {})}
                                 {...(screen.treeError ? { treeError: screen.treeError } : {})}
                                 {...(screen.file ? { file: screen.file } : {})}

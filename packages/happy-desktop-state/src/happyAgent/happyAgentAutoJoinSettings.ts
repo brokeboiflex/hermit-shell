@@ -33,7 +33,7 @@ export const HAPPY_AGENT_SURFACE_AUTO_JOIN_PROTOCOL_VERSION = 31;
 /** No device fallback: only the server can apply these preferences or join entities. */
 export function happyAgentAutoJoinSettingsCreate(
     source: HappyAgentUserSettingsSource,
-    key: "tasks.autoJoin" | "surfaces.autoJoin",
+    key: "surfaces.autoJoin",
 ): HappyAgentAutoJoinSettingsStore {
     const driver = happyAgentUserSettingsCreate<boolean>({
         empty: true,
@@ -56,13 +56,11 @@ export function happyAgentAutoJoinSettingsCreate(
         const health = source.sync.health();
         const protocol = health?.version.protocol;
         const support =
-            key === "tasks.autoJoin"
-                ? "supported"
-                : protocol === undefined
-                  ? "checking"
-                  : protocol >= HAPPY_AGENT_SURFACE_AUTO_JOIN_PROTOCOL_VERSION
-                    ? "supported"
-                    : "unsupported";
+            protocol === undefined
+                ? "checking"
+                : protocol >= HAPPY_AGENT_SURFACE_AUTO_JOIN_PROTOCOL_VERSION
+                  ? "supported"
+                  : "unsupported";
         if (previous === current && previousSupport === support) return snapshot;
         previous = current;
         previousSupport = support;
@@ -97,24 +95,21 @@ export function happyAgentAutoJoinSettingsCreate(
         if (listeners.size === 0 && !saving()) release();
     };
     const unsubscribe = driver.subscribe(notify);
-    const followedSource: HappyAgentUserSettingsSource =
-        key === "tasks.autoJoin"
-            ? source
-            : {
-                  client: source.client,
-                  sync: {
-                      health: () => source.sync.health(),
-                      async *follow(options) {
-                          for await (const input of source.sync.follow(options)) {
-                              yield input;
-                              // Health is recorded before sync input. Check after the driver
-                              // processes it: an upgrade can change support without changing
-                              // settings or online state, so the driver may not notify.
-                              if (!disposed && notified !== get()) notify();
-                          }
-                      },
-                  },
-              };
+    const followedSource: HappyAgentUserSettingsSource = {
+        client: source.client,
+        sync: {
+            health: () => source.sync.health(),
+            async *follow(options) {
+                for await (const input of source.sync.follow(options)) {
+                    yield input;
+                    // Health is recorded before sync input. Check after the driver
+                    // processes it: an upgrade can change support without changing
+                    // settings or online state, so the driver may not notify.
+                    if (!disposed && notified !== get()) notify();
+                }
+            },
+        },
+    };
     return {
         get,
         subscribe(listener) {

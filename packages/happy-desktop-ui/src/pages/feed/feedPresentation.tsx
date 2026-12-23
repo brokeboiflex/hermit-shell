@@ -22,7 +22,6 @@ import { ArtifactTypeGlyph } from "../artifacts/artifactPresentation";
  * owner decides which one a subject is; the row only draws it.
  */
 export type HappyAgentFeedSubjectKind =
-    | "task"
     | "bot"
     | "artifact"
     | "document"
@@ -79,7 +78,7 @@ export interface HappyAgentFeedEntry {
     readonly artifactType?: HappyAgentArtifactType;
     readonly title: string;
     /**
-     * The subject's own avatar: a bot's face, a task's, a Surface's picture.
+     * The subject's own avatar: a bot's face, a Surface's picture.
      * Without one the row wears the subject's glyph.
      */
     readonly face?: HappyAgentFeedFace;
@@ -116,7 +115,6 @@ export type HappyAgentFeedClusterState = "subscribed" | "muted";
 export type HappyAgentFeedClusterKind =
     | "everything"
     | "team"
-    | "task"
     | "bot"
     | "surface"
     | "project"
@@ -154,8 +152,6 @@ export function FeedSubjectGlyph(props: {
     size: 16 | 18;
 }) {
     switch (props.subject) {
-        case "task":
-            return <Icon name="tasks" size={props.size} />;
         case "bot":
             return <Icon name="agents" size={props.size} />;
         case "artifact":
@@ -227,8 +223,6 @@ export function FeedClusterGlyph(props: { kind: HappyAgentFeedClusterKind; size:
             return <Icon name="feed" size={props.size} />;
         case "team":
             return <Icon name="users" size={props.size} />;
-        case "task":
-            return <Icon name="tasks" size={props.size} />;
         case "bot":
             return <Icon name="agents" size={props.size} />;
         case "surface":
@@ -245,8 +239,6 @@ export function FeedClusterGlyph(props: { kind: HappyAgentFeedClusterKind; size:
 /** The kind of thing an entry is about, in a word or two. */
 export function feedSubjectLabel(subject: HappyAgentFeedSubjectKind): string {
     switch (subject) {
-        case "task":
-            return "Task";
         case "bot":
             return "Bot";
         case "artifact":

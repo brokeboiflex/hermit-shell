@@ -503,18 +503,9 @@ export {
     type HappyAgentCreateBotPageProps,
 } from "./HappyAgentCreateBotPage";
 export {
-    HappyAgentCreateTaskPage,
-    type HappyAgentCreateTaskPageProps,
-} from "./HappyAgentCreateTaskPage";
-export {
     HappyAgentProjectCloneDialog,
     type HappyAgentProjectCloneDialogProps,
 } from "./HappyAgentProjectCloneDialog";
-export {
-    HappyAgentTaskBrowseDialog,
-    type HappyAgentTaskBrowseDialogProps,
-    type HappyAgentTaskBrowseEntry,
-} from "./HappyAgentTaskBrowseDialog";
 export {
     HappyAgentActivityPanel,
     type HappyAgentActivityPanelProps,
@@ -1006,10 +997,6 @@ export {
     type HappyAgentSettingsSectionProps,
     type HappyAgentSettingsShellProps,
 } from "./pages/settings/HappyAgentSettingsShell";
-export {
-    HappyAgentTaskSettings,
-    type HappyAgentTaskSettingsProps,
-} from "./pages/settings/HappyAgentTaskSettings";
 export { HappyAgentAutoJoinSettings } from "./pages/settings/HappyAgentAutoJoinSettings";
 export {
     HappyAgentConnectionSettingsSection,

@@ -14,7 +14,6 @@ import type { ArtifactAuthor, ArtifactSource } from "@slopus/happy-agent-client"
 
 const names: HappyAgentArtifactNames = {
     bot: (id) => (id === "bot_chief" ? "Chief of Staff" : undefined),
-    task: (id) => (id === "task_q3" ? "Q3 report" : undefined),
     project: (id) => (id === "prj_happy" ? "happy" : undefined),
     workspace: (id) => (id === "wsp_feature" ? "artifacts" : undefined),
     agent: (id) => (id === "agt_chat" ? "Draft the release notes" : undefined),
@@ -32,12 +31,6 @@ describe("where an artifact was made", () => {
                 names,
             ),
         ).toBe("Chief of Staff");
-        expect(
-            happyAgentArtifactSourceLabel(
-                { kind: "task", taskId: "task_q3", agentId: null },
-                names,
-            ),
-        ).toBe("Q3 report");
         expect(
             happyAgentArtifactSourceLabel(
                 { kind: "project", projectId: "prj_happy", agentId: "agt_1" },

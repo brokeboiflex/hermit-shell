@@ -1,9 +1,11 @@
+import type { ConversationSummary } from "../conversation/conversationSummary.js";
 import { happyAgentBotSubtasks } from "./happyAgentBotSubtasks.js";
 import type {
     HappyAgentProjectGroup,
     HappyAgentWorktreeGroup,
 } from "./happyAgentProjectGroupProject.js";
-import type { HappyAgentBot, HappyAgentTask } from "./happyAgentTypes.js";
+import type { HappyAgentSidebarPin } from "./happyAgentSidebarPinsStore.js";
+import type { HappyAgentBot } from "./happyAgentTypes.js";
 
 /** One project as the sidebar lists it: the project row, then its own worktree rows. */
 export interface HappyAgentSidebarProject {
@@ -12,49 +14,41 @@ export interface HappyAgentSidebarProject {
 }
 
 /**
- * One Happy Agent's part of the sidebar, in the order it is drawn: its bots,
- * then the reader's tasks, then its projects. Every surface that describes
- * "what is in the sidebar" reads this one projection — the sidebar itself and
- * voice — so the order and the filtering are decided once.
+ * One Happy Agent's bots and projects, as every surface that describes "what is
+ * in the window" reads them: the sidebar, which arranges the projects into its
+ * sections with `happyAgentSidebarSections`, and voice, which names the
+ * projects themselves.
  *
- * Bots are the host's top-level roots in catalog order and tasks the reader's
- * joined tasks in the reader's own order; the subtasks of either are
+ * Bots are the host's top-level roots in catalog order; their subtasks are
  * descendants listed under them, never roots of their own. Projects keep the
  * host's arrangement, and a worktree one of those subtasks works in is listed
- * once, as that subtask under its root, so the project leaves it out.
+ * once, as that subtask under its bot, so the project leaves it out.
  */
 export interface HappyAgentSidebarTree {
     readonly bots: readonly HappyAgentBot[];
-    readonly tasks: readonly HappyAgentTask[];
     readonly projects: readonly HappyAgentSidebarProject[];
 }
 
 export interface HappyAgentSidebarTreeInput {
     readonly bots: readonly HappyAgentBot[];
-    /** The reader's joined tasks, already in their own order. */
-    readonly tasks?: readonly HappyAgentTask[];
     readonly projects: readonly HappyAgentProjectGroup[];
 }
 
-const NO_TASKS: readonly HappyAgentTask[] = [];
 const treeCache = new WeakMap<
     readonly HappyAgentProjectGroup[],
-    WeakMap<readonly HappyAgentBot[], WeakMap<readonly HappyAgentTask[], HappyAgentSidebarTree>>
+    WeakMap<readonly HappyAgentBot[], HappyAgentSidebarTree>
 >();
 
-/** Memoized by the three input arrays, which the list keeps stable across unrelated ticks. */
+/** Memoized by the two input arrays, which the list keeps stable across unrelated ticks. */
 export function happyAgentSidebarTree(entry: HappyAgentSidebarTreeInput): HappyAgentSidebarTree {
-    const tasks = entry.tasks ?? NO_TASKS;
     let byBots = treeCache.get(entry.projects);
-    let byTasks = byBots?.get(entry.bots);
-    const cached = byTasks?.get(tasks);
+    const cached = byBots?.get(entry.bots);
     if (cached) return cached;
     const subtaskWorkspaceIds = new Set(
-        happyAgentBotSubtasks([...entry.bots, ...tasks]).map((task) => task.workspaceId),
+        happyAgentBotSubtasks(entry.bots).map((task) => task.workspaceId),
     );
     const tree: HappyAgentSidebarTree = {
         bots: entry.bots,
-        tasks,
         projects: entry.projects.map((project) => ({
             project,
             worktrees:
@@ -67,12 +61,123 @@ export function happyAgentSidebarTree(entry: HappyAgentSidebarTreeInput): HappyA
         byBots = new WeakMap();
         treeCache.set(entry.projects, byBots);
     }
-    if (!byTasks) {
-        byTasks = new WeakMap();
-        byBots.set(entry.bots, byTasks);
-    }
-    byTasks.set(tasks, tree);
+    byBots.set(entry.bots, tree);
     return tree;
+}
+
+/** One pinned row: a project with everything under it, or a single session. */
+export type HappyAgentSidebarPinned =
+    | ({ readonly kind: "project" } & HappyAgentSidebarProject)
+    | {
+          readonly kind: "session";
+          readonly conversation: ConversationSummary;
+          /** Where the session is filed, and so the group it is opened in. */
+          readonly project: HappyAgentProjectGroup;
+          readonly worktree?: HappyAgentWorktreeGroup;
+      };
+
+/**
+ * How the sidebar arranges the projects of one Happy Agent. Everything is
+ * listed exactly once: a pinned row leaves the section it came from, and Home —
+ * the catch-all project every session outside a repository is filed in — is
+ * never a project row, because its sessions are what Recents lists.
+ */
+export interface HappyAgentSidebarSections {
+    /** What the reader pinned, in their own order. A pin whose row is gone is left out. */
+    readonly pinned: readonly HappyAgentSidebarPinned[];
+    readonly projects: readonly HappyAgentSidebarProject[];
+    /** Absent until the host has listed Home. */
+    readonly recents?: {
+        readonly home: HappyAgentProjectGroup;
+        /**
+         * Newest-started first. A session keeps its place while it works:
+         * ordering by activity would move rows nobody touched.
+         */
+        readonly conversations: readonly ConversationSummary[];
+        readonly worktrees: readonly HappyAgentWorktreeGroup[];
+    };
+}
+
+const sectionsCache = new WeakMap<
+    HappyAgentSidebarTree,
+    WeakMap<readonly HappyAgentSidebarPin[], HappyAgentSidebarSections>
+>();
+
+/** Memoized by the tree and the pins, both of which keep their identity while unchanged. */
+export function happyAgentSidebarSections(
+    tree: HappyAgentSidebarTree,
+    pins: readonly HappyAgentSidebarPin[],
+): HappyAgentSidebarSections {
+    let byPins = sectionsCache.get(tree);
+    const cached = byPins?.get(pins);
+    if (cached) return cached;
+    const pinnedSessionIds = new Set(
+        pins.flatMap((pin) => (pin.kind === "session" ? [pin.id] : [])),
+    );
+    const pinnedProjectIds = new Set(
+        pins.flatMap((pin) => (pin.kind === "project" ? [pin.id] : [])),
+    );
+    const unpinned = <Group extends { readonly conversations: readonly ConversationSummary[] }>(
+        group: Group,
+    ): Group =>
+        group.conversations.some((conversation) => pinnedSessionIds.has(conversation.id))
+            ? {
+                  ...group,
+                  conversations: group.conversations.filter(
+                      (conversation) => !pinnedSessionIds.has(conversation.id),
+                  ),
+              }
+            : group;
+    const sessions = new Map<string, HappyAgentSidebarPinned>();
+    const projects = new Map<string, HappyAgentSidebarProject>();
+    let recents: HappyAgentSidebarSections["recents"];
+    for (const { project, worktrees } of tree.projects) {
+        for (const conversation of project.conversations)
+            if (pinnedSessionIds.has(conversation.id))
+                sessions.set(conversation.id, { kind: "session", conversation, project });
+        for (const worktree of worktrees)
+            for (const conversation of worktree.conversations)
+                if (pinnedSessionIds.has(conversation.id))
+                    sessions.set(conversation.id, {
+                        kind: "session",
+                        conversation,
+                        project,
+                        worktree,
+                    });
+        if (project.kind === "home")
+            recents = {
+                home: project,
+                conversations: [...unpinned(project).conversations].sort(
+                    (left, right) =>
+                        (right.createdAt ?? 0) - (left.createdAt ?? 0) ||
+                        (left.id < right.id ? 1 : -1),
+                ),
+                worktrees: worktrees.map(unpinned),
+            };
+        else
+            projects.set(project.id, {
+                project: unpinned(project),
+                worktrees: worktrees.map(unpinned),
+            });
+    }
+    const sections: HappyAgentSidebarSections = {
+        pinned: pins.flatMap((pin): readonly HappyAgentSidebarPinned[] => {
+            if (pin.kind === "session") {
+                const session = sessions.get(pin.id);
+                return session === undefined ? [] : [session];
+            }
+            const project = projects.get(pin.id);
+            return project === undefined ? [] : [{ kind: "project", ...project }];
+        }),
+        projects: [...projects.values()].filter(({ project }) => !pinnedProjectIds.has(project.id)),
+        ...(recents === undefined ? {} : { recents }),
+    };
+    if (!byPins) {
+        byPins = new WeakMap();
+        sectionsCache.set(tree, byPins);
+    }
+    byPins.set(pins, sections);
+    return sections;
 }
 
 /**

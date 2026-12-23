@@ -27,6 +27,7 @@ import type {
     ExperimentsStore,
     MobilePairingMethodStore,
     ProjectsVisibilityStore,
+    HappyAgentSidebarPinsStore,
     GptLiveStore,
     HappyAgentGroupId,
     UsageAnalyticsStore,
@@ -155,6 +156,11 @@ export interface HappyAgentRouterContext {
      * connection. Absent in a host that remembers no such choice, which shows them.
      */
     readonly projectsVisibility?: ProjectsVisibilityStore;
+    /**
+     * The projects and sessions the reader pinned near the top of the sidebar,
+     * by connection. Absent in a host that keeps none, which offers no pinning.
+     */
+    readonly sidebarPins?: HappyAgentSidebarPinsStore;
     /** Whether this window sends product analytics events. Absent where it sends none. */
     readonly usageAnalytics?: UsageAnalyticsStore;
     /** Window-owned GPT-Live opt-in; unrelated to coding-provider settings. */
@@ -326,7 +332,7 @@ const chatsRootRoute = createRoute({
  * The workspace layout is pathless so the shell, session list, and open
  * transcript keep one instance while the addressed machine and conversation
  * change underneath them. Every address that shows the window — a chat, the
- * inbox, the artifacts, a Surface, a new bot or task, the workbench — sits
+ * inbox, the artifacts, a Surface, a new bot, the workbench — sits
  * under it, so moving between them changes only the content region and never
  * remounts the sidebar, its scroll, or its folds.
  */
@@ -437,31 +443,6 @@ const botCreateRoute = createRoute({
         happyAgentWorkspace(context, params.happyAgentId)?.botCreateOpen();
     },
     path: "/bots/new/$happyAgentId",
-});
-
-/**
- * Where a new task is made on one machine. Arriving materializes the draft, as
- * the bot route does, and the surface holds the content region until the
- * reader goes elsewhere or the new task takes them there.
- */
-const taskCreateRoute = createRoute({
-    getParentRoute: () => workspaceRoute,
-    loader: ({ context, params }) => {
-        happyAgentWorkspace(context, params.happyAgentId)?.taskCreateOpen();
-    },
-    path: "/tasks/new/$happyAgentId",
-});
-
-/**
- * Where a bug report is made on one machine: the task route's surface with
- * the bug report's own draft, so the ordinary new-task draft is left as it was.
- */
-const bugReportCreateRoute = createRoute({
-    getParentRoute: () => workspaceRoute,
-    loader: ({ context, params }) => {
-        happyAgentWorkspace(context, params.happyAgentId)?.bugReportCreateOpen();
-    },
-    path: "/bug-reports/new/$happyAgentId",
 });
 
 /**
@@ -640,8 +621,6 @@ const routeTree = rootRoute.addChildren([
         feedRoute,
         surfaceRoute.addChildren([surfaceChatRoute]),
         botCreateRoute,
-        taskCreateRoute,
-        bugReportCreateRoute,
         ...(import.meta.env.DEV ? [blueprintRoute] : []),
     ]),
     settingsIndexRoute,
@@ -670,8 +649,6 @@ function HappyAgentWorkspaceLayout() {
         inbox: matched.has(inboxRoute.id),
         plugins: matched.has(pluginsRoute.id) || matched.has(pluginRoute.id),
         surface: matched.has(surfaceRoute.id),
-        taskCreate: matched.has(taskCreateRoute.id),
-        bugReportCreate: matched.has(bugReportCreateRoute.id),
     };
     // The router is constructed before RouterProvider supplies the real context,
     // so the very first render of a deep-linked URL can arrive with an empty
@@ -697,6 +674,7 @@ function HappyAgentWorkspaceLayout() {
             {...(context.projectsVisibility
                 ? { projectsVisibility: context.projectsVisibility }
                 : {})}
+            {...(context.sidebarPins ? { sidebarPins: context.sidebarPins } : {})}
             {...(context.gptLive ? { gptLive: context.gptLive } : {})}
             {...(context.keepAwake ? { keepAwake: context.keepAwake } : {})}
             {...(context.statusBar ? { statusBar: context.statusBar } : {})}
@@ -708,8 +686,6 @@ function HappyAgentWorkspaceLayout() {
             {...(context.sidebarVisibility ? { sidebarVisibility: context.sidebarVisibility } : {})}
             settings={context.settings}
             botCreateOpen={shows.botCreate}
-            taskCreateOpen={shows.taskCreate}
-            bugReportCreateOpen={shows.bugReportCreate}
             inboxOpen={shows.inbox}
             artifactsOpen={shows.artifacts}
             feedOpen={shows.feed}
@@ -765,12 +741,6 @@ function HappyAgentWorkspaceLayout() {
                 : {})}
             onBotCreateOpen={(happyAgentId) =>
                 void navigate({ params: { happyAgentId }, to: "/bots/new/$happyAgentId" })
-            }
-            onTaskCreateOpen={(happyAgentId) =>
-                void navigate({ params: { happyAgentId }, to: "/tasks/new/$happyAgentId" })
-            }
-            onBugReportCreateOpen={(happyAgentId) =>
-                void navigate({ params: { happyAgentId }, to: "/bug-reports/new/$happyAgentId" })
             }
             onInboxOpen={() =>
                 void navigate({
@@ -905,12 +875,6 @@ function HappyAgentSettingsRoute() {
             {...(context.attention ? { attention: context.attention } : {})}
             onCategorySelect={(section) =>
                 void navigate({ params: { section }, to: "/settings/$section" })
-            }
-            onChatOpen={(happyAgentId, groupId, chatId) =>
-                void navigate({
-                    params: { chatId, groupId, happyAgentId },
-                    to: "/chats/$happyAgentId/$groupId/$chatId",
-                })
             }
             onClose={() => happyAgentRouterSettingsClose(router)}
             happyAgents={context.happyAgents}
@@ -1242,7 +1206,7 @@ export function happyAgentRouterFileForget(
 /**
  * Takes bot subtasks the host stopped listing out of this window's navigation.
  * Each removed conversation's remembered addresses go, so Back never reopens a
- * task that was archived. A reader who stood in one is then put on `open`, the
+ * subtask that was archived. A reader who stood in one is then put on `open`, the
  * nearest conversation above it that is still listed, in place of where they
  * were rather than as a new step.
  */
