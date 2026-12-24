@@ -991,6 +991,8 @@ export interface ConnectHappyAgentOptions {
         sessionId: string,
         stillCurrent: () => boolean,
         outcome: HappyAgentRunOutcome,
+        /** Why it failed, when the daemon said; older daemons do not. */
+        failure: MessageFailure | undefined,
     ) => void;
     /** Live only: a top-level session began a run, from idle or by a person's steering. */
     onTopLevelSessionStarted?: (sessionId: string) => void;

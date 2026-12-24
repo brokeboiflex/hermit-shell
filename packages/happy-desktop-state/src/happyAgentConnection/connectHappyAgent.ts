@@ -4103,7 +4103,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                             currentRuns.delete(update.event.payload.agentId);
                         }
                         if (update.event.type === "run.finished") {
-                            const { agentId, run } = update.event.payload;
+                            const { agentId, run, failure } = update.event.payload;
                             const current = currentRuns.get(agentId);
                             // A standalone run is no turn: the session finished nothing.
                             if (
@@ -4121,6 +4121,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                                         : run.reason === "abort"
                                           ? "stopped"
                                           : "completed",
+                                    failure,
                                 );
                             }
                         }

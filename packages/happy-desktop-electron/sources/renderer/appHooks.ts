@@ -1,5 +1,6 @@
 import {
     happyAgentBotSubtasks,
+    hookFailureFields,
     type ConversationSummary,
     type HappyAgentActivity,
     type HappyAgentAttentionStore,
@@ -7,6 +8,7 @@ import {
     type HappyAgentRunOutcome,
     type HappyAgentSidebarPinsStore,
     type ProjectsVisibilityStore,
+    type MessageFailure,
 } from "happy-desktop-state";
 
 import type {
@@ -48,6 +50,7 @@ export interface AppHooksPublisher {
         happyAgentId: string,
         sessionId: string,
         outcome: HappyAgentRunOutcome,
+        failure: MessageFailure | undefined,
     ) => void;
     readonly questionAsked: (happyAgentId: string, question: HappyAgentQuestionCreated) => void;
     readonly activity: (happyAgentId: string, activity: HappyAgentActivity) => void;
@@ -116,9 +119,19 @@ export function appHooksPublish(sources: AppHooksSources): AppHooksPublisher {
             const conversation = conversationOf(happyAgentId, sessionId, false);
             if (conversation) sources.fire({ event: "AgentStarted", conversation });
         },
-        sessionFinished: (happyAgentId, sessionId, outcome) => {
+        sessionFinished: (happyAgentId, sessionId, outcome, failure) => {
             const conversation = conversationOf(happyAgentId, sessionId, false);
-            if (conversation) sources.fire({ event: "AgentFinished", conversation, outcome });
+            if (!conversation) return;
+            sources.fire(
+                outcome === "failed"
+                    ? {
+                          event: "AgentFinished",
+                          conversation,
+                          outcome,
+                          ...(failure === undefined ? {} : { failure: hookFailureFields(failure) }),
+                      }
+                    : { event: "AgentFinished", conversation, outcome },
+            );
         },
         questionAsked: (happyAgentId, question) => {
             const conversation = conversationOf(happyAgentId, question.sessionId, false);

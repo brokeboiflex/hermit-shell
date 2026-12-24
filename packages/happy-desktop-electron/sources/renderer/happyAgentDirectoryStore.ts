@@ -19,6 +19,7 @@ import {
     type HappyAgentRunOutcome,
     type ServerSessionsStore,
     type ServerSource,
+    type MessageFailure,
 } from "happy-desktop-state";
 import type {
     HappyAgentActivity,
@@ -199,6 +200,7 @@ export interface HappyAgentDirectoryDeps {
         sessionId: string,
         stillCurrent: () => boolean,
         outcome: HappyAgentRunOutcome,
+        failure: MessageFailure | undefined,
     ) => void;
     /** A top-level session on one Happy Agent began a run. */
     readonly sessionStarted?: (happyAgentId: string, sessionId: string) => void;
@@ -766,8 +768,14 @@ export function happyAgentDirectoryStoreCreate(
                 ...(deps.mobilePairingObserve
                     ? { mobilePairingObserve: deps.mobilePairingObserve(happyAgent.entry.id) }
                     : {}),
-                sessionFinished: (sessionId, stillCurrent, outcome) =>
-                    deps.sessionFinished?.(happyAgent.entry.id, sessionId, stillCurrent, outcome),
+                sessionFinished: (sessionId, stillCurrent, outcome, failure) =>
+                    deps.sessionFinished?.(
+                        happyAgent.entry.id,
+                        sessionId,
+                        stillCurrent,
+                        outcome,
+                        failure,
+                    ),
                 sessionStarted: (sessionId) =>
                     deps.sessionStarted?.(happyAgent.entry.id, sessionId),
                 questionAsked: (question) => deps.questionAsked?.(happyAgent.entry.id, question),

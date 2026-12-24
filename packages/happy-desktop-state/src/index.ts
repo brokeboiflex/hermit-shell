@@ -1,6 +1,11 @@
 export * from "./types.js";
 export * from "./transport.js";
 export { HappyAgentApiError, HappyAgentClient } from "@slopus/happy-agent-client";
+export {
+    hookFailureFields,
+    type HookFailureFields,
+    type MessageFailure,
+} from "@slopus/happy-agent-client";
 export type {
     ApiErrorBody,
     DaemonDrain,

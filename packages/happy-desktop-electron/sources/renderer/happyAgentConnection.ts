@@ -54,6 +54,7 @@ import {
     type TerminalColorScheme,
     UserError,
     userEnvironmentReportRead,
+    type MessageFailure,
 } from "happy-desktop-state";
 import { imageCropOpen } from "happy-desktop-ui";
 import { desktopDeviceId, desktopEnvironmentWatch } from "./desktopEnvironment";
@@ -202,6 +203,7 @@ export interface HappyAgentSessionDeps {
         sessionId: string,
         stillCurrent: () => boolean,
         outcome: HappyAgentRunOutcome,
+        failure: MessageFailure | undefined,
     ) => void;
     /** A top-level session on this connection began a run. */
     readonly sessionStarted?: (sessionId: string) => void;
@@ -459,8 +461,8 @@ export function happyAgentConnectionOpen(input: {
             input.deps.compatibility?.(mismatch);
             input.deps.changed();
         },
-        onTopLevelSessionFinished: (sessionId, stillCurrent, outcome) => {
-            if (!disposed) input.deps.sessionFinished?.(sessionId, stillCurrent, outcome);
+        onTopLevelSessionFinished: (sessionId, stillCurrent, outcome, failure) => {
+            if (!disposed) input.deps.sessionFinished?.(sessionId, stillCurrent, outcome, failure);
         },
         onTopLevelSessionStarted: (sessionId) => {
             if (!disposed) input.deps.sessionStarted?.(sessionId);

@@ -1,3 +1,5 @@
+import type { HookFailureFields } from "happy-desktop-state";
+
 import type {
     DesktopProfilerRequest,
     DesktopProfilerSnapshot,
@@ -114,7 +116,17 @@ export type DesktopAppHookEvent =
     | {
           readonly event: "AgentFinished";
           readonly conversation: DesktopAppHookConversation;
-          readonly outcome: "completed" | "failed" | "stopped";
+          readonly outcome: "completed" | "stopped";
+      }
+    | {
+          readonly event: "AgentFinished";
+          readonly conversation: DesktopAppHookConversation;
+          readonly outcome: "failed";
+          /**
+           * Why it failed, when the daemon said, already as hooks read it: the shell keeps an
+           * older agent client than the window, so it cannot read the daemon's own form.
+           */
+          readonly failure?: HookFailureFields;
       }
     | {
           readonly event: "AttentionChanged";

@@ -37,7 +37,10 @@ import {
 } from "./navigation";
 import { desktopFlavor } from "./desktopFlavor";
 import { dockBadgeApply, dockBadgeClear, dockUnreadCountRead } from "./dockBadge";
-import { AppHooksRunner, appHookEventRead, appHooksPath } from "./appHooks";
+import { AppHookCommands, type AppHookCommand } from "./appHookCommands";
+import { appHookEventRead } from "./appHookEventRead";
+import { AppHookFile, appHooksPath } from "./appHookFile";
+import { AppHooksRunner } from "./appHooks";
 import { desktopUpdaterCreate, type DesktopUpdater } from "./updater";
 import { DesktopWindowLifecycle, type DesktopWindowBounds } from "./windowLifecycle";
 import {
@@ -412,7 +415,7 @@ let daemonController: DesktopDaemonController;
 let desktopConfigStore: DesktopConfigStore;
 let legacyTheme: DesktopLegacyTheme | undefined;
 /** The person's app hooks, run with the login shell's environment once it is known. */
-let appHooksRunner: AppHooksRunner | undefined;
+let appHooksRunner: AppHooksRunner<AppHookCommand> | undefined;
 let desktopDebugController: DesktopDebugController | undefined;
 let desktopDebugDaemonAttemptedConnectionId: number | undefined;
 let desktopProfilerController: DesktopProfilerController;
@@ -1715,11 +1718,12 @@ void app
         );
         // Hooks run like a command the person typed: with their shell's PATH, not the bare
         // one an app opened from the Dock or Start menu inherits.
-        appHooksRunner = new AppHooksRunner({
-            path: appHooksPath(),
-            environment: () => launchEnvironment,
-            report: (message) => desktopDebugError(message),
-        });
+        const hookReport = (message: string): void => desktopDebugError(message);
+        appHooksRunner = new AppHooksRunner(
+            new AppHookFile(appHooksPath(), hookReport),
+            new AppHookCommands(() => launchEnvironment, hookReport),
+            hookReport,
+        );
         const managedDaemon = !(
             launchEnvironment.HAPPY_AGENT_SERVER_SOCKET_PATH?.trim() &&
             launchEnvironment.HAPPY_AGENT_SERVER_TOKEN_PATH?.trim()

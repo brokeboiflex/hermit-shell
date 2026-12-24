@@ -1725,8 +1725,8 @@ if (mediaPreviewBridge) {
                 appHooks?.sessionStarted(happyAgentId, sessionId),
             questionAsked: (happyAgentId, question) =>
                 appHooks?.questionAsked(happyAgentId, question),
-            sessionFinished: (happyAgentId, sessionId, stillCurrent, outcome) => {
-                appHooks?.sessionFinished(happyAgentId, sessionId, outcome);
+            sessionFinished: (happyAgentId, sessionId, stillCurrent, outcome, failure) => {
+                appHooks?.sessionFinished(happyAgentId, sessionId, outcome, failure);
                 completionChimePlay(
                     () =>
                         stillCurrent() &&
