@@ -1,3 +1,5 @@
+import type { Hook, HookGroup, HookSubject } from "@slopus/happy-agent-hooks";
+
 import type { DesktopAppHookEvent, DesktopAppHookEventName } from "../shared/desktopContract";
 
 /**
@@ -15,31 +17,36 @@ export const APP_HOOK_EVENTS: readonly (DesktopAppHookEventName | "AppClosing")[
 ];
 export type AppHookEventName = (typeof APP_HOOK_EVENTS)[number];
 
-/** What a hook is told: something the window reported, or that the app is quitting. */
+/** Something that happened: the window reported it, or the app is quitting. */
 export type AppHookOccurrence = DesktopAppHookEvent | { readonly event: "AppClosing" };
 
-/** One hook as the runner knows it. How it runs is between the source and the delivery. */
-export interface AppHook {
-    /** The same hook written twice has the same ID, and runs once. */
-    readonly id: string;
-}
-
-export interface AppHookGroup<Deliverable extends AppHook> {
-    readonly matcher: string | undefined;
-    readonly hooks: readonly Deliverable[];
+/** An occurrence as hooks are told of it. Nothing past `appHookNotice` asks which event it is. */
+export interface AppHookNotice {
+    readonly event: AppHookEventName;
+    /** What a matcher on this event tests. */
+    readonly subject: HookSubject;
+    /** What the hook reads. */
+    readonly input: Readonly<Record<string, unknown>>;
+    /** The part of it a one-line command can use without reading JSON, by variable name. */
+    readonly variables?: Readonly<Record<string, string>>;
+    /**
+     * It reports a state rather than a moment: its hooks finish before the next state's start,
+     * and a state replaced while it waits is never told.
+     */
+    readonly latestOnly?: true;
+    /** The app is going away: nothing is told after it, and its hooks may outlive the app. */
+    readonly outlivesApp?: true;
 }
 
 /** Port: the hooks one event has right now. Adapter: `AppHookFile`. */
-export interface AppHookSource<Deliverable extends AppHook> {
-    groups(event: AppHookEventName): Promise<readonly AppHookGroup<Deliverable>[]>;
+export interface AppHookSource<Deliverable extends Hook> {
+    groups(event: AppHookEventName): Promise<readonly HookGroup<Deliverable>[]>;
 }
 
 /** Port: tells one hook what happened. Adapter: `AppHookCommands`. */
-export interface AppHookDelivery<Deliverable extends AppHook> {
+export interface AppHookDelivery<Deliverable extends Hook> {
     /** Settles when the hook has ended. Never rejects: a hook that fails is only reported. */
-    deliver(hook: Deliverable, occurrence: AppHookOccurrence): Promise<void>;
-    /** Tells a hook the app is quitting: it may outlive the app, and nothing waits for it. */
-    deliverClosing(hook: Deliverable): void;
-    /** Ends every hook still running, except ones told of the closing. */
+    deliver(hook: Deliverable, notice: AppHookNotice): Promise<void>;
+    /** Ends every hook still running, except ones told of a notice that outlives the app. */
     close(): void;
 }

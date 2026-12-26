@@ -1,4 +1,4 @@
-import type { HookFailureFields } from "happy-desktop-state";
+import { hookFailureFieldsRead } from "@slopus/happy-agent-hooks";
 
 import type {
     DesktopAppHookConversation,
@@ -69,7 +69,8 @@ export function appHookEventRead(raw: unknown): DesktopAppHookEvent | undefined 
             )
                 return undefined;
             if (outcome !== "failed") return { event: "AgentFinished", conversation, outcome };
-            const failure = failureRead(raw.failure);
+            // A malformed failure costs only the reason, never the event itself.
+            const failure = hookFailureFieldsRead(raw.failure);
             return {
                 event: "AgentFinished",
                 conversation,
@@ -80,23 +81,6 @@ export function appHookEventRead(raw: unknown): DesktopAppHookEvent | undefined 
         default:
             return undefined;
     }
-}
-
-/** A malformed failure costs only the reason, never the event that says the agent finished. */
-function failureRead(raw: unknown): HookFailureFields | undefined {
-    if (!isRecord(raw)) return undefined;
-    const kind = bounded(raw.happy_failure_kind);
-    if (kind === undefined || typeof raw.happy_failure_message !== "string") return undefined;
-    const providerId = bounded(raw.happy_provider_id);
-    const providerName = bounded(raw.happy_provider_name);
-    const resetsAt = raw.happy_resets_at === null ? null : count(raw.happy_resets_at);
-    return {
-        happy_failure_kind: kind,
-        happy_failure_message: raw.happy_failure_message.slice(0, MAX_TEXT),
-        ...(providerId === undefined ? {} : { happy_provider_id: providerId }),
-        ...(providerName === undefined ? {} : { happy_provider_name: providerName }),
-        ...(resetsAt === undefined ? {} : { happy_resets_at: resetsAt }),
-    };
 }
 
 function conversationRead(raw: unknown): DesktopAppHookConversation | undefined {

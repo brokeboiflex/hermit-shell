@@ -13,6 +13,10 @@ export default defineConfig({
         __HAPPY_LOCAL_WEB_ORIGIN__: JSON.stringify(localWebOrigin),
     },
     publicDir: false,
+    ssr: {
+        // Bundled: it is a development dependency, so the packaged app has no copy to load.
+        noExternal: ["@slopus/happy-agent-hooks"],
+    },
     build: {
         ssr: true,
         emptyOutDir: false,

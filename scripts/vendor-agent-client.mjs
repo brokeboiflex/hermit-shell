@@ -1,19 +1,19 @@
 /*
- * Vendors the agent client from a checkout of the agent repository, so the
- * desktop types exactly the API that checkout serves.
+ * Vendors the agent's own packages from a checkout of the agent repository: the
+ * API client, so the desktop types exactly the API that checkout serves, and the
+ * hooks package, so app hooks are the same hooks the agent runs.
  *
  *   pnpm agent-client:vendor /path/to/agent-checkout
  *   pnpm agent-client:vendor /path/to/agent-checkout --no-build
  *
  * The checkout is always named by the caller; there is no default, and nothing
- * is built or packed anywhere else. It needs its dependencies installed. The
- * client is built there (`--no-build` packs the `dist` already present), packed,
- * and copied to `vendor/happy-agent-client/` under a name carrying its version
- * and commit. `source.json` beside it records where it came from, the
- * dependency in `packages/happy-desktop-state/package.json` is pointed at it,
- * and `pnpm install` rewrites the lockfile's integrity.
+ * is built or packed anywhere else. It needs its dependencies installed. Each
+ * package is built there (`--no-build` packs the `dist` already present), packed,
+ * and copied to `vendor/<package>/` under a name carrying its version and commit.
+ * `source.json` beside it records where it came from, the one `package.json` that
+ * uses it is pointed at it, and `pnpm install` rewrites the lockfile's integrity.
  *
- * Only `happy-desktop-state` resolves this build. The Electron main process and
+ * Only `happy-desktop-state` resolves this client. The Electron main process and
  * the gym keep the published client their own `package.json` pins.
  */
 import { spawnSync } from "node:child_process";
@@ -24,7 +24,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const PACKAGE_NAME = "@slopus/happy-agent-client";
+/** Each vendored package, by its directory in the agent repository, and the package that uses it. */
+const VENDORED = [
+    { directory: "happy-agent-client", usedBy: "happy-desktop-state" },
+    { directory: "happy-agent-hooks", usedBy: "happy-desktop-electron" },
+];
 
 const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -36,26 +40,37 @@ const { positionals, values } = parseArgs({
 if (positionals.length !== 1) {
     console.error(
         "Usage: pnpm agent-client:vendor <agent-checkout> [--no-build] [--allow-dirty]\n" +
-            "The checkout path is required: the client is built and packed only there.",
+            "The checkout path is required: the packages are built and packed only there.",
     );
     process.exit(2);
 }
 
 try {
-    await vendor(resolve(positionals[0]));
+    const checkout = resolve(positionals[0]);
+    const workspace = resolve(import.meta.dirname, "..");
+    const vendored = [];
+    // Every package is checked before any is replaced, so a refusal changes nothing.
+    const sources = [];
+    for (const entry of VENDORED) sources.push(await sourceCheck(checkout, entry));
+    for (const source of sources) vendored.push(await vendor(workspace, source));
+    run("pnpm", ["install"], { cwd: workspace, inherit: true });
+    console.log(
+        `\n${vendored.join("\n")}\n` +
+            "Run `pnpm typecheck` next: a newer build can change types the desktop uses.",
+    );
 } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
 }
 
-async function vendor(checkout) {
-    const workspace = resolve(import.meta.dirname, "..");
-    const clientDirectory = join(checkout, "packages", "happy-agent-client");
-    const manifestPath = join(clientDirectory, "package.json");
-    if (!existsSync(manifestPath)) throw new Error(`No agent client at ${clientDirectory}.`);
+async function sourceCheck(checkout, { directory, usedBy }) {
+    const packageName = `@slopus/${directory}`;
+    const packageDirectory = join(checkout, "packages", directory);
+    const manifestPath = join(packageDirectory, "package.json");
+    if (!existsSync(manifestPath)) throw new Error(`No ${packageName} at ${packageDirectory}.`);
     const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-    if (manifest.name !== PACKAGE_NAME)
-        throw new Error(`${manifestPath} is ${String(manifest.name)}, not ${PACKAGE_NAME}.`);
+    if (manifest.name !== packageName)
+        throw new Error(`${manifestPath} is ${String(manifest.name)}, not ${packageName}.`);
 
     const commit = run("git", ["-C", checkout, "rev-parse", "HEAD"]).trim();
     const dirty =
@@ -65,23 +80,28 @@ async function vendor(checkout) {
             "status",
             "--porcelain",
             "--",
-            "packages/happy-agent-client",
+            `packages/${directory}`,
         ]).trim() !== "";
     if (dirty && !values["allow-dirty"])
         throw new Error(
-            `${clientDirectory} has uncommitted changes, so no commit names what would be packed.\n` +
+            `${packageDirectory} has uncommitted changes, so no commit names what would be packed.\n` +
                 "Commit them, or pass --allow-dirty to vendor it marked as dirty.",
         );
 
-    if (!values["no-build"]) run("pnpm", ["--dir", clientDirectory, "build"], { inherit: true });
-    if (!existsSync(join(clientDirectory, "dist", "index.d.ts")))
-        throw new Error(`${clientDirectory} has no built dist; run without --no-build.`);
+    return { directory, usedBy, packageName, packageDirectory, manifest, commit, dirty };
+}
 
-    const file = `slopus-happy-agent-client-${manifest.version}-hermit-${commit.slice(0, 9)}${dirty ? "-dirty" : ""}.tgz`;
-    const vendorDirectory = join(workspace, "vendor", "happy-agent-client");
-    const packDirectory = await mkdtemp(join(tmpdir(), "agent-client-pack-"));
+async function vendor(workspace, source) {
+    const { directory, usedBy, packageName, packageDirectory, manifest, commit, dirty } = source;
+    if (!values["no-build"]) run("pnpm", ["--dir", packageDirectory, "build"], { inherit: true });
+    if (!existsSync(join(packageDirectory, "dist", "index.d.ts")))
+        throw new Error(`${packageDirectory} has no built dist; run without --no-build.`);
+
+    const file = `slopus-${directory}-${manifest.version}-hermit-${commit.slice(0, 9)}${dirty ? "-dirty" : ""}.tgz`;
+    const vendorDirectory = join(workspace, "vendor", directory);
+    const packDirectory = await mkdtemp(join(tmpdir(), `${directory}-pack-`));
     try {
-        run("pnpm", ["--dir", clientDirectory, "pack", "--pack-destination", packDirectory], {
+        run("pnpm", ["--dir", packageDirectory, "pack", "--pack-destination", packDirectory], {
             inherit: true,
         });
         const packed = (await readdir(packDirectory)).filter((name) => name.endsWith(".tgz"));
@@ -105,7 +125,7 @@ async function vendor(checkout) {
         join(vendorDirectory, "source.json"),
         `${JSON.stringify(
             {
-                package: PACKAGE_NAME,
+                package: packageName,
                 version: manifest.version,
                 commit,
                 ...(dirty ? { dirty: true } : {}),
@@ -117,21 +137,12 @@ async function vendor(checkout) {
         )}\n`,
     );
 
-    const statePackagePath = join(workspace, "packages", "happy-desktop-state", "package.json");
-    const statePackage = await readFile(statePackagePath, "utf8");
-    const pin = /("@slopus\/happy-agent-client": ")[^"]+(")/u;
-    if (!pin.test(statePackage))
-        throw new Error(`${statePackagePath} does not depend on ${PACKAGE_NAME}.`);
-    await writeFile(
-        statePackagePath,
-        statePackage.replace(pin, `$1file:../../vendor/happy-agent-client/${file}$2`),
-    );
-
-    run("pnpm", ["install"], { cwd: workspace, inherit: true });
-    console.log(
-        `\nVendored ${PACKAGE_NAME} ${manifest.version} from ${commit.slice(0, 9)}${dirty ? " (dirty)" : ""}.\n` +
-            "Run `pnpm typecheck` next: a newer client can change types happy-desktop-state uses.",
-    );
+    const userPath = join(workspace, "packages", usedBy, "package.json");
+    const user = await readFile(userPath, "utf8");
+    const pin = new RegExp(`("${packageName}": ")[^"]+(")`, "u");
+    if (!pin.test(user)) throw new Error(`${userPath} does not depend on ${packageName}.`);
+    await writeFile(userPath, user.replace(pin, `$1file:../../vendor/${directory}/${file}$2`));
+    return `Vendored ${packageName} ${manifest.version} from ${commit.slice(0, 9)}${dirty ? " (dirty)" : ""}.`;
 }
 
 function run(command, commandArguments, options = {}) {

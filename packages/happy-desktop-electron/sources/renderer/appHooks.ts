@@ -1,6 +1,6 @@
+import { hookFailureFields } from "@slopus/happy-agent-hooks";
 import {
     happyAgentBotSubtasks,
-    hookFailureFields,
     type ConversationSummary,
     type HappyAgentActivity,
     type HappyAgentAttentionStore,

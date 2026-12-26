@@ -192,6 +192,9 @@ importers:
       '@slopus/ghostty-web':
         specifier: 0.1.3
         version: 0.1.3
+      '@slopus/happy-agent-hooks':
+        specifier: file:../../vendor/happy-agent-hooks/slopus-happy-agent-hooks-0.0.1-hermit-6577d19c2.tgz
+        version: file:vendor/happy-agent-hooks/slopus-happy-agent-hooks-0.0.1-hermit-6577d19c2.tgz
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.1.4(@types/node@26.1.1)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.0))
@@ -311,8 +314,8 @@ importers:
         specifier: ^0.34.49
         version: 0.34.52
       '@slopus/happy-agent-client':
-        specifier: file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-09682f99b.tgz
-        version: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-09682f99b.tgz
+        specifier: file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-6577d19c2.tgz
+        version: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-6577d19c2.tgz
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1(patch_hash=dad7ef3811d9695542897805549d74c7e31a4042cb0ee6f913d221781a6ff0c4)
@@ -2550,9 +2553,14 @@ packages:
     resolution: {integrity: sha512-xNjm8bZwWyWJ46Z7azXyNIz2UWHNEXRIH2hI4SndhLpozESgUbhNJIFidNjqs+N6suxuUeCg+0aU/y/kmFejqw==}
     engines: {node: '>=20'}
 
-  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-09682f99b.tgz':
-    resolution: {integrity: sha512-q7dg1+WK+kUWQSoL5f3zc0gQOSjiTF7j+FvpaFc/8G/mZwdE5QDdIRnDIEEUJrY4goH/8i6jADNCtKsGxufG9Q==, tarball: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-09682f99b.tgz}
+  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-6577d19c2.tgz':
+    resolution: {integrity: sha512-Kujvqf53cDLIDWhXjLm+9nimPxNqFd4NrpdoksNyoQ7ZEpoMeDFlYaiL7/oI9pasQa+Amfe3gDM+1fyiP+8+tA==, tarball: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-6577d19c2.tgz}
     version: 0.0.186
+    engines: {node: '>=20'}
+
+  '@slopus/happy-agent-hooks@file:vendor/happy-agent-hooks/slopus-happy-agent-hooks-0.0.1-hermit-6577d19c2.tgz':
+    resolution: {integrity: sha512-+Bdj43V9AawO03oHOVOxGzItRk5rf1erneJ6XOKtYxaKCU5HnoWJ6DwAnD96BKakeMll2udm3McGH/Ih3oCv7g==, tarball: file:vendor/happy-agent-hooks/slopus-happy-agent-hooks-0.0.1-hermit-6577d19c2.tgz}
+    version: 0.0.1
     engines: {node: '>=20'}
 
   '@standard-schema/spec@1.1.0':
@@ -8904,11 +8912,13 @@ snapshots:
       '@sinclair/typebox': 0.34.52
       parse5: 8.0.1
 
-  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-09682f99b.tgz':
+  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-6577d19c2.tgz':
     dependencies:
       '@noble/hashes': 1.8.0
       '@sinclair/typebox': 0.34.52
       parse5: 8.0.1
+
+  '@slopus/happy-agent-hooks@file:vendor/happy-agent-hooks/slopus-happy-agent-hooks-0.0.1-hermit-6577d19c2.tgz': {}
 
   '@standard-schema/spec@1.1.0': {}
 

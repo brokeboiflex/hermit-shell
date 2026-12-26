@@ -1,15 +1,15 @@
-// Runs Hermit Desktop's app hook runner (main/appHooks.ts) for real on this machine and checks
+// Runs Hermit Desktop's app hooks (main/appHooks.ts and its adapters) for real on this machine and checks
 // what Windows makes different: cmd.exe, commandWindows, the HAPPY_ATTENTION variable in cmd
 // syntax, stdin JSON, a quoted Program Files executable (the documented OpenRGB command's shape),
-// attention states landing newest last, and AppClosing. `node scripts/verify-app-hooks-windows.mts`.
+// attention states landing newest last, and AppClosing. `pnpm exec tsx scripts/verify-app-hooks-windows.mts`.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-    AppHooksRunner,
-    appHookEventRead,
-} from "../packages/happy-desktop-electron/sources/main/appHooks.ts";
+import { AppHookCommands } from "../packages/happy-desktop-electron/sources/main/appHookCommands";
+import { appHookEventRead } from "../packages/happy-desktop-electron/sources/main/appHookEventRead";
+import { AppHookFile } from "../packages/happy-desktop-electron/sources/main/appHookFile";
+import { AppHooksRunner } from "../packages/happy-desktop-electron/sources/main/appHooks";
 
 const windows = process.platform === "win32";
 const dir = mkdtempSync(join(tmpdir(), "app-hooks-win-"));
@@ -95,6 +95,28 @@ writeFileSync(
                     ],
                 },
             ],
+            AgentFinished: [
+                {
+                    matcher: "usage_limit",
+                    hooks: [
+                        {
+                            type: "command",
+                            command: record("quota"),
+                            commandWindows: record("quota"),
+                        },
+                    ],
+                },
+                {
+                    matcher: "^(?!usage_limit)",
+                    hooks: [
+                        {
+                            type: "command",
+                            command: record("other"),
+                            commandWindows: record("other"),
+                        },
+                    ],
+                },
+            ],
             AppClosing: [
                 {
                     hooks: [
@@ -122,15 +144,16 @@ if (!windows) {
 }
 
 const reports: string[] = [];
-const runner = new AppHooksRunner({
-    path: hooksPath,
-    environment: () => process.env,
-    report: (message) => reports.push(message),
-});
+const report = (message: string): void => void reports.push(message);
+const runner = new AppHooksRunner(
+    new AppHookFile(hooksPath, report),
+    new AppHookCommands(() => process.env, report),
+    report,
+);
 const fire = (raw: unknown) => {
     const event = appHookEventRead(raw);
     if (!event) throw new Error(`rejected ${JSON.stringify(raw)}`);
-    runner.fire(event);
+    void runner.fire(event);
 };
 const conversation = {
     happyAgentId: "local",
@@ -159,8 +182,28 @@ fire({
     askingAgentId: "a1",
     question: "Allow?",
 });
+fire({
+    event: "AgentFinished",
+    conversation,
+    outcome: "failed",
+    failure: {
+        happy_failure_kind: "usage_limit",
+        happy_failure_message: "Claude usage limit reached.",
+        happy_resets_at: 1_900_000_000_000,
+    },
+});
 await wait(4000);
-await runner.closing();
+const slowRuns = (): number =>
+    readFileSync(log, "utf8")
+        .split(/\r?\n/u)
+        .filter((line) => line.startsWith("asking ")).length;
+const askedBeforeQuit = slowRuns();
+fire({ event: "AttentionChanged", state: "asking", asking: 1, unread: 0, working: 0 });
+await wait(700);
+await runner.fire({ event: "AppClosing" });
+// Windows ends a hook with the app, so by now the last one must be done.
+const closedInTime = readFileSync(log, "utf8").includes("closing ");
+runner.close();
 await wait(2500);
 
 const lines = (() => {
@@ -202,10 +245,18 @@ check(
         JSON.parse(asked.slice(6)).computer === "Gaming PC",
     asked,
 );
-check("AppClosing runs when the app quits", tags.includes("closing"), tags);
+const quota = lines.find((line) => line.startsWith("quota "));
+check(
+    "a spent quota reaches only the hooks that match it, with its reset",
+    quota !== undefined &&
+        JSON.parse(quota.slice(6)).happy_resets_at === 1_900_000_000_000 &&
+        !tags.includes("other"),
+    tags,
+);
+check("a slow command cannot land after the app's last word", slowRuns() === askedBeforeQuit, tags);
+check("AppClosing hooks are done before the app goes", closedInTime, tags);
 check("no runner problems were reported", reports.length === 0, reports);
 
-runner.close();
 rmSync(dir, { recursive: true, force: true });
 if (windows) rmSync(programDir, { recursive: true, force: true });
 console.log(failures.length === 0 ? "ALL PASSED" : `FAILED: ${failures.join("; ")}`);

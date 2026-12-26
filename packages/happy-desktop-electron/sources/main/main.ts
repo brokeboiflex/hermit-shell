@@ -23,6 +23,7 @@ import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { HookCommand } from "@slopus/happy-agent-hooks";
 import { DesktopRuntime } from "./desktopRuntime";
 import { desktopQuitListen } from "./desktopQuit";
 import { happyAgentDaemonPathsResolve } from "./happyAgentDaemonClient";
@@ -37,7 +38,7 @@ import {
 } from "./navigation";
 import { desktopFlavor } from "./desktopFlavor";
 import { dockBadgeApply, dockBadgeClear, dockUnreadCountRead } from "./dockBadge";
-import { AppHookCommands, type AppHookCommand } from "./appHookCommands";
+import { AppHookCommands } from "./appHookCommands";
 import { appHookEventRead } from "./appHookEventRead";
 import { AppHookFile, appHooksPath } from "./appHookFile";
 import { AppHooksRunner } from "./appHooks";
@@ -415,7 +416,7 @@ let daemonController: DesktopDaemonController;
 let desktopConfigStore: DesktopConfigStore;
 let legacyTheme: DesktopLegacyTheme | undefined;
 /** The person's app hooks, run with the login shell's environment once it is known. */
-let appHooksRunner: AppHooksRunner<AppHookCommand> | undefined;
+let appHooksRunner: AppHooksRunner<HookCommand> | undefined;
 let desktopDebugController: DesktopDebugController | undefined;
 let desktopDebugDaemonAttemptedConnectionId: number | undefined;
 let desktopProfilerController: DesktopProfilerController;
@@ -2137,7 +2138,7 @@ void app
             const presenting = windowLifecycle.get();
             if (!presenting || presenting.webContents !== event.sender) return;
             const hookEvent = appHookEventRead(raw);
-            if (hookEvent !== undefined) appHooksRunner?.fire(hookEvent);
+            if (hookEvent !== undefined) void appHooksRunner?.fire(hookEvent);
         });
         let keepAwakeBlocker: number | undefined;
         ipcMain.on(desktopIpc.keepAwakeSet, (event, raw: unknown) => {
@@ -2289,7 +2290,7 @@ app.on("before-quit", (event) => {
         // Closing a bridge's WebSocket is what detaches its device and stops its listener.
         deviceBridges.close(),
         // A light the hooks set must not stay on "asking" after the app is gone.
-        appHooksRunner?.closing().catch(() => undefined),
+        appHooksRunner?.fire({ event: "AppClosing" }),
     ]).finally(() => {
         appHooksRunner?.close();
         for (const proxy of browserProxies.values()) proxy.close();

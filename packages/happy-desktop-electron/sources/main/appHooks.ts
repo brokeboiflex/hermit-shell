@@ -1,5 +1,19 @@
-import type { DesktopAppHookEvent } from "../shared/desktopContract";
-import type { AppHook, AppHookDelivery, AppHookEventName, AppHookSource } from "./appHookPorts";
+import { hooksSelect, type Hook } from "@slopus/happy-agent-hooks";
+
+import { appHookNotice } from "./appHookNotice";
+import type {
+    AppHookDelivery,
+    AppHookEventName,
+    AppHookNotice,
+    AppHookOccurrence,
+    AppHookSource,
+} from "./appHookPorts";
+
+/** Hooks running at once; a burst beyond this is dropped rather than queued forever. */
+const MAX_RUNNING = 16;
+
+/** How long a quitting app waits for its last hooks: Windows ends them with the app. */
+const LAST_WORD_MS = 2_000;
 
 /**
  * Runs the person's app hooks: commands in `~/.happy/desktop/hooks.json`, in the shape Claude
@@ -12,17 +26,13 @@ import type { AppHook, AppHookDelivery, AppHookEventName, AppHookSource } from "
  * window can never choose what runs. Hooks observe and decide nothing, so nothing waits for
  * them. This class only decides which hooks an event runs and in what order.
  */
-export class AppHooksRunner<Deliverable extends AppHook> {
+export class AppHooksRunner<Deliverable extends Hook> {
     readonly #source: AppHookSource<Deliverable>;
     readonly #delivery: AppHookDelivery<Deliverable>;
     readonly #report: (message: string) => void;
-    /**
-     * Attention changes run one state at a time, and only the newest state waits behind the one
-     * running: every hook of a state finishes before the next state's hooks start, so a slow
-     * "asking" command can never land after the "idle" that replaced it.
-     */
-    #attentionRunning = false;
-    #attentionNext: DesktopAppHookEvent | undefined;
+    /** For each `latestOnly` event being told now, the newest notice waiting behind it. */
+    readonly #waiting = new Map<AppHookEventName, AppHookNotice | undefined>();
+    #running = 0;
     #closed = false;
 
     constructor(
@@ -35,104 +45,78 @@ export class AppHooksRunner<Deliverable extends AppHook> {
         this.#report = report;
     }
 
-    /** Runs every hook the event matches. Returns at once; failures are only reported. */
-    fire(event: DesktopAppHookEvent): void {
-        void this.#fire(event).catch((error: unknown) =>
-            this.#report(`App hooks for ${event.event} failed: ${String(error)}`),
-        );
-    }
-
     /**
-     * Tells the hooks the window is going away, so a light set to "asking" does not outlive the
-     * app. Runs detached: the shell is quitting and cannot wait for it.
+     * Runs every hook the event matches; failures are only reported. A quitting app can wait for
+     * this: it settles once the hooks of its last event are done, or have had their moment.
      */
-    async closing(): Promise<void> {
-        for (const hook of await this.#matching("AppClosing", ["closed"]))
-            this.#delivery.deliverClosing(hook);
+    async fire(occurrence: AppHookOccurrence): Promise<void> {
+        const notice = appHookNotice(occurrence);
+        // A slow command of an earlier event must not land after the app's last word.
+        if (notice.outlivesApp === true) this.close();
+        try {
+            if (notice.latestOnly === true) await this.#tellLatest(notice);
+            else {
+                const { ended } = await this.#start(notice);
+                if (notice.outlivesApp === true)
+                    await Promise.race([
+                        ended,
+                        new Promise((resolve) => setTimeout(resolve, LAST_WORD_MS)),
+                    ]);
+            }
+        } catch (error) {
+            this.#report(`App hooks for ${notice.event} failed: ${String(error)}`);
+        }
     }
 
-    /** Runs nothing more for the window, and ends every hook still running. */
+    /** Runs nothing more, and ends every hook still running that may not outlive the app. */
     close(): void {
         this.#closed = true;
         this.#delivery.close();
     }
 
-    async #fire(event: DesktopAppHookEvent): Promise<void> {
-        if (event.event !== "AttentionChanged") {
-            await this.#deliver(event, false);
-            return;
-        }
-        this.#attentionNext = event;
-        if (this.#attentionRunning) return;
-        this.#attentionRunning = true;
+    /**
+     * A slow command of one state can never land after the state that replaced it, unless it put
+     * itself in the background, where nothing waits for it.
+     */
+    async #tellLatest(notice: AppHookNotice): Promise<void> {
+        const telling = this.#waiting.has(notice.event);
+        this.#waiting.set(notice.event, notice);
+        if (telling) return;
         try {
-            while (this.#attentionNext !== undefined) {
-                const current: DesktopAppHookEvent = this.#attentionNext;
-                this.#attentionNext = undefined;
-                await this.#deliver(current, true);
+            for (;;) {
+                const next = this.#waiting.get(notice.event);
+                if (next === undefined) return;
+                this.#waiting.set(notice.event, undefined);
+                const { ended } = await this.#start(next);
+                await ended;
             }
         } finally {
-            this.#attentionRunning = false;
+            this.#waiting.delete(notice.event);
         }
     }
 
-    async #deliver(event: DesktopAppHookEvent, wait: boolean): Promise<void> {
-        const hooks = await this.#matching(event.event, matchValuesOf(event));
+    /** Starts the notice's hooks. `ended` settles when they are done. */
+    async #start(notice: AppHookNotice): Promise<{ readonly ended: Promise<unknown> }> {
+        const hooks = hooksSelect(await this.#source.groups(notice.event), notice.subject);
         // Closing may have come while the hooks were read; nothing would end one started now.
-        if (this.#closed) return;
-        const delivered = Promise.all(hooks.map((hook) => this.#delivery.deliver(hook, event)));
-        if (wait) await delivered;
+        if (this.#closed && notice.outlivesApp !== true) return { ended: Promise.resolve() };
+        return {
+            ended: Promise.all(hooks.map((hook) => this.#deliver(hook, notice))),
+        };
     }
 
-    /** The event's hooks with a matcher any of the values satisfies, each once. */
-    async #matching(
-        name: AppHookEventName,
-        values: readonly string[],
-    ): Promise<readonly Deliverable[]> {
-        const hooks = new Map<string, Deliverable>();
-        for (const group of await this.#source.groups(name)) {
-            if (!matcherMatches(group.matcher, values)) continue;
-            for (const hook of group.hooks) if (!hooks.has(hook.id)) hooks.set(hook.id, hook);
+    async #deliver(hook: Deliverable, notice: AppHookNotice): Promise<void> {
+        if (this.#running >= MAX_RUNNING && notice.outlivesApp !== true) {
+            this.#report(
+                `A hook for ${notice.event} was skipped: ${String(MAX_RUNNING)} are still running.`,
+            );
+            return;
         }
-        return [...hooks.values()];
-    }
-}
-
-/** What a matcher on this event tests; a hook runs when any of them matches. */
-function matchValuesOf(event: DesktopAppHookEvent): readonly string[] {
-    switch (event.event) {
-        case "AttentionChanged":
-            return [event.state];
-        case "AgentAsked":
-            return [event.ask];
-        case "AgentFinished":
-            return event.outcome === "failed" && event.failure !== undefined
-                ? [event.outcome, event.failure.happy_failure_kind]
-                : [event.outcome];
-        default:
-            return [event.conversation.computer];
-    }
-}
-
-/**
- * Claude Code's and Codex's matcher rules: an exact list, or an unanchored expression. Any value
- * may match, except that an expression that starts by excluding one (`^(?!failed)`) must pass on
- * all of them: a run that failed for `usage_limit` is still a failed run.
- */
-function matcherMatches(matcher: string | undefined, values: readonly string[]): boolean {
-    if (matcher === undefined) return true;
-    const pattern = matcher.trim();
-    if (pattern === "" || pattern === "*") return true;
-    if (/^[A-Za-z0-9_\- |,]+$/.test(pattern)) {
-        const names = pattern.split(/[|,]/).map((name) => name.trim());
-        return values.some((value) => names.includes(value));
-    }
-    try {
-        const expression = new RegExp(pattern);
-        return /^\^?\(\?!/.test(pattern)
-            ? values.every((value) => expression.test(value))
-            : values.some((value) => expression.test(value));
-    } catch {
-        return false;
+        this.#running += 1;
+        try {
+            await this.#delivery.deliver(hook, notice);
+        } finally {
+            this.#running -= 1;
+        }
     }
 }

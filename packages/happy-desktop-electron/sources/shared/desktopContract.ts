@@ -1,4 +1,4 @@
-import type { HookFailureFields } from "happy-desktop-state";
+import type { HookFailureFields } from "@slopus/happy-agent-hooks";
 
 import type {
     DesktopProfilerRequest,
@@ -122,10 +122,7 @@ export type DesktopAppHookEvent =
           readonly event: "AgentFinished";
           readonly conversation: DesktopAppHookConversation;
           readonly outcome: "failed";
-          /**
-           * Why it failed, when the daemon said, already as hooks read it: the shell keeps an
-           * older agent client than the window, so it cannot read the daemon's own form.
-           */
+          /** Why it failed, when the daemon said, already as hooks read it. */
           readonly failure?: HookFailureFields;
       }
     | {

@@ -75,7 +75,7 @@ stdin then also carries `happy_failure_kind`, `happy_failure_message`, `happy_pr
 say), the same fields the agent's `StopFailure` hook gets. A daemon that predates them sends no
 reason, and then only the outcome matches. The matcher passes when the outcome or the reason
 matches; one that starts by excluding a name, such as `^(?!failed)`, passes only when neither is
-excluded. The agent's own `StopFailure` hook takes the same matcher
+excluded. Write the exclusion at the start: one placed elsewhere is tested like any other pattern. The agent's own `StopFailure` hook takes the same matcher
 on the computer the agent runs on.
 
 ## How app hooks are wired
@@ -87,8 +87,11 @@ on the computer the agent runs on.
   set the Dock badge and completion chime use) and derives `AttentionChanged` from the directory
   snapshot, reporting a state once it has held for 300 ms.
 - The window sends each event over the one-way `happy:app-hook:fire` IPC channel.
-  `main/appHookEventRead.ts` validates it and `main/appHooks.ts` decides which hooks run, behind
-  two ports (`main/appHookPorts.ts`): `appHookFile.ts` reads `~/.happy/desktop/hooks.json`, which
-  the window cannot write, and `appHookCommands.ts` runs the commands with the login shell's
-  environment. Attention changes run
-  one state at a time, newest last; `AppClosing` runs detached when the app quits.
+  `main/appHookEventRead.ts` validates it, `main/appHookNotice.ts` says what hooks are told of each
+  event, and `main/appHooks.ts` decides which hooks run, behind two ports
+  (`main/appHookPorts.ts`): `appHookFile.ts` reads `~/.happy/desktop/hooks.json`, which the window
+  cannot write, and `appHookCommands.ts` runs the commands with the login shell's environment.
+  Attention changes run one state at a time, newest last; `AppClosing` hooks may outlive the app.
+- The file format, the matcher, reading the file and running a command come from
+  `@slopus/happy-agent-hooks`, the package the agent's own hooks use. `pnpm agent-client:vendor`
+  vendors it from the agent repository together with the API client.
