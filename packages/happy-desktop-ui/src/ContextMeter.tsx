@@ -1,5 +1,4 @@
 import { use, type CSSProperties } from "react";
-import { GaugeIcon } from "lucide-react";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
@@ -176,7 +175,7 @@ export function ContextMeter(props: ContextMeterProps) {
         ? `${tokensFormat(used)} of ${tokensFormat(total)} context tokens used${props.approximate ? ", approximate" : ""}${compactNote}`
         : hasContextWindow
           ? `Context measurement pending for a ${tokensFormat(total)} token window${compactNote}`
-          : "Provider usage and limits";
+          : "No context tokens measured yet";
     const strokeClass =
         tone === "critical"
             ? "stroke-destructive"
@@ -258,37 +257,29 @@ export function ContextMeter(props: ContextMeterProps) {
                         />
                     }
                 >
-                    {hasContextWindow ? (
-                        <svg
-                            aria-hidden="true"
-                            className="size-[18px] -rotate-90"
-                            viewBox="0 0 18 18"
-                        >
+                    <svg aria-hidden="true" className="size-[18px] -rotate-90" viewBox="0 0 18 18">
+                        <circle
+                            className="stroke-muted-foreground/30"
+                            cx="9"
+                            cy="9"
+                            fill="none"
+                            r={RING_RADIUS}
+                            strokeWidth="2"
+                        />
+                        {measured && fraction > 0 ? (
                             <circle
-                                className="stroke-muted-foreground/30"
+                                className={strokeClass}
                                 cx="9"
                                 cy="9"
                                 fill="none"
                                 r={RING_RADIUS}
+                                strokeDasharray={RING_CIRCUMFERENCE}
+                                strokeDashoffset={dashOffset}
+                                strokeLinecap="round"
                                 strokeWidth="2"
                             />
-                            {measured && fraction > 0 ? (
-                                <circle
-                                    className={strokeClass}
-                                    cx="9"
-                                    cy="9"
-                                    fill="none"
-                                    r={RING_RADIUS}
-                                    strokeDasharray={RING_CIRCUMFERENCE}
-                                    strokeDashoffset={dashOffset}
-                                    strokeLinecap="round"
-                                    strokeWidth="2"
-                                />
-                            ) : null}
-                        </svg>
-                    ) : (
-                        <GaugeIcon aria-hidden="true" className="size-4" />
-                    )}
+                        ) : null}
+                    </svg>
                 </PopoverTrigger>
                 <PopoverContent
                     align="end"

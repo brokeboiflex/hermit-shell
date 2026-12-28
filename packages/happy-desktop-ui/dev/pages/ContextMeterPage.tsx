@@ -12,7 +12,7 @@ export function ContextMeterPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Compact circular context-window ring inside the composer toolbar that opens a popover with context occupancy, session tokens, cache hit rate, cost, and active provider rate-limit windows. When no context window is declared, only provider usage is shown with a gauge icon."
+            summary="Compact circular context-window ring inside the composer toolbar that opens a popover with context occupancy, session tokens, cache hit rate, cost, and active provider rate-limit windows. Before anything is measured, as in a new chat, the ring is empty."
             title="Context meter"
         >
             <Specimen
