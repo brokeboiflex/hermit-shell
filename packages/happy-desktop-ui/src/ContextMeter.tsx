@@ -1,4 +1,4 @@
-import { type CSSProperties } from "react";
+import { use, type CSSProperties } from "react";
 import { GaugeIcon } from "lucide-react";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
@@ -12,8 +12,10 @@ import {
     contextWindowTone,
 } from "./contextWindowTone";
 import { cn } from "./lib/utils";
-import { localAgoTime, localClockTime, localDayTime, localShortDate } from "./localTime";
-import { usagePercentClamp, usageWindowTone, type UsageWindowTone } from "./usageTone";
+import { localAgoTime, localClockTime, localDayTime } from "./localTime";
+import type { UsageCreditsLabel } from "./usageLimitLabel";
+import { UsageMeasureContext, usageCreditsValue, usageShare } from "./usageMeasure";
+import { usageWindowTone, type UsageWindowTone } from "./usageTone";
 
 export interface ContextMeterSessionUsage {
     readonly inputTokens: number;
@@ -24,16 +26,18 @@ export interface ContextMeterSessionUsage {
 }
 
 export interface ContextMeterQuotaWindow {
+    /** Stable within the account. */
+    readonly id: string;
     readonly label: string;
     readonly usedPercent: number;
     readonly resetsAt?: number;
+    /** The amount behind the percentage, already in words. */
+    readonly amount?: string;
 }
 
-export interface ContextMeterProviderCredits {
+export interface ContextMeterProviderCredits extends UsageCreditsLabel {
     readonly available: boolean;
     readonly unlimited: boolean;
-    readonly remainingCents?: number;
-    readonly usedPercent?: number;
 }
 
 export interface ContextMeterProviderUsage {
@@ -80,7 +84,7 @@ export interface ContextMeterProps {
 
 const RING_RADIUS = 7;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-const SIX_DAYS_MS = 6 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const STALE_AGE_MIN_MS = 60_000;
 
 const COMPACT_TOKENS = new Intl.NumberFormat("en-US", {
@@ -120,10 +124,6 @@ function formatCost(value: number): string {
     return USD_WHOLE.format(safe);
 }
 
-function formatCents(cents: number): string {
-    return USD_WHOLE.format(Math.max(0, cents) / 100);
-}
-
 function formatCountdown(remainingMs: number): string {
     const totalMinutes = Math.max(1, Math.round(remainingMs / 60_000));
     const days = Math.floor(totalMinutes / (24 * 60));
@@ -141,10 +141,7 @@ function formatResetLine(
     if (resetsAt === undefined) return undefined;
     if (now === undefined) return `resets ${localClockTime(resetsAt)}`;
     const remainingMs = resetsAt - now;
-    const wall =
-        remainingMs > SIX_DAYS_MS
-            ? `${localShortDate(resetsAt, now)} ${localClockTime(resetsAt)}`
-            : localDayTime(resetsAt, now);
+    const wall = localDayTime(resetsAt, now);
     if (remainingMs <= 0) return `reset at ${wall} · updating`;
     return `resets in ${formatCountdown(remainingMs)} · ${wall}`;
 }
@@ -161,6 +158,7 @@ function quotaBarClass(tone: UsageWindowTone): string {
  * quota popover on hover or press.
  */
 export function ContextMeter(props: ContextMeterProps) {
+    const measure = use(UsageMeasureContext);
     const hasContextWindow = props.totalTokens !== undefined && props.totalTokens > 0;
     const total = hasContextWindow ? props.totalTokens! : 0;
     const measured = hasContextWindow && props.measured !== false;
@@ -216,7 +214,9 @@ export function ContextMeter(props: ContextMeterProps) {
         provider?.updatedAt !== undefined &&
         props.now !== undefined &&
         props.now - provider.updatedAt >= STALE_AGE_MIN_MS
-            ? localAgoTime(provider.updatedAt, props.now)
+            ? localAgoTime(provider.updatedAt, props.now) +
+              // Older readings name their day instead.
+              (props.now - provider.updatedAt < DAY_MS ? " ago" : "")
             : undefined;
 
     const credits = provider?.credits;
@@ -227,7 +227,8 @@ export function ContextMeter(props: ContextMeterProps) {
         credits.usedPercent !== undefined;
     const showCreditsRow =
         credits !== undefined && !showCreditsBar && (credits.unlimited || credits.available);
-    const creditsPercent = showCreditsBar ? Math.round(usagePercentClamp(credits.usedPercent!)) : 0;
+    const creditsValue = credits === undefined ? "" : usageCreditsValue(credits, measure);
+    const creditsShare = usageShare(credits?.usedPercent ?? 0, measure);
 
     if (!showContextSection && provider === undefined) return null;
 
@@ -420,18 +421,19 @@ export function ContextMeter(props: ContextMeterProps) {
                             {provider.windows.length > 0 ? (
                                 <div className="flex flex-col gap-2.5">
                                     {provider.windows.map((quotaWindow) => {
-                                        const clamped = Math.round(
-                                            usagePercentClamp(quotaWindow.usedPercent),
-                                        );
-                                        const windowTone = usageWindowTone(clamped);
-                                        const resetLine = formatResetLine(
-                                            quotaWindow.resetsAt,
-                                            props.now,
-                                        );
+                                        const share = usageShare(quotaWindow.usedPercent, measure);
+                                        const windowTone = usageWindowTone(100 - share.left);
+                                        const resetLine =
+                                            [
+                                                quotaWindow.amount,
+                                                formatResetLine(quotaWindow.resetsAt, props.now),
+                                            ]
+                                                .filter((part) => part !== undefined)
+                                                .join(" · ") || undefined;
                                         return (
                                             <div
                                                 className="flex flex-col gap-1"
-                                                key={quotaWindow.label}
+                                                key={quotaWindow.id}
                                             >
                                                 <div className="flex items-baseline justify-between gap-2 text-xs">
                                                     <span className="font-medium text-foreground">
@@ -439,13 +441,13 @@ export function ContextMeter(props: ContextMeterProps) {
                                                     </span>
                                                     <span
                                                         className={cn(
-                                                            "tabular-nums",
+                                                            "shrink-0 tabular-nums",
                                                             windowTone === "critical"
                                                                 ? "font-medium text-destructive"
                                                                 : "text-muted-foreground",
                                                         )}
                                                     >
-                                                        {clamped}% used
+                                                        {share.label}
                                                     </span>
                                                 </div>
                                                 <Progress
@@ -454,7 +456,8 @@ export function ContextMeter(props: ContextMeterProps) {
                                                         "gap-0 [&_[data-slot=progress-track]]:h-1.5",
                                                         quotaBarClass(windowTone),
                                                     )}
-                                                    value={clamped}
+                                                    getAriaValueText={() => share.label}
+                                                    value={share.percent}
                                                 />
                                                 {resetLine !== undefined ? (
                                                     <span className="text-xs text-muted-foreground">
@@ -473,32 +476,32 @@ export function ContextMeter(props: ContextMeterProps) {
                                 <div className="flex flex-col gap-1">
                                     <div className="flex items-baseline justify-between gap-2 text-xs">
                                         <span className="font-medium text-foreground">
-                                            Extra usage
+                                            {credits.label}
                                         </span>
-                                        <span className="text-muted-foreground tabular-nums">
-                                            {credits.remainingCents !== undefined
-                                                ? `${formatCents(credits.remainingCents)} left`
-                                                : `${creditsPercent}% used`}
+                                        <span className="shrink-0 text-muted-foreground tabular-nums">
+                                            {creditsShare.label}
                                         </span>
                                     </div>
                                     <Progress
-                                        aria-label="Extra usage"
+                                        aria-label={credits.label}
                                         className={cn(
                                             "gap-0 [&_[data-slot=progress-track]]:h-1.5",
-                                            quotaBarClass(usageWindowTone(creditsPercent)),
+                                            quotaBarClass(usageWindowTone(100 - creditsShare.left)),
                                         )}
-                                        value={creditsPercent}
+                                        getAriaValueText={() => creditsShare.label}
+                                        value={creditsShare.percent}
                                     />
+                                    {credits.value === undefined ? null : (
+                                        <span className="text-xs text-muted-foreground">
+                                            {credits.value}
+                                        </span>
+                                    )}
                                 </div>
                             ) : showCreditsRow ? (
                                 <div className="flex items-center justify-between gap-2 text-xs">
-                                    <span className="text-muted-foreground">Extra usage</span>
+                                    <span className="text-muted-foreground">{credits.label}</span>
                                     <span className="text-foreground tabular-nums">
-                                        {credits.unlimited
-                                            ? "Unlimited"
-                                            : credits.remainingCents !== undefined
-                                              ? `${formatCents(credits.remainingCents)} left`
-                                              : "Enabled"}
+                                        {creditsValue}
                                     </span>
                                 </div>
                             ) : null}
@@ -521,9 +524,7 @@ export function ContextMeter(props: ContextMeterProps) {
                                         <span />
                                     )}
                                     {updatedAge !== undefined ? (
-                                        <span className="shrink-0 tabular-nums">
-                                            {updatedAge} ago
-                                        </span>
+                                        <span className="shrink-0 tabular-nums">{updatedAge}</span>
                                     ) : null}
                                 </div>
                             ) : null}

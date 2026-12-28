@@ -1523,7 +1523,7 @@ export function HappyAgentSettingsBlueprintPage() {
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="Usage category: three accounts separated by a rule rather than boxed — one with room across three windows, one spent with credits behind it; the one that could not be read is simply absent"
+                detail="Usage category: three accounts separated by a rule rather than boxed — one with room across three windows, one spent with credits behind it, and one that could not be read, saying why"
                 label="Hermit Agent settings — usage"
                 number="08"
             >
@@ -1536,7 +1536,9 @@ export function HappyAgentSettingsBlueprintPage() {
                     title="Usage"
                 >
                     <HappyAgentUsageSettings
+                        checksEnabled
                         currentTime={1_700_000_000_000}
+                        onChecksEnabledChange={() => undefined}
                         providers={usageAccounts}
                     />
                 </HappyAgentSettingsShell>
@@ -1616,7 +1618,7 @@ export function HappyAgentSettingsBlueprintPage() {
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="Each account says when it was last read: one just now, one being read again, one whose refresh failed keeps its reading quietly, and one whose only read failed is absent"
+                detail="Each account says when it was last read: one just now, one being read again, one whose refresh failed keeps its reading and says why, and one whose only read failed says why in its place"
                 label="Hermit Agent settings — usage freshness"
                 number="08e"
             >

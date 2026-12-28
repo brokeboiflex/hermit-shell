@@ -26,6 +26,7 @@ import type {
     HappyAgentWindowStore,
     KeepAwakeStore,
     StatusBarStore,
+    UsageDisplayStore,
     TitleShimmerStore,
     UsageAnalyticsStore,
 } from "happy-desktop-state";
@@ -65,6 +66,7 @@ import {
     happyAgentAttentionStoreNoop,
     keepAwakeStoreCreate,
     statusBarStoreNoop,
+    usageDisplayStoreNoop,
     titleShimmerStoreNoop,
 } from "happy-desktop-state";
 import {
@@ -417,6 +419,8 @@ export interface AppHappyAgentSettingsViewProps {
     /** When each connection chimes. Absent where the host plays no sound. */
     attention?: HappyAgentAttentionStore;
     statusBar?: StatusBarStore;
+    /** How usage is shown, and which limits the sidebar keeps. */
+    usageDisplay?: UsageDisplayStore;
     /** The window's sidebar, whose width the category column matches. */
     sidebarVisibility?: HappyAgentSidebarVisibilityStore;
     /** Every Happy Agent in this window, including the one whose catalog is read. */
@@ -503,6 +507,12 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
         statusBarStore.subscribe,
         statusBarStore.get,
         statusBarStore.get,
+    );
+    const usageDisplayStore = props.usageDisplay ?? usageDisplayStoreNoop;
+    const usageDisplay = useSyncExternalStore(
+        usageDisplayStore.subscribe,
+        usageDisplayStore.get,
+        usageDisplayStore.get,
     );
     const directory = useSyncExternalStore(
         props.happyAgents.subscribe,
@@ -1338,7 +1348,21 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                 />
             ) : section === "usage" ? (
                 <HappyAgentUsageSettings
+                    display={usageDisplay}
+                    {...(props.usageDisplay
+                        ? {
+                              onAccountOrderChange: usageDisplayStore.accountOrderUpdate,
+                              onAccountShownChange: usageDisplayStore.accountShownUpdate,
+                              onMeasureSelect: usageDisplayStore.measureSelect,
+                              onPinToggle: usageDisplayStore.pinToggle,
+                          }
+                        : {})}
                     loading={usage.loading}
+                    onChecksEnabledChange={usageStore.checksEnabledUpdate}
+                    {...(usage.checksEnabled === undefined
+                        ? {}
+                        : { checksEnabled: usage.checksEnabled })}
+                    {...(usage.checksError ? { checksError: usage.checksError } : {})}
                     providers={usage.providers.map((entry) => {
                         const provider = catalog?.providers.find(
                             (candidate) => candidate.id === entry.providerId,
@@ -1771,9 +1795,8 @@ const usageOpenSubscribes = new WeakMap<
 >();
 
 /**
- * Subscribes the Usage category to the store and asks the daemon to read again
- * every account it last read a while ago, once each time the category opens.
- * The category shows token counts, so it follows them while open.
+ * Subscribes the Usage category to the store and keeps every account it shows
+ * fresh, and its token counts, for as long as the category is open.
  * Identity contract: one function per store, so React keeps the subscription
  * (and sends no second request) for as long as the category stays open.
  */
@@ -1785,8 +1808,9 @@ function usageOpenSubscribe(
         subscribe = (listener) => {
             const release = store.subscribe(listener);
             const tokensRelease = store.tokensFollow();
-            store.usageRefresh();
+            const accountsRelease = store.accountsFollow();
             return () => {
+                accountsRelease();
                 tokensRelease();
                 release();
             };

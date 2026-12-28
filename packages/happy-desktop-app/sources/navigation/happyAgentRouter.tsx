@@ -33,6 +33,7 @@ import type {
     UsageAnalyticsStore,
     KeepAwakeStore,
     StatusBarStore,
+    UsageDisplayStore,
     HappyAgentFileTabKind,
     HappyAgentNavigationOrderStore,
     HappyAgentSidebarCollapseStore,
@@ -173,6 +174,8 @@ export interface HappyAgentRouterContext {
     readonly keepAwake?: KeepAwakeStore;
     /** Which optional controls the sidebar's status bar shows. */
     readonly statusBar?: StatusBarStore;
+    /** How usage is shown, and which limits the sidebar keeps. */
+    readonly usageDisplay?: UsageDisplayStore;
     /** Window-local preference for animated activity titles. */
     readonly titleShimmer?: TitleShimmerStore;
     /**
@@ -678,6 +681,7 @@ function HappyAgentWorkspaceLayout() {
             {...(context.gptLive ? { gptLive: context.gptLive } : {})}
             {...(context.keepAwake ? { keepAwake: context.keepAwake } : {})}
             {...(context.statusBar ? { statusBar: context.statusBar } : {})}
+            {...(context.usageDisplay ? { usageDisplay: context.usageDisplay } : {})}
             {...(context.titleShimmer ? { titleShimmer: context.titleShimmer } : {})}
             {...(context.commandPalette ? { commandPalette: context.commandPalette } : {})}
             {...(context.navigationOrder ? { navigationOrder: context.navigationOrder } : {})}
@@ -872,6 +876,7 @@ function HappyAgentSettingsRoute() {
             {...(context.gptLive ? { gptLive: context.gptLive } : {})}
             {...(context.keepAwake ? { keepAwake: context.keepAwake } : {})}
             {...(context.statusBar ? { statusBar: context.statusBar } : {})}
+            {...(context.usageDisplay ? { usageDisplay: context.usageDisplay } : {})}
             {...(context.attention ? { attention: context.attention } : {})}
             onCategorySelect={(section) =>
                 void navigate({ params: { section }, to: "/settings/$section" })

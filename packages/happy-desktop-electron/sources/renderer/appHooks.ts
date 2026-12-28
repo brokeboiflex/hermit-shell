@@ -21,6 +21,7 @@ import type {
     HappyAgentDirectoryStore,
 } from "./happyAgentDirectoryStore";
 import { happyAgentNotifyingConversations } from "./happyAgentListed";
+import type { UsageLimitReset } from "./usageLimitResets";
 
 /**
  * How long the attention state must hold before it is reported. Connections come up one by
@@ -39,10 +40,10 @@ export interface AppHooksSources {
 
 /**
  * Turns what the window already learns — a run starting or finishing, a question arriving, the
- * person opening a conversation, and the activity of everything listed — into the events the
- * person's app hooks react to. It speaks for the same conversations the Dock badge and the
- * completion chime do, so a muted or hidden bot never lights anything; a conversation the
- * sidebar does not know yet, such as one created a moment ago, still counts.
+ * person opening a conversation, a spent usage limit starting over, and the activity of everything
+ * listed — into the events the person's app hooks react to. It speaks for the same conversations
+ * the Dock badge and the completion chime do, so a muted or hidden bot never lights anything; a
+ * conversation the sidebar does not know yet, such as one created a moment ago, still counts.
  */
 export interface AppHooksPublisher {
     readonly sessionStarted: (happyAgentId: string, sessionId: string) => void;
@@ -53,6 +54,7 @@ export interface AppHooksPublisher {
         failure: MessageFailure | undefined,
     ) => void;
     readonly questionAsked: (happyAgentId: string, question: HappyAgentQuestionCreated) => void;
+    readonly usageLimitReset: (happyAgentId: string, reset: UsageLimitReset) => void;
     readonly activity: (happyAgentId: string, activity: HappyAgentActivity) => void;
     readonly dispose: () => void;
 }
@@ -143,6 +145,18 @@ export function appHooksPublish(sources: AppHooksSources): AppHooksPublisher {
                 askingAgentId: question.agentId,
                 question: question.question,
                 ...(question.header === undefined ? {} : { header: question.header }),
+            });
+        },
+        usageLimitReset: (happyAgentId, reset) => {
+            const entry = sources.directory
+                .get()
+                .happyAgents.find((candidate) => candidate.id === happyAgentId);
+            if (!entry) return;
+            sources.fire({
+                event: "UsageLimitReset",
+                happyAgentId,
+                computer: entry.label,
+                ...reset,
             });
         },
         activity: (happyAgentId, activity) => {

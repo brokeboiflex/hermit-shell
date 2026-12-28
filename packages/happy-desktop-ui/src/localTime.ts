@@ -41,11 +41,16 @@ export function localDaysFrom(now: number, at: number, zone: LocalTimeZone = {})
     return calendarDateDiff(calendarDateOf(now, timeZone), calendarDateOf(at, timeZone));
 }
 
-/** A moment today reads as its time alone; any other day leads with the short weekday. */
+/**
+ * A moment today reads as its time alone; any other day leads with the short weekday, or with the
+ * date once a weekday could mean another week.
+ */
 export function localDayTime(at: number, now: number, zone: LocalTimeZone = {}): string {
-    return localDaysFrom(now, at, zone) === 0
-        ? localClockTime(at, zone)
-        : `${localWeekdayShort(at, zone)} ${localClockTime(at, zone)}`;
+    const time = localClockTime(at, zone);
+    const days = localDaysFrom(now, at, zone);
+    if (days === 0) return time;
+    const day = Math.abs(days) < 7 ? localWeekdayShort(at, zone) : localShortDate(at, now, zone);
+    return `${day} ${time}`;
 }
 
 /**

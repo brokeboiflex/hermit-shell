@@ -1,5 +1,6 @@
 import {
     Fragment,
+    use,
     useCallback,
     useRef,
     useState,
@@ -33,12 +34,31 @@ import {
     PopoverTitle,
     PopoverTrigger,
 } from "./components/ui/popover";
-import { Progress, ProgressLabel, ProgressValue } from "./components/ui/progress";
 import { Spinner } from "./components/ui/spinner";
 import { Textarea } from "./components/ui/textarea";
+import {
+    COMPOSER_MODEL_USAGE_TONE_BADGE,
+    ComposerModelAccountGauge,
+    ComposerModelAccountUsageDetails,
+    ComposerModelHeaderUsage,
+    composerModelUsageWarning,
+    type ComposerModelAccountUsage,
+    type ComposerModelUsage,
+    type ComposerModelUsageWatch,
+    type ComposerModelUsageWindow,
+} from "./ComposerModelUsage";
 import { cn } from "./lib/utils";
 import { Tooltip } from "./Tooltip";
-import { usageRingTone, type UsageRingTone } from "./UsageRing";
+import { UsageMeasureContext } from "./usageMeasure";
+
+export {
+    ComposerModelAccountGauge,
+    ComposerModelAccountUsageDetails,
+    type ComposerModelAccountUsage,
+    type ComposerModelUsage,
+    type ComposerModelUsageWatch,
+    type ComposerModelUsageWindow,
+};
 
 export type ComposerModelEffort = {
     id: string;
@@ -52,47 +72,6 @@ export type ComposerModelChoice = {
     /** The effort the model starts on when picked without one. */
     effort?: string;
     disabled?: boolean;
-};
-export type ComposerModelUsageWindow = {
-    /** Short window name, such as "Week" or "Session". */
-    label: string;
-    /** The share already spent, 0–100. The picker shows what is left. */
-    usedPercent: number;
-    /** Already-formatted local reset moment, such as "resets 4:10 PM". */
-    resets?: string;
-    /**
-     * When the service last reported this window, in milliseconds. A window
-     * much older than the rest of the account's reading says when it is from.
-     */
-    capturedAt?: number;
-    /** The account cannot be used until this window starts over. */
-    blocking?: boolean;
-};
-export type ComposerModelAccountUsage = {
-    /** The weekly window, the one each account's row shows. Absent when the service has not reported it. */
-    week?: ComposerModelUsageWindow;
-    /** The short session window, such as five hours, shown beneath the week. */
-    session?: ComposerModelUsageWindow;
-    /** When the account was last read successfully, in milliseconds. */
-    updatedAt?: number;
-    /** The account is being read now. */
-    refreshing?: boolean;
-    /** Why the last read failed; whatever the windows show is from an earlier one. */
-    refreshError?: string;
-    /**
-     * The account has spent its limit. `resets` is the already-formatted moment
-     * it is usable again, such as "3:05 PM", when the service says.
-     */
-    limit?: { resets?: string };
-    /** The account's sign-in is missing or was refused, so nothing can be sent to it. */
-    signedOut?: boolean;
-};
-/** Every account's usage, and the moment its ages are told from. */
-export type ComposerModelUsage = {
-    /** Keyed by account id; an account missing here has no reading. */
-    accounts: ReadonlyMap<string, ComposerModelAccountUsage>;
-    /** Now, in milliseconds. It moves on while the control is mounted, so ages keep counting. */
-    now: number;
 };
 /** One account a pool routes through, listed under the pool for its state alone. */
 export type ComposerModelPoolMember = {
@@ -144,18 +123,6 @@ export type ComposerModelAccountNotice =
           /** Asks for help. A rejection's message is shown beside the button. */
           onAsk(): Promise<void>;
       };
-/**
- * Live account usage for the pill and its menu. The control holds one
- * subscription for as long as it is mounted, so the closed pill warns as the
- * selected account runs low; it only follows what the owner already reads and
- * never asks for a refresh while closed. Opening the menu asks for a refresh
- * of every account it lists, and moving the selection onto another account
- * asks for that one; the owner decides what is actually worth reading again.
- */
-export type ComposerModelUsageWatch = {
-    subscribe(listener: (usage: ComposerModelUsage) => void): () => void;
-    refresh(accounts: readonly string[]): void;
-};
 /** The menu's own two rows, and the list each of them opens beside it. */
 export type ComposerModelPanel = "main" | "model" | "effort";
 /**
@@ -248,313 +215,6 @@ function horizontalDelta(event: ReactWheelEvent) {
     return event.shiftKey ? event.deltaY * scale : 0;
 }
 
-/** The whole share of a window still left, as the badges and bars read it. */
-function usageLeft(window: ComposerModelUsageWindow) {
-    return Math.round(Math.min(100, Math.max(0, 100 - window.usedPercent)));
-}
-
-/**
- * A usage badge's stock variant by how much is left: quiet while there is
- * room, the solid badge when little is, and destructive when almost nothing
- * is or the account is held back.
- */
-const TONE_BADGE: Record<UsageRingTone, "secondary" | "default" | "destructive"> = {
-    ample: "secondary",
-    low: "default",
-    critical: "destructive",
-};
-
-/** Which of an account's windows a reading is, by the field it came from. */
-type UsageWindowKind = "week" | "session";
-
-const USAGE_WINDOW_NAMES: Record<UsageWindowKind, string> = { week: "Weekly", session: "Session" };
-
-/**
- * The one window an account warns about, on the closed pill and on its
- * service's header alike: the week when it is low, otherwise the session, and
- * none while both have room. A window holding a spent account back is critical
- * whatever its number says.
- */
-function usageWarning(usage: ComposerModelAccountUsage | undefined) {
-    const candidates = (["week", "session"] as const).flatMap((kind) => {
-        const window = usage?.[kind];
-        if (window === undefined) return [];
-        const left = usageLeft(window);
-        const tone = usageRingTone(left, window.blocking === true);
-        return tone === "ample" ? [] : [{ kind, window, left, tone }];
-    });
-    const warning = candidates[0];
-    if (warning === undefined) return undefined;
-    const name = `${USAGE_WINDOW_NAMES[warning.kind]} limit`;
-    const resets = warning.window.resets ? ` · ${warning.window.resets}` : "";
-    return {
-        ...warning,
-        label:
-            warning.window.blocking === true
-                ? `${name} reached${resets}`
-                : `${name} · ${String(warning.left)}% left${resets}`,
-    };
-}
-
-/**
- * An account's usage at the end of its row: a stock Badge with what is left of
- * its week, or of the window it has when its service reports no week. An
- * account without a reading (an API key, one never read) shows nothing, so its
- * name keeps the whole row. A signed-out account says so instead, since
- * whatever it had left cannot be used. The model picker's account list and the
- * failure card's switch list draw it alike.
- */
-export function ComposerModelAccountGauge(props: {
-    usage: ComposerModelAccountUsage | undefined;
-    /** Placement only, such as the margin that lines it up with a radio item's. */
-    className?: string;
-}) {
-    const usage = props.usage;
-    if (usage?.signedOut)
-        return (
-            <Badge
-                className={props.className}
-                data-happy-desktop-ui="composer-model-control-signed-out"
-                variant="destructive"
-            >
-                Signed out
-            </Badge>
-        );
-    const window = usage?.week ?? usage?.session;
-    if (usage === undefined || window === undefined) return null;
-    const left = usageLeft(window);
-    const tone = usageRingTone(left, usage.limit !== undefined);
-    return (
-        <Badge
-            className={props.className}
-            data-happy-desktop-ui="composer-model-control-usage-gauge"
-            data-tone={tone}
-            title={`${window.label}: ${String(left)}% left`}
-            variant={TONE_BADGE[tone]}
-        >
-            {`${String(left)}%`}
-        </Badge>
-    );
-}
-
-/**
- * One window as a stock Progress, as its "Label" example lays it out: the
- * window's name and when it starts over, what is left at the end of the line,
- * and the bar beneath, filled with what is left.
- */
-function UsageWindowProgress(props: { window: ComposerModelUsageWindow; tagged: boolean }) {
-    const window = props.window;
-    const left = usageLeft(window);
-    return (
-        <Progress
-            data-happy-desktop-ui={props.tagged ? "composer-model-control-usage" : undefined}
-            getAriaValueText={() => `${String(left)}% left`}
-            value={left}
-        >
-            <ProgressLabel>
-                {window.label}
-                {window.resets ? (
-                    <span className="font-normal text-muted-foreground"> {window.resets}</span>
-                ) : null}
-            </ProgressLabel>
-            <ProgressValue>{() => `${String(left)}% left`}</ProgressValue>
-        </Progress>
-    );
-}
-
-/** A reading this much older than its account's newest window says when it is from. */
-const USAGE_WINDOW_STALE_MS = 10 * 60_000;
-
-function clockTime(at: number, now: number) {
-    const date = new Date(at);
-    const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    return now - at < 20 * 60 * 60_000
-        ? time
-        : `${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
-}
-
-function usageAge(at: number, now: number) {
-    const minutes = Math.floor((now - at) / 60_000);
-    if (minutes < 1) return "just now";
-    if (minutes < 60) return `${String(minutes)} min ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 20) return `${String(hours)} hr ago`;
-    return `at ${clockTime(at, now)}`;
-}
-
-/** The caption's lines, or `undefined` when it has nothing to say. */
-function usageFreshnessLines(usage: ComposerModelAccountUsage, now: number) {
-    const windows = [usage.week, usage.session].filter(
-        (window): window is ComposerModelUsageWindow => window !== undefined,
-    );
-    const newest = Math.max(
-        usage.updatedAt ?? 0,
-        ...windows.map((window) => window.capturedAt ?? 0),
-    );
-    const behind = windows.filter(
-        (window) =>
-            window.capturedAt !== undefined && newest - window.capturedAt > USAGE_WINDOW_STALE_MS,
-    );
-    const updated = usage.refreshing
-        ? "Updating…"
-        : usage.refreshError !== undefined
-          ? usage.updatedAt === undefined
-              ? "Couldn't refresh"
-              : `Updated ${clockTime(usage.updatedAt, now)} · couldn't refresh`
-          : usage.updatedAt === undefined
-            ? undefined
-            : `Updated ${usageAge(usage.updatedAt, now)}`;
-    if (
-        updated === undefined &&
-        behind.length === 0 &&
-        usage.limit === undefined &&
-        usage.signedOut !== true
-    )
-        return undefined;
-    return { behind, updated };
-}
-
-/**
- * How current an account's numbers are, under its windows: a spent account
- * leads with when its limit lifts and a signed-out one says so, each as a
- * destructive Badge; then one quiet line saying how long ago it was read, that
- * it is being read now, or when it was last read and that the latest attempt
- * failed. A window left behind from an earlier reading than the rest is named
- * with its own time, so an old number is never read as a new one.
- */
-function UsageFreshness(props: { usage: ComposerModelAccountUsage; now: number; tagged: boolean }) {
-    const { usage, now, tagged } = props;
-    const lines = usageFreshnessLines(usage, now);
-    if (lines === undefined) return null;
-    const { behind, updated } = lines;
-    return (
-        <div
-            className="flex flex-col items-start gap-1"
-            data-happy-desktop-ui={tagged ? "composer-model-control-usage-freshness" : undefined}
-        >
-            {usage.signedOut ? (
-                <Badge
-                    data-happy-desktop-ui={
-                        tagged ? "composer-model-control-usage-signed-out" : undefined
-                    }
-                    variant="destructive"
-                >
-                    Signed out
-                </Badge>
-            ) : usage.limit ? (
-                <Badge
-                    data-happy-desktop-ui={
-                        tagged ? "composer-model-control-usage-limit" : undefined
-                    }
-                    variant="destructive"
-                >
-                    {usage.limit.resets ? `Limit resets ${usage.limit.resets}` : "Limit reached"}
-                </Badge>
-            ) : null}
-            {updated === undefined ? null : (
-                <p
-                    className="text-xs text-muted-foreground"
-                    data-failed={usage.refreshError === undefined ? undefined : ""}
-                    data-refreshing={usage.refreshing ? "" : undefined}
-                    title={usage.refreshError}
-                >
-                    {updated}
-                </p>
-            )}
-            {behind.map((window) => (
-                <p
-                    className="text-xs text-muted-foreground"
-                    data-happy-desktop-ui={
-                        tagged ? "composer-model-control-usage-window-age" : undefined
-                    }
-                    key={window.label}
-                >
-                    {`${window.label} as of ${clockTime(window.capturedAt ?? 0, now)}`}
-                </p>
-            ))}
-        </div>
-    );
-}
-
-/** One account's windows and freshness, or that its usage is unknown. */
-function UsageDetailsBody(props: {
-    usage: ComposerModelAccountUsage | undefined;
-    now: number | undefined;
-    tagged: boolean;
-}) {
-    const usage = props.usage;
-    return (
-        <>
-            {usage?.week ? <UsageWindowProgress tagged={props.tagged} window={usage.week} /> : null}
-            {usage?.session ? (
-                <UsageWindowProgress tagged={props.tagged} window={usage.session} />
-            ) : null}
-            {usage?.week || usage?.session ? null : (
-                <p
-                    className="text-sm text-muted-foreground"
-                    data-happy-desktop-ui={
-                        props.tagged ? "composer-model-control-usage-unknown" : undefined
-                    }
-                >
-                    Usage unknown
-                </p>
-            )}
-            {usage && props.now !== undefined ? (
-                <UsageFreshness now={props.now} tagged={props.tagged} usage={usage} />
-            ) : null}
-        </>
-    );
-}
-
-/**
- * The account shown under a list of accounts: its week and session as stock
- * Progress bars, each with when it starts over, then how current the numbers
- * are. An account with no windows says its usage is unknown. Inside a menu it
- * keeps a menu item's inset, so it lines up with the rows above it.
- */
-export function ComposerModelAccountUsageDetails(props: {
-    usage: ComposerModelAccountUsage | undefined;
-    /** The moment ages are told from; without it no freshness is said. */
-    now: number | undefined;
-    className?: string;
-    /** Kept for callers from when the week led; every window now reads alike. */
-    windowsUniform?: boolean;
-    /**
-     * Every account the list above can show here. The details stand as tall as
-     * the tallest of them, so pointing from one account to the next never
-     * changes the height of the list they sit under.
-     */
-    reserve?: readonly (ComposerModelAccountUsage | undefined)[];
-}) {
-    // Every account the list can show is laid, unseen, in the same grid cell as
-    // the shown one, so the cell is exactly as tall as the tallest of them.
-    const reserve = props.reserve ? [...new Set(props.reserve)] : [];
-    return (
-        <div
-            // In a menu it keeps an item's inset, as the stock Item drops its own
-            // padding there; elsewhere, such as the Usage settings, it has none.
-            className={cn(
-                "grid in-data-[slot=dropdown-menu-content]:px-1.5 in-data-[slot=dropdown-menu-content]:py-1 in-data-[slot=dropdown-menu-sub-content]:px-1.5 in-data-[slot=dropdown-menu-sub-content]:py-1",
-                props.className,
-            )}
-            data-happy-desktop-ui="composer-model-control-usage-details"
-        >
-            <div className="col-start-1 row-start-1 flex flex-col gap-3">
-                <UsageDetailsBody now={props.now} tagged usage={props.usage} />
-            </div>
-            {reserve.map((candidate, index) => (
-                <div
-                    aria-hidden="true"
-                    className="invisible col-start-1 row-start-1 flex flex-col gap-3"
-                    key={index}
-                >
-                    <UsageDetailsBody now={props.now} tagged={false} usage={candidate} />
-                </div>
-            ))}
-        </div>
-    );
-}
-
 /**
  * Every account a menu of these services lists, and the selected one: the
  * accounts whose usage is worth reading again when that menu opens.
@@ -586,26 +246,6 @@ export function composerModelAccountModel(
     return (
         account.models.find((candidate) => candidate.id === model && !candidate.disabled) ??
         account.models.find((candidate) => !candidate.disabled)
-    );
-}
-
-/**
- * A service header's glance at its account: the one window running low, as
- * the pill would warn of it, as a Badge with what is left; nothing while the
- * account has room.
- */
-function HeaderUsage(props: { usage: ComposerModelAccountUsage | undefined }) {
-    const warning = usageWarning(props.usage);
-    if (warning === undefined) return null;
-    return (
-        <Badge
-            data-happy-desktop-ui="composer-model-control-header-usage"
-            data-window={warning.kind}
-            title={warning.label}
-            variant={TONE_BADGE[warning.tone]}
-        >
-            {`${String(warning.left)}%`}
-        </Badge>
     );
 }
 
@@ -755,6 +395,7 @@ export function ComposerModelControl(props: ComposerModelControlProps) {
         props.services.some((service) =>
             service.accounts.some((account) => account.models.length > 0),
         );
+    const measure = use(UsageMeasureContext);
     const usageWatch = props.usageWatch;
     // Identity contract: the watch runs exactly as long as the control is
     // mounted, so the closed pill can warn of a running-out account and the
@@ -831,7 +472,7 @@ export function ComposerModelControl(props: ComposerModelControlProps) {
     const effortCurrent = selectedRow ? effortIndex(selectedRow) : -1;
     const effortLabel = selectedRow?.model.efforts[effortCurrent]?.label;
     const warning = selection
-        ? usageWarning(liveUsage?.accounts.get(selection.account))
+        ? composerModelUsageWarning(liveUsage?.accounts.get(selection.account), measure)
         : undefined;
     const chiefOfStaffName = props.chiefOfStaffName ?? "Chief of Staff";
 
@@ -957,7 +598,7 @@ export function ComposerModelControl(props: ComposerModelControlProps) {
     };
     /** What the header is called: its account, then the window it warns of. */
     const headerLabel = (service: ComposerModelService) => {
-        const warning = usageWarning(usageOf(accountOf(service)));
+        const warning = composerModelUsageWarning(usageOf(accountOf(service)), measure);
         const account = `${service.label} account: ${accountSummary(service)}`;
         return warning ? `${account}, ${warning.label}` : account;
     };
@@ -1078,7 +719,7 @@ export function ComposerModelControl(props: ComposerModelControlProps) {
                 {props.accountsReadOnly ? (
                     <DropdownMenuLabel data-happy-desktop-ui="composer-model-control-account-label">
                         {`${service.label} · ${accountSummary(service)}`}{" "}
-                        <HeaderUsage usage={usageOf(accountOf(service))} />
+                        <ComposerModelHeaderUsage usage={usageOf(accountOf(service))} />
                     </DropdownMenuLabel>
                 ) : (
                     <DropdownMenuSub
@@ -1098,7 +739,7 @@ export function ComposerModelControl(props: ComposerModelControlProps) {
                             <span className="min-w-0 flex-1 truncate text-muted-foreground">
                                 {accountSummary(service)}
                             </span>
-                            <HeaderUsage usage={usageOf(accountOf(service))} />
+                            <ComposerModelHeaderUsage usage={usageOf(accountOf(service))} />
                         </DropdownMenuSubTrigger>
                         <DropdownMenuPortal>{renderAccounts(service)}</DropdownMenuPortal>
                     </DropdownMenuSub>
@@ -1171,9 +812,9 @@ export function ComposerModelControl(props: ComposerModelControlProps) {
                             <Badge
                                 data-happy-desktop-ui="composer-model-control-warning"
                                 data-tone={warning.tone}
-                                variant={TONE_BADGE[warning.tone]}
+                                variant={COMPOSER_MODEL_USAGE_TONE_BADGE[warning.tone]}
                             >
-                                {`${String(warning.left)}%`}
+                                {`${String(warning.share.percent)}%`}
                             </Badge>
                         </Tooltip>
                     ) : null}

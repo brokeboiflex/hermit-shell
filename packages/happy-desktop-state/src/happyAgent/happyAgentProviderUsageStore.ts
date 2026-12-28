@@ -20,12 +20,34 @@ export interface HappyAgentProviderUsageWindow {
     readonly capturedAt?: number;
 }
 
+/** The figures behind a percentage, each absent when the vendor does not report it. */
+export interface HappyAgentProviderUsageAmount {
+    /** ISO 4217 code of the money counted, in whole units. Absent for the vendor's own credits. */
+    readonly currency?: string;
+    readonly used?: number;
+    readonly limit?: number;
+    readonly remaining?: number;
+}
+
+/** A limit on part of what an account can do, such as one model; the rest works without it. */
+export interface HappyAgentProviderUsageLimit extends HappyAgentProviderUsageWindow {
+    /** Stable within the account. */
+    readonly id: string;
+    /** What the limit covers, such as "Opus" or "Code review". */
+    readonly name: string;
+    /** Absent when the vendor names no period or an unusual one. */
+    readonly period?: "fiveHour" | "weekly" | "monthly";
+    readonly amount?: HappyAgentProviderUsageAmount;
+}
+
 /** Money the account can still spend once its rate-limit window is used up. */
 export interface HappyAgentProviderUsageCredits {
     readonly available: boolean;
     readonly unlimited: boolean;
     readonly remainingCents?: number;
     readonly usedPercent?: number;
+    /** The balance as the vendor counts it. */
+    readonly amount?: HappyAgentProviderUsageAmount;
 }
 
 /** One provider reading, carrying plan quota or absolute token usage when reported. */
@@ -38,6 +60,8 @@ export interface HappyAgentProviderUsageReading {
     readonly fiveHour?: HappyAgentProviderUsageWindow;
     readonly weekly?: HappyAgentProviderUsageWindow;
     readonly monthly?: HappyAgentProviderUsageWindow;
+    /** Every further limit, in the vendor's order. */
+    readonly limits?: readonly HappyAgentProviderUsageLimit[];
     readonly credits?: HappyAgentProviderUsageCredits;
     /**
      * Absolute token counts reported by Happy Agent. These stay separated by
@@ -75,7 +99,7 @@ export interface HappyAgentProviderUsageEntry {
     readonly usage?: HappyAgentProviderUsageReading;
     /** When the daemon last tried this provider, in milliseconds. */
     readonly checkedAt?: number;
-    /** Why the daemon's own last read of this provider failed. */
+    /** Why a daemon older than protocol 29 last failed to read this provider; see `refreshError`. */
     readonly error?: string;
     /**
      * When the daemon last read this account successfully, in milliseconds.
@@ -113,6 +137,11 @@ export interface HappyAgentProviderUsageSourceReading {
     readonly loadedAt?: number;
     /** Why the last attempt failed, when it failed. */
     readonly error?: string;
+    /**
+     * Whether the daemon asks vendors about usage at all. Absent until it has said, and always from
+     * a daemon too old to be told to stop.
+     */
+    readonly checksEnabled?: boolean;
 }
 
 /**
@@ -132,6 +161,15 @@ export interface HappyAgentProviderUsageSource {
      * never as an answer here.
      */
     refresh(providerIds?: readonly string[]): void;
+    /** Turns asking vendors about usage on or off; rejects when the daemon refuses. */
+    checksEnabledUpdate(enabled: boolean): Promise<void>;
+    /**
+     * A surface shows these accounts' readings, or every account's when none are
+     * named, until the returned release, so they are kept fresh: refreshed at
+     * once, and again whenever they turn a few minutes old while the window is
+     * visible.
+     */
+    accountsFollow(providerIds?: readonly string[]): () => void;
     /**
      * A surface shows token counts until the returned release. They move with
      * every finished run, which no account event carries, so only while one is
@@ -152,6 +190,10 @@ export interface HappyAgentProviderUsageSnapshot {
     readonly error?: UserError;
     /** The reader's role may not see this usage, so it is never read. */
     readonly forbidden?: boolean;
+    /** Whether vendors are asked about usage; absent where that cannot be changed. */
+    readonly checksEnabled?: boolean;
+    /** Why the last change to `checksEnabled` was refused. */
+    readonly checksError?: UserError;
 }
 
 export interface HappyAgentProviderUsageStore {
@@ -163,6 +205,14 @@ export interface HappyAgentProviderUsageStore {
      * claims they are already on the way.
      */
     usageRefresh(providerIds?: readonly string[]): void;
+    /** Turns usage checks on or off at once, and back when the daemon refuses, with `checksError`. */
+    checksEnabledUpdate(enabled: boolean): void;
+    /**
+     * Someone is looking at these accounts' readings, or at every account's when
+     * none are named, until the returned release, so the source keeps them fresh
+     * for as long as they stay on screen.
+     */
+    accountsFollow(providerIds?: readonly string[]): () => void;
     /**
      * Someone shows token counts until the returned release, so finished runs
      * read them again. Account readings are followed without it.
@@ -202,9 +252,8 @@ export interface HappyAgentProviderUsageStoreDeps {
  * says nothing about the accounts, so only a successful reading replaces them.
  * The source starts with the first subscriber however recent the held reading
  * is: a refresh asked for on opening reports its progress and result only as
- * events, which a source that is not following would miss. Usage is read,
- * never changed, so the actions only ask the daemon to read again and emit no
- * output.
+ * events, which a source that is not following would miss. Usage itself is read,
+ * never changed: the one thing written is whether vendors are asked about it.
  */
 export function happyAgentProviderUsageStoreCreate(
     deps: HappyAgentProviderUsageStoreDeps,
@@ -224,6 +273,29 @@ export function happyAgentProviderUsageStoreCreate(
         : "allowed";
     /** Only the answer to the latest question may land. */
     let question = 0;
+    /** What the daemon last said, and what the reader chose while the daemon has not answered. */
+    let checksReported: boolean | undefined;
+    let checksChosen: boolean | undefined;
+    let checksChange = 0;
+    /** Changes reach the daemon one at a time, in the order they were made. */
+    let checksWrites = Promise.resolve();
+
+    /** What surfaces ask the source to keep fresh, which it does only for a reader who may see it. */
+    const leases = new Set<{ readonly begin: () => () => void; end?: (() => void) | undefined }>();
+    const lease = (begin: () => () => void): (() => void) => {
+        if (disposed) return () => undefined;
+        const held = { begin, end: access === "allowed" ? begin() : undefined };
+        leases.add(held);
+        return () => {
+            if (leases.delete(held)) held.end?.();
+        };
+    };
+    const leasesEnd = (): void => {
+        for (const held of leases) {
+            held.end?.();
+            held.end = undefined;
+        }
+    };
 
     const start = (): void => {
         clearTimeout(stopTimer);
@@ -242,6 +314,11 @@ export function happyAgentProviderUsageStoreCreate(
             (incoming) => {
                 if (disposed) return;
                 const current = store.getState();
+                const checksHeld = checksReported;
+                if (incoming.checksEnabled !== undefined) checksReported = incoming.checksEnabled;
+                const checksEnabled = checksChosen ?? checksReported;
+                // A refusal is told until the setting changes after all, here or elsewhere.
+                const checksError = checksReported === checksHeld ? current.checksError : undefined;
                 // Until the cycle succeeds, the accounts already held are still the latest known.
                 const reading =
                     incoming.loadedAt === undefined && current.loadedAt !== undefined
@@ -262,7 +339,9 @@ export function happyAgentProviderUsageStoreCreate(
                     current.providers === reading.providers &&
                     current.loading === reading.loading &&
                     current.loadedAt === reading.loadedAt &&
-                    current.error === error
+                    current.error === error &&
+                    current.checksEnabled === checksEnabled &&
+                    current.checksError === checksError
                 )
                     return;
                 store.setState(
@@ -271,6 +350,8 @@ export function happyAgentProviderUsageStoreCreate(
                         loading: reading.loading,
                         ...(reading.loadedAt === undefined ? {} : { loadedAt: reading.loadedAt }),
                         ...(error === undefined ? {} : { error }),
+                        ...(checksEnabled === undefined ? {} : { checksEnabled }),
+                        ...(checksError === undefined ? {} : { checksError }),
                     },
                     true,
                 );
@@ -290,8 +371,10 @@ export function happyAgentProviderUsageStoreCreate(
         access = allowed ? "allowed" : "forbidden";
         if (allowed) {
             if (listeners.size > 0) start();
+            for (const held of leases) held.end ??= held.begin();
             return;
         }
+        leasesEnd();
         store.setState({ providers: [], loading: false, forbidden: true }, true);
     };
 
@@ -313,10 +396,39 @@ export function happyAgentProviderUsageStoreCreate(
             if (disposed || access === "forbidden" || providerIds?.length === 0) return;
             deps.source.refresh(providerIds);
         },
-        tokensFollow() {
-            if (disposed || access === "forbidden") return () => undefined;
-            return deps.source.tokensFollow();
+        checksEnabledUpdate(enabled) {
+            const { checksError: _cleared, ...current } = store.getState();
+            if (disposed || current.checksEnabled === undefined) return;
+            const change = ++checksChange;
+            checksChosen = enabled;
+            store.setState({ ...current, checksEnabled: enabled }, true);
+            const settle = (error?: unknown): void => {
+                // Every accepted change is what a later refused one falls back to.
+                if (error === undefined) checksReported = enabled;
+                // Only the latest choice settles; an earlier one was already replaced on screen.
+                if (disposed || change !== checksChange) return;
+                checksChosen = undefined;
+                if (access === "forbidden") return;
+                // The choice is already on screen, so agreeing with it changes nothing.
+                if (error === undefined && store.getState().checksEnabled === checksReported)
+                    return;
+                store.setState(
+                    {
+                        ...(checksReported === undefined ? {} : { checksEnabled: checksReported }),
+                        ...(error === undefined ? {} : { checksError: happyAgentUserError(error) }),
+                    },
+                    false,
+                );
+            };
+            checksWrites = checksWrites.then(() =>
+                deps.source.checksEnabledUpdate(enabled).then(() => settle(), settle),
+            );
         },
+        accountsFollow: (providerIds) =>
+            providerIds?.length === 0
+                ? () => undefined
+                : lease(() => deps.source.accountsFollow(providerIds)),
+        tokensFollow: () => lease(() => deps.source.tokensFollow()),
         subscribe(listener) {
             if (disposed) return () => undefined;
             listeners.add(listener);
@@ -336,6 +448,8 @@ export function happyAgentProviderUsageStoreCreate(
             if (disposed) return;
             disposed = true;
             stop();
+            leasesEnd();
+            leases.clear();
             listeners.clear();
         },
     };
@@ -351,6 +465,8 @@ const INERT_SNAPSHOT: HappyAgentProviderUsageSnapshot = { providers: [], loading
 export const happyAgentProviderUsageStoreNoop: HappyAgentProviderUsageStore = {
     get: () => INERT_SNAPSHOT,
     usageRefresh: () => undefined,
+    checksEnabledUpdate: () => undefined,
+    accountsFollow: () => () => undefined,
     tokensFollow: () => () => undefined,
     subscribe: () => () => undefined,
     [Symbol.dispose]: () => undefined,

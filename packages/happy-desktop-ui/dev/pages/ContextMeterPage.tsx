@@ -44,11 +44,13 @@ export function ContextMeterPage() {
                             updatedAt: NOW - 4 * MINUTE,
                             windows: [
                                 {
+                                    id: "Session",
                                     label: "Session",
                                     usedPercent: 12,
                                     resetsAt: NOW + 3 * HOUR + 51 * MINUTE,
                                 },
                                 {
+                                    id: "Weekly",
                                     label: "Weekly",
                                     usedPercent: 86,
                                     resetsAt: NOW + 8 * HOUR + MINUTE,
@@ -57,7 +59,8 @@ export function ContextMeterPage() {
                             credits: {
                                 available: true,
                                 unlimited: false,
-                                remainingCents: 4000,
+                                label: "Extra usage",
+                                value: "$40.00 left",
                                 usedPercent: 0,
                             },
                         }}
@@ -115,11 +118,13 @@ export function ContextMeterPage() {
                             updatedAt: NOW - 18 * MINUTE,
                             windows: [
                                 {
+                                    id: "Session",
                                     label: "Session",
                                     usedPercent: 100,
                                     resetsAt: NOW + 2 * HOUR,
                                 },
                                 {
+                                    id: "Weekly",
                                     label: "Weekly",
                                     usedPercent: 94,
                                     resetsAt: NOW + 2 * 24 * HOUR,
@@ -146,11 +151,13 @@ export function ContextMeterPage() {
                             refreshing: true,
                             windows: [
                                 {
+                                    id: "Session",
                                     label: "Session",
                                     usedPercent: 24,
                                     resetsAt: NOW + 4 * HOUR,
                                 },
                                 {
+                                    id: "Monthly",
                                     label: "Monthly",
                                     usedPercent: 41,
                                     resetsAt: NOW + 18 * 24 * HOUR,

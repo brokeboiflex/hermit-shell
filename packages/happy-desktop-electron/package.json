@@ -58,7 +58,7 @@
     },
     "devDependencies": {
         "@slopus/ghostty-web": "0.1.3",
-        "@slopus/happy-agent-hooks": "file:../../vendor/happy-agent-hooks/slopus-happy-agent-hooks-0.0.1-hermit-6577d19c2.tgz",
+        "@slopus/happy-agent-hooks": "file:../../vendor/happy-agent-hooks/slopus-happy-agent-hooks-0.0.1-hermit-861413ea3.tgz",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/react-router": "^1.170.18",
         "@testing-library/react": "^16.3.2",

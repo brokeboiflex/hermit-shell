@@ -29,6 +29,7 @@ export * from "./experiments/experimentsStore.js";
 export * from "./mobilePairingMethod/mobilePairingMethodStore.js";
 export * from "./projectsVisibility/projectsVisibilityStore.js";
 export * from "./statusBar/statusBarStore.js";
+export * from "./usageDisplay/usageDisplayStore.js";
 export * from "./usageAnalytics/usageAnalyticsStore.js";
 export * from "./happyLinks/happyInstanceLink.js";
 export * from "./happyLinks/happyShareLink.js";

@@ -29,6 +29,8 @@ function sourceCreate() {
             return () => listeners.delete(listener);
         },
         refresh,
+        checksEnabledUpdate: async () => undefined,
+        accountsFollow: () => () => undefined,
         tokensFollow,
     };
     return {

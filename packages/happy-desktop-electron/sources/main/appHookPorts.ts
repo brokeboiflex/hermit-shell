@@ -12,6 +12,7 @@ export const APP_HOOK_EVENTS: readonly (DesktopAppHookEventName | "AppClosing")[
     "AgentStarted",
     "AgentAsked",
     "AgentFinished",
+    "UsageLimitReset",
     "AttentionChanged",
     "AppClosing",
 ];

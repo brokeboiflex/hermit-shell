@@ -168,6 +168,7 @@ import type {
     KeepAwakeMode,
     KeepAwakeStore,
     StatusBarStore,
+    UsageDisplayStore,
 } from "happy-desktop-state";
 import {
     HAPPY_AGENT_FILE_LINK_READ_ONLY_REFUSAL,
@@ -210,6 +211,7 @@ import {
     happyAgentSettingsStoreCreate,
     keepAwakeStoreCreate,
     statusBarStoreNoop,
+    usageDisplayStoreNoop,
     titleShimmerStoreNoop,
     type HappyAgentConversationSource,
     type HappyAgentSurface,
@@ -377,6 +379,7 @@ import {
     type WorkspaceLifecyclePhase,
 } from "happy-desktop-ui";
 import { APP_SHORTCUTS } from "./appShortcuts";
+import { AppSidebarUsagePins } from "./components/AppSidebarUsagePins";
 import {
     happyAgentConversationContent,
     happyAgentProviderUsageStoreNoop,
@@ -797,6 +800,8 @@ export interface AppHappyAgentViewProps {
     appearance: AppearanceStore;
     /** Which optional controls the status bar shows; the defaults when absent. */
     statusBar?: StatusBarStore;
+    /** How usage is shown, and which limits the sidebar keeps; the defaults when absent. */
+    usageDisplay?: UsageDisplayStore;
     /**
      * The window's own preferences, read here for where a clicked link goes
      * and for the palette's settings rows. A host that keeps none supplies
@@ -3455,6 +3460,7 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         statusBarStore.get,
         statusBarStore.get,
     );
+    const usageDisplayStore = props.usageDisplay ?? usageDisplayStoreNoop;
     const titleShimmerStore = props.titleShimmer ?? titleShimmerStoreNoop;
     const titleShimmerEnabled = useSyncExternalStore(
         titleShimmerStore.subscribe,
@@ -3851,83 +3857,104 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
     // end of it.
     const bugReportWorkspace = active?.session?.workspace;
     const bugReportTarget = active && sessionStartAvailable ? active : undefined;
+    const usagePinSession = active?.session;
     const sidebarFooter = (
-        <SidebarFooter
-            bugReport={
-                <SidebarBugReport
-                    onReport={async () => {
-                        if (!bugReportWorkspace || !bugReportTarget) return;
-                        const bugReportStartedFrom = bugReportPlaceLink({
-                            ...(props.chatId === undefined ? {} : { chatId: props.chatId }),
-                            ...(props.surfaceId === undefined
-                                ? {}
-                                : { surfaceId: props.surfaceId }),
-                            ...(props.artifactId === undefined
-                                ? {}
-                                : { artifactId: props.artifactId }),
-                        });
-                        const draft = bugReportDraft({
-                            ...props.bugReportHost,
-                            agent: {
-                                label: bugReportTarget.label,
-                                ...(bugReportTarget.version
-                                    ? { version: bugReportTarget.version }
-                                    : {}),
-                            },
-                            ...(bugReportStartedFrom === undefined
-                                ? {}
-                                : { startedFrom: bugReportStartedFrom }),
-                        });
-                        await bugReportWorkspace.homeSessionStart({ draft, source: "workspace" });
-                        composerTypingFocusAtEnd(draft);
-                    }}
-                    {...(bugReportTarget
-                        ? {}
-                        : { reportUnavailable: "Connect a Hermit Agent to report from here." })}
+        <>
+            {usagePinSession?.providerUsage ? (
+                <AppSidebarUsagePins
+                    clock={usagePinSession.clock}
+                    display={usageDisplayStore}
+                    key={active?.id}
+                    models={usagePinSession.models}
+                    onOpen={() =>
+                        props.onSettingsSectionOpen
+                            ? props.onSettingsSectionOpen("usage")
+                            : props.onSettingsOpen()
+                    }
+                    providerUsage={usagePinSession.providerUsage}
                 />
-            }
-            voice={
-                props.gptLive ? (
-                    <AppGptLivePhone store={props.gptLive} experiments={props.experiments} />
-                ) : undefined
-            }
-            actions={sidebarUpdate}
-            devMenu={
-                props.buildIdentity ? (
-                    <DevBuildMenu
-                        branch={props.buildIdentity.branch}
-                        label={props.buildIdentity.label}
-                        onBlueprintOpen={props.onBlueprintOpen}
-                        onCopyPath={() =>
-                            void navigator.clipboard
-                                .writeText(props.buildIdentity!.path)
-                                .catch(() => undefined)
-                        }
-                        performance={props.performance}
-                        path={props.buildIdentity.path}
+            ) : null}
+            <SidebarFooter
+                bugReport={
+                    <SidebarBugReport
+                        onReport={async () => {
+                            if (!bugReportWorkspace || !bugReportTarget) return;
+                            const bugReportStartedFrom = bugReportPlaceLink({
+                                ...(props.chatId === undefined ? {} : { chatId: props.chatId }),
+                                ...(props.surfaceId === undefined
+                                    ? {}
+                                    : { surfaceId: props.surfaceId }),
+                                ...(props.artifactId === undefined
+                                    ? {}
+                                    : { artifactId: props.artifactId }),
+                            });
+                            const draft = bugReportDraft({
+                                ...props.bugReportHost,
+                                agent: {
+                                    label: bugReportTarget.label,
+                                    ...(bugReportTarget.version
+                                        ? { version: bugReportTarget.version }
+                                        : {}),
+                                },
+                                ...(bugReportStartedFrom === undefined
+                                    ? {}
+                                    : { startedFrom: bugReportStartedFrom }),
+                            });
+                            await bugReportWorkspace.homeSessionStart({
+                                draft,
+                                source: "workspace",
+                            });
+                            composerTypingFocusAtEnd(draft);
+                        }}
+                        {...(bugReportTarget
+                            ? {}
+                            : { reportUnavailable: "Connect a Hermit Agent to report from here." })}
                     />
-                ) : undefined
-            }
-            {...(statusBar.themeShown
-                ? {
-                      theme: {
-                          appearance: theme.resolvedMode,
-                          mode: theme.mode,
-                          onModeSelect: theme.setMode,
-                      },
-                  }
-                : {})}
-            {...(props.keepAwake && statusBar.keepAwakeShown
-                ? {
-                      keepAwake: {
-                          active: keepAwake.active,
-                          mode: keepAwake.mode,
-                          onModeSelect: (mode: KeepAwakeMode) => props.keepAwake?.modeSelect(mode),
-                      },
-                  }
-                : {})}
-            onSettingsOpen={props.onSettingsOpen}
-        />
+                }
+                voice={
+                    props.gptLive ? (
+                        <AppGptLivePhone store={props.gptLive} experiments={props.experiments} />
+                    ) : undefined
+                }
+                actions={sidebarUpdate}
+                devMenu={
+                    props.buildIdentity ? (
+                        <DevBuildMenu
+                            branch={props.buildIdentity.branch}
+                            label={props.buildIdentity.label}
+                            onBlueprintOpen={props.onBlueprintOpen}
+                            onCopyPath={() =>
+                                void navigator.clipboard
+                                    .writeText(props.buildIdentity!.path)
+                                    .catch(() => undefined)
+                            }
+                            performance={props.performance}
+                            path={props.buildIdentity.path}
+                        />
+                    ) : undefined
+                }
+                {...(statusBar.themeShown
+                    ? {
+                          theme: {
+                              appearance: theme.resolvedMode,
+                              mode: theme.mode,
+                              onModeSelect: theme.setMode,
+                          },
+                      }
+                    : {})}
+                {...(props.keepAwake && statusBar.keepAwakeShown
+                    ? {
+                          keepAwake: {
+                              active: keepAwake.active,
+                              mode: keepAwake.mode,
+                              onModeSelect: (mode: KeepAwakeMode) =>
+                                  props.keepAwake?.modeSelect(mode),
+                          },
+                      }
+                    : {})}
+                onSettingsOpen={props.onSettingsOpen}
+            />
+        </>
     );
     const surfaceCreateSelect = (id: string): void => {
         const offer = SURFACE_CREATE_OFFERS.find((entry) => entry.kind === id);

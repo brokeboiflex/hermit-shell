@@ -81,6 +81,7 @@ export type DesktopAppHookEventName =
     | "AgentStarted"
     | "AgentAsked"
     | "AgentFinished"
+    | "UsageLimitReset"
     | "AttentionChanged";
 
 /**
@@ -124,6 +125,15 @@ export type DesktopAppHookEvent =
           readonly outcome: "failed";
           /** Why it failed, when the daemon said, already as hooks read it. */
           readonly failure?: HookFailureFields;
+      }
+    | {
+          readonly event: "UsageLimitReset";
+          readonly happyAgentId: string;
+          /** The computer's name as the window shows it. */
+          readonly computer: string;
+          readonly providerId: string;
+          /** Such as `fiveHour` or `weekly`; a newer daemon may report other limits. */
+          readonly limit: string;
       }
     | {
           readonly event: "AttentionChanged";

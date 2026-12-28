@@ -307,6 +307,8 @@ const cases: readonly BenchmarkCase[] = [
                         return () => undefined;
                     },
                     refresh: () => undefined,
+                    checksEnabledUpdate: async () => undefined,
+                    accountsFollow: () => () => undefined,
                     tokensFollow: () => () => undefined,
                 },
             });

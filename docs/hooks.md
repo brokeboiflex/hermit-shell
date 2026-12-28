@@ -10,8 +10,8 @@ Hermit runs two kinds of hooks. The full reference ships with Hermit Agent as
   `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `Interrupt`, `SessionEnd`.
 - **App hooks** run in Hermit Desktop, on the computer where the app is open, for agents on any
   connected computer. They live in `~/.happy/desktop/hooks.json`, in the same shape, and fire on
-  `ChatOpened`, `AgentStarted`, `AgentAsked`, `AgentFinished`, `AttentionChanged`, and
-  `AppClosing`.
+  `ChatOpened`, `AgentStarted`, `AgentAsked`, `AgentFinished`, `UsageLimitReset`,
+  `AttentionChanged`, and `AppClosing`.
 
 `AttentionChanged` is the event for a status light: it reports the most urgent state across every
 listed conversation (`asking`, then `working`, then `unread`, then `idle`), only when it changes. Its matcher tests
@@ -78,6 +78,53 @@ matches; one that starts by excluding a name, such as `^(?!failed)`, passes only
 excluded. Write the exclusion at the start: one placed elsewhere is tested like any other pattern. The agent's own `StopFailure` hook takes the same matcher
 on the computer the agent runs on.
 
+## When a usage limit resets
+
+`UsageLimitReset` fires when a limit that was spent has started over, once the provider reports it
+below 100% after its reset time. Its matcher tests the account's ID, such as `claude`, and the limit:
+`fiveHour`, `weekly`, `monthly`, `fableWeekly`, or the ID of a limit on part of the account:
+
+- Claude: `weekly-model-<name>` and `weekly-surface-<name>`, such as `weekly-model-opus`.
+- Codex: `<feature>-fiveHour`, `<feature>-weekly`, `code-review-weekly`, and `spend`.
+- Codex and Grok, when no length is named: `account-primary`, `account-secondary`, and `current-period`.
+- Antigravity: the IDs `agy usage --output-format json` prints, such as `gemini-weekly`.
+- OpenCode Go: `go-fiveHour`, `go-weekly`, and `go-monthly`.
+
+A matcher of plain names is exact, so `weekly` leaves these out.
+
+```json
+{
+    "hooks": {
+        "UsageLimitReset": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "osascript -e 'display notification \"A usage limit has reset\" with title \"Hermit\"'"
+                    }
+                ]
+            }
+        ]
+    }
+}
+```
+
+stdin carries `computer`, `happy_agent_id`, `happy_provider_id`, and `limit`.
+
+- The daemon reads a spent account again about 30 seconds after each spent limit resets. A daemon
+  older than this hook waits for the last one when several are spent.
+- Claude, Codex, Grok, Antigravity, and OpenCode Go subscriptions are covered. API keys announce no
+  usage, and neither does a daemon older than protocol 29.
+- Antigravity needs `agy` 1.5.22 or newer. It is read only when someone opens the model menu or the
+  Usage page and after a spent limit resets, since Google names no interval for polling it. A limit
+  that was spent since the last such read is not known, so its reset is not reported.
+- Checking never spends tokens. If Claude throttles its usage page, the reset is reported once the
+  page answers again. A Claude setup token cannot read that page, so its resets are reported only
+  when the account is next used.
+- A limit the provider restarts early is reported only once its original reset time has passed.
+- With "Check usage" off on the Usage page, a reset is reported only once a reply shows it.
+- The app must be open at the reset. An account used on two connected computers fires once for each.
+
 ## How app hooks are wired
 
 - `happy-desktop-state`'s connection reports live `run.started`, `run.finished` (with its outcome
@@ -86,6 +133,10 @@ on the computer the agent runs on.
 - `renderer/appHooks.ts` turns them into app hook events for the conversations that notify (the
   set the Dock badge and completion chime use) and derives `AttentionChanged` from the directory
   snapshot, reporting a state once it has held for 300 ms.
+- `renderer/usageLimitResets.ts` listens to the `provider.usage.updated` events each connection
+  receives and reports a spent limit measured below 100% after its reset time. It reads the
+  daemon's held readings (`GET /v0/usage`) on connecting and after a gap in the events, never polls,
+  and never makes the daemon ask a provider.
 - The window sends each event over the one-way `happy:app-hook:fire` IPC channel.
   `main/appHookEventRead.ts` validates it, `main/appHookNotice.ts` says what hooks are told of each
   event, and `main/appHooks.ts` decides which hooks run, behind two ports

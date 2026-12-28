@@ -69,6 +69,7 @@ import { happyAgentHostServicesCreate } from "./happyAgentHostServices";
 import { happyAgentProfileSourceCreate } from "./happyAgentProfileSource";
 import { happyAgentTranscriptConnectCreate } from "./happyAgentTranscriptSource";
 import { happyAgentUsageSourceCreate } from "./happyAgentUsageSource";
+import { usageLimitResetsFollow, type UsageLimitReset } from "./usageLimitResets";
 import type { HappyAgentMobilePairingObserve } from "./desktopAnalytics";
 
 export interface HappyAgentProtocolMismatch {
@@ -209,6 +210,8 @@ export interface HappyAgentSessionDeps {
     readonly sessionStarted?: (sessionId: string) => void;
     /** An agent on this connection paused to ask the person something. */
     readonly questionAsked?: (question: HappyAgentQuestionCreated) => void;
+    /** A spent usage limit of one of this connection's accounts started over. */
+    readonly usageLimitReset?: (reset: UsageLimitReset) => void;
     /** Announces that this connection's session is ready or has been replaced. */
     readonly changed: () => void;
     readonly unavailable?: (error: unknown) => void;
@@ -471,6 +474,11 @@ export function happyAgentConnectionOpen(input: {
             if (!disposed) input.deps.questionAsked?.(question);
         },
     });
+    const usageLimitResetsUnfollow = usageLimitResetsFollow(
+        directClient,
+        agentConnection.sync,
+        (reset) => input.deps.usageLimitReset?.(reset),
+    );
     const environmentUnwatch = desktopEnvironmentWatch(window, agentConnection.environmentCheck);
     const profile = happyAgentProfileSourceCreate(directClient, agentConnection.sync, () => {
         if (!session) agentConnection.retry();
@@ -761,6 +769,7 @@ export function happyAgentConnectionOpen(input: {
             clock[Symbol.dispose]();
             mutationListeners.clear();
             environmentUnwatch();
+            usageLimitResetsUnfollow();
             agentConnection.close();
         },
     };

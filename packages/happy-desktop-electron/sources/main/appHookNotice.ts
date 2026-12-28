@@ -36,6 +36,19 @@ export function appHookNotice(occurrence: AppHookOccurrence): AppHookNotice {
                 input: { ...conversationInput(conversation), outcome, ...failure },
             };
         }
+        case "UsageLimitReset": {
+            const { happyAgentId, computer, providerId, limit } = occurrence;
+            return {
+                event,
+                subject: { facets: [providerId, limit] },
+                input: {
+                    computer,
+                    happy_agent_id: happyAgentId,
+                    happy_provider_id: providerId,
+                    limit,
+                },
+            };
+        }
         case "AttentionChanged": {
             const { state, asking, unread, working } = occurrence;
             return {

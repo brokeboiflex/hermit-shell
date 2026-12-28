@@ -10,6 +10,13 @@ import type {
     ContextMeterQuotaWindow,
     ContextMeterSessionUsage,
 } from "./ContextMeter";
+import {
+    usageAmountLabel,
+    usageCreditsLabel,
+    usageEntryTells,
+    usageLimitLabel,
+    usageReadingTells,
+} from "./usageLimitLabel";
 
 /** Aggregates session-wide input, output, cache, and cost metrics for `ContextMeter`. */
 export function happyAgentContextMeterSessionUsage(
@@ -44,22 +51,6 @@ export function happyAgentContextMeterSessionUsage(
     };
 }
 
-function entryHasReadableData(entry: HappyAgentProviderUsageEntry | undefined): boolean {
-    if (entry === undefined) return false;
-    const reading = entry.usage;
-    return (
-        reading?.fiveHour !== undefined ||
-        reading?.weekly !== undefined ||
-        reading?.monthly !== undefined ||
-        reading?.planName !== undefined ||
-        reading?.credits !== undefined ||
-        reading?.exhausted === true ||
-        entry.signIn === "signed_out" ||
-        entry.refreshError !== undefined ||
-        entry.error !== undefined
-    );
-}
-
 /**
  * Resolves the concrete provider account id to query/refresh for the context meter.
  * Prefers the live session's active provider (which resolves pools to the member
@@ -73,19 +64,14 @@ export function happyAgentContextMeterProviderId(
     if (sessionUsage?.currentProviderId !== undefined) return sessionUsage.currentProviderId;
     if (menus === undefined || menus.currentAccount === "missing") return undefined;
     const direct = menus.currentProviderId;
-    const directEntry = providerSnapshot.providers.find(
-        (candidate) => candidate.providerId === direct,
-    );
-    if (entryHasReadableData(directEntry)) return direct;
+    const tells = (id: string) =>
+        providerSnapshot.providers.some(
+            (entry) => entry.providerId === id && usageEntryTells(entry),
+        );
+    if (direct !== undefined && tells(direct)) return direct;
     const poolMembers = menus.currentOption?.poolMembers;
     if (poolMembers !== undefined && poolMembers.length > 0) {
-        const matchedMember = poolMembers.find((member) =>
-            entryHasReadableData(
-                providerSnapshot.providers.find(
-                    (candidate) => candidate.providerId === member.providerId,
-                ),
-            ),
-        );
+        const matchedMember = poolMembers.find((member) => tells(member.providerId));
         return matchedMember?.providerId ?? poolMembers[0]!.providerId;
     }
     return direct;
@@ -123,6 +109,7 @@ export function happyAgentContextMeterProviderUsage(
     const windows: ContextMeterQuotaWindow[] = [];
     if (reading?.fiveHour !== undefined) {
         windows.push({
+            id: "fiveHour",
             label: "Session",
             usedPercent: reading.fiveHour.usedPercent,
             ...(reading.fiveHour.resetsAt === undefined
@@ -132,6 +119,7 @@ export function happyAgentContextMeterProviderUsage(
     }
     if (reading?.weekly !== undefined) {
         windows.push({
+            id: "weekly",
             label: "Weekly",
             usedPercent: reading.weekly.usedPercent,
             ...(reading.weekly.resetsAt === undefined ? {} : { resetsAt: reading.weekly.resetsAt }),
@@ -139,6 +127,7 @@ export function happyAgentContextMeterProviderUsage(
     }
     if (reading?.monthly !== undefined) {
         windows.push({
+            id: "monthly",
             label: "Monthly",
             usedPercent: reading.monthly.usedPercent,
             ...(reading.monthly.resetsAt === undefined
@@ -146,9 +135,20 @@ export function happyAgentContextMeterProviderUsage(
                 : { resetsAt: reading.monthly.resetsAt }),
         });
     }
+    for (const limit of reading?.limits ?? []) {
+        const amount = usageAmountLabel(limit.amount);
+        windows.push({
+            id: limit.id,
+            label: usageLimitLabel(limit),
+            usedPercent: limit.usedPercent,
+            ...(amount === undefined ? {} : { amount }),
+            ...(limit.resetsAt === undefined ? {} : { resetsAt: limit.resetsAt }),
+        });
+    }
     if (windows.length === 0 && sessionQuota !== undefined) {
         for (const quotaWindow of sessionQuota.windows) {
             windows.push({
+                id: quotaWindow.kind,
                 label: quotaWindow.kind === "fiveHour" ? "Session" : "Weekly",
                 usedPercent: quotaWindow.usedPercent,
                 resetsAt: quotaWindow.resetsAt,
@@ -159,13 +159,9 @@ export function happyAgentContextMeterProviderUsage(
     const refreshError = entry?.refreshError ?? entry?.error;
     const signedOut = entry?.signIn === "signed_out";
     const credits = reading?.credits;
+    const creditsLabel = usageCreditsLabel(credits);
     const hasProviderData =
-        windows.length > 0 ||
-        reading?.planName !== undefined ||
-        credits !== undefined ||
-        reading?.exhausted === true ||
-        refreshError !== undefined ||
-        signedOut;
+        windows.length > 0 || usageReadingTells(reading) || refreshError !== undefined || signedOut;
     if (!hasProviderData) return undefined;
 
     const providerType =
@@ -179,7 +175,8 @@ export function happyAgentContextMeterProviderUsage(
         providerId;
     const serviceName =
         providerType !== undefined ? happyAgentServiceName(providerType) : accountLabel;
-    const updatedAt = entry?.refreshedAt ?? reading?.capturedAt;
+    const updatedAt =
+        entry?.refreshedAt ?? (usageReadingTells(reading) ? reading.capturedAt : undefined);
 
     return {
         serviceName,
@@ -187,7 +184,18 @@ export function happyAgentContextMeterProviderUsage(
         ...(reading?.planName === undefined ? {} : { planName: reading.planName }),
         ...(reading?.exhausted === true ? { exhausted: true } : {}),
         windows,
-        ...(credits === undefined ? {} : { credits }),
+        ...(credits === undefined || creditsLabel === undefined
+            ? {}
+            : {
+                  credits: {
+                      available: credits.available,
+                      unlimited: credits.unlimited,
+                      ...(credits.usedPercent === undefined
+                          ? {}
+                          : { usedPercent: credits.usedPercent }),
+                      ...creditsLabel,
+                  },
+              }),
         ...(updatedAt === undefined ? {} : { updatedAt }),
         ...(entry?.refreshing ? { refreshing: true } : {}),
         ...(refreshError === undefined ? {} : { refreshError }),

@@ -24,6 +24,13 @@ import type {
     ComposerModelUsageWindow,
 } from "./ComposerModelControl";
 import { localDayTime } from "./localTime";
+import {
+    usageAmountLabel,
+    usageCreditsLabel,
+    usageLimitLabel,
+    usageReadingTells,
+} from "./usageLimitLabel";
+import { usageRunsOutAt } from "./usagePace";
 
 function choiceOf(option: HappyAgentModelOption): ComposerModelChoice {
     const effort =
@@ -180,11 +187,23 @@ export function happyAgentComposerModelControlProps(
 /** A reported window, its reset told in the viewer's local time. */
 function usageWindow(
     label: string,
-    window: HappyAgentProviderUsageWindow | undefined,
+    window: HappyAgentProviderUsageWindow,
     blocking: readonly HappyAgentProviderUsageWindow[],
+    readAt: number,
     now: number,
-): ComposerModelUsageWindow | undefined {
-    if (window === undefined) return undefined;
+    amount?: string,
+): ComposerModelUsageWindow {
+    // Without a clock nothing can be told of the time ahead.
+    const runsOutAt =
+        now === 0 ? undefined : usageRunsOutAt(window, window.capturedAt ?? readAt, now);
+    const notes = [
+        amount,
+        runsOutAt === undefined
+            ? undefined
+            : runsOutAt <= now
+              ? "May have run out at this pace"
+              : `Runs out ${localDayTime(runsOutAt, now)} at this pace`,
+    ].filter((part) => part !== undefined);
     return {
         label,
         usedPercent: window.usedPercent,
@@ -193,14 +212,10 @@ function usageWindow(
             : { resets: `resets ${localDayTime(window.resetsAt, now)}` }),
         ...(window.capturedAt === undefined ? {} : { capturedAt: window.capturedAt }),
         ...(blocking.includes(window) ? { blocking: true } : {}),
+        ...(notes.length === 0 ? {} : { note: notes.join(" · ") }),
     };
 }
 
-/**
- * The windows holding a spent account back: every one that is full, since the
- * account stays blocked until each has started over. An account the vendor
- * blocked with no full window waits on its fullest one.
- */
 function blockingWindows(reading: HappyAgentProviderUsageReading) {
     if (reading.exhausted !== true) return [];
     const windows = [reading.fiveHour, reading.weekly, reading.monthly].filter(
@@ -212,7 +227,6 @@ function blockingWindows(reading: HappyAgentProviderUsageReading) {
         : [...windows].sort((left, right) => right.usedPercent - left.usedPercent).slice(0, 1);
 }
 
-/** When a spent account can be used again: the latest reset among the windows holding it back. */
 function limitResetsAt(blocking: readonly HappyAgentProviderUsageWindow[]): number | undefined {
     const resets = blocking.flatMap((window) =>
         window.resetsAt === undefined ? [] : [window.resetsAt],
@@ -220,11 +234,6 @@ function limitResetsAt(blocking: readonly HappyAgentProviderUsageWindow[]): numb
     return resets.length === 0 ? undefined : Math.max(...resets);
 }
 
-/**
- * Week and session windows and their freshness per provider account. An
- * account with no plan reading is left unknown, unless it is being read or its
- * read failed, which the picker says in place of its windows.
- */
 export function happyAgentComposerModelUsageProject(
     snapshot: HappyAgentProviderUsageSnapshot,
     now: number,
@@ -232,30 +241,43 @@ export function happyAgentComposerModelUsageProject(
     const usage = new Map<string, ComposerModelAccountUsage>();
     for (const entry of snapshot.providers) {
         const reading = entry.usage;
-        const hasPlan =
-            reading !== undefined &&
-            (reading.fiveHour !== undefined ||
-                reading.weekly !== undefined ||
-                reading.planName !== undefined);
-        // A daemon before protocol 29 says when its reading was taken, not
-        // when the account was last read; that is the closest it can tell.
+        const hasPlan = usageReadingTells(reading);
         const updatedAt = entry.refreshedAt ?? (hasPlan ? reading.capturedAt : undefined);
-        // Before protocol 29 the daemon's own failed read is the only failure there is.
         const refreshError = entry.refreshError ?? entry.error;
         const signedOut = entry.signIn === "signed_out";
         if (!hasPlan && !entry.refreshing && refreshError === undefined && !signedOut) continue;
         const blocking = hasPlan ? blockingWindows(reading) : [];
-        const week = hasPlan ? usageWindow("Week", reading.weekly, blocking, now) : undefined;
-        const session = hasPlan
-            ? usageWindow("Session", reading.fiveHour, blocking, now)
-            : undefined;
+        const readAt = reading?.capturedAt ?? now;
+        const row = (label: string, window: HappyAgentProviderUsageWindow | undefined) =>
+            hasPlan && window ? usageWindow(label, window, blocking, readAt, now) : undefined;
+        const week = row("Week", reading?.weekly);
+        const session = row("Session", reading?.fiveHour);
+        const month = row("Month", reading?.monthly);
+        const further = [
+            ...(month === undefined ? [] : [{ id: "monthly", ...month }]),
+            ...(reading?.limits ?? []).map((limit) => ({
+                id: limit.id,
+                ...usageWindow(
+                    usageLimitLabel(limit),
+                    limit,
+                    blocking,
+                    readAt,
+                    now,
+                    usageAmountLabel(limit.amount),
+                ),
+            })),
+        ];
         const limitResets = limitResetsAt(blocking);
+        const credits = usageCreditsLabel(reading?.credits);
         usage.set(entry.providerId, {
             ...(week === undefined ? {} : { week }),
             ...(session === undefined ? {} : { session }),
+            ...(further.length === 0 ? {} : { further }),
+            ...(credits === undefined ? {} : { credits }),
             ...(updatedAt === undefined ? {} : { updatedAt }),
             ...(entry.refreshing ? { refreshing: true } : {}),
             ...(refreshError === undefined ? {} : { refreshError }),
+            ...(entry.retryAt === undefined ? {} : { retryAt: entry.retryAt }),
             ...(signedOut ? { signedOut: true } : {}),
             ...(hasPlan && reading.exhausted === true
                 ? {
@@ -270,37 +292,22 @@ export function happyAgentComposerModelUsageProject(
     return usage;
 }
 
-/** Ages are told again this often while the picker is mounted, so "3 min ago" keeps counting. */
 const USAGE_AGE_TICK_MS = 15_000;
 
-/**
- * Feeds the picker's accounts from the provider-usage store. The picker holds
- * the subscription for as long as it is mounted, so its closed pill can warn of
- * a running-out account: the store answers at once with the reading it already
- * holds, follows the daemon's account changes, and passes on the refresh
- * requests the picker makes as its menu opens. The picker shows no token
- * counts, so it does not follow them, and the store keeps following across the
- * remount of every conversation opened in turn rather than reading again.
- */
 export function happyAgentComposerModelUsageWatch(
     store: HappyAgentProviderUsageStore,
 ): ComposerModelUsageWatch {
     return {
         subscribe(listener) {
             let last: HappyAgentProviderUsageSnapshot | undefined;
-            let usage: ComposerModelUsage | undefined;
-            const emit = () => {
-                const snapshot = store.get();
-                if (snapshot === last) return;
-                last = snapshot;
-                const now = Date.now();
-                usage = { accounts: happyAgentComposerModelUsageProject(snapshot, now), now };
-                listener(usage);
-            };
+            // Resets and paces are worded by the time, so a tick words them again.
             const tick = () => {
-                if (usage === undefined) return;
-                usage = { accounts: usage.accounts, now: Date.now() };
-                listener(usage);
+                last = store.get();
+                const now = Date.now();
+                listener({ accounts: happyAgentComposerModelUsageProject(last, now), now });
+            };
+            const emit = () => {
+                if (store.get() !== last) tick();
             };
             const unsubscribe = store.subscribe(emit);
             emit();

@@ -3,10 +3,24 @@ import type {
     HappyAgentProviderModelTokenUsage,
     HappyAgentProviderTokenCounts,
     HappyAgentProviderUsageEntry,
+    UsageDisplaySnapshot,
+    UsageMeasure,
+    UsagePin,
     UserError,
 } from "happy-desktop-state";
-import { Fragment } from "react";
+import { usageAccountRank, usageDisplayStoreNoop } from "happy-desktop-state";
+import { GripVerticalIcon } from "lucide-react";
+import { Fragment, useId, useState } from "react";
+import { Button } from "../../components/ui/button";
 import { Card, CardContent } from "../../components/ui/card";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldError,
+    FieldLabel,
+    FieldTitle,
+} from "../../components/ui/field";
 import {
     Item,
     ItemContent,
@@ -16,10 +30,15 @@ import {
     ItemSeparator,
     ItemTitle,
 } from "../../components/ui/item";
+import { Switch } from "../../components/ui/switch";
 import { ComposerModelAccountUsageDetails } from "../../ComposerModelControl";
 import { EmptyState } from "../../EmptyState";
 import { happyAgentComposerModelUsageProject } from "../../happyAgentComposerModelControl";
 import { UsageActivityGrid, type UsageActivityDay } from "../../UsageActivityGrid";
+import { REORDERING_LIST_STATIC, ReorderingList } from "../../ReorderingList";
+import { SegmentedControl } from "../../SegmentedControl";
+import { happyAgentUsagePins } from "../../SidebarUsagePins";
+import { usageEntryTells } from "../../usageLimitLabel";
 import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
 import { providerAccountName } from "./providerAccountName";
 
@@ -28,16 +47,33 @@ export interface HappyAgentUsageSettingsProps {
     providers: readonly HappyAgentUsageProviderRow[];
     /** True before the first reading arrives, so "no accounts" is not claimed early. */
     loading?: boolean;
-    /** The reading itself failed. Nothing is said about it: what was already read stays. */
+    /** The reading itself failed. It is said only where nothing was ever read. */
     error?: UserError;
     /**
      * The days that spent tokens, for the activity grid. Absent where the
      * server keeps no daily history, which shows no grid at all.
      */
     history?: HappyAgentDailyUsage;
+    /** Whether providers are asked about usage. Absent, there is no switch. */
+    checksEnabled?: boolean;
+    /** Why the last change to `checksEnabled` was refused. */
+    checksError?: UserError;
+    onChecksEnabledChange?: (enabled: boolean) => void;
     /** Now, in milliseconds: resets and ages are told from it. Absent, no age is told. */
     currentTime?: number;
+    /** How the reader set usage to show; as it comes when absent. */
+    display?: UsageDisplaySnapshot;
+    onMeasureSelect?: (measure: UsageMeasure) => void;
+    /** `shown` is every pin the reader sees now, theirs or not yet. */
+    onPinToggle?: (pin: UsagePin, shown: readonly UsagePin[]) => void;
+    onAccountShownChange?: (providerId: string, shown: boolean) => void;
+    onAccountOrderChange?: (providerIds: readonly string[]) => void;
 }
+
+const MEASURE_SEGMENTS: { value: UsageMeasure; label: string }[] = [
+    { value: "left", label: "Left" },
+    { value: "used", label: "Used" },
+];
 
 /** Usage joined to the authoritative provider catalog by its stable routing ID. */
 export interface HappyAgentUsageProviderRow extends HappyAgentProviderUsageEntry {
@@ -60,13 +96,22 @@ const TOKENS = new Intl.NumberFormat("en-US", { notation: "compact", maximumFrac
  *
  * An account reads the way the model menu's account list reads it: its name and
  * plan, the week and the session with when each starts over and the share left
- * as a number and a draining ring, then how current the numbers are. Under that,
+ * as a number and a bar, then how current the numbers are. Under that,
  * one quiet line per model the account actually spent tokens on; a model with
  * nothing in any window is left out.
  *
- * Only what can be shown is shown. An account with neither a plan window nor
- * tokens is left out, a service with no such account loses its section, and
- * no failure is put into words: a missing reading is simply absent.
+ * An account that could not be read says why, and when it is read next if that
+ * is known; a reading it already had stays beside it. An account with nothing
+ * to show and nothing wrong is left out, and a service with no account loses
+ * its section.
+ *
+ * The reader chooses whether limits tell what is left or what is used, pins
+ * limits to the sidebar, and arranges and hides accounts in a list that takes
+ * the readings' place, so nothing on the page moves under a drag. The most used
+ * come first until they are arranged.
+ *
+ * The reader can stop providers from being asked at all. The readings already
+ * held stay, and usage a provider reports with a reply still arrives.
  *
  * It renders exactly what it is handed. It reads nothing and refreshes nothing:
  * the owner keeps the readings current for as long as this category is open.
@@ -75,16 +120,16 @@ export function HappyAgentUsageSettings(props: HappyAgentUsageSettingsProps) {
     const providers = props.providers;
     // Without a clock, resets name their day and no age is told.
     const now = props.currentTime;
-    // Failures and sign-in state are left unsaid here, and an account still
-    // being read for the first time has nothing to show yet.
-    const readings = providers.map(
-        ({ error: _error, refreshError: _refreshError, signIn: _signIn, refreshing, ...rest }) =>
-            refreshing && rest.usage !== undefined ? { ...rest, refreshing } : rest,
+    const display = props.display ?? usageDisplayStoreNoop.get();
+    // An account still being read for the first time has nothing to show yet.
+    const readings = providers.map(({ refreshing, ...rest }) =>
+        refreshing && usageEntryTells(rest) ? { ...rest, refreshing } : rest,
     );
     const usage = happyAgentComposerModelUsageProject(
         { providers: readings, loading: false },
         now ?? 0,
     );
+    const [arranging, setArranging] = useState(false);
     const history = props.history;
     const today =
         history === undefined
@@ -104,12 +149,34 @@ export function HappyAgentUsageSettings(props: HappyAgentUsageSettingsProps) {
                 (accountTokens.get(providerId) ?? 0) +
                     [...models.values()].reduce((sum, counts) => sum + countedTokens(counts), 0),
             );
-    const shown = providers.filter(
+    const pins = happyAgentUsagePins(display, providers, usage);
+    // Whatever the reader pinned can be unpinned here, even once its account reports nothing.
+    const pinned = (id: string) => display.pinsChosen && pins.some((pin) => pin.providerId === id);
+    const known = providers.filter(
         (provider) =>
             usage.has(provider.providerId) ||
+            pinned(provider.providerId) ||
             (provider.usage?.models ?? []).some(modelUsed) ||
             (accountTokens.get(provider.providerId) ?? 0) > 0,
     );
+    const groups = serviceGroups(
+        known.filter((account) => !display.hiddenAccounts.includes(account.providerId)),
+        accountTokens,
+        display.accountOrder,
+    );
+    // As the page reads until the reader arranges it, then exactly as they left it.
+    const arranged = serviceGroups(known, accountTokens, display.accountOrder)
+        .flatMap(([, accounts]) => accounts)
+        .sort(
+            (left, right) =>
+                usageAccountRank(display.accountOrder, left.providerId) -
+                usageAccountRank(display.accountOrder, right.providerId),
+        );
+    const checksId = useId();
+    const arrangeable =
+        props.onAccountOrderChange !== undefined || props.onAccountShownChange !== undefined;
+    const checksShown = props.checksEnabled !== undefined && props.onChecksEnabledChange;
+    const limitsShown = known.length > 0 && (props.onMeasureSelect || arrangeable);
     const yearTokens = year.reduce((sum, day) => sum + day.tokens, 0);
     return (
         <>
@@ -123,19 +190,104 @@ export function HappyAgentUsageSettings(props: HappyAgentUsageSettingsProps) {
                     </div>
                 </HappyAgentSettingsSection>
             ) : null}
-            {shown.length === 0 && yearTokens === 0 ? (
+            {checksShown || limitsShown ? (
+                <HappyAgentSettingsSection title="Limits">
+                    {checksShown ? (
+                        <Field
+                            data-invalid={props.checksError ? true : undefined}
+                            orientation="horizontal"
+                        >
+                            <FieldContent>
+                                <FieldLabel htmlFor={checksId}>Check usage</FieldLabel>
+                                <FieldDescription id={`${checksId}-description`}>
+                                    Asks your providers how much of each plan is left. Never uses
+                                    tokens. Off, usage updates only when a provider reports it with
+                                    a reply.
+                                </FieldDescription>
+                                <FieldError id={`${checksId}-error`}>
+                                    {props.checksError?.message}
+                                </FieldError>
+                            </FieldContent>
+                            <Switch
+                                aria-describedby={
+                                    props.checksError
+                                        ? `${checksId}-description ${checksId}-error`
+                                        : `${checksId}-description`
+                                }
+                                aria-invalid={props.checksError ? true : undefined}
+                                checked={props.checksEnabled}
+                                id={checksId}
+                                onCheckedChange={(enabled) =>
+                                    props.onChecksEnabledChange?.(enabled)
+                                }
+                            />
+                        </Field>
+                    ) : null}
+                    {limitsShown && props.onMeasureSelect ? (
+                        <Field orientation="horizontal">
+                            <FieldTitle>Show limits as</FieldTitle>
+                            <SegmentedControl
+                                aria-label="Show limits as"
+                                onChange={(value) => props.onMeasureSelect?.(value as UsageMeasure)}
+                                segments={MEASURE_SEGMENTS}
+                                size="small"
+                                value={display.measure}
+                            />
+                        </Field>
+                    ) : null}
+                    {limitsShown && arrangeable ? (
+                        <Field orientation="horizontal">
+                            <FieldTitle>Accounts</FieldTitle>
+                            <Button
+                                aria-label={
+                                    arranging ? "Done arranging accounts" : "Arrange accounts"
+                                }
+                                className="w-24"
+                                onClick={() => setArranging(!arranging)}
+                                size="sm"
+                                variant="outline"
+                            >
+                                {arranging ? "Done" : "Arrange"}
+                            </Button>
+                        </Field>
+                    ) : null}
+                </HappyAgentSettingsSection>
+            ) : null}
+            {known.length === 0 && yearTokens === 0 ? (
                 <EmptyState
                     animation={props.loading ? "snail" : undefined}
                     description={
                         props.loading
                             ? "Reading what this machine's provider accounts have spent."
-                            : "Once an account reports its plan or spends tokens, it appears here."
+                            : (props.error?.message ??
+                              (props.checksEnabled === false
+                                  ? "Usage checks are off. An account appears here once it spends tokens."
+                                  : "Once an account reports its plan or spends tokens, it appears here."))
                     }
                     icon={props.loading ? "clock" : "zap"}
-                    title={props.loading ? "Loading usage…" : "No usage yet"}
+                    title={
+                        props.loading
+                            ? "Loading usage…"
+                            : props.error
+                              ? "Couldn't read usage"
+                              : "No usage yet"
+                    }
+                />
+            ) : arranging && known.length > 0 ? (
+                <AccountsArrange
+                    accounts={arranged}
+                    hidden={display.hiddenAccounts}
+                    onOrderChange={props.onAccountOrderChange}
+                    onShownChange={props.onAccountShownChange}
+                />
+            ) : known.length > 0 && groups.length === 0 ? (
+                <EmptyState
+                    description="Turn an account on in Arrange to see its usage here and in the sidebar."
+                    icon="zap"
+                    title="Every account is hidden"
                 />
             ) : (
-                serviceGroups(shown, accountTokens).map(([service, accounts]) => (
+                groups.map(([service, accounts]) => (
                     <HappyAgentSettingsSection key={service} rows="cards" title={service}>
                         <Card>
                             <CardContent>
@@ -160,6 +312,7 @@ export function HappyAgentUsageSettings(props: HappyAgentUsageSettingsProps) {
                                             provider.providerId,
                                             provider.name,
                                         );
+                                        const id = provider.providerId;
                                         return (
                                             <Fragment key={provider.providerId}>
                                                 {index > 0 ? <ItemSeparator /> : null}
@@ -187,13 +340,35 @@ export function HappyAgentUsageSettings(props: HappyAgentUsageSettingsProps) {
                                                                     variant="strip"
                                                                 />
                                                             ) : null}
-                                                            {usage.has(provider.providerId) ? (
+                                                            {usage.has(id) || pinned(id) ? (
                                                                 <ComposerModelAccountUsageDetails
+                                                                    failureExplained
                                                                     now={now}
+                                                                    pinning={
+                                                                        props.onPinToggle && {
+                                                                            pins: pins.filter(
+                                                                                (pin) =>
+                                                                                    pin.providerId ===
+                                                                                    id,
+                                                                            ),
+                                                                            onToggle: (
+                                                                                limitId,
+                                                                                label,
+                                                                            ) =>
+                                                                                props.onPinToggle?.(
+                                                                                    {
+                                                                                        providerId:
+                                                                                            id,
+                                                                                        limitId,
+                                                                                        label,
+                                                                                    },
+                                                                                    pins,
+                                                                                ),
+                                                                        }
+                                                                    }
                                                                     usage={usage.get(
                                                                         provider.providerId,
                                                                     )}
-                                                                    windowsUniform
                                                                 />
                                                             ) : null}
                                                             {models.length > 0 ? (
@@ -233,17 +408,109 @@ export function HappyAgentUsageSettings(props: HappyAgentUsageSettingsProps) {
     );
 }
 
+/** Every row of the arranging list is this tall, which is what lets a drag place rows by slot. */
+const ARRANGE_ROW_HEIGHT = 40;
+
 /**
- * Services and their accounts, the most used first by the daily history's
- * tokens; without one, or on a tie, in the order each first appears.
+ * Every account in one list, in place of the readings: dragged by its row, or
+ * moved with Alt+Up and Alt+Down, and shown or hidden by its switch.
+ */
+function AccountsArrange(props: {
+    accounts: readonly HappyAgentUsageProviderRow[];
+    hidden: readonly string[];
+    onOrderChange?: (providerIds: readonly string[]) => void;
+    onShownChange?: (providerId: string, shown: boolean) => void;
+}) {
+    const { accounts } = props;
+    const onOrderChange = accounts.length > 1 ? props.onOrderChange : undefined;
+    return (
+        <HappyAgentSettingsSection
+            description={
+                onOrderChange
+                    ? "Drag accounts into the order you want. Turn one off to leave it out here and in the sidebar."
+                    : "Turn an account off to leave it out here and in the sidebar."
+            }
+            rows="cards"
+            title="Accounts"
+        >
+            {/* A dragged row grows past the card, which would clip it. */}
+            <Card className="overflow-visible">
+                <CardContent>
+                    <ReorderingList
+                        aria-label="Accounts"
+                        gap={0}
+                        itemHeight={ARRANGE_ROW_HEIGHT}
+                        itemKey={(account) => account.providerId}
+                        items={accounts}
+                        onMove={
+                            onOrderChange &&
+                            ((key, toIndex) => {
+                                const ids = accounts
+                                    .map((account) => account.providerId)
+                                    .filter((id) => id !== key);
+                                ids.splice(toIndex, 0, key);
+                                onOrderChange(ids);
+                            })
+                        }
+                        renderItem={(account) => {
+                            const name = providerAccountName(account.providerId, account.name);
+                            return (
+                                <div className="flex w-full min-w-0 items-center gap-2 px-1">
+                                    {onOrderChange ? (
+                                        <Button
+                                            aria-label={`Move ${name}: drag, or press Alt+Up or Alt+Down`}
+                                            className="cursor-[inherit] active:not-aria-[haspopup]:translate-y-0"
+                                            size="icon-sm"
+                                            variant="ghost"
+                                        >
+                                            <GripVerticalIcon />
+                                        </Button>
+                                    ) : null}
+                                    <span className="min-w-0 truncate text-sm">{name}</span>
+                                    {account.typeName && account.typeName !== name ? (
+                                        <span className="shrink-0 text-sm text-muted-foreground">
+                                            {account.typeName}
+                                        </span>
+                                    ) : null}
+                                    {props.onShownChange ? (
+                                        <span className="ml-auto flex" {...REORDERING_LIST_STATIC}>
+                                            <Switch
+                                                aria-label={`Show ${name}`}
+                                                checked={!props.hidden.includes(account.providerId)}
+                                                onCheckedChange={(shown) =>
+                                                    props.onShownChange?.(account.providerId, shown)
+                                                }
+                                                size="sm"
+                                            />
+                                        </span>
+                                    ) : null}
+                                </div>
+                            );
+                        }}
+                    />
+                </CardContent>
+            </Card>
+        </HappyAgentSettingsSection>
+    );
+}
+
+/**
+ * Services and their accounts: the ones the reader arranged in their order,
+ * then the most used first by the daily history's tokens; without one, or on a
+ * tie, in the order each first appears.
  */
 function serviceGroups(
     providers: readonly HappyAgentUsageProviderRow[],
     tokens: ReadonlyMap<string, number>,
+    order: readonly string[],
 ) {
+    const rank = (provider: HappyAgentUsageProviderRow) =>
+        usageAccountRank(order, provider.providerId);
     const used = (provider: HappyAgentUsageProviderRow) => tokens.get(provider.providerId) ?? 0;
     const groups = new Map<string, HappyAgentUsageProviderRow[]>();
-    for (const provider of [...providers].sort((left, right) => used(right) - used(left))) {
+    for (const provider of [...providers].sort(
+        (left, right) => rank(left) - rank(right) || used(right) - used(left),
+    )) {
         const service = provider.typeName ?? "Other accounts";
         const group = groups.get(service);
         if (group) group.push(provider);
@@ -251,14 +518,15 @@ function serviceGroups(
     }
     const total = (accounts: readonly HappyAgentUsageProviderRow[]) =>
         accounts.reduce((sum, provider) => sum + used(provider), 0);
-    return [...groups].sort(([, left], [, right]) => total(right) - total(left));
+    return [...groups].sort(
+        ([, left], [, right]) => rank(left[0]!) - rank(right[0]!) || total(right) - total(left),
+    );
 }
 
 /** The year grid's days back from today, and the account strip's. */
 const YEAR_DAYS = 364;
 const MONTH_DAYS = 30;
 
-const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const SINCE = new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
@@ -320,7 +588,7 @@ function activityDays(
 
 /** "1.4B tokens in the last year", or since the first day known when that is later. */
 function activityDescription(tokens: number, from: string, since: string): string {
-    const amount = `${COMPACT.format(tokens)} tokens`;
+    const amount = `${TOKENS.format(tokens)} tokens`;
     return from === since
         ? `${amount} since ${SINCE.format(new Date(`${since}T00:00:00Z`))}`
         : `${amount} in the last year`;

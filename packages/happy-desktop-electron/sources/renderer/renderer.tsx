@@ -44,6 +44,8 @@ import {
     projectsVisibilityStoreOwnedCreate,
     happyAgentSidebarPinsStoreOwnedCreate,
     statusBarStoreCreate,
+    usageDisplayStoreCreate,
+    usageDisplayStoreNoop,
     gptLiveStoreCreate,
     gptLiveExperimentsConnect,
     titleShimmerStoreOwnedCreate,
@@ -71,6 +73,7 @@ import {
     type ProjectsVisibilityStore,
     type HappyAgentSidebarPinsStore,
     type StatusBarStore,
+    type UsageDisplayStore,
     type UsageAnalyticsStore,
     type GptLiveStore,
     type WelcomeStore,
@@ -91,6 +94,7 @@ import {
     SetupHandoff,
     SetupPage,
     ThemeScope,
+    UsageMeasureContext,
     themeOptions,
     Toasts,
     toastDismiss,
@@ -168,6 +172,7 @@ import {
 } from "./desktopProjectsVisibility";
 import { desktopSidebarPinsPersistence } from "./desktopSidebarPins";
 import { desktopStatusBarPersistence } from "./desktopStatusBar";
+import { desktopUsageDisplayPersistence } from "./desktopUsageDisplay";
 import { desktopAvatarsAnimated } from "./desktopAvatarsAnimated";
 import { desktopChatWallpaper } from "./desktopChatWallpaper";
 import { desktopPowerSavingCreate, type DesktopPowerSaving } from "./desktopPowerSaving";
@@ -384,6 +389,7 @@ function DesktopAppearance(props: {
     bridge?: HappyDesktopBridge;
     /** The machine's power saving, which holds animated avatars still while it lasts. */
     powerSaving?: DesktopPowerSaving;
+    usageDisplay?: UsageDisplayStore;
     children: ReactNode;
 }) {
     return (
@@ -397,6 +403,7 @@ function DesktopAppearanceScope(props: {
     appearance: AppearanceStore;
     bridge?: HappyDesktopBridge;
     powerSaving?: DesktopPowerSaving;
+    usageDisplay?: UsageDisplayStore;
     children: ReactNode;
 }) {
     const appearance = useSyncExternalStore(
@@ -409,6 +416,12 @@ function DesktopAppearanceScope(props: {
         props.powerSaving?.get ?? powerSavingNever.get,
         props.powerSaving?.get ?? powerSavingNever.get,
     );
+    const usageDisplay = props.usageDisplay ?? usageDisplayStoreNoop;
+    const usageMeasure = useSyncExternalStore(
+        usageDisplay.subscribe,
+        () => usageDisplay.get().measure,
+        () => usageDisplay.get().measure,
+    );
     const theme = useTheme();
     return (
         <ThemeScope
@@ -419,7 +432,7 @@ function DesktopAppearanceScope(props: {
             scheme={theme.resolvedMode}
             scrollbarVisibility={appearance.scrollbarVisibility}
         >
-            {props.children}
+            <UsageMeasureContext value={usageMeasure}>{props.children}</UsageMeasureContext>
         </ThemeScope>
     );
 }
@@ -455,6 +468,7 @@ function HappyAgentBoundary(props: {
     projectsVisibility: ProjectsVisibilityStore;
     sidebarPins: HappyAgentSidebarPinsStore;
     statusBar: StatusBarStore;
+    usageDisplay: UsageDisplayStore;
     keepAwake: KeepAwakeStore;
     platform: "desktop" | "web";
     gptLive: GptLiveStore;
@@ -511,6 +525,7 @@ function HappyAgentBoundary(props: {
                 projectsVisibility: props.projectsVisibility,
                 sidebarPins: props.sidebarPins,
                 statusBar: props.statusBar,
+                usageDisplay: props.usageDisplay,
                 gptLive: props.gptLive,
                 usageAnalytics: props.usageAnalytics,
                 keepAwake: props.keepAwake,
@@ -732,6 +747,7 @@ interface DesktopRendererProps {
     projectsVisibility: ProjectsVisibilityStore;
     sidebarPins: HappyAgentSidebarPinsStore;
     statusBar: StatusBarStore;
+    usageDisplay: UsageDisplayStore;
     gptLive: GptLiveStore;
     usageAnalytics: UsageAnalyticsStore;
     keepAwake: KeepAwakeStore;
@@ -949,6 +965,7 @@ function DesktopScreens(props: DesktopRendererProps) {
                                     projectsVisibility={props.projectsVisibility}
                                     sidebarPins={props.sidebarPins}
                                     statusBar={props.statusBar}
+                                    usageDisplay={props.usageDisplay}
                                     gptLive={props.gptLive}
                                     usageAnalytics={props.usageAnalytics}
                                     keepAwake={props.keepAwake}
@@ -1210,6 +1227,7 @@ function DesktopRuntimeContent(
             projectsVisibility={props.projectsVisibility}
             sidebarPins={props.sidebarPins}
             statusBar={props.statusBar}
+            usageDisplay={props.usageDisplay}
             keepAwake={props.keepAwake}
             gptLive={props.gptLive}
             usageAnalytics={props.usageAnalytics}
@@ -1553,6 +1571,7 @@ if (mediaPreviewBridge) {
             });
         // Which optional controls the status bar shows: the window's own choice.
         const statusBar = statusBarStoreCreate(desktopStatusBarPersistence());
+        const usageDisplay = usageDisplayStoreCreate(desktopUsageDisplayPersistence());
         // Active-title motion is also this window's own choice. The store keeps
         // the product default in memory and writes only after the reader changes
         // the switch, so untouched installations follow future defaults.
@@ -1725,6 +1744,8 @@ if (mediaPreviewBridge) {
                 appHooks?.sessionStarted(happyAgentId, sessionId),
             questionAsked: (happyAgentId, question) =>
                 appHooks?.questionAsked(happyAgentId, question),
+            usageLimitReset: (happyAgentId, reset) =>
+                appHooks?.usageLimitReset(happyAgentId, reset),
             sessionFinished: (happyAgentId, sessionId, stillCurrent, outcome, failure) => {
                 appHooks?.sessionFinished(happyAgentId, sessionId, outcome, failure);
                 completionChimePlay(
@@ -2058,6 +2079,7 @@ if (mediaPreviewBridge) {
                 appearance={appearance}
                 bridge={desktopBridge}
                 powerSaving={powerSaving}
+                usageDisplay={usageDisplay}
             >
                 <DesktopZoomIndicator />
                 <DesktopHappyLinkNotice store={happyLinkInbox} />
@@ -2083,6 +2105,7 @@ if (mediaPreviewBridge) {
                         projectsVisibility={projectsVisibility}
                         sidebarPins={sidebarPins}
                         statusBar={statusBar}
+                        usageDisplay={usageDisplay}
                         gptLive={gptLive}
                         usageAnalytics={analytics.preference}
                         keepAwake={keepAwake}

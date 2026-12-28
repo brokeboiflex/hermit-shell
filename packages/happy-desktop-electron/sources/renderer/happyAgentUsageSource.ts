@@ -4,6 +4,8 @@ import {
     type HappyAgentProviderModelTokenUsage,
     type HappyAgentProviderTokenCounts,
     type HappyAgentProviderUsageEntry,
+    type HappyAgentProviderUsageAmount,
+    type HappyAgentProviderUsageLimit,
     type HappyAgentProviderUsageReading,
     type HappyAgentProviderUsageSource,
     type HappyAgentProviderUsageWindow,
@@ -21,6 +23,11 @@ const LEGACY_POLL_MS = 60_000;
 const TOKENS_READ_MS = 10_000;
 /** An account the daemon read more recently than this is not read again on request. */
 const REFRESH_OLDER_THAN_MS = 300_000;
+/**
+ * While accounts are on screen, how often the daemon is asked. It reads only those older than
+ * `REFRESH_OLDER_THAN_MS`, so this is how late a reading may be renewed, not how often one is.
+ */
+const ACCOUNTS_REFRESH_MS = 60_000;
 
 /**
  * What can change the usage surface: an account's reading, the configured
@@ -65,9 +72,37 @@ export function happyAgentUsageSourceCreate(
     let legacy = false;
     /** How many surfaces are showing token counts now. */
     let tokensFollowers = 0;
+    /** `settings.checkUsage` as the daemon last told it; older daemons never do. */
+    let checksEnabled: boolean | undefined;
+    /** Numbers reads and changes of that setting, so only the latest one's answer lands. */
+    let checksAsked = 0;
     /** Each live subscription's way to bring stale token counts up to date. */
     const tokensStale = new Set<() => void>();
+    const accountsRefresh = (providerIds?: readonly string[]): void => {
+        if (legacy || checksEnabled === false) return;
+        // Progress and results arrive as account events. A daemon that
+        // cannot refresh, or a request that fails, leaves the readings as
+        // they are, which is all there is to say about it.
+        void client
+            .refreshProviderUsage({
+                ...(providerIds === undefined ? {} : { providerIds: [...providerIds] }),
+                olderThanMs: REFRESH_OLDER_THAN_MS,
+            })
+            .catch(() => undefined);
+    };
     return {
+        accountsFollow(providerIds) {
+            const refreshVisible = (): void => {
+                if (document.visibilityState === "visible") accountsRefresh(providerIds);
+            };
+            refreshVisible();
+            const timer = setInterval(refreshVisible, ACCOUNTS_REFRESH_MS);
+            document.addEventListener("visibilitychange", refreshVisible);
+            return () => {
+                clearInterval(timer);
+                document.removeEventListener("visibilitychange", refreshVisible);
+            };
+        },
         tokensFollow() {
             tokensFollowers += 1;
             for (const catchUp of tokensStale) catchUp();
@@ -78,17 +113,14 @@ export function happyAgentUsageSourceCreate(
                 tokensFollowers -= 1;
             };
         },
-        refresh(providerIds) {
-            if (legacy) return;
-            // Progress and results arrive as account events. A daemon that
-            // cannot refresh, or a request that fails, leaves the readings as
-            // they are, which is all there is to say about it.
-            void client
-                .refreshProviderUsage({
-                    ...(providerIds === undefined ? {} : { providerIds: [...providerIds] }),
-                    olderThanMs: REFRESH_OLDER_THAN_MS,
-                })
-                .catch(() => undefined);
+        refresh: accountsRefresh,
+        async checksEnabledUpdate(enabled) {
+            const asked = checksAsked;
+            const { config } = await client.patchConfig({ settings: { checkUsage: enabled } });
+            // A read sent since then tells this change too, or the one that followed it.
+            if (asked !== checksAsked) return;
+            checksAsked += 1;
+            checksEnabled = config.settings.checkUsage;
         },
         subscribe(listener) {
             const controller = new AbortController();
@@ -107,6 +139,9 @@ export function happyAgentUsageSourceCreate(
             >();
             let applied = 0;
             let loadedAt: number | undefined;
+            /** The setting was told, or could not be: a switch arriving later would push the accounts down. */
+            let checksSettled = false;
+            let checksReading: AbortController | undefined;
             let providers: readonly HappyAgentProviderUsageEntry[] = [];
             let reading = false;
             let readAgain = false;
@@ -115,9 +150,45 @@ export function happyAgentUsageSourceCreate(
             let pollTimer: ReturnType<typeof setInterval> | undefined;
 
             const publish = (): void => {
-                if (read === undefined || loadedAt === undefined) return;
+                if (read === undefined || loadedAt === undefined || !checksSettled) return;
                 providers = usageProject(read, entries, loadedAt);
-                listener({ loadedAt, loading: false, providers });
+                listener({
+                    loadedAt,
+                    loading: false,
+                    providers,
+                    ...(checksEnabled === undefined ? {} : { checksEnabled }),
+                });
+            };
+
+            /** Reads the setting, in place of an earlier read that may still be retrying. */
+            const checksRead = (): void => {
+                checksReading?.abort();
+                checksReading = new AbortController();
+                const current = AbortSignal.any([signal, checksReading.signal]);
+                const asked = ++checksAsked;
+                void happyAgentSyncRead(
+                    current,
+                    () => client.getConfig({ signal: current }),
+                    // The accounts do not wait for a setting the daemon cannot tell now.
+                    () => {
+                        if (checksSettled) return;
+                        checksSettled = true;
+                        publish();
+                    },
+                )
+                    .then(({ config }) => {
+                        if (current.aborted) return;
+                        checksSettled = true;
+                        if (asked === checksAsked) checksEnabled = config.settings.checkUsage;
+                        publish();
+                    })
+                    .catch(() => undefined);
+            };
+
+            /** Reads the accounts and the setting: either may have changed unseen. */
+            const everythingRead = (): void => {
+                checksRead();
+                usageRead();
             };
 
             const adopt = (usage: DaemonUsageResponse, sentAt: number): void => {
@@ -222,19 +293,19 @@ export function happyAgentUsageSourceCreate(
                     }
                     if (input.kind === "bootstrap" || input.kind === "reconcile") {
                         dropped = false;
-                        usageRead();
+                        everythingRead();
                         continue;
                     }
                     const update = input.update;
                     if (update.kind === "disconnected" || update.kind === "state_lost") {
                         dropped = true;
                     } else if (update.kind === "connected") {
-                        if (dropped) usageRead();
+                        if (dropped) everythingRead();
                         dropped = false;
                     } else if (update.kind === "event") {
                         const event = update.event;
                         if (event.type === "provider.usage.updated") changeApply(event.payload);
-                        else if (event.type === "config.updated") usageRead();
+                        else if (event.type === "config.updated") everythingRead();
                         else if (event.type === "run.finished" && tokensFollowers > 0) tokensRead();
                     }
                 }
@@ -278,7 +349,11 @@ function usageProject(
         return {
             providerId,
             ...(provider?.checkedAt == null ? {} : { checkedAt: provider.checkedAt }),
-            ...(provider?.error == null ? {} : { error: provider.error }),
+            // Beside `refreshError`, which tells every failed read, `error` alone only says that an
+            // account such as Bedrock or an API key has no plan to read, which is no failure.
+            ...(provider?.error == null || provider.refreshError !== undefined
+                ? {}
+                : { error: provider.error }),
             ...(provider?.refreshedAt == null ? {} : { refreshedAt: provider.refreshedAt }),
             ...(provider?.refreshError == null ? {} : { refreshError: provider.refreshError }),
             ...(provider?.retryAt == null ? {} : { retryAt: provider.retryAt }),
@@ -298,6 +373,29 @@ function accountUsageProject(
     const fiveHour = windowProject(usage.windows.fiveHour);
     const weekly = windowProject(usage.windows.weekly);
     const monthly = windowProject(usage.windows.monthly);
+    const fable = windowProject(usage.windows.fableWeekly ?? null);
+    const limits: readonly HappyAgentProviderUsageLimit[] = [
+        // The daemon names Fable's week among the windows, but it stops only Fable.
+        ...(fable === undefined
+            ? []
+            : [{ id: "fableWeekly", name: "Fable", period: "weekly" as const, ...fable }]),
+        ...(usage.limits ?? []).flatMap((limit) => {
+            const window = windowProject(limit);
+            return window === undefined
+                ? []
+                : [
+                      {
+                          id: limit.id,
+                          name: limit.name,
+                          ...(limit.period === null ? {} : { period: limit.period }),
+                          ...(limit.amount === undefined
+                              ? {}
+                              : { amount: amountProject(limit.amount) }),
+                          ...window,
+                      },
+                  ];
+        }),
+    ];
     return {
         capturedAt: usage.capturedAt,
         exhausted: usage.exhausted,
@@ -305,6 +403,7 @@ function accountUsageProject(
         ...(fiveHour === undefined ? {} : { fiveHour }),
         ...(weekly === undefined ? {} : { weekly }),
         ...(monthly === undefined ? {} : { monthly }),
+        ...(limits.length === 0 ? {} : { limits }),
         ...(usage.credits === null
             ? {}
             : {
@@ -317,9 +416,23 @@ function accountUsageProject(
                       ...(usage.credits.usedPercent === null
                           ? {}
                           : { usedPercent: usage.credits.usedPercent }),
+                      ...(usage.credits.amount === undefined
+                          ? {}
+                          : { amount: amountProject(usage.credits.amount) }),
                   },
               }),
         ...(models.length === 0 ? {} : { models }),
+    };
+}
+
+function amountProject(
+    amount: happyAgentProtocol.ProviderAccountUsageAmount,
+): HappyAgentProviderUsageAmount {
+    return {
+        ...(amount.currency === null ? {} : { currency: amount.currency }),
+        ...(amount.used === null ? {} : { used: amount.used }),
+        ...(amount.limit === null ? {} : { limit: amount.limit }),
+        ...(amount.remaining === null ? {} : { remaining: amount.remaining }),
     };
 }
 

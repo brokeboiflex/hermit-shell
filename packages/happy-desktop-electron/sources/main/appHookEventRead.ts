@@ -78,6 +78,20 @@ export function appHookEventRead(raw: unknown): DesktopAppHookEvent | undefined 
                 ...(failure === undefined ? {} : { failure }),
             };
         }
+        case "UsageLimitReset": {
+            const happyAgentId = bounded(raw.happyAgentId);
+            const computer = bounded(raw.computer);
+            const providerId = bounded(raw.providerId);
+            const limit = bounded(raw.limit);
+            if (
+                happyAgentId === undefined ||
+                computer === undefined ||
+                providerId === undefined ||
+                limit === undefined
+            )
+                return undefined;
+            return { event: "UsageLimitReset", happyAgentId, computer, providerId, limit };
+        }
         default:
             return undefined;
     }

@@ -45,6 +45,7 @@ import {
     type HappyAgentSession,
 } from "./happyAgentConnection";
 import type { DesktopRuntimeStore } from "./runtimeStore";
+import type { UsageLimitReset } from "./usageLimitResets";
 
 export const LOCAL_HAPPY_AGENT_ID = "local";
 const CONNECTIONS_KEY = "happy.happy-agent.connections.v1";
@@ -206,6 +207,8 @@ export interface HappyAgentDirectoryDeps {
     readonly sessionStarted?: (happyAgentId: string, sessionId: string) => void;
     /** An agent on one Happy Agent paused to ask the person something. */
     readonly questionAsked?: (happyAgentId: string, question: HappyAgentQuestionCreated) => void;
+    /** A spent usage limit of an account on one Happy Agent started over. */
+    readonly usageLimitReset?: (happyAgentId: string, reset: UsageLimitReset) => void;
     /** Desktop-wide model memory for this window's Happy Agent connection. */
     readonly modelPreferencePersistence: (id: string) => HappyAgentModelPreferencePersistence;
     /**
@@ -779,6 +782,7 @@ export function happyAgentDirectoryStoreCreate(
                 sessionStarted: (sessionId) =>
                     deps.sessionStarted?.(happyAgent.entry.id, sessionId),
                 questionAsked: (question) => deps.questionAsked?.(happyAgent.entry.id, question),
+                usageLimitReset: (reset) => deps.usageLimitReset?.(happyAgent.entry.id, reset),
                 compatibility: (mismatch) => {
                     if (happyAgent.protocolMismatch?.message === mismatch?.message) return;
                     happyAgent.protocolMismatch = mismatch;

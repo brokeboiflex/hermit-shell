@@ -550,6 +550,15 @@ export {
     type ShimmerTextSweep,
     type ShimmerTextTone,
 } from "./ShimmerText";
+export {
+    SidebarUsagePins,
+    happyAgentSidebarUsageAccounts,
+    happyAgentUsagePins,
+    type SidebarUsageAccount,
+    type SidebarUsagePin,
+    type SidebarUsagePinsProps,
+} from "./SidebarUsagePins";
+export { UsageMeasureContext } from "./usageMeasure";
 export { UsageRing, type UsageRingProps, type UsageRingTone, usageRingTone } from "./UsageRing";
 export { WaitRing, type WaitRingProps, waitFinishDateLabel, waitRemainingLabel } from "./WaitRing";
 export { WorkspaceLifecycleLane, type WorkspaceLifecycleLaneProps } from "./WorkspaceLifecycleLane";
