@@ -1,10 +1,12 @@
 import { use, type CSSProperties } from "react";
+import { RotateCwIcon } from "lucide-react";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
 import { Progress } from "./components/ui/progress";
 import { Separator } from "./components/ui/separator";
 import { Spinner } from "./components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
 import {
     contextCompactFraction,
     contextTokensFormat as tokensFormat,
@@ -14,6 +16,7 @@ import { cn } from "./lib/utils";
 import { localAgoTime, localClockTime, localDayTime } from "./localTime";
 import type { UsageCreditsLabel } from "./usageLimitLabel";
 import { UsageMeasureContext, usageCreditsValue, usageShare } from "./usageMeasure";
+import { usagePace, type UsagePace } from "./usagePace";
 import { usageWindowTone, type UsageWindowTone } from "./usageTone";
 
 export interface ContextMeterSessionUsage {
@@ -30,6 +33,9 @@ export interface ContextMeterQuotaWindow {
     readonly label: string;
     readonly usedPercent: number;
     readonly resetsAt?: number;
+    /** How long one window lasts, and when this one was measured: what its pace is told from. */
+    readonly durationMs?: number;
+    readonly measuredAt?: number;
     /** The amount behind the percentage, already in words. */
     readonly amount?: string;
 }
@@ -47,6 +53,8 @@ export interface ContextMeterProviderUsage {
     readonly windows: readonly ContextMeterQuotaWindow[];
     readonly credits?: ContextMeterProviderCredits;
     readonly updatedAt?: number;
+    /** The vendor asked not to be asked again before this moment. */
+    readonly retryAt?: number;
     readonly refreshing?: boolean;
     readonly refreshError?: string;
     readonly signedOut?: boolean;
@@ -79,12 +87,13 @@ export interface ContextMeterProps {
     readonly now?: number;
     /** Called when the popover opens so the owner can refresh stale provider limits. */
     readonly onOpen?: () => void;
+    /** Checks the provider's limits now. Without it no refresh button is shown. */
+    readonly onRefresh?: () => void;
 }
 
 const RING_RADIUS = 7;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const STALE_AGE_MIN_MS = 60_000;
 
 const COMPACT_TOKENS = new Intl.NumberFormat("en-US", {
     notation: "compact",
@@ -124,7 +133,7 @@ function formatCost(value: number): string {
 }
 
 function formatCountdown(remainingMs: number): string {
-    const totalMinutes = Math.max(1, Math.round(remainingMs / 60_000));
+    const totalMinutes = Math.max(1, Math.floor(remainingMs / 60_000));
     const days = Math.floor(totalMinutes / (24 * 60));
     const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
     const minutes = totalMinutes % 60;
@@ -145,10 +154,55 @@ function formatResetLine(
     return `resets in ${formatCountdown(remainingMs)} · ${wall}`;
 }
 
+/** What a window's pace adds to its line, such as "runs out 17:33". */
+function formatPace(pace: UsagePace, now: number | undefined): string | undefined {
+    if (pace.kind === "reached") return "limit reached";
+    if (pace.kind !== "runsOut" || now === undefined) return undefined;
+    return pace.at <= now ? "may have run out" : `runs out ${localDayTime(pace.at, now)}`;
+}
+
+/** How old the limits are and when they can be read again: the refresh button's tooltip. */
+function formatFreshness(provider: ContextMeterProviderUsage, now: number | undefined): string {
+    const { updatedAt, retryAt } = provider;
+    const parts: string[] = [];
+    if (updatedAt === undefined) parts.push("No successful update");
+    else if (now !== undefined) {
+        const age = localAgoTime(updatedAt, now);
+        parts.push(
+            `${provider.refreshError === undefined ? "Updated" : "Last updated"} ${
+                // Older readings name their day instead.
+                age === "now" ? "just now" : now - updatedAt < DAY_MS ? `${age} ago` : age
+            }`,
+        );
+    }
+    if (retryAt !== undefined && now !== undefined && retryAt > now)
+        parts.push(`next check in ${formatCountdown(retryAt - now)}`);
+    else if (provider.exhausted) parts.push("next check after the reset");
+    return parts.join(" · ");
+}
+
+/** A window that will not last until its reset is critical, however little of it is spent. */
+function quotaTone(pace: UsagePace, usedPercent: number): UsageWindowTone {
+    if (pace.kind === "reached" || pace.kind === "runsOut") return "critical";
+    if (pace.kind === "tight") return "warning";
+    return pace.kind === "onTrack" ? "ample" : usageWindowTone(usedPercent);
+}
+
 function quotaBarClass(tone: UsageWindowTone): string {
     if (tone === "critical") return "[&_[data-slot=progress-indicator]]:bg-destructive";
     if (tone === "warning") return "[&_[data-slot=progress-indicator]]:bg-(--status-warning)";
     return "[&_[data-slot=progress-indicator]]:bg-(--success)";
+}
+
+function MetricRow(props: { label: string; value: string; className?: string }) {
+    return (
+        <div className="flex items-baseline justify-between gap-6 text-xs">
+            <span className="min-w-0 truncate text-muted-foreground">{props.label}</span>
+            <span className={cn("shrink-0 text-foreground tabular-nums", props.className)}>
+                {props.value}
+            </span>
+        </div>
+    );
 }
 
 /**
@@ -181,13 +235,7 @@ export function ContextMeter(props: ContextMeterProps) {
             ? "stroke-destructive"
             : tone === "compact"
               ? "stroke-(--status-warning)"
-              : "stroke-foreground";
-    const contextBarClass =
-        tone === "critical"
-            ? "[&_[data-slot=progress-indicator]]:bg-destructive"
-            : tone === "compact"
-              ? "[&_[data-slot=progress-indicator]]:bg-(--status-warning)"
-              : "[&_[data-slot=progress-indicator]]:bg-foreground";
+              : "stroke-muted-foreground";
     const dashOffset = RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, fraction)));
 
     const session = props.sessionUsage;
@@ -196,27 +244,18 @@ export function ContextMeter(props: ContextMeterProps) {
             ? 0
             : session.inputTokens + session.cacheReadTokens + session.cacheWriteTokens;
     const hasSessionTokens =
-        session !== undefined && (totalInputTokens > 0 || session.outputTokens > 0);
+        session !== undefined && (session.inputTokens > 0 || session.outputTokens > 0);
     const cachePercent =
         session !== undefined && session.cacheReadTokens > 0 && totalInputTokens > 0
             ? Math.round((session.cacheReadTokens / totalInputTokens) * 100)
             : undefined;
     const hasSessionRows = hasSessionTokens || (session !== undefined && session.totalCost > 0);
-    const showContextSection = hasContextWindow || hasSessionRows;
 
     const provider = props.provider;
     const showAccountLabel =
         provider?.accountLabel !== undefined &&
         provider.accountLabel.trim() !== "" &&
         provider.accountLabel.toLowerCase() !== provider.serviceName.toLowerCase();
-    const updatedAge =
-        provider?.updatedAt !== undefined &&
-        props.now !== undefined &&
-        props.now - provider.updatedAt >= STALE_AGE_MIN_MS
-            ? localAgoTime(provider.updatedAt, props.now) +
-              // Older readings name their day instead.
-              (props.now - provider.updatedAt < DAY_MS ? " ago" : "")
-            : undefined;
 
     const credits = provider?.credits;
     const showCreditsBar =
@@ -225,11 +264,13 @@ export function ContextMeter(props: ContextMeterProps) {
         !credits.unlimited &&
         credits.usedPercent !== undefined;
     const showCreditsRow =
-        credits !== undefined && !showCreditsBar && (credits.unlimited || credits.available);
+        credits !== undefined &&
+        !showCreditsBar &&
+        (credits.value !== undefined || credits.available);
     const creditsValue = credits === undefined ? "" : usageCreditsValue(credits, measure);
     const creditsShare = usageShare(credits?.usedPercent ?? 0, measure);
 
-    if (!showContextSection && provider === undefined) return null;
+    if (!hasContextWindow && !hasSessionRows && provider === undefined) return null;
 
     return (
         <span
@@ -282,112 +323,62 @@ export function ContextMeter(props: ContextMeterProps) {
                     </svg>
                 </PopoverTrigger>
                 <PopoverContent
-                    align="end"
-                    className="w-76 gap-3 p-3.5"
+                    align="center"
+                    className="w-75 gap-3 p-3"
                     data-happy-desktop-ui="context-meter-readout"
                     side="top"
                     sideOffset={8}
                 >
-                    {showContextSection ? (
-                        <div className="flex flex-col gap-2">
-                            <div className="flex items-baseline justify-between gap-2">
-                                <span className="text-sm font-medium text-foreground">
-                                    Context window
+                    <div className="flex flex-col gap-1.5">
+                        <span className="text-sm text-foreground">Context window</span>
+                        {measured ? (
+                            <>
+                                <span className="text-sm text-foreground tabular-nums">
+                                    {percentText} used
                                 </span>
-                                {measured ? (
-                                    <span
-                                        className={cn(
-                                            "text-xs tabular-nums",
-                                            tone === "critical"
-                                                ? "font-medium text-destructive"
-                                                : tone === "compact"
-                                                  ? "font-medium text-(--status-warning)"
-                                                  : "text-muted-foreground",
-                                        )}
-                                    >
-                                        {percentText} used
-                                    </span>
-                                ) : null}
-                            </div>
-                            {measured ? (
-                                <div className="flex flex-col gap-1.5">
-                                    <Progress
-                                        aria-label="Context window"
-                                        className={cn(
-                                            "gap-0 [&_[data-slot=progress-track]]:h-1.5",
-                                            contextBarClass,
-                                        )}
-                                        value={percent}
-                                    />
-                                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-                                        <span>
-                                            {props.approximate ? "~" : ""}
-                                            {tokensFormat(used)} / {tokensFormat(total)}
-                                        </span>
-                                        {props.compactTokens !== undefined ? (
-                                            <span>
-                                                compacts at {tokensFormat(props.compactTokens)}
-                                            </span>
-                                        ) : null}
-                                    </div>
-                                </div>
-                            ) : (
-                                <span className="text-xs text-muted-foreground">
-                                    {hasContextWindow
-                                        ? `No context data · ${tokensFormat(total)} window`
-                                        : "No context data"}
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                    {props.approximate ? "~" : ""}
+                                    {tokensFormat(used)} / {tokensFormat(total)} tokens
                                 </span>
-                            )}
-                            {tone === "critical" ? (
-                                <p className="text-xs text-destructive">
-                                    The next turn compacts the conversation.
-                                </p>
-                            ) : tone === "compact" ? (
-                                <p className="text-xs text-(--status-warning)">
-                                    Compaction is close.
-                                </p>
-                            ) : null}
+                            </>
+                        ) : (
+                            <span className="text-xs text-muted-foreground">No context data</span>
+                        )}
+                        {tone === "critical" ? (
+                            <span className="text-xs text-destructive">
+                                The next turn compacts the conversation.
+                            </span>
+                        ) : tone === "compact" ? (
+                            <span className="text-xs text-(--status-warning)">
+                                Compaction is close.
+                            </span>
+                        ) : null}
+                    </div>
 
-                            {hasSessionRows ? (
-                                <div className="flex flex-col gap-1.5 pt-1 text-xs">
-                                    {hasSessionTokens ? (
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-muted-foreground">Tokens</span>
-                                            <span className="text-foreground tabular-nums">
-                                                {compactTokens(totalInputTokens)} ↑ ·{" "}
-                                                {compactTokens(session.outputTokens)} ↓
-                                            </span>
-                                        </div>
-                                    ) : null}
-                                    {cachePercent !== undefined ? (
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-muted-foreground">Cache</span>
-                                            <span
-                                                className={cn(
-                                                    "tabular-nums",
-                                                    cachePercent >= 50
-                                                        ? "font-medium text-(--success)"
-                                                        : "text-foreground",
-                                                )}
-                                            >
-                                                {cachePercent}%
-                                            </span>
-                                        </div>
-                                    ) : null}
-                                    {session !== undefined && session.totalCost > 0 ? (
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-muted-foreground">Cost</span>
-                                            <span className="text-foreground tabular-nums">
-                                                {formatCost(session.totalCost)}
-                                            </span>
-                                        </div>
-                                    ) : null}
-                                </div>
+                    {hasSessionRows ? (
+                        <div className="flex flex-col gap-1.5">
+                            {hasSessionTokens ? (
+                                <MetricRow
+                                    label="Tokens"
+                                    value={`${compactTokens(session.inputTokens)} ↑ · ${compactTokens(session.outputTokens)} ↓`}
+                                />
+                            ) : null}
+                            {cachePercent !== undefined ? (
+                                <MetricRow
+                                    label="Cache"
+                                    value={`${String(cachePercent)}%`}
+                                    {...(cachePercent >= 50
+                                        ? { className: "text-(--success)" }
+                                        : {})}
+                                />
+                            ) : null}
+                            {session !== undefined && session.totalCost > 0 ? (
+                                <MetricRow label="Cost" value={formatCost(session.totalCost)} />
                             ) : null}
                         </div>
                     ) : null}
 
-                    {showContextSection && provider !== undefined ? <Separator /> : null}
+                    {provider !== undefined ? <Separator /> : null}
 
                     {provider !== undefined ? (
                         <div className="flex flex-col gap-3">
@@ -404,20 +395,51 @@ export function ContextMeter(props: ContextMeterProps) {
                                         <Badge variant="destructive">Limit reached</Badge>
                                     ) : null}
                                 </div>
-                                {provider.refreshing ? (
+                                {props.onRefresh !== undefined ? (
+                                    <Tooltip>
+                                        <TooltipTrigger
+                                            render={
+                                                <Button
+                                                    aria-label={`Refresh ${provider.serviceName}`}
+                                                    className="-my-1 -mr-1 text-muted-foreground"
+                                                    disabled={provider.refreshing === true}
+                                                    focusableWhenDisabled
+                                                    onClick={props.onRefresh}
+                                                    size="icon-xs"
+                                                    type="button"
+                                                    variant="ghost"
+                                                />
+                                            }
+                                        >
+                                            {provider.refreshing ? <Spinner /> : <RotateCwIcon />}
+                                        </TooltipTrigger>
+                                        <TooltipContent>
+                                            {formatFreshness(provider, props.now)}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                ) : provider.refreshing ? (
                                     <Spinner className="size-3.5 text-muted-foreground" />
                                 ) : null}
                             </div>
 
                             {provider.windows.length > 0 ? (
-                                <div className="flex flex-col gap-2.5">
+                                <div className="flex flex-col gap-3">
                                     {provider.windows.map((quotaWindow) => {
                                         const share = usageShare(quotaWindow.usedPercent, measure);
-                                        const windowTone = usageWindowTone(100 - share.left);
+                                        const pace: UsagePace =
+                                            props.now === undefined ||
+                                            quotaWindow.measuredAt === undefined
+                                                ? { kind: "unknown" }
+                                                : usagePace(
+                                                      quotaWindow,
+                                                      quotaWindow.measuredAt,
+                                                      props.now,
+                                                  );
                                         const resetLine =
                                             [
                                                 quotaWindow.amount,
                                                 formatResetLine(quotaWindow.resetsAt, props.now),
+                                                formatPace(pace, props.now),
                                             ]
                                                 .filter((part) => part !== undefined)
                                                 .join(" · ") || undefined;
@@ -430,14 +452,7 @@ export function ContextMeter(props: ContextMeterProps) {
                                                     <span className="font-medium text-foreground">
                                                         {quotaWindow.label}
                                                     </span>
-                                                    <span
-                                                        className={cn(
-                                                            "shrink-0 tabular-nums",
-                                                            windowTone === "critical"
-                                                                ? "font-medium text-destructive"
-                                                                : "text-muted-foreground",
-                                                        )}
-                                                    >
+                                                    <span className="shrink-0 text-foreground tabular-nums">
                                                         {share.label}
                                                     </span>
                                                 </div>
@@ -445,7 +460,12 @@ export function ContextMeter(props: ContextMeterProps) {
                                                     aria-label={`${quotaWindow.label} limit`}
                                                     className={cn(
                                                         "gap-0 [&_[data-slot=progress-track]]:h-1.5",
-                                                        quotaBarClass(windowTone),
+                                                        quotaBarClass(
+                                                            quotaTone(
+                                                                pace,
+                                                                quotaWindow.usedPercent,
+                                                            ),
+                                                        ),
                                                     )}
                                                     getAriaValueText={() => share.label}
                                                     value={share.percent}
@@ -505,19 +525,10 @@ export function ContextMeter(props: ContextMeterProps) {
                                 </p>
                             ) : null}
 
-                            {showAccountLabel || updatedAge !== undefined ? (
-                                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                                    {showAccountLabel ? (
-                                        <span className="min-w-0 truncate">
-                                            {provider.accountLabel}
-                                        </span>
-                                    ) : (
-                                        <span />
-                                    )}
-                                    {updatedAge !== undefined ? (
-                                        <span className="shrink-0 tabular-nums">{updatedAge}</span>
-                                    ) : null}
-                                </div>
+                            {showAccountLabel ? (
+                                <span className="truncate text-xs text-muted-foreground">
+                                    {provider.accountLabel}
+                                </span>
                             ) : null}
                         </div>
                     ) : null}

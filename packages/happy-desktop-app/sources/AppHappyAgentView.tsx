@@ -9629,7 +9629,10 @@ function HappyAgentContextMeter(props: {
                   })}
             now={now}
             {...(props.providerUsage !== undefined && providerId !== undefined
-                ? { onOpen: () => props.providerUsage?.usageRefresh([providerId]) }
+                ? {
+                      onOpen: () => props.providerUsage?.usageRefresh([providerId]),
+                      onRefresh: () => props.providerUsage?.usageRecheck([providerId]),
+                  }
                 : {})}
             {...(provider === undefined ? {} : { provider })}
             {...(sessionUsage === undefined ? {} : { sessionUsage })}

@@ -1,8 +1,8 @@
 import {
     happyAgentServiceName,
     type HappyAgentMenusSnapshot,
-    type HappyAgentProviderUsageEntry,
     type HappyAgentProviderUsageSnapshot,
+    type HappyAgentProviderUsageWindow,
     type HappyAgentSessionUsage,
 } from "happy-desktop-state";
 import type {
@@ -107,44 +107,28 @@ export function happyAgentContextMeterProviderUsage(
     const reading = entry?.usage;
 
     const windows: ContextMeterQuotaWindow[] = [];
-    if (reading?.fiveHour !== undefined) {
+    const windowAdd = (
+        id: string,
+        label: string,
+        window: HappyAgentProviderUsageWindow | undefined,
+        amount?: string,
+    ) => {
+        if (reading === undefined || window === undefined) return;
         windows.push({
-            id: "fiveHour",
-            label: "Session",
-            usedPercent: reading.fiveHour.usedPercent,
-            ...(reading.fiveHour.resetsAt === undefined
-                ? {}
-                : { resetsAt: reading.fiveHour.resetsAt }),
-        });
-    }
-    if (reading?.weekly !== undefined) {
-        windows.push({
-            id: "weekly",
-            label: "Weekly",
-            usedPercent: reading.weekly.usedPercent,
-            ...(reading.weekly.resetsAt === undefined ? {} : { resetsAt: reading.weekly.resetsAt }),
-        });
-    }
-    if (reading?.monthly !== undefined) {
-        windows.push({
-            id: "monthly",
-            label: "Monthly",
-            usedPercent: reading.monthly.usedPercent,
-            ...(reading.monthly.resetsAt === undefined
-                ? {}
-                : { resetsAt: reading.monthly.resetsAt }),
-        });
-    }
-    for (const limit of reading?.limits ?? []) {
-        const amount = usageAmountLabel(limit.amount);
-        windows.push({
-            id: limit.id,
-            label: usageLimitLabel(limit),
-            usedPercent: limit.usedPercent,
+            id,
+            label,
+            usedPercent: window.usedPercent,
+            measuredAt: window.capturedAt ?? reading.capturedAt,
+            ...(window.durationMs === undefined ? {} : { durationMs: window.durationMs }),
+            ...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt }),
             ...(amount === undefined ? {} : { amount }),
-            ...(limit.resetsAt === undefined ? {} : { resetsAt: limit.resetsAt }),
         });
-    }
+    };
+    windowAdd("fiveHour", "Session", reading?.fiveHour);
+    windowAdd("weekly", "Weekly", reading?.weekly);
+    windowAdd("monthly", "Monthly", reading?.monthly);
+    for (const limit of reading?.limits ?? [])
+        windowAdd(limit.id, usageLimitLabel(limit), limit, usageAmountLabel(limit.amount));
     if (windows.length === 0 && sessionQuota !== undefined) {
         for (const quotaWindow of sessionQuota.windows) {
             windows.push({
@@ -159,7 +143,15 @@ export function happyAgentContextMeterProviderUsage(
     const refreshError = entry?.refreshError ?? entry?.error;
     const signedOut = entry?.signIn === "signed_out";
     const credits = reading?.credits;
-    const creditsLabel = usageCreditsLabel(credits);
+    // Money is left but may not be spent: the account has it switched off.
+    const creditsDisabled =
+        credits !== undefined &&
+        !credits.available &&
+        !credits.unlimited &&
+        (credits.amount?.remaining ?? 0) > 0;
+    const creditsLabel = creditsDisabled
+        ? { label: "Extra usage", value: "Disabled" }
+        : usageCreditsLabel(credits);
     const hasProviderData =
         windows.length > 0 || usageReadingTells(reading) || refreshError !== undefined || signedOut;
     if (!hasProviderData) return undefined;
@@ -168,19 +160,19 @@ export function happyAgentContextMeterProviderUsage(
         matchingOption?.providerType ??
         sessionQuota?.providerType ??
         (poolMember !== undefined ? currentOption?.providerType : undefined);
-    const accountLabel =
+    const accountName =
         poolMember?.providerName ??
         matchingOption?.providerName ??
         sessionQuota?.providerName ??
         providerId;
     const serviceName =
-        providerType !== undefined ? happyAgentServiceName(providerType) : accountLabel;
+        providerType !== undefined ? happyAgentServiceName(providerType) : accountName;
     const updatedAt =
         entry?.refreshedAt ?? (usageReadingTells(reading) ? reading.capturedAt : undefined);
 
     return {
         serviceName,
-        accountLabel,
+        accountLabel: reading?.accountEmail ?? accountName,
         ...(reading?.planName === undefined ? {} : { planName: reading.planName }),
         ...(reading?.exhausted === true ? { exhausted: true } : {}),
         windows,
@@ -197,6 +189,7 @@ export function happyAgentContextMeterProviderUsage(
                   },
               }),
         ...(updatedAt === undefined ? {} : { updatedAt }),
+        ...(entry?.retryAt === undefined ? {} : { retryAt: entry.retryAt }),
         ...(entry?.refreshing ? { refreshing: true } : {}),
         ...(refreshError === undefined ? {} : { refreshError }),
         ...(signedOut ? { signedOut: true } : {}),

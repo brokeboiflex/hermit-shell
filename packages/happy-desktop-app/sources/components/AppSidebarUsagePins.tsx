@@ -10,6 +10,7 @@ import {
     providerAccountName,
     SidebarUsagePins,
 } from "happy-desktop-ui";
+import { happyAgentServiceName } from "happy-desktop-state";
 import { useMemo, useSyncExternalStore } from "react";
 
 /**
@@ -60,12 +61,22 @@ export function AppSidebarUsagePins(props: {
         () => Math.floor(props.clock.get() / 60_000),
     );
     const providers = models.type === "ready" ? models.catalog.providers : [];
-    const accounts = happyAgentSidebarUsageAccounts(
-        display,
-        usage,
-        (id) => providerAccountName(id, providers.find((provider) => provider.id === id)?.name),
-        minute * 60_000,
-    );
+    // Every service calls its built-in account the same, so the service names it here, and the
+    // account's own name follows only where the service has several to tell apart.
+    const accountName = (id: string): string => {
+        const provider = providers.find((candidate) => candidate.id === id);
+        const name = providerAccountName(id, provider?.name);
+        if (provider === undefined) return name;
+        const service = happyAgentServiceName(provider.type);
+        const alone = !usage.providers.some(
+            (entry) =>
+                entry.providerId !== id &&
+                entry.usage !== undefined &&
+                providers.find((other) => other.id === entry.providerId)?.type === provider.type,
+        );
+        return alone || service === name ? service : `${service} · ${name}`;
+    };
+    const accounts = happyAgentSidebarUsageAccounts(display, usage, accountName, minute * 60_000);
     const followed = JSON.stringify(
         display.pinsChosen && usage.loadedAt !== undefined
             ? accounts.map((account) => account.providerId).sort()

@@ -1,7 +1,7 @@
 {
     "package": "@slopus/happy-agent-hooks",
     "version": "0.0.1",
-    "commit": "861413ea38ac647ff84e0b0bf7c58e9e56972af8",
+    "commit": "7bd5565b7dacfdd8b1e10ef74f65e07c791f59e0",
     "sha256": "21e1564f1cef59513431922477e758d4c89fcaba3c3d8a0ec45c7db193b21e58",
-    "file": "slopus-happy-agent-hooks-0.0.1-hermit-861413ea3.tgz"
+    "file": "slopus-happy-agent-hooks-0.0.1-hermit-7bd5565b7.tgz"
 }

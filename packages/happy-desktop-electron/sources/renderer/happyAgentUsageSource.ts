@@ -78,17 +78,22 @@ export function happyAgentUsageSourceCreate(
     let checksAsked = 0;
     /** Each live subscription's way to bring stale token counts up to date. */
     const tokensStale = new Set<() => void>();
-    const accountsRefresh = (providerIds?: readonly string[]): void => {
+    const accountsRefresh: HappyAgentProviderUsageSource["refresh"] = (providerIds, options) => {
         if (legacy || checksEnabled === false) return;
         // Progress and results arrive as account events. A daemon that
         // cannot refresh, or a request that fails, leaves the readings as
         // they are, which is all there is to say about it.
-        void client
-            .refreshProviderUsage({
-                ...(providerIds === undefined ? {} : { providerIds: [...providerIds] }),
-                olderThanMs: REFRESH_OLDER_THAN_MS,
-            })
-            .catch(() => undefined);
+        const request = {
+            ...(providerIds === undefined ? {} : { providerIds: [...providerIds] }),
+            olderThanMs: REFRESH_OLDER_THAN_MS,
+        };
+        const asked = options?.force
+            ? // A daemon older than protocol 36 refuses `force`, and is asked without it.
+              client
+                  .refreshProviderUsage({ ...request, force: true })
+                  .catch(() => client.refreshProviderUsage(request))
+            : client.refreshProviderUsage(request);
+        void asked.catch(() => undefined);
     };
     return {
         accountsFollow(providerIds) {
@@ -400,6 +405,7 @@ function accountUsageProject(
         capturedAt: usage.capturedAt,
         exhausted: usage.exhausted,
         ...(usage.planName === null ? {} : { planName: usage.planName }),
+        ...(usage.accountEmail === undefined ? {} : { accountEmail: usage.accountEmail }),
         ...(fiveHour === undefined ? {} : { fiveHour }),
         ...(weekly === undefined ? {} : { weekly }),
         ...(monthly === undefined ? {} : { monthly }),

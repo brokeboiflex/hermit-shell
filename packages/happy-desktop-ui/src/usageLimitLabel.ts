@@ -6,11 +6,11 @@ import type {
     HappyAgentProviderUsageReading,
 } from "happy-desktop-state";
 
-const PERIODS = { fiveHour: "5-hour", weekly: "weekly", monthly: "monthly" } as const;
+const PERIODS = { fiveHour: "Session", weekly: "Weekly", monthly: "Monthly" } as const;
 
-/** A further limit as its row names it, such as "Opus · weekly" or "Spend limit". */
+/** A further limit as its row names it, such as "Weekly · Opus" or "Spend limit". */
 export function usageLimitLabel(limit: HappyAgentProviderUsageLimit): string {
-    return limit.period === undefined ? limit.name : `${limit.name} · ${PERIODS[limit.period]}`;
+    return limit.period === undefined ? limit.name : `${PERIODS[limit.period]} · ${limit.name}`;
 }
 
 function figure(value: number, currency: string | undefined): string {

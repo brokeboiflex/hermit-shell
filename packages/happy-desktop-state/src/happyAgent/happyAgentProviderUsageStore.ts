@@ -55,6 +55,8 @@ export interface HappyAgentProviderUsageReading {
     /** When the daemon took this reading, in milliseconds. */
     readonly capturedAt: number;
     readonly planName?: string;
+    /** The email address of the account that was read. */
+    readonly accountEmail?: string;
     /** True when every window this account has is spent. */
     readonly exhausted?: boolean;
     readonly fiveHour?: HappyAgentProviderUsageWindow;
@@ -158,9 +160,10 @@ export interface HappyAgentProviderUsageSource {
      * Asks the daemon to read these accounts again, or every account when none
      * are named, where its reading is older than a few minutes. The daemon
      * decides what is actually stale; the outcome arrives through `subscribe`,
-     * never as an answer here.
+     * never as an answer here. `force` is a person asking to check now, however
+     * fresh the reading is; never set it on a timer.
      */
-    refresh(providerIds?: readonly string[]): void;
+    refresh(providerIds?: readonly string[], options?: { readonly force?: boolean }): void;
     /** Turns asking vendors about usage on or off; rejects when the daemon refuses. */
     checksEnabledUpdate(enabled: boolean): Promise<void>;
     /**
@@ -205,6 +208,8 @@ export interface HappyAgentProviderUsageStore {
      * claims they are already on the way.
      */
     usageRefresh(providerIds?: readonly string[]): void;
+    /** A person asked to check these accounts now, however fresh their readings are. */
+    usageRecheck(providerIds: readonly string[]): void;
     /** Turns usage checks on or off at once, and back when the daemon refuses, with `checksError`. */
     checksEnabledUpdate(enabled: boolean): void;
     /**
@@ -396,6 +401,10 @@ export function happyAgentProviderUsageStoreCreate(
             if (disposed || access === "forbidden" || providerIds?.length === 0) return;
             deps.source.refresh(providerIds);
         },
+        usageRecheck(providerIds) {
+            if (disposed || access === "forbidden" || providerIds.length === 0) return;
+            deps.source.refresh(providerIds, { force: true });
+        },
         checksEnabledUpdate(enabled) {
             const { checksError: _cleared, ...current } = store.getState();
             if (disposed || current.checksEnabled === undefined) return;
@@ -465,6 +474,7 @@ const INERT_SNAPSHOT: HappyAgentProviderUsageSnapshot = { providers: [], loading
 export const happyAgentProviderUsageStoreNoop: HappyAgentProviderUsageStore = {
     get: () => INERT_SNAPSHOT,
     usageRefresh: () => undefined,
+    usageRecheck: () => undefined,
     checksEnabledUpdate: () => undefined,
     accountsFollow: () => () => undefined,
     tokensFollow: () => () => undefined,
