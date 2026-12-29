@@ -44,6 +44,7 @@ export function happyAgentArtifactChatContext(
                 },
             };
         const worktree = project.worktrees.find((candidate) => candidate.id === groupId);
+        if (worktree?.conversationOnly) return { chat };
         if (worktree)
             return {
                 chat,

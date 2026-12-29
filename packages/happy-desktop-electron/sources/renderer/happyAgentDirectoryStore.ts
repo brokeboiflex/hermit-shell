@@ -132,6 +132,8 @@ export interface HappyAgentDirectoryEntry {
     readonly subtaskFailures: HappyAgentSessionListSnapshot["subtaskFailures"];
     /** Bots whose archive the host refused, with the reason to show. */
     readonly botFailures: HappyAgentSessionListSnapshot["botFailures"];
+    /** Why the last session act outside any project was refused, with the reason to show. */
+    readonly homeSessionFailure?: HappyAgentSessionListSnapshot["homeSessionFailure"];
     readonly session?: HappyAgentSession;
     readonly setup?: HappyAgentConnectionHandle["setup"];
     /** The server refused this window's sign-in; absent while it holds. */
@@ -283,6 +285,7 @@ function projectsRead(
     | "projectAdd"
     | "subtaskFailures"
     | "botFailures"
+    | "homeSessionFailure"
 > {
     const workspace = session.workspace.get();
     const projects = workspace.list.projects;
@@ -295,6 +298,7 @@ function projectsRead(
         projectAdd: workspace.projectAdd,
         subtaskFailures: workspace.list.subtaskFailures,
         botFailures: workspace.list.botFailures,
+        homeSessionFailure: workspace.list.homeSessionFailure,
     };
 }
 
@@ -309,6 +313,7 @@ function projectsMatch(
         | "projectAdd"
         | "subtaskFailures"
         | "botFailures"
+        | "homeSessionFailure"
     >,
 ): boolean {
     return (
@@ -318,7 +323,8 @@ function projectsMatch(
         entry.projectsStatus === next.projectsStatus &&
         entry.projectAdd === next.projectAdd &&
         entry.subtaskFailures === next.subtaskFailures &&
-        entry.botFailures === next.botFailures
+        entry.botFailures === next.botFailures &&
+        entry.homeSessionFailure === next.homeSessionFailure
     );
 }
 
@@ -415,6 +421,7 @@ export function happyAgentDirectoryStoreCreate(
             projectAdd: PROJECT_ADD_IDLE,
             subtaskFailures: NO_SUBTASK_FAILURES,
             botFailures: NO_BOT_FAILURES,
+            homeSessionFailure: undefined,
             status: "connecting",
         },
     };
@@ -652,6 +659,7 @@ export function happyAgentDirectoryStoreCreate(
             projectAdd: PROJECT_ADD_IDLE,
             subtaskFailures: NO_SUBTASK_FAILURES,
             botFailures: NO_BOT_FAILURES,
+            homeSessionFailure: undefined,
             session: undefined,
             setup: undefined,
         };
@@ -1091,6 +1099,7 @@ export function happyAgentDirectoryStoreCreate(
                             projectAdd: PROJECT_ADD_IDLE,
                             subtaskFailures: NO_SUBTASK_FAILURES,
                             botFailures: NO_BOT_FAILURES,
+                            homeSessionFailure: undefined,
                             status: "connecting",
                         },
                     };

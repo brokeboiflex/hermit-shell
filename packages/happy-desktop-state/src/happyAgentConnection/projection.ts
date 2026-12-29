@@ -40,6 +40,7 @@ import type {
 import { happyAgentImageUrl } from "../utils/happyAgentImageUrl.js";
 import { deepEqual } from "../happyAgent/happyAgentSupport.js";
 import { sortedPatch } from "../utils/sortedPatch.js";
+import { taskWorkspaceOf, type TaskWorkspace } from "./taskWorkspace.js";
 
 export interface TranscriptMessage {
     message: Message;
@@ -574,12 +575,16 @@ function projectListed(project: Project): boolean {
     return project.archivedAt === null && project.status === "active";
 }
 
-/** A bot's workspace has no project and is listed under its bot instead. */
+/**
+ * A bot's workspace has no project and is listed under its bot instead. One made for a single
+ * conversation outlives archival: there is no checkout to be gone, only a session closed among
+ * the project's others, which stays readable and can be restored.
+ */
 function workspaceListed(workspace: Workspace): boolean {
     return (
-        workspace.archivedAt === null &&
-        workspace.status === "active" &&
-        workspace.projectId !== null
+        workspace.projectId !== null &&
+        (workspace.kind === "task" ||
+            (workspace.archivedAt === null && workspace.status === "active"))
     );
 }
 
@@ -1020,6 +1025,7 @@ function projectWorkspace(
         path: computePath(workspace.compute),
         presence: "present",
         projectId,
+        ...(workspace.kind === "task" ? { conversationOnly: true as const } : {}),
         status: workspace.initialization.status,
         ...(workspace.initialization.error === null
             ? {}
@@ -1054,6 +1060,8 @@ function rowsOwnerOf(workspace: Workspace | undefined): string {
         workspace.botId ?? null,
         workspace.projectId,
         workspacePath(workspace),
+        taskWorkspaceOf(workspace)?.canArchive,
+        taskWorkspaceOf(workspace)?.unread,
     ]);
 }
 
@@ -1063,7 +1071,9 @@ export function workspaceSessionContextSame(before: Workspace, after: Workspace)
         before.kind === after.kind &&
         before.botId === after.botId &&
         before.projectId === after.projectId &&
-        workspacePath(before) === workspacePath(after)
+        workspacePath(before) === workspacePath(after) &&
+        taskWorkspaceOf(before)?.canArchive === taskWorkspaceOf(after)?.canArchive &&
+        taskWorkspaceOf(before)?.unread === taskWorkspaceOf(after)?.unread
     );
 }
 
@@ -1133,6 +1143,7 @@ const groupSessionCache = new WeakMap<
         workspaceKind: Workspace["kind"] | undefined;
         botId: string | undefined;
         projectId: string;
+        task: TaskWorkspace | undefined;
         value: GroupSession;
     }
 >();
@@ -1207,6 +1218,8 @@ function projectAgent(
     const botId = workspace?.kind === "bot" ? (workspace.botId ?? undefined) : undefined;
     const projectId = workspace?.projectId ?? agent.workspaceId;
     const cwd = workspacePath(workspace);
+    // The task is its one top-level agent's; what that agent delegated is not.
+    const task = agent.parentAgentId === null ? taskWorkspaceOf(workspace) : undefined;
     // The draft reaches a row through the mode it picks and the start of its
     // text; the connection publishes that text after a pause in typing, so a
     // keystroke does not replace the row or the list.
@@ -1222,7 +1235,9 @@ function projectAgent(
         cached.cwd === cwd &&
         cached.workspaceKind === workspace?.kind &&
         cached.botId === botId &&
-        cached.projectId === projectId
+        cached.projectId === projectId &&
+        cached.task?.canArchive === task?.canArchive &&
+        cached.task?.unread === task?.unread
     )
         return cached.value;
     const serviceTier = happyAgentServiceTierFromWire(mode.serviceTier);
@@ -1239,6 +1254,7 @@ function projectAgent(
         activeSubagents: agent.subagents.running,
         ...(subtaskActivity === undefined ? {} : { subtaskActivity }),
         archived: agent.archivedAt !== null,
+        ...(task?.canArchive === false ? { archivable: false as const } : {}),
         ...(agent.archivedAt === null ? {} : { archivedAt: agent.archivedAt }),
         createdAt: agent.createdAt,
         cwd,
@@ -1271,17 +1287,28 @@ function projectAgent(
             : {}),
         ...(draftPreview === undefined ? {} : { draftPreview }),
         trackUnread: true,
-        ...(agent.unread === null
-            ? {}
-            : {
+        // The agent's own mark is shared by everyone in a task, so the reader's
+        // mark on their membership speaks first.
+        ...(task !== undefined && task.unread !== null
+            ? {
                   unread: {
-                      reason: agent.unread.reason.includes("question")
-                          ? ("attention_needed" as const)
-                          : ("turn_finished" as const),
-                      since: agent.unread.since,
-                      ...(agent.unread.count === undefined ? {} : { count: agent.unread.count }),
+                      reason: "turn_finished" as const,
+                      since: task.unread.since,
+                      ...(task.unread.count === undefined ? {} : { count: task.unread.count }),
+                      ...(task.unread.reason === "mentioned" ? { mentioned: true as const } : {}),
                   },
-              }),
+              }
+            : agent.unread === null
+              ? {}
+              : {
+                    unread: {
+                        reason: agent.unread.reason.includes("question")
+                            ? ("attention_needed" as const)
+                            : ("turn_finished" as const),
+                        since: agent.unread.since,
+                        ...(agent.unread.count === undefined ? {} : { count: agent.unread.count }),
+                    },
+                }),
         updatedAt: agent.updatedAt,
     };
     groupSessionCache.set(agent, {
@@ -1293,6 +1320,7 @@ function projectAgent(
         workspaceKind: workspace?.kind,
         botId,
         projectId,
+        task,
         value,
     });
     return value;

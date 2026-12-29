@@ -1,10 +1,13 @@
 import type { UserSettingValue } from "@slopus/happy-agent-client";
-import type {
-    HappyAgentModelPreference,
-    HappyAgentModelPreferenceDocument,
-    HappyAgentModelPreferenceIdentity,
-    HappyAgentModelPreferencePersistence,
-    HappyAgentNewSessionStart,
+import {
+    HAPPY_AGENT_MODEL_PROFILES_MAX,
+    happyAgentModelProfileNormalize,
+    type HappyAgentModelPreference,
+    type HappyAgentModelPreferenceDocument,
+    type HappyAgentModelPreferenceIdentity,
+    type HappyAgentModelPreferencePersistence,
+    type HappyAgentModelProfile,
+    type HappyAgentNewSessionStart,
 } from "./happyAgentModelStore.js";
 import { deepEqual } from "./happyAgentSupport.js";
 import {
@@ -27,13 +30,24 @@ const DEFAULT_ACCESS = "happy-desktop.model.access";
 const PROVIDER = "happy-desktop.model.provider";
 const MEMORY = "happy-desktop.model.memory";
 const START = "happy-desktop.model.start";
-const KEYS = new Set([DEFAULT_MODEL, DEFAULT_EFFORT, DEFAULT_ACCESS, PROVIDER, MEMORY, START]);
+const PROFILES = "happy-desktop.model.profiles";
+const KEYS = new Set([
+    DEFAULT_MODEL,
+    DEFAULT_EFFORT,
+    DEFAULT_ACCESS,
+    PROVIDER,
+    MEMORY,
+    START,
+    PROFILES,
+]);
 const EMPTY: HappyAgentModelPreferenceDocument = {
     defaultEffort: HAPPY_AGENT_DEFAULT_THINKING_LEVEL,
     defaultPermissionMode: "auto",
     preferences: {},
 };
 const CONNECTION = "connection";
+const MAX_SETTING_BYTES = 48 * 1024;
+const TEXT_ENCODER = new TextEncoder();
 
 function object(value: unknown): Record<string, unknown> | undefined {
     return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -88,6 +102,30 @@ function identityParse(value: unknown): HappyAgentModelPreferenceIdentity | unde
 function idParse(value: unknown): string | undefined {
     return typeof value === "string" && value ? value : undefined;
 }
+function profilesParse(value: unknown): readonly HappyAgentModelProfile[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const profiles: HappyAgentModelProfile[] = [];
+    const seen = new Set<string>();
+    for (const raw of value) {
+        const entry = object(raw);
+        if (!entry) continue;
+        const normalized = happyAgentModelProfileNormalize({
+            id: idParse(entry["id"]),
+            name: idParse(entry["name"]),
+            providerId: idParse(entry["providerId"]),
+            modelId: idParse(entry["modelId"]),
+            harnessId: idParse(entry["harnessId"]),
+            effort: effortParse(entry["effort"]),
+            permissionMode: accessParse(entry["permissionMode"]),
+            serviceTier: idParse(entry["serviceTier"]),
+        });
+        if (!normalized || seen.has(normalized.id)) continue;
+        seen.add(normalized.id);
+        profiles.push(normalized);
+        if (profiles.length >= HAPPY_AGENT_MODEL_PROFILES_MAX) break;
+    }
+    return profiles.length > 0 ? profiles : undefined;
+}
 function documentParse(value: unknown): HappyAgentModelPreferenceDocument {
     const entry = object(value);
     if (!entry) return EMPTY;
@@ -117,6 +155,7 @@ function documentParse(value: unknown): HappyAgentModelPreferenceDocument {
         }
         preferences[providerId] = provider;
     }
+    const profiles = profilesParse(entry["profiles"]);
     return {
         ...(defaultModelId ? { defaultModelId } : {}),
         ...(lastPickedProviderId ? { lastPickedProviderId } : {}),
@@ -124,6 +163,7 @@ function documentParse(value: unknown): HappyAgentModelPreferenceDocument {
         defaultPermissionMode: defaultPermissionMode ?? "auto",
         ...(newSessionStart === "default" ? { newSessionStart } : {}),
         preferences,
+        ...(profiles ? { profiles } : {}),
     };
 }
 
@@ -136,18 +176,44 @@ function memoryValue(document: HappyAgentModelPreferenceDocument): UserSettingVa
         serviceTier?: string | null;
     }[] = [];
     let bytes = 2;
-    const encoder = new TextEncoder();
     for (const [providerId, models] of Object.entries(document.preferences).reverse()) {
         for (const [modelId, preference] of Object.entries(models ?? {}).reverse()) {
             if (!preference) continue;
             const entry = { providerId, modelId, ...preference };
-            const size = encoder.encode(JSON.stringify(entry)).length + 1;
-            if (entries.length >= 256 || bytes + size > 48 * 1024) continue;
+            const size = TEXT_ENCODER.encode(JSON.stringify(entry)).length + 1;
+            if (entries.length >= 256 || bytes + size > MAX_SETTING_BYTES) continue;
             entries.push(entry);
             bytes += size;
         }
     }
     return entries.length ? entries.reverse() : null;
+}
+/** Saved profiles are capped at 64 entries and 48 KiB, retaining the most recently added entries. */
+function profilesValue(document: HappyAgentModelPreferenceDocument): UserSettingValue {
+    if (!document.profiles || document.profiles.length === 0) return null;
+    const kept: Record<string, string>[] = [];
+    let bytes = 2;
+    for (const raw of [...document.profiles].reverse()) {
+        const normalized = happyAgentModelProfileNormalize(raw);
+        if (!normalized) continue;
+        const entry: Record<string, string> = {
+            id: normalized.id,
+            name: normalized.name,
+            providerId: normalized.providerId,
+            modelId: normalized.modelId,
+            ...(normalized.harnessId ? { harnessId: normalized.harnessId } : {}),
+            ...(normalized.effort ? { effort: normalized.effort } : {}),
+            ...(normalized.permissionMode ? { permissionMode: normalized.permissionMode } : {}),
+            ...(normalized.serviceTier ? { serviceTier: normalized.serviceTier } : {}),
+        };
+        const size = TEXT_ENCODER.encode(JSON.stringify(entry)).length + 1;
+        if (kept.length >= HAPPY_AGENT_MODEL_PROFILES_MAX || bytes + size > MAX_SETTING_BYTES) {
+            continue;
+        }
+        kept.push(entry);
+        bytes += size;
+    }
+    return kept.length > 0 ? kept.reverse() : null;
 }
 function encode(
     document: HappyAgentModelPreferenceDocument,
@@ -169,6 +235,7 @@ function encode(
         [PROVIDER, document.lastPickedProviderId ?? null],
         [MEMORY, memoryValue(document)],
         [START, document.newSessionStart === "default" ? "default" : null],
+        [PROFILES, profilesValue(document)],
     ]);
 }
 function decode(values: ReadonlyMap<string, UserSettingValue>): HappyAgentModelPreferenceDocument {
@@ -192,6 +259,7 @@ function decode(values: ReadonlyMap<string, UserSettingValue>): HappyAgentModelP
         lastPickedProviderId: values.get(PROVIDER),
         newSessionStart: values.get(START),
         preferences,
+        profiles: values.get(PROFILES),
     });
 }
 

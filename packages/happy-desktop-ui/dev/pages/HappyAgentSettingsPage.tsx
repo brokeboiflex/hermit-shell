@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { useTheme } from "shadcn-theme-provider";
 import {
+    HappyAgentConfigImportsSettings,
     HappyAgentDebugLogPanel,
     HappyAgentDebugSettings,
     HappyAgentFileTierSettings,
     HappyAgentGeneralSettings,
     HappyAgentExperimentalSettings,
-    HappyAgentInstructionsSettings,
     HappyAgentMobileSettings,
     HappyAgentProviderSettings,
     HappyAgentCustomProviderDialog,
     HappyAgentProfilerSettings,
     HappyAgentProfileSettings,
+    HappyAgentRulesSettings,
     HappyAgentSecretSettings,
     HappyAgentSettingsShell,
+    HappyAgentSkillsSettings,
     HappyAgentUsageSettings,
     type HappyAgentFileTierRow,
     type HappyAgentProfileSettingsProps,
@@ -25,7 +27,17 @@ import {
 import { themePaletteOf } from "../../src/themes";
 import { ComponentPage, FullScreenSpecimen, Specimen } from "../kit";
 import { DialogScreen } from "../specimenDialog";
-import { settingsDefaultModel, settingsMenus } from "./happyAgentSettingsFixtures";
+import {
+    configImportsReady,
+    providers as sharedProviders,
+    rulesDocuments,
+    settingsDefaultModel,
+    settingsMenus,
+    skillsCatalogFolders,
+    skillsCatalogItems,
+    skillsCatalogScopes,
+    usageNow,
+} from "./happyAgentSettingsFixtures";
 import { direct, relayWaiting } from "./mobilePairingFixtures";
 import {
     directSectionSpecimen,
@@ -41,7 +53,9 @@ const categories: readonly HappyAgentSettingsCategory[] = [
     { icon: "users", id: "account", label: "Account" },
     { icon: "mobile", id: "mobile-access", label: "Mobile access" },
     { icon: "link", id: "devices", label: "Devices" },
-    { group: "Agents", icon: "doc", id: "instructions", label: "Instructions" },
+    { group: "Agents", icon: "doc", id: "rules", label: "Rules" },
+    { group: "Agents", icon: "spark", id: "skills", label: "Skills" },
+    { group: "Agents", icon: "import", id: "imports", label: "Imported settings" },
     { group: "Agents", icon: "globe", id: "providers", label: "Inference" },
     { group: "Agents", icon: "zap", id: "usage", label: "Usage" },
     { group: "Agents", icon: "lock", id: "secrets", label: "Secrets" },
@@ -322,15 +336,6 @@ const usageFreshness: readonly HappyAgentUsageProviderRow[] = [
     },
 ];
 
-const instructions = `# House rules
-
-Ask before touching anything outside the working directory.
-
-- Small commits, present tense, no ceremony.
-- \`pnpm typecheck\` before you say a thing is done.
-- Never force-push \`main\`.
-`;
-
 const customProviders: readonly HappyAgentProviderRow[] = [
     {
         custom: { protocol: "openai_responses" },
@@ -434,99 +439,7 @@ const teamKeyProviders: readonly HappyAgentProviderRow[] = [
     },
 ];
 
-const providers: readonly HappyAgentProviderRow[] = [
-    {
-        enabled: true,
-        id: "codex",
-        models: [
-            {
-                contextWindow: 400_000,
-                efforts: ["Low", "Medium", "High"],
-                enabled: true,
-                id: "codex:openai/gpt-5.6-sol",
-                isDefault: true,
-                modelId: "openai/gpt-5.6-sol",
-                name: "GPT-5.6 Sol",
-            },
-            {
-                contextWindow: 400_000,
-                efforts: ["Medium", "High", "Max"],
-                enabled: true,
-                id: "codex:openai/gpt-5.6-terra",
-                isDefault: false,
-                modelId: "openai/gpt-5.6-terra",
-                name: "GPT-5.6 Terra",
-            },
-            {
-                efforts: ["Medium", "High"],
-                enabled: false,
-                id: "codex:openai/gpt-5.6-luna",
-                isDefault: false,
-                modelId: "openai/gpt-5.6-luna",
-                name: "GPT-5.6 Luna",
-            },
-        ],
-        name: "Current CLI",
-        typeName: "Codex",
-        serviceTiers: ["Fast"],
-        status: "ready",
-    },
-    {
-        enabled: true,
-        id: "claude",
-        models: [
-            {
-                contextWindow: 1_000_000,
-                efforts: ["Low", "Medium", "High", "Ultra"],
-                enabled: true,
-                id: "claude:anthropic/opus-5",
-                isDefault: false,
-                modelId: "anthropic/opus-5",
-                name: "Opus 5 1M",
-            },
-            {
-                contextWindow: 200_000,
-                efforts: ["Low", "Medium", "High"],
-                enabled: true,
-                id: "claude:anthropic/sonnet-5",
-                isDefault: false,
-                modelId: "anthropic/sonnet-5",
-                name: "Sonnet 5",
-            },
-        ],
-        name: "Current CLI",
-        typeName: "Claude",
-        serviceTiers: [],
-        status: "ready",
-    },
-    {
-        enabled: true,
-        id: "bedrock",
-        models: [
-            {
-                contextWindow: 200_000,
-                efforts: ["Medium", "High"],
-                enabled: true,
-                id: "bedrock:anthropic/sonnet-5",
-                isDefault: false,
-                modelId: "anthropic/sonnet-5",
-                name: "Sonnet 5",
-            },
-        ],
-        name: "Bedrock",
-        saving: true,
-        serviceTiers: [],
-        status: "not_authenticated",
-    },
-    {
-        enabled: false,
-        id: "vertex",
-        models: [],
-        name: "Vertex",
-        serviceTiers: [],
-        status: "not_enabled",
-    },
-];
+const providers: readonly HappyAgentProviderRow[] = sharedProviders;
 
 const secrets: readonly HappyAgentSecretRow[] = [
     {
@@ -765,6 +678,7 @@ export function HappyAgentSettingsBlueprintPage() {
                             previewUpdatesEnabled
                             onUsageAnalyticsChange={noop}
                             usageAnalyticsEnabled
+                            onDefaultEffortChange={noop}
                             onPermissionModeChange={noop}
                             newSessionStart="lastStarted"
                             onNewSessionStartChange={noop}
@@ -1066,49 +980,86 @@ export function HappyAgentSettingsBlueprintPage() {
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="Instructions category: the machine's AGENTS.md and SECURITY.md as peer editable files"
-                label="Hermit Agent settings — instructions"
+                detail="Rules category: Master rules (AGENTS.md, SECURITY.md) above each harness's native rule file, with imported instructions summary"
+                label="Hermit Agent settings — rules"
                 number="02"
             >
                 <HappyAgentSettingsShell
-                    activeCategoryId="instructions"
+                    activeCategoryId="rules"
                     categories={categories}
-                    description="Machine-wide agent guidance and permission-review policy"
+                    description="Master instructions, security policy, and per-harness rule files"
                     onCategorySelect={noop}
                     onClose={noop}
-                    title="Instructions"
+                    title="Rules"
                 >
-                    <HappyAgentInstructionsSettings
-                        documents={[
-                            {
-                                bytes: instructions.length,
-                                description:
-                                    "Given to every agent this machine starts, on top of the project's own AGENTS.md.",
-                                id: "agents",
-                                label: "AGENTS.md",
-                                maximumBytes: 32 * 1024,
-                                onRevert: noop,
-                                onSave: noop,
-                                onValueChange: noop,
-                                path: "~/Happy/Config/AGENTS.md",
-                                placeholder: "Anything every agent on this machine should know…",
-                                value: instructions,
-                            },
-                            {
-                                bytes: 0,
-                                description:
-                                    "Applied when this machine reviews whether an agent action is allowed.",
-                                id: "security",
-                                label: "SECURITY.md",
-                                maximumBytes: 32 * 1024,
-                                onRevert: noop,
-                                onSave: noop,
-                                onValueChange: noop,
-                                path: "~/Happy/Config/SECURITY.md",
-                                placeholder: "Rules for deciding which agent actions are allowed…",
-                                value: "",
-                            },
-                        ]}
+                    <HappyAgentRulesSettings
+                        importedInstructions={{
+                            summary: "Hermit also imports ~/.claude/CLAUDE.md from Claude Code.",
+                            onOpenImports: noop,
+                        }}
+                        onRuleChange={noop}
+                        onRuleRevert={noop}
+                        onRuleSave={noop}
+                        onRuleSelect={noop}
+                        selectedRuleId="master"
+                        state={{ kind: "ready", rules: rulesDocuments }}
+                    />
+                </HappyAgentSettingsShell>
+            </FullScreenSpecimen>
+            <FullScreenSpecimen
+                detail="Skills category: Master global skills with CLI symlink syncing above per-CLI skill folders"
+                label="Hermit Agent settings — skills"
+                number="02a"
+            >
+                <HappyAgentSettingsShell
+                    activeCategoryId="skills"
+                    categories={categories}
+                    description="Master global skills and per-CLI skills"
+                    onCategorySelect={noop}
+                    onClose={noop}
+                    title="Skills"
+                >
+                    <HappyAgentSkillsSettings
+                        onScopeCliSyncChange={noop}
+                        onScopeSelect={noop}
+                        onSkillCliSyncChange={noop}
+                        onSkillEnabledChange={noop}
+                        onSkillFolderAdd={noop}
+                        onSkillFolderRemove={noop}
+                        onSkillPreviewClose={noop}
+                        onSkillPreviewOpen={noop}
+                        selectedScopeId="claude_code"
+                        state={{
+                            kind: "ready",
+                            scopes: skillsCatalogScopes,
+                            cliSyncSupported: true,
+                            skills: skillsCatalogItems,
+                            folders: skillsCatalogFolders,
+                            foldersEditable: true,
+                        }}
+                    />
+                </HappyAgentSettingsShell>
+            </FullScreenSpecimen>
+            <FullScreenSpecimen
+                detail="Imported settings category: per-harness import toggles, instructions source, and skipped items"
+                label="Hermit Agent settings — imported settings"
+                number="02i"
+            >
+                <HappyAgentSettingsShell
+                    activeCategoryId="imports"
+                    categories={categories}
+                    description="MCP servers, instructions and skills from other coding agents"
+                    onCategorySelect={noop}
+                    onClose={noop}
+                    title="Imported settings"
+                >
+                    <HappyAgentConfigImportsSettings
+                        controlsSupported
+                        imports={configImportsReady}
+                        now={usageNow}
+                        onInstructionsSourceChange={noop}
+                        onSourceEnabledChange={noop}
+                        onSync={noop}
                     />
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
@@ -1463,6 +1414,7 @@ export function HappyAgentSettingsBlueprintPage() {
                         onAppearanceChange={theme.setMode}
                         onPaletteChange={theme.setPalette}
                         palette={themePaletteOf(theme.palette)}
+                        onDefaultEffortChange={noop}
                         onPermissionModeChange={noop}
                         newSessionStart="default"
                         onNewSessionStartChange={noop}
@@ -1486,39 +1438,39 @@ export function HappyAgentSettingsBlueprintPage() {
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>
             <FullScreenSpecimen
-                detail="Known Hermit Agent offline: instruction drafts remain editable and visible; Save waits for reconnect"
-                label="Hermit Agent settings — instructions offline"
+                detail="Known Hermit Agent offline: rule drafts remain editable and visible; Save waits for reconnect"
+                label="Hermit Agent settings — rules offline"
                 number="07"
             >
                 <HappyAgentSettingsShell
-                    activeCategoryId="instructions"
+                    activeCategoryId="rules"
                     categories={categories}
-                    description="Machine-wide agent guidance and permission-review policy"
+                    description="Master instructions, security policy, and per-harness rule files"
                     onCategorySelect={noop}
                     onClose={noop}
-                    title="Instructions"
+                    title="Rules"
                 >
-                    <HappyAgentInstructionsSettings
-                        documents={[
-                            {
-                                bytes: instructions.length,
-                                description:
-                                    "Given to every agent this machine starts, on top of the project's own AGENTS.md.",
-                                dirty: true,
-                                id: "agents",
-                                label: "AGENTS.md",
-                                maximumBytes: 32 * 1024,
-                                onRevert: noop,
-                                onSave: noop,
-                                onValueChange: noop,
-                                path: "~/Happy/Config/AGENTS.md",
-                                placeholder: "Anything every agent on this machine should know…",
-                                saveDisabled: true,
-                                saveDisabledReason:
-                                    "Hermit Agent is offline. Draft preserved until reconnect.",
-                                value: instructions,
-                            },
-                        ]}
+                    <HappyAgentRulesSettings
+                        onRuleChange={noop}
+                        onRuleRevert={noop}
+                        onRuleSave={noop}
+                        onRuleSelect={noop}
+                        selectedRuleId="master"
+                        state={{
+                            kind: "ready",
+                            rules: rulesDocuments.map((rule) =>
+                                rule.id === "master"
+                                    ? {
+                                          ...rule,
+                                          dirty: true,
+                                          saveDisabled: true,
+                                          saveDisabledReason:
+                                              "Hermit Agent is offline. Draft preserved until reconnect.",
+                                      }
+                                    : rule,
+                            ),
+                        }}
+                        unavailable="Hermit Agent is offline. Showing the last synced rules."
                     />
                 </HappyAgentSettingsShell>
             </FullScreenSpecimen>

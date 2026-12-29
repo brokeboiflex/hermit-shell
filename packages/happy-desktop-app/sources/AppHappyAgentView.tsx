@@ -22,10 +22,12 @@ import {
     conversationFileDiff,
     gptLiveStoreNoop,
     happyAgentBotSubtasks,
+    happyAgentConversationFolders,
     happyExternalLinkFormat,
     happyShareLinkFormat,
     isHappyUrl,
     happyAgentClockStoreCreate,
+    happyAgentModelStoreNoop,
     happyAgentSidebarTree,
     happyAgentTabsOrdered,
     happyAgentTodoHeading,
@@ -124,8 +126,6 @@ import type {
     HappyAgentInboxItem,
     HappyAgentInboxSnapshot,
     HappyAgentInboxStore,
-    HappyAgentInstructionsStore,
-    HappyAgentSecurityPolicyStore,
     HappyAgentSecretsStore,
     HappyAgentAvailabilitySnapshot,
     HappyAgentProviderUsageStore,
@@ -135,6 +135,7 @@ import type {
     HappyAgentVoiceSettingsStore,
     HappyAgentBot,
     HappyAgentBotCreating,
+    HappyAgentHomeSessionFailure,
     HappyAgentBotSubtask,
     HappyAgentSubtaskRoot,
     HappyAgentFeedUnreadSnapshot,
@@ -228,6 +229,9 @@ import {
     type HappyAgentSurfaceMessagesStore,
     type HappyAgentSurfaceDocumentStore,
     type HappyAgentCalendarStore,
+    type HappyAgentModelProfile,
+    type HappyAgentRulesStore,
+    type HappyAgentSkillsCatalogStore,
     type HappyAgentVaultStore,
 } from "happy-desktop-state";
 import {
@@ -262,6 +266,7 @@ import {
     CodeEditor,
     ComposerFooterBar,
     ComposerModelControl,
+    type ComposerModelControlProps,
     type ComposerModelUsageWatch,
     ConversationDock,
     type ConversationDockProps,
@@ -618,6 +623,11 @@ export interface AppHappyAgentEntry {
         { readonly action: "archive"; readonly error: { readonly message: string } }
     >;
     /**
+     * Why the last session started, archived or restored outside any project
+     * was refused, stated under the Recents heading. Absent reads as none.
+     */
+    readonly homeSessionFailure?: HappyAgentHomeSessionFailure;
+    /**
      * The server stopped accepting this window's sign-in, and where signing in
      * again has got to. Absent while the sign-in holds.
      */
@@ -704,10 +714,10 @@ export interface AppHappyAgentSession {
     readonly voiceSettings?: HappyAgentVoiceSettingsStore;
     /** This connection's authenticated person's Surface membership preference. */
     readonly surfaceSettings?: () => import("happy-desktop-state").HappyAgentSurfaceSettingsStore;
-    /** This Happy Agent's machine-wide instructions, as the settings window edits them. */
-    readonly instructions?: HappyAgentInstructionsStore;
-    /** This Happy Agent's machine-wide permission-review policy. */
-    readonly securityPolicy?: HappyAgentSecurityPolicyStore;
+    /** Master and per-harness rules files, as Settings › Rules edits them. */
+    readonly rules?: () => HappyAgentRulesStore;
+    /** Unified skills catalog across Hermit, imported coding agents, and skill folders. */
+    readonly skillsCatalog?: () => HappyAgentSkillsCatalogStore;
     /**
      * What this Happy Agent imports from other coding agents on its own
      * machine, and syncing or configuring it, as the settings window shows them.
@@ -947,6 +957,8 @@ export interface AppHappyAgentViewProps {
         groupId: string,
         chatId: string,
         fallbackChatId?: string,
+        /** Where the fallback is, when that is not the group the session was in. */
+        fallbackGroupId?: string,
     ): boolean;
     /** Removes every history visit to a file tab that the reader closed. */
     onFileClose(happyAgentId: string, groupId: string, path: string): void;
@@ -1036,6 +1048,11 @@ interface OpenGroup {
     readonly id: HappyAgentGroupId;
     /** Bots and subtasks expose one pinned chat, regardless of their shared checkout. */
     readonly singleConversationId?: string;
+    /**
+     * Set when this is one session's own folder. The session is an ordinary one,
+     * renamed and archived like any other, but no second is started beside it.
+     */
+    readonly conversationOnly?: true;
     readonly name: string;
     /**
      * The catch-all project for sessions started outside any repository. It is
@@ -1227,11 +1244,15 @@ function sessionSidebarItem(
         depth,
         label: summary.title,
         labelShimmer: titleShimmerEnabled,
-        action: {
-            icon: "archive" as const,
-            label: `Archive ${summary.title}`,
-            reveal: "hover" as const,
-        },
+        ...(summary.archivable === false
+            ? {}
+            : {
+                  action: {
+                      icon: "archive" as const,
+                      label: `Archive ${summary.title}`,
+                      reveal: "hover" as const,
+                  },
+              }),
         ...sidebarActivity(summary.activity),
         ...sidebarUnread([summary]),
     };
@@ -1355,14 +1376,17 @@ function sessionOwnerFind(
           readonly project: HappyAgentProjectGroup;
           readonly groupId: HappyAgentGroupId;
           readonly worktreeId?: HappyAgentWorktreeId;
+          readonly conversation: ConversationSummary;
       }
     | undefined {
     for (const project of projects) {
-        if (project.conversations.some((summary) => summary.id === sessionId))
-            return { project, groupId: project.id };
-        for (const worktree of project.worktrees)
-            if (worktree.conversations.some((summary) => summary.id === sessionId))
-                return { project, groupId: worktree.id, worktreeId: worktree.id };
+        const own = project.conversations.find((summary) => summary.id === sessionId);
+        if (own) return { project, groupId: project.id, conversation: own };
+        for (const worktree of project.worktrees) {
+            const conversation = worktree.conversations.find((summary) => summary.id === sessionId);
+            if (conversation)
+                return { project, groupId: worktree.id, worktreeId: worktree.id, conversation };
+        }
     }
     return undefined;
 }
@@ -1601,12 +1625,14 @@ function rowMenuItems(
             .filter((group) => group.length > 0)
             .flatMap((group, index) => (index === 0 ? group : [{ kind: "separator" }, ...group]));
     }
-    const pin: MenuItem[] =
-        pins === undefined ? [] : [rowPinMenuItem(pins, item.id), { kind: "separator" }];
+    const pinItem: MenuItem[] = pins === undefined ? [] : [rowPinMenuItem(pins, item.id)];
+    const pin: MenuItem[] = pinItem.length === 0 ? [] : [...pinItem, { kind: "separator" }];
     // A session's title is its agent's to write, so its row offers to pin it
     // and to archive it; archived, it leaves the list and can be restored from
     // History.
-    if (sessionOwnerFind(projects, item.id))
+    const session = sessionOwnerFind(projects, item.id)?.conversation;
+    if (session?.archivable === false) return pinItem;
+    if (session)
         return [
             ...pin,
             {
@@ -1789,6 +1815,10 @@ function activeRowId(
     if (subtask) return subtask.conversation.id;
     if (chatId !== undefined && sessionOwnerFind(projects, chatId)?.groupId === groupId)
         return chatId;
+    // A session's own folder has no row but the session's.
+    for (const project of projects)
+        for (const folder of happyAgentConversationFolders(project))
+            if (folder.id === groupId) return folder.conversations[0]?.id ?? groupId;
     return groupId;
 }
 
@@ -2104,6 +2134,7 @@ function openGroupFind(
             if (worktree.id === groupId)
                 return {
                     id: worktree.id,
+                    ...(worktree.conversationOnly ? { conversationOnly: true as const } : {}),
                     name: worktree.name,
                     home: false,
                     conversations: worktree.conversations,
@@ -2117,6 +2148,15 @@ function openGroupFind(
                 };
     }
     return undefined;
+}
+
+/** Whether a further session can be started in a group at all. */
+function groupTakesSessions(group: OpenGroup): boolean {
+    return (
+        group.create !== undefined &&
+        group.singleConversationId === undefined &&
+        !group.conversationOnly
+    );
 }
 
 /**
@@ -2682,16 +2722,18 @@ function happyAgentRecentsSection(
                   action: {
                       disabled:
                           happyAgent.status !== "connected" ||
-                          recents?.home.lifecycle.phase !== "ready",
+                          happyAgent.projectsStatus !== "ready" ||
+                          (recents !== undefined && recents.home.lifecycle.phase !== "ready"),
                       icon: "plus" as const,
                       label: "New session",
                       reveal: "hover" as const,
                   },
               }
             : {}),
-        ...(recents !== undefined && happyAgent.status === "connected"
+        ...(happyAgent.projectsStatus === "ready" && happyAgent.status === "connected"
             ? { empty: { description: "Sessions outside a project are listed here." } }
             : {}),
+        ...homeSessionFailureError(happyAgent),
     };
 }
 
@@ -3094,6 +3136,14 @@ function botFailureError(happyAgent: AppHappyAgentEntry): Pick<SidebarSection, "
         if (failure) return { error: `Could not archive “${bot.name}”. ${failure.error.message}` };
     }
     return {};
+}
+
+/** The Recents heading's word on a session the host would not start, archive or restore. */
+function homeSessionFailureError(happyAgent: AppHappyAgentEntry): Pick<SidebarSection, "error"> {
+    const failure = happyAgent.homeSessionFailure;
+    if (failure === undefined) return {};
+    const subject = failure.title === undefined ? "a session" : `“${failure.title}”`;
+    return { error: `Could not ${failure.action} ${subject}. ${failure.error.message}` };
 }
 
 function happyAgentProjectsSection(
@@ -3558,13 +3608,15 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
             : undefined;
     // Where a session outside any project is made, once the machine on screen
     // has read its list and can take one. Without it, Cmd-N is left alone
-    // rather than answered with an error.
+    // rather than answered with an error. A machine with no Home yet gets one
+    // with its first such session.
     const activeHome = active?.projects.find((project) => project.kind === "home");
     const sessionStartAvailable =
         active?.session?.workspace !== undefined &&
         active.workspacesUnavailable !== true &&
         activeAvailability?.online === true &&
-        activeHome?.lifecycle.phase === "ready";
+        active.projectsStatus === "ready" &&
+        (activeHome === undefined || activeHome.lifecycle.phase === "ready");
     const activeHappyAgentOnline = (): boolean => {
         const current = props.happyAgents.get();
         const happyAgent =
@@ -3607,17 +3659,17 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
         if (!active || !workspace || !activeHappyAgentOnline()) return;
         const open = openGroupFind(active.projects, active.bots, props.groupId, props.chatId);
         const here =
-            open?.create !== undefined &&
-            open.singleConversationId === undefined &&
+            open !== undefined &&
+            groupTakesSessions(open) &&
             workspaceLifecyclePhase(open.lifecycle) !== "creating" &&
             workspace.get().groupAccess.conversationRefusal === undefined
                 ? open
                 : undefined;
-        const group =
-            here ??
-            (activeHome && openGroupFind(active.projects, active.bots, activeHome.id, undefined));
-        if (!group?.create) return;
-        void workspace.conversationCreate(group.id, group.create, source).catch(() => undefined);
+        void (
+            here?.create
+                ? workspace.conversationCreate(here.id, here.create, source)
+                : workspace.homeConversationCreate(source)
+        ).catch(() => undefined);
     };
     /**
      * Opens a live artifact's page from the Artifacts page as a browser tab
@@ -4159,16 +4211,9 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 const workspace = happyAgent.session?.workspace;
                 if (!workspace) return;
                 if (section.kind === "bots") props.onBotCreateOpen?.(happyAgent.id);
-                else if (section.kind === "recents") {
-                    const home = happyAgent.projects.find((project) => project.kind === "home");
-                    const create =
-                        home &&
-                        openGroupFind(happyAgent.projects, happyAgent.bots, home.id)?.create;
-                    if (home && create)
-                        void workspace
-                            .conversationCreate(home.id, create, "workspace")
-                            .catch(() => undefined);
-                } else if (section.kind === "projects") workspace.projectAdd();
+                else if (section.kind === "recents")
+                    void workspace.homeConversationCreate("workspace").catch(() => undefined);
+                else if (section.kind === "projects") workspace.projectAdd();
             }}
             itemRename={{
                 actionId: ROW_MENU_RENAME,
@@ -4669,6 +4714,11 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 </>
             );
 
+        const openInferenceSettings = () =>
+            props.onSettingsSectionOpen
+                ? props.onSettingsSectionOpen("providers")
+                : props.onSettingsOpen();
+
         // Naming a bot belongs to the addressed machine — it is the machine the
         // bot will live on — so it is shown only while that machine has a
         // workspace to answer through. There is deliberately nothing else on the
@@ -4678,6 +4728,8 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                 <CreationTabbedPane label="New bot">
                     <HappyAgentCreateBotSurface
                         happyAgentOnline={activeHappyAgentOnline}
+                        models={active.session.models}
+                        onInferenceSettingsOpen={openInferenceSettings}
                         providerUsage={active.session.providerUsage}
                         workspace={active.session.workspace}
                         {...(activeAvailability?.refusal === undefined
@@ -4872,6 +4924,8 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                                 props.onChatSelect(active.id, groupId, chatId)
                             }
                             onExternalLinkOpen={props.onExternalLinkOpen ?? openExternalLink}
+                            models={session.models}
+                            onInferenceSettingsOpen={openInferenceSettings}
                             {...(session.providerUsage
                                 ? { providerUsage: session.providerUsage }
                                 : {})}
@@ -4953,9 +5007,15 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     onChatSelect={(groupId, chatId, replace) => {
                         props.onChatSelect(active.id, groupId, chatId, replace);
                     }}
-                    onChatClose={(groupId, chatId, fallbackChatId) => {
+                    onChatClose={(groupId, chatId, fallbackChatId, fallbackGroupId) => {
                         return (
-                            props.onChatClose?.(active.id, groupId, chatId, fallbackChatId) ?? false
+                            props.onChatClose?.(
+                                active.id,
+                                groupId,
+                                chatId,
+                                fallbackChatId,
+                                fallbackGroupId,
+                            ) ?? false
                         );
                     }}
                     onFileClose={(groupId, path) => props.onFileClose(active.id, groupId, path)}
@@ -4967,6 +5027,8 @@ export function AppHappyAgentView(props: AppHappyAgentViewProps) {
                     platform={props.platform}
                     projects={active.projects}
                     happyAgentOnline={activeHappyAgentOnline}
+                    models={active.session.models}
+                    onInferenceSettingsOpen={openInferenceSettings}
                     providerUsage={active.session.providerUsage}
                     titleShimmerEnabled={titleShimmerEnabled}
                     viewerId={viewerId}
@@ -5837,7 +5899,9 @@ function HappyAgentInboxSurface(props: {
         if (!project) return undefined;
         if (scope.kind === "project") return project.name;
         const worktree = project.worktrees.find((candidate) => candidate.id === scope.worktreeId);
-        return worktree ? `${project.name} · ${worktree.name}` : project.name;
+        return worktree && !worktree.conversationOnly
+            ? `${project.name} · ${worktree.name}`
+            : project.name;
     };
     return (
         <HappyAgentInboxPage
@@ -5923,11 +5987,13 @@ function artifactSourceChoices(
         ...places.bots.map((bot) => ({ kind: "bot" as const, id: bot.id, label: bot.name })),
         ...places.projects.flatMap((project) => [
             { kind: "project" as const, id: project.id, label: project.name },
-            ...project.worktrees.map((worktree) => ({
-                kind: "workspace" as const,
-                id: worktree.id,
-                label: `${project.name} / ${worktree.name}`,
-            })),
+            ...project.worktrees
+                .filter((worktree) => !worktree.conversationOnly)
+                .map((worktree) => ({
+                    kind: "workspace" as const,
+                    id: worktree.id,
+                    label: `${project.name} / ${worktree.name}`,
+                })),
         ]),
     ];
 }
@@ -6375,6 +6441,8 @@ function HappyAgentSurfaceChat(props: {
     surfaceName: string;
     artifacts?: HappyAgentArtifacts;
     clock: HappyAgentClockStore;
+    models?: HappyAgentModelStore;
+    onInferenceSettingsOpen?: () => void;
     providerUsage?: HappyAgentProviderUsageStore;
     viewerId: string;
     happyAgentOnline: () => boolean;
@@ -6412,6 +6480,10 @@ function HappyAgentSurfaceChat(props: {
             {...(props.referenceSurfaces ? { referenceSurfaces: props.referenceSurfaces } : {})}
             clock={props.clock}
             modelUsageWatch={modelUsageWatch}
+            {...(props.models ? { models: props.models } : {})}
+            {...(props.onInferenceSettingsOpen
+                ? { onInferenceSettingsOpen: props.onInferenceSettingsOpen }
+                : {})}
             {...(props.providerUsage ? { providerUsage: props.providerUsage } : {})}
             conversation={conversation}
             emptyContent={
@@ -6943,6 +7015,8 @@ interface HappyAgentWorkspaceSurfaceProps {
     onArtifactOpen?: (artifactId: string) => void;
     /** Account usage for the model picker's account submenu; read only while that submenu is open. */
     providerUsage?: HappyAgentProviderUsageStore;
+    models?: HappyAgentModelStore;
+    onInferenceSettingsOpen?: () => void;
     /** The conversation a voice call points at in this Happy Agent, marked on its tab. */
     voiceFocusSessionId?: string;
     browserConnectionId: string | null;
@@ -6977,7 +7051,12 @@ interface HappyAgentWorkspaceSurfaceProps {
     groupId?: string;
     chatId?: string;
     onChatSelect(groupId: string | undefined, chatId?: string, replace?: boolean): void;
-    onChatClose(groupId: string, chatId: string, fallbackChatId?: string): boolean;
+    onChatClose(
+        groupId: string,
+        chatId: string,
+        fallbackChatId?: string,
+        fallbackGroupId?: string,
+    ): boolean;
     onFileClose(groupId: string, path: string): void;
     onFileSelect(
         groupId: string,
@@ -7123,10 +7202,10 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     // so the control is disabled until it arrives rather than offering a tab
     // that could not open.
     const sessionCreateAvailable =
-        openGroup?.create !== undefined &&
+        openGroup !== undefined &&
         // A bot has exactly one conversation and can never have a second, so
         // the control that would start one is not offered here at all.
-        openGroup.singleConversationId === undefined &&
+        groupTakesSessions(openGroup) &&
         connectionRefusal === undefined &&
         openGroupChatRefusal === undefined &&
         workspaceLifecyclePhase(openGroup.lifecycle) !== "creating";
@@ -7134,6 +7213,11 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     // project both leave it absent: there is nothing to interrupt the reader
     // with when the place they are looking at is simply there.
     const openGroupPhase = workspaceLifecyclePhase(openGroup?.lifecycle);
+    // The branch glyph names a checkout; one session's own folder is not one.
+    const openGroupIcon =
+        openGroup?.create?.worktreeId === undefined || openGroup.conversationOnly
+            ? "folder"
+            : "branch";
     // Whether that phase is the whole screen rather than a lane over it. It is,
     // and only is, when nothing has ever run here and nothing ever can: an empty
     // workspace that failed, was refused, or has lost its folder has no composer
@@ -7381,7 +7465,11 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         if (!currentGroup) return;
         const panelNow = props.workspace.panel.get();
         const online = happyAgentOnline();
-        const sessionIds = new Set(currentGroup.conversations.map((summary) => summary.id));
+        const sessionIds = new Set(
+            currentGroup.conversations
+                .filter((summary) => summary.archivable !== false)
+                .map((summary) => summary.id),
+        );
         const fileIds = new Set(
             current.fileTabs
                 .filter((tab) => tab.groupId === currentGroup.id && tab.placement === "main")
@@ -7416,6 +7504,16 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
             keepId !== undefined && rest.some((summary) => summary.id === keepId)
                 ? keepId
                 : (leftFallbackSessionId ?? rest[0]?.id);
+        // A session with a folder of its own leaves nothing behind in it, so
+        // closing it lands among the project's other sessions.
+        const home = currentGroup.conversationOnly
+            ? currentRows.find((project) =>
+                  project.worktrees.some((worktree) => worktree.id === currentGroup.id),
+              )
+            : undefined;
+        const landing = home
+            ? { groupId: home.id, chatId: home.conversations[0]?.id }
+            : { groupId: currentGroup.id, chatId: fallbackSessionId };
         let selectedHistoryRepaired = false;
         for (const tabId of closeableIds) {
             if (fileIds.has(tabId)) {
@@ -7431,7 +7529,12 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                 props.workspace.panel.tabClose(tabId as HappyAgentPanelTabId);
                 continue;
             }
-            const repaired = props.onChatClose(currentGroup.id, tabId, fallbackSessionId);
+            const repaired = props.onChatClose(
+                currentGroup.id,
+                tabId,
+                landing.chatId,
+                landing.groupId,
+            );
             if (tabId === current.address.conversationId) selectedHistoryRepaired = repaired;
             void props.workspace
                 .conversationArchive(tabId as HappyAgentSessionId)
@@ -7446,7 +7549,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
             targets.has(current.address.conversationId) &&
             !selectedHistoryRepaired
         )
-            props.onChatSelect(currentGroup.id, fallbackSessionId, true);
+            props.onChatSelect(landing.groupId, landing.chatId, true);
     };
     const groupTabClose = (tabId: string) => {
         // The review is one tab of one checkout, and the state knows it by that
@@ -7547,7 +7650,12 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
             current.address.groupId,
             current.address.conversationId,
         );
-        if (!currentGroup?.conversations.some((summary) => summary.id === tabId)) return undefined;
+        if (
+            !currentGroup?.conversations.some(
+                (summary) => summary.id === tabId && summary.archivable !== false,
+            )
+        )
+            return undefined;
         const conversationId = tabId as HappyAgentSessionId;
         if (currentGroup.singleConversationId === undefined)
             return { kind: "session", conversationId };
@@ -7639,7 +7747,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
         <PaneTitle title={openGroup.name} />
     ) : openSession ? (
         <PaneTitle
-            icon={openGroup.create?.worktreeId === undefined ? "folder" : "branch"}
+            icon={openGroupIcon}
             // An agent before protocol 37 has no way to retitle a session, so
             // its title is shown as it stands rather than offered for editing.
             {...(conversation.type === "ready" && conversation.value.titleRenameSupported
@@ -7656,10 +7764,7 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
             title={openSession.title}
         />
     ) : (
-        <PaneTitle
-            icon={openGroup.create?.worktreeId === undefined ? "folder" : "branch"}
-            title={openGroup.name}
-        />
+        <PaneTitle icon={openGroupIcon} title={openGroup.name} />
     );
     // A tab is an agent when it is one of this group's chats, or the detached
     // one; a session's id is the daemon's agent id.
@@ -7939,9 +8044,14 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
     const openConversationView =
         openGroup !== undefined &&
         props.chatId !== undefined &&
-        !(openGroup.conversations.length === 0 && workspace.groupComposer);
+        !(
+            openGroup.conversations.length === 0 &&
+            !openGroup.conversationOnly &&
+            workspace.groupComposer
+        );
     const mainConversationBody =
         openGroup === undefined ? undefined : openGroup.conversations.length === 0 &&
+          !openGroup.conversationOnly &&
           workspace.groupComposer ? (
             // Files or tools are open here, but no session exists yet. The body
             // under the strip is the same composer that starts the first one.
@@ -7951,6 +8061,10 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                 composer={workspace.groupComposer}
                 composerNotice={workspaceComposerNotice}
                 modelUsageWatch={modelUsageWatch}
+                {...(props.models ? { models: props.models } : {})}
+                {...(props.onInferenceSettingsOpen
+                    ? { onInferenceSettingsOpen: props.onInferenceSettingsOpen }
+                    : {})}
                 {...(props.providerUsage ? { providerUsage: props.providerUsage } : {})}
                 {...(workspace.groupSessionDraft
                     ? { draftMenus: workspace.groupSessionDraft.menus }
@@ -7969,6 +8083,10 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                 clock={props.clock}
                 composerNotice={workspaceComposerNotice}
                 modelUsageWatch={modelUsageWatch}
+                {...(props.models ? { models: props.models } : {})}
+                {...(props.onInferenceSettingsOpen
+                    ? { onInferenceSettingsOpen: props.onInferenceSettingsOpen }
+                    : {})}
                 {...(props.providerUsage ? { providerUsage: props.providerUsage } : {})}
                 {...(props.artifacts ? { artifacts: props.artifacts } : {})}
                 inlineEngines={{
@@ -8016,7 +8134,8 @@ function HappyAgentWorkspaceSurface(props: HappyAgentWorkspaceSurfaceProps) {
                 now={now}
                 {...(connectionRefusal === undefined &&
                 openGroupChatRefusal === undefined &&
-                openGroup.create !== undefined
+                openGroup.create !== undefined &&
+                !openGroup.conversationOnly
                     ? { onCreate: () => groupConversationCreate(openGroup) }
                     : {})}
                 onChatSelect={props.onChatSelect}
@@ -9640,11 +9759,97 @@ function HappyAgentContextMeter(props: {
     );
 }
 
+function buildComposerModelControlProps(options: {
+    readonly menus: HappyAgentMenusSnapshot | undefined;
+    readonly models: HappyAgentModelStore | undefined;
+    readonly profiles: readonly HappyAgentModelProfile[] | undefined;
+    readonly modelUsageWatch?: ComposerModelUsageWatch | undefined;
+    readonly sessionId?: HappyAgentSessionId | undefined;
+    readonly chiefOfStaffName?: string | undefined;
+    readonly disabled?: boolean | undefined;
+    readonly onInferenceSettingsOpen?: (() => void) | undefined;
+    readonly workspace: HappyAgentWorkspaceStore;
+    readonly onEffortChange: (effort?: HappyAgentThinkingLevel) => void;
+    readonly onModelChange: (selection: HappyAgentModelSelection) => void;
+    readonly onPermissionModeChange: (mode: HappyAgentPermissionMode) => void;
+    readonly onServiceTierChange: (tier?: HappyAgentServiceTier) => void;
+}): ComposerModelControlProps | undefined {
+    const { menus, models } = options;
+    if (!menus) return undefined;
+    return happyAgentComposerModelControlProps(menus, {
+        usageWatch: options.modelUsageWatch,
+        ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+        ...(options.chiefOfStaffName === undefined
+            ? {}
+            : { chiefOfStaffName: options.chiefOfStaffName }),
+        onChiefOfStaffAsk: (request) => options.workspace.chiefOfStaffDraftAppend(request),
+        ...(options.onInferenceSettingsOpen
+            ? { onOpenSettings: options.onInferenceSettingsOpen }
+            : {}),
+        ...(options.profiles ? { profiles: options.profiles } : {}),
+        ...(models
+            ? {
+                  onProfileSave: (profile) => models.profileSave(profile),
+                  onProfileRemove: (profileId) => models.profileRemove(profileId),
+              }
+            : {}),
+        ...(options.disabled === undefined ? {} : { disabled: options.disabled }),
+        onEffortChange: options.onEffortChange,
+        onModelChange: options.onModelChange,
+        onPermissionModeChange: options.onPermissionModeChange,
+        onServiceTierChange: options.onServiceTierChange,
+    });
+}
+
+function HappyAgentComposerSessionToolbar(props: {
+    readonly menus: HappyAgentMenusSnapshot | undefined;
+    readonly modelControl: ComposerModelControlProps | undefined;
+    readonly sessionControlsDisabled?: boolean;
+    readonly onEffortChange: (effort?: HappyAgentThinkingLevel) => void;
+    readonly onPermissionModeChange: (mode: HappyAgentPermissionMode) => void;
+    readonly onServiceTierChange: (tier?: HappyAgentServiceTier) => void;
+}) {
+    if (!props.menus && !props.modelControl) return null;
+    return (
+        <>
+            {props.modelControl ? (
+                <ComposerModelControl {...props.modelControl} variant="ghost" />
+            ) : null}
+            {props.menus ? (
+                <HappyAgentSessionControls
+                    disabled={props.sessionControlsDisabled}
+                    fields={["effort", "permission", "tier"]}
+                    menuPlacement="above"
+                    menus={props.menus}
+                    onEffortChange={props.onEffortChange}
+                    onPermissionModeChange={props.onPermissionModeChange}
+                    onServiceTierChange={props.onServiceTierChange}
+                    variant="ghost"
+                />
+            ) : null}
+        </>
+    );
+}
+
+function useModelProfiles(
+    models: HappyAgentModelStore | undefined,
+): readonly HappyAgentModelProfile[] | undefined {
+    const modelStore = models ?? happyAgentModelStoreNoop;
+    const modelsSnapshot = useSyncExternalStore(
+        modelStore.subscribe,
+        modelStore.get,
+        modelStore.get,
+    );
+    return modelsSnapshot.type === "ready" ? modelsSnapshot.profiles : undefined;
+}
+
 function HappyAgentGroupComposer(props: {
     clock: HappyAgentClockStore;
     composer: ComposerSource;
     composerNotice?: readonly string[];
     modelUsageWatch?: ComposerModelUsageWatch;
+    models?: HappyAgentModelStore;
+    onInferenceSettingsOpen?: () => void;
     providerUsage?: HappyAgentProviderUsageStore;
     /**
      * How that first conversation will be configured, and the options behind
@@ -9671,8 +9876,28 @@ function HappyAgentGroupComposer(props: {
 }) {
     const workspace = props.workspace;
     const draftMenus = props.draftMenus;
+    const profiles = useModelProfiles(props.models);
     const modelsNotConfigured =
         draftMenus?.modelOptions.length === 0 && draftMenus.currentAccount !== "hidden";
+    const sessionCallbacks = {
+        onEffortChange: (effort?: HappyAgentThinkingLevel) => workspace.sessionEffortUpdate(effort),
+        onModelChange: (selection: HappyAgentModelSelection) =>
+            workspace.sessionModelUpdate(selection),
+        onPermissionModeChange: (mode: HappyAgentPermissionMode) =>
+            workspace.sessionPermissionModeUpdate(mode),
+        onServiceTierChange: (tier?: HappyAgentServiceTier) =>
+            workspace.sessionServiceTierUpdate(tier),
+    };
+    const modelControl = buildComposerModelControlProps({
+        menus: draftMenus,
+        models: props.models,
+        profiles,
+        modelUsageWatch: props.modelUsageWatch,
+        chiefOfStaffName: props.chiefOfStaffName,
+        onInferenceSettingsOpen: props.onInferenceSettingsOpen,
+        workspace,
+        ...sessionCallbacks,
+    });
     return (
         <ConversationView
             agentAuthor={agentAuthor}
@@ -9701,52 +9926,21 @@ function HappyAgentGroupComposer(props: {
                     // session.
                     composerLeadingControl={
                         draftMenus !== undefined ? (
-                            <HappyAgentSessionControls
-                                disabled={modelsNotConfigured}
-                                fields={["permission", "tier"]}
-                                menuPlacement="above"
-                                variant="ghost"
+                            <HappyAgentComposerSessionToolbar
                                 menus={draftMenus}
-                                onEffortChange={(effort?: HappyAgentThinkingLevel) =>
-                                    workspace.sessionEffortUpdate(effort)
-                                }
-                                onModelChange={(selection: HappyAgentModelSelection) =>
-                                    workspace.sessionModelUpdate(selection)
-                                }
-                                onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
-                                    workspace.sessionPermissionModeUpdate(mode)
-                                }
-                                onServiceTierChange={(tier?: HappyAgentServiceTier) =>
-                                    workspace.sessionServiceTierUpdate(tier)
-                                }
+                                modelControl={modelControl}
+                                sessionControlsDisabled={modelsNotConfigured}
+                                {...sessionCallbacks}
                             />
                         ) : undefined
                     }
                     composerControls={
-                        draftMenus ? (
-                            <>
-                                <ComposerModelControl
-                                    {...happyAgentComposerModelControlProps(draftMenus, {
-                                        usageWatch: props.modelUsageWatch,
-                                        ...(props.chiefOfStaffName === undefined
-                                            ? {}
-                                            : { chiefOfStaffName: props.chiefOfStaffName }),
-                                        onChiefOfStaffAsk: (request) =>
-                                            workspace.chiefOfStaffDraftAppend(request),
-                                        onEffortChange: (effort?: HappyAgentThinkingLevel) =>
-                                            workspace.sessionEffortUpdate(effort),
-                                        onModelChange: (selection: HappyAgentModelSelection) =>
-                                            workspace.sessionModelUpdate(selection),
-                                    })}
-                                />
-                                {props.providerUsage ? (
-                                    <HappyAgentContextMeter
-                                        clock={props.clock}
-                                        menus={draftMenus}
-                                        providerUsage={props.providerUsage}
-                                    />
-                                ) : null}
-                            </>
+                        draftMenus && props.providerUsage ? (
+                            <HappyAgentContextMeter
+                                clock={props.clock}
+                                menus={draftMenus}
+                                providerUsage={props.providerUsage}
+                            />
                         ) : undefined
                     }
                     // The Happy Agent's global skills, which the first message
@@ -9805,6 +9999,8 @@ function HappyAgentConversationBody(props: {
     referenceSurfaces?: MessageReferenceSurfaces;
     clock: HappyAgentClockStore;
     modelUsageWatch?: ComposerModelUsageWatch;
+    models?: HappyAgentModelStore;
+    onInferenceSettingsOpen?: () => void;
     providerUsage?: HappyAgentProviderUsageStore;
     conversation: HappyAgentWorkspaceSnapshot["conversation"];
     emptyContent?: ReactNode;
@@ -9873,6 +10069,10 @@ function HappyAgentConversationBody(props: {
                 {...(props.referenceSurfaces ? { referenceSurfaces: props.referenceSurfaces } : {})}
                 clock={props.clock}
                 modelUsageWatch={props.modelUsageWatch}
+                {...(props.models ? { models: props.models } : {})}
+                {...(props.onInferenceSettingsOpen
+                    ? { onInferenceSettingsOpen: props.onInferenceSettingsOpen }
+                    : {})}
                 {...(props.providerUsage ? { providerUsage: props.providerUsage } : {})}
                 conversation={conversation.value}
                 emptyContent={props.emptyContent}
@@ -10264,6 +10464,8 @@ function HappyAgentConversationSurface(props: {
     referenceSurfaces?: MessageReferenceSurfaces;
     clock: HappyAgentClockStore;
     modelUsageWatch?: ComposerModelUsageWatch;
+    models?: HappyAgentModelStore;
+    onInferenceSettingsOpen?: () => void;
     providerUsage?: HappyAgentProviderUsageStore;
     conversation: HappyAgentConversationSnapshot;
     emptyContent?: ReactNode;
@@ -10343,6 +10545,7 @@ function HappyAgentConversationSurface(props: {
         () => happyAgentHarnessHasPlan(harnesses.get(), conversation.conversationId),
         () => happyAgentHarnessHasPlan(harnesses.get(), conversation.conversationId),
     );
+    const profiles = useModelProfiles(props.models);
     // A session that is still being read is not a reason to unmount this
     // surface: the composer is already live, the header already carries the
     // title the list knew, and the transcript fills in underneath. Only a
@@ -10394,25 +10597,34 @@ function HappyAgentConversationSurface(props: {
     const activeActivity = happyAgentActiveActivityCounts(conversation);
     const activityTotal = activeActivity.agents + activeActivity.terminals;
     const openImage = conversation.openImage;
+    const sessionCallbacks = {
+        onEffortChange: (effort?: HappyAgentThinkingLevel) => {
+            if (props.happyAgentOnline()) workspace.sessionEffortUpdate(effort);
+        },
+        onModelChange: (selection: HappyAgentModelSelection) => {
+            if (props.happyAgentOnline()) workspace.sessionModelUpdate(selection);
+        },
+        onPermissionModeChange: (mode: HappyAgentPermissionMode) => {
+            if (props.happyAgentOnline()) workspace.sessionPermissionModeUpdate(mode);
+        },
+        onServiceTierChange: (tier?: HappyAgentServiceTier) => {
+            if (props.happyAgentOnline()) workspace.sessionServiceTierUpdate(tier);
+        },
+    };
     /* The model pill and a failure card's switch read one set of props, so the
        card offers the accounts, models, and usage the pill does, live. */
-    const modelControl = conversation.menus
-        ? happyAgentComposerModelControlProps(conversation.menus, {
-              usageWatch: props.modelUsageWatch,
-              sessionId: conversation.conversationId as HappyAgentSessionId,
-              ...(props.chiefOfStaffName === undefined
-                  ? {}
-                  : { chiefOfStaffName: props.chiefOfStaffName }),
-              onChiefOfStaffAsk: (request) => workspace.chiefOfStaffDraftAppend(request),
-              disabled: !configurable || conversation.modelLocked,
-              onEffortChange: (effort?: HappyAgentThinkingLevel) => {
-                  if (props.happyAgentOnline()) workspace.sessionEffortUpdate(effort);
-              },
-              onModelChange: (selection: HappyAgentModelSelection) => {
-                  if (props.happyAgentOnline()) workspace.sessionModelUpdate(selection);
-              },
-          })
-        : undefined;
+    const modelControl = buildComposerModelControlProps({
+        menus: conversation.menus,
+        models: props.models,
+        profiles,
+        modelUsageWatch: props.modelUsageWatch,
+        sessionId: conversation.conversationId as HappyAgentSessionId,
+        chiefOfStaffName: props.chiefOfStaffName,
+        disabled: !configurable || conversation.modelLocked,
+        onInferenceSettingsOpen: props.onInferenceSettingsOpen,
+        workspace,
+        ...sessionCallbacks,
+    });
     const references = messageReferencesCreate({
         instanceId: props.instanceId,
         titles,
@@ -10554,55 +10766,34 @@ function HappyAgentConversationSurface(props: {
                               composerPlaceholder(undefined)
                     }
                     composerLeadingControl={
-                        conversation.menus !== undefined ? (
-                            <HappyAgentSessionControls
-                                disabled={!configurable}
-                                fields={["permission", "tier"]}
-                                menuPlacement="above"
-                                variant="ghost"
+                        conversation.menus !== undefined || modelControl !== undefined ? (
+                            <HappyAgentComposerSessionToolbar
                                 menus={conversation.menus}
-                                onEffortChange={(effort?: HappyAgentThinkingLevel) => {
-                                    if (props.happyAgentOnline())
-                                        workspace.sessionEffortUpdate(effort);
-                                }}
-                                onModelChange={(selection: HappyAgentModelSelection) => {
-                                    if (props.happyAgentOnline())
-                                        workspace.sessionModelUpdate(selection);
-                                }}
-                                onPermissionModeChange={(mode: HappyAgentPermissionMode) => {
-                                    if (props.happyAgentOnline())
-                                        workspace.sessionPermissionModeUpdate(mode);
-                                }}
-                                onServiceTierChange={(tier?: HappyAgentServiceTier) => {
-                                    if (props.happyAgentOnline())
-                                        workspace.sessionServiceTierUpdate(tier);
-                                }}
+                                modelControl={modelControl}
+                                sessionControlsDisabled={!configurable}
+                                {...sessionCallbacks}
                             />
                         ) : undefined
                     }
                     composerControls={
-                        modelControl ||
                         conversation.contextGauge !== undefined ||
                         conversation.usage !== undefined ||
                         (props.providerUsage !== undefined && conversation.menus !== undefined) ? (
-                            <>
-                                {modelControl ? <ComposerModelControl {...modelControl} /> : null}
-                                <HappyAgentContextMeter
-                                    clock={props.clock}
-                                    {...(conversation.contextGauge === undefined
-                                        ? {}
-                                        : { contextGauge: conversation.contextGauge })}
-                                    {...(conversation.menus === undefined
-                                        ? {}
-                                        : { menus: conversation.menus })}
-                                    {...(props.providerUsage === undefined
-                                        ? {}
-                                        : { providerUsage: props.providerUsage })}
-                                    {...(conversation.usage === undefined
-                                        ? {}
-                                        : { usage: conversation.usage })}
-                                />
-                            </>
+                            <HappyAgentContextMeter
+                                clock={props.clock}
+                                {...(conversation.contextGauge === undefined
+                                    ? {}
+                                    : { contextGauge: conversation.contextGauge })}
+                                {...(conversation.menus === undefined
+                                    ? {}
+                                    : { menus: conversation.menus })}
+                                {...(props.providerUsage === undefined
+                                    ? {}
+                                    : { providerUsage: props.providerUsage })}
+                                {...(conversation.usage === undefined
+                                    ? {}
+                                    : { usage: conversation.usage })}
+                            />
                         ) : undefined
                     }
                     onAbort={
@@ -11487,6 +11678,8 @@ function CreationTabbedPane(props: { children: ReactNode; label: string }) {
  */
 function HappyAgentCreateBotSurface(props: {
     happyAgentOnline: () => boolean;
+    models?: HappyAgentModelStore;
+    onInferenceSettingsOpen?: () => void;
     providerUsage?: HappyAgentProviderUsageStore;
     unavailable?: string;
     workspace: HappyAgentWorkspaceStore;
@@ -11496,11 +11689,31 @@ function HappyAgentCreateBotSurface(props: {
         props.workspace.get,
         props.workspace.get,
     );
+    const profiles = useModelProfiles(props.models);
     const botCreate = snapshot.botCreate;
     const modelUsageWatch = useComposerModelUsageWatch(props.providerUsage);
     if (!botCreate) return null;
     const store = props.workspace;
     const menus = botCreate.menus;
+    const sessionCallbacks = {
+        onEffortChange: (effort?: HappyAgentThinkingLevel) => store.botCreateEffortUpdate(effort),
+        onModelChange: (selection: HappyAgentModelSelection) =>
+            store.botCreateModelUpdate(selection),
+        onPermissionModeChange: (mode: HappyAgentPermissionMode) =>
+            store.botCreatePermissionModeUpdate(mode),
+        onServiceTierChange: (tier?: HappyAgentServiceTier) =>
+            store.botCreateServiceTierUpdate(tier),
+    };
+    const modelControl = buildComposerModelControlProps({
+        menus,
+        models: props.models,
+        profiles,
+        modelUsageWatch,
+        ...chiefOfStaffNameProps(snapshot.list.bots),
+        onInferenceSettingsOpen: props.onInferenceSettingsOpen,
+        workspace: store,
+        ...sessionCallbacks,
+    });
     return (
         <ConversationView
             agentAuthor={agentAuthor}
@@ -11518,39 +11731,10 @@ function HappyAgentCreateBotSurface(props: {
                     // bot's conversation will start from.
                     composerLeadingControl={
                         menus ? (
-                            <HappyAgentSessionControls
-                                fields={["permission", "tier"]}
-                                menuPlacement="above"
-                                variant="ghost"
+                            <HappyAgentComposerSessionToolbar
                                 menus={menus}
-                                onEffortChange={(effort?: HappyAgentThinkingLevel) =>
-                                    store.botCreateEffortUpdate(effort)
-                                }
-                                onModelChange={(selection: HappyAgentModelSelection) =>
-                                    store.botCreateModelUpdate(selection)
-                                }
-                                onPermissionModeChange={(mode: HappyAgentPermissionMode) =>
-                                    store.botCreatePermissionModeUpdate(mode)
-                                }
-                                onServiceTierChange={(tier?: HappyAgentServiceTier) =>
-                                    store.botCreateServiceTierUpdate(tier)
-                                }
-                            />
-                        ) : undefined
-                    }
-                    composerControls={
-                        menus ? (
-                            <ComposerModelControl
-                                {...happyAgentComposerModelControlProps(menus, {
-                                    usageWatch: modelUsageWatch,
-                                    ...chiefOfStaffNameProps(snapshot.list.bots),
-                                    onChiefOfStaffAsk: (request) =>
-                                        store.chiefOfStaffDraftAppend(request),
-                                    onEffortChange: (effort?: HappyAgentThinkingLevel) =>
-                                        store.botCreateEffortUpdate(effort),
-                                    onModelChange: (selection: HappyAgentModelSelection) =>
-                                        store.botCreateModelUpdate(selection),
-                                })}
+                                modelControl={modelControl}
+                                {...sessionCallbacks}
                             />
                         ) : undefined
                     }
@@ -11559,6 +11743,14 @@ function HappyAgentCreateBotSurface(props: {
                     }
                     composerPlaceholder="What should it work on?"
                     submitDisabled={props.unavailable !== undefined}
+                    onCommandInvoke={
+                        props.unavailable === undefined
+                            ? (commandId) => {
+                                  if (props.happyAgentOnline())
+                                      store.botCreateCommandInvoke(commandId);
+                              }
+                            : undefined
+                    }
                     onComposerAttachmentRemove={(attachmentId) =>
                         store.botCreateAttachmentRemove(attachmentId)
                     }

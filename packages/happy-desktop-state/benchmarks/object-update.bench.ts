@@ -3,7 +3,6 @@ import { experimentsStoreCreate } from "../src/experiments/experimentsStore.js";
 import { ChatStore } from "../src/happyAgentConnection/ChatStore.js";
 import { composerStoreCreate } from "../src/modules/composer/composerState.js";
 import { welcomeStoreCreate } from "../src/onboarding/welcomeStore.js";
-import { happyAgentGlobalDocumentStoreCreate } from "../src/happyAgent/happyAgentInstructionsStore.js";
 import { happyAgentInboxStoreCreate } from "../src/happyAgent/happyAgentInboxStore.js";
 import { happyAgentMenusStoreCreate } from "../src/happyAgent/happyAgentMenusStore.js";
 import { happyAgentNavigationOrderStoreCreate } from "../src/happyAgent/happyAgentNavigationOrderStore.js";
@@ -175,23 +174,6 @@ const cases: readonly BenchmarkCase[] = [
                 snapshot: () => store.session(),
                 change: () => void store.applyHello({ connection: "live" }),
                 noChange: () => void store.applyHello({ connection: "connecting" }),
-            };
-        },
-    },
-    {
-        module: "happyAgent/happyAgentInstructionsStore",
-        operation: "draftUpdate",
-        minimumChangedReferences: 1,
-        create: () => {
-            const store = happyAgentGlobalDocumentStoreCreate({
-                read: async () => "",
-                write: async (value) => value,
-            });
-            return {
-                snapshot: store.get,
-                change: () => store.draftUpdate("policy"),
-                noChange: () => store.draftUpdate(""),
-                dispose: () => store[Symbol.dispose](),
             };
         },
     },

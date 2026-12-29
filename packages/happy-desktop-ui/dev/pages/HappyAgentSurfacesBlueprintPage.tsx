@@ -535,10 +535,6 @@ function MockChat(props: {
                                     menuPlacement="above"
                                     variant="ghost"
                                     menus={happyAgentMenus}
-                                    onEffortChange={noop}
-                                    onModelChange={noop}
-                                    onPermissionModeChange={noop}
-                                    onServiceTierChange={noop}
                                 />
                             }
                         />

@@ -4,11 +4,14 @@ import {
     type HappyAgentChiefOfStaffRequest,
     type HappyAgentMenusSnapshot,
     type HappyAgentModelOption,
+    type HappyAgentModelProfile,
     type HappyAgentModelSelection,
+    type HappyAgentPermissionMode,
     type HappyAgentProviderUsageReading,
     type HappyAgentProviderUsageSnapshot,
     type HappyAgentProviderUsageStore,
     type HappyAgentProviderUsageWindow,
+    type HappyAgentServiceTier,
     type HappyAgentSessionId,
     type HappyAgentThinkingLevel,
 } from "happy-desktop-state";
@@ -18,12 +21,16 @@ import type {
     ComposerModelAccountUsage,
     ComposerModelChoice,
     ComposerModelControlProps,
+    ComposerModelProfile,
     ComposerModelService,
-    ComposerModelUsage,
     ComposerModelUsageWatch,
     ComposerModelUsageWindow,
 } from "./ComposerModelControl";
 import { localDayTime } from "./localTime";
+import {
+    compareHarnessRuntimeOrder,
+    resolveHarnessRuntimeLabel,
+} from "./modelPicker/harnessRuntime";
 import {
     usageAmountLabel,
     usageCreditsLabel,
@@ -32,23 +39,36 @@ import {
 } from "./usageLimitLabel";
 import { usageRunsOutAt } from "./usagePace";
 
-function choiceOf(option: HappyAgentModelOption): ComposerModelChoice {
+function resolveOptionRuntime(option: HappyAgentModelOption): {
+    readonly id: string;
+    readonly label: string;
+} {
+    const id = option.harnessId ?? "happy";
+    const label = resolveHarnessRuntimeLabel(id, option.harnessName);
+    return { id, label };
+}
+
+function choiceOf(option: HappyAgentModelOption, runtimeId: string): ComposerModelChoice {
     const effort =
         option.efforts.length > 0 ? (option.rememberedEffort ?? option.defaultEffort) : undefined;
+    const serviceTierOptions = option.serviceTierOptions?.map((entry) => ({
+        id: entry.id ?? "",
+        label: entry.label,
+    }));
     return {
         id: option.modelId,
-        label: option.name,
+        label: option.harnessModelName ?? option.name,
+        ...(option.rawSlug === undefined ? {} : { rawSlug: option.rawSlug }),
+        accountId: option.providerId,
+        providerType: option.providerType,
+        harnessId: runtimeId,
         efforts: option.efforts.map((entry) => ({ id: entry.level, label: entry.label })),
+        ...(serviceTierOptions === undefined ? {} : { serviceTierOptions }),
         ...(effort === undefined ? {} : { effort }),
         disabled: option.disabled,
     };
 }
 
-/**
- * The notice beside the pill for a selection whose account is not an ordinary
- * choice. An unavailable one carries the exact request it would hand the
- * Chief of Staff, so the reader sees it before asking.
- */
 function accountNoticeOf(
     menus: HappyAgentMenusSnapshot,
     sessionId: HappyAgentSessionId | undefined,
@@ -76,48 +96,56 @@ function accountNoticeOf(
 }
 
 /**
- * Maps a session menu snapshot into props for the shared composer model pill.
+ * Maps a session menu snapshot into props for the Paseo two-pane composer model picker.
  *
- * Providers sharing a configured type are accounts of one service, listed in
- * catalog order. The service holding the current model opens on that model's
- * provider; any other service opens on its first account. A hidden account is
- * not listed, but a selection on it stays, named beside a grey notice; one
- * that is switched off or gone gets a red notice that can ask the Chief of
- * Staff for help. A pool lists the accounts it routes through under it, hidden
- * ones included.
+ * Groups routes by authoritative harness runtime (`Hermit` for Happy's own loop, plus separate
+ * tabs for `Claude Code`, `Codex`, `OpenCode`, `Antigravity`, and custom ACP harnesses) so foreign
+ * CLI harnesses are never disguised inside direct API/OAuth accounts.
  */
 export function happyAgentComposerModelControlProps(
     menus: HappyAgentMenusSnapshot,
     handlers: {
         readonly onModelChange: (selection: HappyAgentModelSelection) => void;
         readonly onEffortChange: (effort?: HappyAgentThinkingLevel) => void;
+        readonly onPermissionModeChange?: (mode: HappyAgentPermissionMode) => void;
+        readonly onServiceTierChange?: (tier?: HappyAgentServiceTier) => void;
+        readonly variant?: "outline" | "ghost";
         readonly disabled?: boolean;
         readonly usageWatch?: ComposerModelUsageWatch;
-        /** The conversation the pill belongs to; absent before it is started. */
         readonly sessionId?: HappyAgentSessionId;
-        /** Adds a request to the Chief of Staff's draft and opens it. Nothing is sent. */
         readonly onChiefOfStaffAsk?: (request: HappyAgentChiefOfStaffRequest) => Promise<void>;
-        /** The Chief of Staff bot's live name, while this Happy Agent lists one. */
         readonly chiefOfStaffName?: string;
+        readonly onOpenSettings?: () => void;
+        readonly profiles?: readonly HappyAgentModelProfile[];
+        readonly onProfileSave?: (profile: HappyAgentModelProfile) => void;
+        readonly onProfileRemove?: (profileId: string) => void;
     },
 ): ComposerModelControlProps {
-    const services: (ComposerModelService & { accounts: ComposerModelAccount[] })[] = [];
+    type MutableAccount = Omit<ComposerModelAccount, "models"> & { models: ComposerModelChoice[] };
+    type MutableService = Omit<ComposerModelService, "accounts"> & {
+        accounts: MutableAccount[];
+    };
+    const servicesMap = new Map<string, MutableService>();
+
     for (const option of menus.modelOptions) {
-        let service = services.find((candidate) => candidate.id === option.providerType);
+        const runtime = resolveOptionRuntime(option);
+        let service = servicesMap.get(runtime.id);
         if (service === undefined) {
             service = {
-                id: option.providerType,
-                label: happyAgentServiceName(option.providerType),
+                id: runtime.id,
+                label: runtime.label,
                 account: option.providerId,
                 accounts: [],
             };
-            services.push(service);
+            servicesMap.set(runtime.id, service);
         }
         let account = service.accounts.find((candidate) => candidate.id === option.providerId);
         if (account === undefined) {
             account = {
                 id: option.providerId,
                 label: option.providerName ?? option.providerId,
+                family: option.providerType,
+                familyLabel: happyAgentServiceName(option.providerType),
                 models: [],
                 ...(option.poolMembers === undefined
                     ? {}
@@ -130,61 +158,187 @@ export function happyAgentComposerModelControlProps(
             };
             service.accounts.push(account);
         }
-        if (option.providerId === menus.currentProviderId) service.account = option.providerId;
-        account.models = [...account.models, choiceOf(option)];
+        if (
+            option.providerId === menus.currentProviderId &&
+            option.modelId === menus.currentModelId
+        ) {
+            service.account = option.providerId;
+        }
+        account.models.push(choiceOf(option, runtime.id));
     }
+
+    const services = [...servicesMap.values()].sort((left, right) =>
+        compareHarnessRuntimeOrder(left.id, left.label, right.id, right.label),
+    );
+
     const listed = menus.modelOptions.some(
         (option) =>
             option.providerId === menus.currentProviderId &&
             option.modelId === menus.currentModelId,
     );
     const current = menus.currentOption;
+    const currentRuntime = current ? resolveOptionRuntime(current).id : "happy";
     const effort =
         current !== undefined && current.efforts.length === 0
             ? undefined
             : (menus.currentEffort ?? current?.defaultEffort);
     const accountNotice = accountNoticeOf(menus, handlers.sessionId, handlers.onChiefOfStaffAsk);
     const ask = handlers.onChiefOfStaffAsk;
+
+    const allOptions = [...menus.modelOptions, ...(current === undefined ? [] : [current])];
+    const applyModelAndEffort = (
+        providerId: string,
+        modelId: string,
+        requestedEffort: string | undefined,
+    ): void => {
+        const targetOption = allOptions.find(
+            (option) => option.providerId === providerId && option.modelId === modelId,
+        );
+        const validatedEffort =
+            requestedEffort !== undefined && targetOption !== undefined
+                ? targetOption.efforts.find((candidate) => candidate.level === requestedEffort)
+                      ?.level
+                : (requestedEffort as HappyAgentThinkingLevel | undefined);
+        if (providerId === menus.currentProviderId && modelId === menus.currentModelId) {
+            if (validatedEffort !== menus.currentEffort) {
+                handlers.onEffortChange(validatedEffort);
+            }
+        } else {
+            handlers.onModelChange({
+                providerId,
+                modelId,
+                ...(validatedEffort !== undefined ? { effort: validatedEffort } : {}),
+            });
+        }
+    };
+
+    const mappedProfiles: ComposerModelProfile[] | undefined =
+        handlers.profiles === undefined
+            ? undefined
+            : handlers.profiles.map((profile) => ({
+                  id: profile.id,
+                  name: profile.name,
+                  service: profile.harnessId ?? "happy",
+                  account: profile.providerId,
+                  model: profile.modelId,
+                  ...(profile.effort ? { effort: profile.effort } : {}),
+                  ...(profile.permissionMode ? { permissionMode: profile.permissionMode } : {}),
+                  ...(profile.serviceTier ? { serviceTier: profile.serviceTier } : {}),
+              }));
+
     return {
+        ...(handlers.variant === undefined ? {} : { variant: handlers.variant }),
         disabled: handlers.disabled,
         services,
-        ...(current === undefined || listed ? {} : { selectionModel: choiceOf(current) }),
+        ...(current === undefined || listed
+            ? {}
+            : { selectionModel: choiceOf(current, currentRuntime) }),
         ...(accountNotice === undefined ? {} : { accountNotice }),
         ...(handlers.chiefOfStaffName === undefined
             ? {}
             : { chiefOfStaffName: handlers.chiefOfStaffName }),
         ...(ask === undefined ? {} : { onAccountsManage: () => ask({ kind: "accountsManage" }) }),
+        ...(handlers.onOpenSettings === undefined
+            ? {}
+            : { onOpenSettings: handlers.onOpenSettings }),
+        ...(mappedProfiles === undefined ? {} : { profiles: mappedProfiles }),
+        permissionOptions: menus.permissionModeOptions.map((option) => ({
+            id: option.mode,
+            label: option.label,
+        })),
+        currentPermissionMode: menus.currentPermissionMode,
+        ...(menus.currentServiceTier ? { currentServiceTier: menus.currentServiceTier } : {}),
+        ...(handlers.onProfileSave === undefined
+            ? {}
+            : {
+                  onProfileSave: (profile) =>
+                      handlers.onProfileSave!({
+                          id: profile.id,
+                          name: profile.name,
+                          providerId: profile.account,
+                          modelId: profile.model,
+                          harnessId: profile.service,
+                          ...(profile.effort
+                              ? { effort: profile.effort as HappyAgentThinkingLevel }
+                              : {}),
+                          ...(profile.permissionMode
+                              ? {
+                                    permissionMode:
+                                        profile.permissionMode as HappyAgentPermissionMode,
+                                }
+                              : {}),
+                          ...(profile.serviceTier
+                              ? { serviceTier: profile.serviceTier as HappyAgentServiceTier }
+                              : {}),
+                      }),
+              }),
+        ...(handlers.onProfileRemove === undefined
+            ? {}
+            : { onProfileRemove: handlers.onProfileRemove }),
+        ...(mappedProfiles === undefined && handlers.onProfileSave === undefined
+            ? {}
+            : {
+                  onProfileApply: (profile) => {
+                      applyModelAndEffort(profile.account, profile.model, profile.effort);
+                      if (profile.permissionMode !== undefined && handlers.onPermissionModeChange) {
+                          const validPermission =
+                              menus.permissionModeOptions.length === 0 ||
+                              menus.permissionModeOptions.some(
+                                  (option) => option.mode === profile.permissionMode,
+                              );
+                          if (
+                              validPermission &&
+                              profile.permissionMode !== menus.currentPermissionMode
+                          ) {
+                              handlers.onPermissionModeChange(
+                                  profile.permissionMode as HappyAgentPermissionMode,
+                              );
+                          }
+                      }
+                      if (handlers.onServiceTierChange) {
+                          const targetOption = allOptions.find(
+                              (option) =>
+                                  option.providerId === profile.account &&
+                                  option.modelId === profile.model,
+                          );
+                          const nextTier: HappyAgentServiceTier | undefined =
+                              profile.serviceTier === undefined
+                                  ? undefined
+                                  : targetOption !== undefined
+                                    ? targetOption.serviceTierOptions !== undefined &&
+                                      targetOption.serviceTierOptions.length > 1 &&
+                                      targetOption.serviceTierOptions.some(
+                                          (option) => option.id === profile.serviceTier,
+                                      )
+                                        ? (profile.serviceTier as HappyAgentServiceTier)
+                                        : undefined
+                                    : menus.serviceTierOptions.length > 1 &&
+                                        menus.serviceTierOptions.some(
+                                            (option) => option.tier === profile.serviceTier,
+                                        )
+                                      ? (profile.serviceTier as HappyAgentServiceTier)
+                                      : menus.serviceTierOptions.length === 0
+                                        ? (profile.serviceTier as HappyAgentServiceTier)
+                                        : undefined;
+                          if (nextTier !== menus.currentServiceTier) {
+                              handlers.onServiceTierChange(nextTier);
+                          }
+                      }
+                  },
+              }),
         selection: {
-            service: current?.providerType ?? menus.currentProviderId,
+            service: currentRuntime,
             account: menus.currentProviderId,
             model: menus.currentModelId,
             ...(effort === undefined ? {} : { effort }),
         },
         usageWatch: handlers.usageWatch,
         onSelect: (selection) => {
-            const effort = [...menus.modelOptions, ...(current === undefined ? [] : [current])]
-                .find(
-                    (option) =>
-                        option.providerId === selection.account &&
-                        option.modelId === selection.model,
-                )
-                ?.efforts.find((candidate) => candidate.level === selection.effort)?.level;
-            if (
-                selection.account === menus.currentProviderId &&
-                selection.model === menus.currentModelId
-            )
-                handlers.onEffortChange(effort);
-            else
-                handlers.onModelChange({
-                    providerId: selection.account,
-                    modelId: selection.model,
-                    ...(effort !== undefined ? { effort } : {}),
-                });
+            applyModelAndEffort(selection.account, selection.model, selection.effort);
         },
     };
 }
 
-/** A reported window, its reset told in the viewer's local time. */
 function usageWindow(
     label: string,
     window: HappyAgentProviderUsageWindow,

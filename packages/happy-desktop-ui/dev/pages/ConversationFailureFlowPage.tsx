@@ -266,7 +266,7 @@ const screens: readonly Screen[] = [
         id: "usage-limit-beside-picker",
         label: "Usage limit · the composer's picker open on the same Claude accounts",
         entries: [...before, failed(usageLimit)],
-        picker: { accounts: "claude", accountHover: "claude" },
+        picker: { railKey: "claude" },
     },
     {
         id: "usage-limit-older-daemon",

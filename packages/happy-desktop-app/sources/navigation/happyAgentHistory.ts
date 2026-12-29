@@ -55,6 +55,8 @@ export interface HappyAgentRouterHistory extends RouterHistory {
         groupId: string,
         sessionId: string,
         fallbackSessionId?: string,
+        /** Where to land when that is not the group the session was in. */
+        fallbackGroupId?: string,
     ): boolean;
     /**
      * Removes every remembered place inside one group, showing the nearest
@@ -725,6 +727,7 @@ export function happyAgentHistoryCreate(
             groupId: string,
             sessionId: string,
             fallbackSessionId?: string,
+            fallbackGroupId: string = groupId,
         ): boolean => {
             let fileRouteUpdated = false;
             entries = entries.map((route) => {
@@ -751,17 +754,17 @@ export function happyAgentHistoryCreate(
                     route.groupId === groupId &&
                     route.chatId === sessionId,
                 fallbackSessionId === undefined
-                    ? { groupId, kind: "group", happyAgentId }
+                    ? { groupId: fallbackGroupId, kind: "group", happyAgentId }
                     : {
                           chatId: fallbackSessionId,
-                          groupId,
+                          groupId: fallbackGroupId,
                           kind: "chat",
                           happyAgentId,
                       },
                 (route) =>
                     (route.kind === "chat" || route.kind === "file") &&
                     route.happyAgentId === happyAgentId &&
-                    route.groupId === groupId,
+                    route.groupId === fallbackGroupId,
             );
             if (removed || !fileRouteUpdated) return removed;
             settle();

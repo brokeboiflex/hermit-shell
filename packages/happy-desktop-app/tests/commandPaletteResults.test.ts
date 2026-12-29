@@ -616,7 +616,7 @@ it("keeps the rows the reader has passed where they were when the Hermit Agent a
     expect(ids(further)).toEqual(ids(after));
 });
 
-it("opens a found message in its conversation, and leaves out what the desktop cannot open", () => {
+it("opens a found message in its conversation, opens a found skill in Settings › Skills, and leaves out what the desktop cannot open", () => {
     const remote: readonly HappyAgentSearchHit[] = [
         {
             type: "message",
@@ -663,9 +663,17 @@ it("opens a found message in its conversation, and leaves out what the desktop c
             archived: false,
         },
     });
+    expect(result.rows.find((row) => row.id === "skill:sk_1")).toMatchObject({
+        title: "/search-skill",
+        meta: "Searches",
+        glyph: { kind: "icon", name: "spark" },
+        command: {
+            kind: "settingsSectionOpen",
+            section: "skills",
+        },
+    });
     expect(ids(result)).not.toContain("message:msg_2");
     expect(ids(result)).not.toContain("user:usr_1");
-    expect(ids(result)).not.toContain("skill:sk_1");
 });
 
 const HIDE = {

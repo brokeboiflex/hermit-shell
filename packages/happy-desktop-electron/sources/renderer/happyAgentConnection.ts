@@ -30,7 +30,6 @@ import {
     type HappyAgentHost,
     type HappyAgentIntegrationStore,
     type HappyAgentMobileConnectorStore,
-    type HappyAgentInstructionsStore,
     type HappyAgentConfigImportsStore,
     type HappyAgentModelPreferencePersistence,
     type HappyAgentModelStore,
@@ -38,7 +37,8 @@ import {
     type HappyAgentProviderUsageStore,
     type HappyAgentProvidersStore,
     type HappyAgentVoiceSettingsStore,
-    type HappyAgentSecurityPolicyStore,
+    type HappyAgentRulesStore,
+    type HappyAgentSkillsCatalogStore,
     type HappyAgentSecretsStore,
     type HappyAgentArtifacts,
     type HappyAgentSearchStore,
@@ -161,8 +161,8 @@ export interface HappyAgentSession {
     readonly voiceSettings: HappyAgentVoiceSettingsStore;
     readonly surfaceSettings: () => import("happy-desktop-state").HappyAgentSurfaceSettingsStore;
     readonly workspace: HappyAgentWorkspaceStore;
-    readonly instructions: HappyAgentInstructionsStore;
-    readonly securityPolicy: HappyAgentSecurityPolicyStore;
+    readonly rules: () => HappyAgentRulesStore;
+    readonly skillsCatalog: () => HappyAgentSkillsCatalogStore;
     /** What this Happy Agent imports from other coding agents, and syncing or configuring it. */
     readonly configImports: () => HappyAgentConfigImportsStore;
     readonly secrets: () => HappyAgentSecretsStore;
@@ -680,8 +680,8 @@ export function happyAgentConnectionOpen(input: {
                     voiceSettings: client.voiceSettings(),
                     surfaceSettings: () => client.surfaceSettings(),
                     workspace: preparedWorkspace,
-                    instructions: client.instructions(),
-                    securityPolicy: client.securityPolicy(),
+                    rules: () => client.rules(),
+                    skillsCatalog: () => client.skillsCatalog(),
                     configImports: () => client.configImports(),
                     secrets: () => client.secrets(),
                     artifacts: client.artifacts(),

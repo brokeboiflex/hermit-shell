@@ -31,6 +31,9 @@ import {
     type SendMessageRequest,
     type SendMessageResponse,
     type SlashCommand,
+    type Task,
+    type TaskMembership,
+    type TaskResponse,
     type UsageBreakdown,
     type Workspace,
 } from "@slopus/happy-agent-client";
@@ -44,6 +47,13 @@ import { happyAgentSyncRead } from "./happyAgentSyncRead.js";
 import { gitSnapshotStateUpdate, type GitSnapshotState } from "./gitSnapshotState.js";
 import { CHECKING_SERVER_COMPATIBILITY, serverCompatibility } from "./compatibility.js";
 import { MessageRefusedError, projectRegistrationError } from "./errors.js";
+import {
+    homeProjectOf,
+    taskWorkspaceOf,
+    taskWorkspaceProject,
+    taskWorkspacesProject,
+    type TaskWorkspace,
+} from "./taskWorkspace.js";
 import type { UserEnvironmentReport } from "./userEnvironment.js";
 import { deepEqual } from "../happyAgent/happyAgentSupport.js";
 import { happyAgentDraftAppended } from "../happyAgent/happyAgentChatDraftAppend.js";
@@ -1483,6 +1493,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 projects: ownerResourceReplace(state.projects, project),
             }));
         publishGroups(deltas);
+        homeArrive();
         return true;
     };
 
@@ -1494,6 +1505,37 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             }));
         publishGroups(deltas);
         return true;
+    };
+
+    /**
+     * The task whose conversation a session is, when it is one. The daemon answers for such a
+     * session's name and archival on the task, and refuses both on its agent.
+     */
+    const sessionTaskIdOf = (sessionId: string): string | undefined => {
+        const agent = agentOf(sessionId);
+        return agent === undefined || agent.parentAgentId !== null
+            ? undefined
+            : workspaceOf(agent.workspaceId)?.taskId;
+    };
+
+    /**
+     * Sends one change to a task under its version. A session's name and archival are last
+     * write wins everywhere else, so a version that moved meanwhile is read and sent once more.
+     */
+    const taskChange = async (
+        taskId: string,
+        send: (ifMatch: string) => Promise<TaskResponse>,
+    ): Promise<TaskResponse> => {
+        const held = taskWorkspaceFind(taskId);
+        if (held === undefined) throw new Error("The session is no longer listed.");
+        try {
+            return await send(held.version);
+        } catch (error) {
+            if (!(error instanceof HappyAgentApiError) || error.status !== 409) throw error;
+            const { task } = await client.getTask(taskId, { signal: deadlineSignal() });
+            if (task.version === held.version) throw error;
+            return await send(task.version);
+        }
     };
 
     const setActivity = (entry: SessionEntry, activity: AgentActivityResponse): void => {
@@ -2174,8 +2216,17 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 // which is an empty catalog rather than an unknown one.
                 bots: bootstrap.bots ?? [],
                 projects: owners.projects,
-                workspaces: owners.workspaces,
+                // Tasks are absent the same way on a daemon that predates them.
+                workspaces: [
+                    ...owners.workspaces,
+                    ...taskWorkspacesProject(
+                        bootstrap.tasks ?? [],
+                        bootstrap.taskMemberships ?? [],
+                        owners.projects,
+                    ),
+                ],
             });
+            homeSeen = homeProjectOf(owners.projects)?.id;
             const gitWorkspaceIds = new Set(
                 activeGitWorkspaceIds(bootstrap.projects, bootstrap.workspaces),
             );
@@ -2203,7 +2254,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             }
             const projectedProjects = projectGroups(
                 owners.projects,
-                owners.workspaces,
+                groupsStore.getState().workspaces,
                 endpoint,
                 config,
                 gitStates,
@@ -2277,6 +2328,11 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 message: "State reconciliation completed",
                 source: "sync",
             });
+            if (
+                homeProjectOf(groupsStore.getState().projects) === undefined &&
+                (bootstrap.taskMemberships ?? []).length > 0
+            )
+                tasksHomeEnsure();
             if ((options.preloadedSessions ?? 0) > 0) {
                 background(
                     wait(PRELOAD_DELAY_MS, rootController.signal).then(() => {
@@ -2527,6 +2583,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                         projects: ownerResourceReplace(state.projects, project),
                     }));
                 publishGroups();
+                homeArrive();
             }),
         );
 
@@ -2551,6 +2608,157 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                     gitWatchReadyRenew(latest, workspace);
                 }),
         );
+
+    /** The workspace a daemon task is held as, or nothing for one the reader has not joined. */
+    const taskWorkspaceFind = (taskId: string): Workspace | undefined =>
+        groupsStore.getState().workspaces.find((workspace) => workspace.taskId === taskId);
+
+    /**
+     * What the feed last said of the reader's place in each task. A membership carries no
+     * version, so a read that was out while it changed is told apart by this alone.
+     */
+    const taskMembershipEvents = new Map<string, { readonly at: number; readonly left: boolean }>();
+    let taskMembershipEventCount = 0;
+
+    const taskMembershipEvent = (taskId: string, left: boolean): void => {
+        taskMembershipEvents.set(taskId, { at: ++taskMembershipEventCount, left });
+    };
+
+    /** Adopts a read begun at `since`, unless the reader's place in the task has moved on. */
+    const taskReadAdopt = (
+        since: number,
+        read: { readonly task: Task; readonly membership: TaskMembership | null },
+    ): void => {
+        const event = taskMembershipEvents.get(read.task.id);
+        if (event === undefined || event.at <= since) taskAdopt(read);
+        else if (!event.left) taskRefetch(read.task.id);
+    };
+
+    /**
+     * Adopts a task route's answer. A task the reader is not in is not theirs to list, so an
+     * answer without a membership takes it out.
+     */
+    const taskAdopt = ({
+        task,
+        membership,
+    }: {
+        readonly task: Task;
+        readonly membership: TaskMembership | null;
+    }): void => {
+        if (membership === null) {
+            taskRemove(task.id);
+            return;
+        }
+        const { projects } = groupsStore.getState();
+        const held = workspaceOf(task.workspaceId);
+        const workspace = taskWorkspaceProject(task, membership, projects, held?.agents);
+        if (workspace === undefined) {
+            tasksHomeEnsure();
+            return;
+        }
+        if (held === undefined)
+            groupsStore.setState((state) => ({
+                workspaces: replaceResource(state.workspaces, workspace),
+            }));
+        else if (held.version.localeCompare(task.version) <= 0)
+            ownerUpdate("workspace", workspace.id, () => workspace);
+        // The embedded agent is versioned apart from its task, so either may be the newer one.
+        adoptAgent(task.agent);
+        publishGroups();
+    };
+
+    /** Adopts a change's answer, unless the reader left the task while it was out. */
+    const taskChangeAdopt = (response: TaskResponse): void => {
+        if (taskWorkspaceFind(response.task.id) !== undefined) taskAdopt(response);
+    };
+
+    const taskRemove = (taskId: string): void => {
+        if (taskWorkspaceFind(taskId) === undefined) return;
+        groupsStore.setState((state) => ({
+            workspaces: state.workspaces.filter((workspace) => workspace.taskId !== taskId),
+        }));
+        publishGroups();
+    };
+
+    const taskRefetch = (taskId: string): void =>
+        refetchCoalesced(`task:${taskId}`, async () => {
+            const since = taskMembershipEventCount;
+            taskReadAdopt(since, await client.getTask(taskId, { signal: rootController.signal }));
+        });
+
+    /** Files every joined task under Home, which has only now been listed. */
+    const tasksRefetch = (): void =>
+        refetchCoalesced("tasks", async () => {
+            const since = taskMembershipEventCount;
+            const { tasks, memberships } = await client.listTasks({
+                scope: "joined",
+                signal: rootController.signal,
+            });
+            publishDefer(() => {
+                for (const task of tasks)
+                    taskReadAdopt(since, {
+                        task,
+                        membership:
+                            memberships.find((membership) => membership.taskId === task.id) ?? null,
+                    });
+            });
+        });
+
+    let homeEnsuring: Promise<Project> | undefined;
+    // The Home the held tasks are filed under; `undefined` while none is listed.
+    let homeSeen: string | undefined;
+
+    const homeEnsure = (): Promise<Project> => {
+        const held = homeProjectOf(groupsStore.getState().projects);
+        if (held !== undefined) return Promise.resolve(held);
+        homeEnsuring ??= (async () => {
+            const { folder } = await client.listFolders(undefined, { signal: deadlineSignal() });
+            const { project } = await client.registerProject(
+                { path: folder.home },
+                { signal: deadlineSignal() },
+            );
+            adoptProject(project, [{ type: "project_added", projectId: project.id }]);
+            return project;
+        })().finally(() => {
+            homeEnsuring = undefined;
+        });
+        return homeEnsuring;
+    };
+
+    /**
+     * Makes Home for the tasks that have nowhere to be listed, when the daemon still holds an
+     * active one. Nobody asked for this, so a refusal is only logged: they stay unlisted until
+     * the next reconciliation.
+     */
+    const tasksHomeEnsure = (): void =>
+        refetchCoalesced("tasks:home", async () => {
+            try {
+                const { tasks } = await client.listTasks({
+                    scope: "joined",
+                    signal: deadlineSignal(),
+                });
+                if (tasks.some((task) => task.status === "active")) await homeEnsure();
+            } catch (error) {
+                if (rootController.signal.aborted) return;
+                reportDebug({
+                    detail: debugDetail({ error: String(error) }),
+                    level: "warning",
+                    message: "Home could not be registered",
+                    source: "sync",
+                });
+            }
+        });
+
+    /**
+     * Files the reader's tasks once Home is listed, whoever made or restored it: while it was
+     * missing they had nowhere to go. A Home already seen has them.
+     */
+    const homeArrive = (): void => {
+        const home = homeProjectOf(groupsStore.getState().projects)?.id;
+        if (home === homeSeen) return;
+        homeSeen = home;
+        if (home !== undefined) tasksRefetch();
+    };
 
     /** A checkout that has just been made is watched now, not at the next renewal. */
     const gitWatchReadyRenew = (before: Workspace | undefined, after: Workspace): void => {
@@ -2596,6 +2804,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 }));
                 publishGroups([{ type: "project_added", projectId: event.payload.project.id }]);
                 background(renewGitWatch());
+                homeArrive();
                 return;
             case "project.updated": {
                 const current = groupsStore
@@ -2616,6 +2825,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                         projects: ownerResourceReplace(state.projects, project),
                     }));
                 publishGroups();
+                homeArrive();
                 return;
             }
             case "workspace.created": {
@@ -2699,6 +2909,58 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 gitWatchReadyRenew(current, workspace);
                 return;
             }
+            // A created task reaches a list through the reader's own `task.joined`,
+            // which follows it; one they do not join is never theirs.
+            case "task.joined":
+                taskMembershipEvent(event.payload.membership.taskId, false);
+                taskRefetch(event.payload.membership.taskId);
+                return;
+            case "task.membership.updated": {
+                const { taskId, unread } = event.payload.membership;
+                taskMembershipEvent(taskId, false);
+                const held = taskWorkspaceFind(taskId);
+                if (held === undefined) {
+                    taskRefetch(taskId);
+                    return;
+                }
+                ownerUpdate(
+                    "workspace",
+                    held.id,
+                    (workspace): TaskWorkspace => ({
+                        ...taskWorkspaceOf(workspace)!,
+                        unread: unread ?? null,
+                    }),
+                );
+                publishGroups();
+                return;
+            }
+            case "task.updated": {
+                const { changes, previousVersion, taskId, version } = event.payload;
+                const held = taskWorkspaceFind(taskId);
+                if (held === undefined) return;
+                if (held.version !== previousVersion) {
+                    if (held.version !== version) taskRefetch(taskId);
+                    return;
+                }
+                ownerUpdate("workspace", held.id, (workspace) => ({
+                    ...workspace,
+                    version,
+                    ...(changes.name === undefined ? {} : { name: changes.name }),
+                    ...(changes.status === undefined ? {} : { status: changes.status }),
+                    ...(changes.archivedAt === undefined ? {} : { archivedAt: changes.archivedAt }),
+                    ...(changes.updatedAt === undefined ? {} : { updatedAt: changes.updatedAt }),
+                }));
+                publishGroups();
+                return;
+            }
+            case "task.left":
+                taskMembershipEvent(event.payload.membership.taskId, true);
+                taskRemove(event.payload.membership.taskId);
+                return;
+            case "task.removed":
+                taskMembershipEvent(event.payload.taskId, true);
+                taskRemove(event.payload.taskId);
+                return;
             case "agent.created":
                 replaceAgent(event.payload.agent);
                 publishGroups([{ type: "session_added", sessionId: event.payload.agent.id }]);
@@ -4912,6 +5174,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                         adoptProject(project, [{ type: "project_added", projectId: project.id }]),
                 );
             },
+            homeEnsure,
         },
         createWorkspace(input) {
             const workspaceId = nextId();
@@ -5781,6 +6044,53 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
         },
         setSessionArchived(sessionId, archived) {
             const mutationId = nextId();
+            const settled = (): void => {
+                if (archived) {
+                    intendedModes.delete(sessionId);
+                    draftRevisions.delete(sessionId);
+                }
+                publishGroups([
+                    archived
+                        ? { type: "session_removed", sessionId }
+                        : { type: "session_added", sessionId },
+                ]);
+            };
+            const taskId = sessionTaskIdOf(sessionId);
+            if (taskId !== undefined)
+                return mutation(
+                    "set_session_archived",
+                    mutationId,
+                    async () => {
+                        try {
+                            return await taskChange(taskId, (ifMatch) =>
+                                archived
+                                    ? client.archiveTask(taskId, {
+                                          ifMatch,
+                                          mutationId,
+                                          signal: rootController.signal,
+                                      })
+                                    : client.unarchiveTask(taskId, {
+                                          ifMatch,
+                                          mutationId,
+                                          signal: rootController.signal,
+                                      }),
+                            );
+                        } catch (error) {
+                            if (error instanceof HappyAgentApiError && error.status === 403)
+                                throw new Error(
+                                    `Only the person this session was made for, or the team owner, can ${archived ? "archive" : "restore"} it.`,
+                                );
+                            throw error;
+                        }
+                    },
+                    (response) => {
+                        taskChangeAdopt(response);
+                        settled();
+                    },
+                    undefined,
+                    sessionId,
+                    `agent:${sessionId}`,
+                );
             const request = () =>
                 archived
                     ? client.archiveAgent(
@@ -5799,15 +6109,7 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
                 request,
                 ({ agent }) => {
                     adoptAgent(agent);
-                    if (archived) {
-                        intendedModes.delete(sessionId);
-                        draftRevisions.delete(sessionId);
-                    }
-                    publishGroups([
-                        archived
-                            ? { type: "session_removed", sessionId }
-                            : { type: "session_added", sessionId },
-                    ]);
+                    settled();
                 },
                 undefined,
                 sessionId,
@@ -5962,6 +6264,24 @@ export function connectHappyAgent(options: ConnectHappyAgentOptions): HappyAgent
             // running turn, so a rename is not guarded by it and lands even
             // while the session is working.
             const mutationId = nextId();
+            const taskId = sessionTaskIdOf(sessionId);
+            if (taskId !== undefined)
+                return mutation(
+                    "rename_session",
+                    mutationId,
+                    () =>
+                        taskChange(taskId, (ifMatch) =>
+                            client.renameTask(
+                                taskId,
+                                { mutationId, name: title },
+                                { ifMatch, signal: deadlineSignal() },
+                            ),
+                        ),
+                    taskChangeAdopt,
+                    undefined,
+                    sessionId,
+                    `session-title:${sessionId}`,
+                );
             return mutation(
                 "rename_session",
                 mutationId,
@@ -6457,6 +6777,8 @@ function gitWatchableProject(project: Project): boolean {
 
 function gitWatchable(workspace: Workspace): boolean {
     return (
+        // A task's plain folder is no checkout, so it has no changes to watch for.
+        workspace.kind !== "task" &&
         workspace.archivedAt === null &&
         workspace.status === "active" &&
         workspace.initialization.status === "ready"

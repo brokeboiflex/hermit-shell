@@ -19,13 +19,16 @@ const EFFORTS = [
     { id: "high", label: "High" },
 ];
 const OPUS: ComposerModelChoice = { id: "opus", label: "Opus 5.5", efforts: EFFORTS };
-/** Only the default account is offered; the selection sits on a hidden or gone one. */
+/** Only the offered accounts are listed; the selection sits on a hidden or gone one. */
 const SERVICES: readonly ComposerModelService[] = [
     {
         id: "claude",
         label: "Claude",
         account: "claude",
-        accounts: [{ id: "claude", label: "claude", default: true, models: [OPUS] }],
+        accounts: [
+            { id: "claude", label: "claude", default: true, models: [OPUS] },
+            { id: "claude_team", label: "claude_team", models: [OPUS] },
+        ],
     },
 ];
 const ON_EXTRA: ComposerModelSelection = {
@@ -113,29 +116,18 @@ it("keeps a hidden selection named, marked grey, and off the account list", asyn
     await userEvent.unhover(notice.element);
     expect(trigger.element.textContent).toContain("Opus 5.5");
     expect(trigger.element.textContent).toContain("High");
-    // Its effort still steps from the menu, on the hidden account.
-    await userEvent.click(trigger.element);
-    await userEvent.click(await portalOpen("composer-model-control-effort-setting"));
-    const medium = Array.from(
-        (await portalOpen("composer-model-control-efforts")).querySelectorAll<HTMLElement>(
-            '[role="menuitemradio"]',
-        ),
-    ).find((option) => option.textContent === "Medium");
-    await userEvent.click(medium!);
-    expect(onSelect).toHaveBeenLastCalledWith({ ...ON_EXTRA, effort: "medium" });
     // The model list shows the offered account's models, none of them selected,
-    // and the account panel does not offer the hidden one.
-    await expect.poll(() => portalPart("composer-model-control-menu")).toBeNull();
+    // and the account switcher does not offer the hidden one.
     await userEvent.click(trigger.element);
-    await userEvent.click(await portalOpen("composer-model-control-model-setting"));
-    await portalOpen("composer-model-control-models");
-    const row = portalPart("composer-model-control-row")!;
-    expect(row.textContent).toBe("Opus 5.5");
-    expect(row.getAttribute("aria-checked")).toBe("false");
+    const menu = await portalOpen("composer-model-control-menu");
+    const row = menu.querySelector<HTMLElement>('[data-happy-desktop-ui="composer-model-row"]')!;
+    expect(row.textContent).toContain("Opus 5.5");
+    expect(row.getAttribute("aria-pressed")).toBe("false");
     await userEvent.click(portalPart("composer-model-control-account-label")!);
     const accounts = await portalOpen("composer-model-control-accounts");
-    expect(accounts.textContent).toContain("Default account");
+    expect(accounts.textContent).toContain("claude");
     expect(accounts.textContent).not.toContain("claude_extra");
+    expect(onSelect).not.toHaveBeenCalled();
 }, 60000);
 
 it("marks an unavailable selection red and asks the Chief of Staff from its popover", async () => {
@@ -187,7 +179,7 @@ it("marks an unavailable selection red and asks the Chief of Staff from its popo
     await vi.waitFor(() => expect(portalPart("composer-model-control-notice-popover")).toBeNull());
 }, 60000);
 
-it("puts Manage accounts in the model list footer", async () => {
+it("exposes runtime account configuration in the list pane header", async () => {
     const onAccountsManage = vi.fn(() => Promise.resolve());
     const view = render(() => (
         <Fixture onAccountsManage={onAccountsManage} selectionModel={OPUS} />
@@ -196,13 +188,8 @@ it("puts Manage accounts in the model list footer", async () => {
     await userEvent.click(
         view.$('[data-happy-desktop-ui="composer-model-control-trigger"]').element,
     );
-    await userEvent.click(await portalOpen("composer-model-control-model-setting"));
-    // The list ends in a rule, then Manage accounts.
-    const models = await portalOpen("composer-model-control-models");
-    const manage = portalPart("composer-model-control-accounts-manage")!;
-    expect(models.lastElementChild).toBe(manage);
-    expect(manage.previousElementSibling?.getAttribute("role")).toBe("separator");
-    expect(manage.textContent).toBe("Manage accounts");
+    await portalOpen("composer-model-control-menu");
+    const manage = portalPart("model-picker-settings-claude")!;
     await userEvent.click(manage);
     expect(onAccountsManage).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(portalPart("composer-model-control-menu")).toBeNull());
@@ -255,7 +242,7 @@ it("maps hidden, switched-off, and missing accounts into the pill's notices", ()
     expect(hidden.services[0]!.accounts.map((account) => account.id)).toEqual(["claude"]);
     expect(hidden.selectionModel).toMatchObject({ id: "opus", label: "Opus 5.5" });
     expect(hidden.selection).toEqual({
-        service: "claude",
+        service: "happy",
         account: "claude_extra",
         model: "opus",
         effort: "high",

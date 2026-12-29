@@ -17,6 +17,8 @@ export interface ConversationSummary {
     readonly statusLine?: HappyAgentStatusLine;
     /** The start of an unsent composer draft, on one line; absent while there is none. */
     readonly draftPreview?: string;
+    /** Set when the reader may not archive it, so nothing offers to. */
+    readonly archivable?: false;
     readonly activity: "running" | "awaitingInput" | "waiting" | "idle";
     /** Epoch milliseconds when the conversation was started; absent when its list does not say. */
     readonly createdAt?: number;

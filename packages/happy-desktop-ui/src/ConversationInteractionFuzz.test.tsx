@@ -1794,11 +1794,10 @@ async function act(h: Harness, action: Action, pick: ReturnType<typeof random>, 
                       )
                     : null;
                 const wasExpanded = button.getAttribute("aria-expanded") === "true";
-                h.anchorSet(
-                    originalRow ?? undefined,
-                    undefined,
-                    originalRow ? nextControl.top - originalRow.getBoundingClientRect().top : 0,
-                );
+                const originalOffset = originalRow
+                    ? nextControl.top - originalRow.getBoundingClientRect().top
+                    : 0;
+                h.anchorSet(originalRow ?? undefined, undefined, originalOffset);
                 button.click();
                 await settle();
                 // A closing trace can fold its entire row away; that action
@@ -1817,10 +1816,12 @@ async function act(h: Harness, action: Action, pick: ReturnType<typeof random>, 
                 const nextPointOffset = nextHeldRow
                     ? wasExpanded && !originalRow?.isConnected && nextHeldRow === previousRow
                         ? nextHeldRow.getBoundingClientRect().height
-                        : pointControl
+                        : pointControl && nextHeldRow.contains(pointControl)
                           ? pointControl.getBoundingClientRect().top -
                             nextHeldRow.getBoundingClientRect().top
-                          : 0
+                          : // Opening a trace moves its control into the first row it
+                            // reveals; the answer it left still holds its own point.
+                            originalOffset
                     : 0;
                 h.anchorSet(
                     nextHeldRow,

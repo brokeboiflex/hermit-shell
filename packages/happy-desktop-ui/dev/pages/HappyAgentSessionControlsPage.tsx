@@ -20,23 +20,17 @@ export function HappyAgentSessionControlsPage() {
     return (
         <ComponentPage
             number={componentNumber}
-            summary="Hermit Agent session control bar: model / effort / permission / service-tier dropdowns built on Menu, driven by a HappyAgentMenusSnapshot."
+            summary="Hermit Agent session control bar: effort / permission / service-tier dropdowns built on Menu, driven by a HappyAgentMenusSnapshot."
             title="HappyAgentSessionControls"
         >
             <Specimen
-                detail="four control menus with the current option check-marked"
+                detail="three control menus with the current option check-marked"
                 label="Control bar"
                 number="01"
                 stage="surface"
             >
                 <div style={{ width: "620px", padding: "12px", background: "var(--background)" }}>
-                    <HappyAgentSessionControls
-                        menus={happyAgentMenus}
-                        onEffortChange={() => undefined}
-                        onModelChange={() => undefined}
-                        onPermissionModeChange={() => undefined}
-                        onServiceTierChange={() => undefined}
-                    />
+                    <HappyAgentSessionControls menus={happyAgentMenus} />
                 </div>
             </Specimen>
 
@@ -51,10 +45,6 @@ export function HappyAgentSessionControlsPage() {
                         fields={["permission", "tier"]}
                         menuPlacement="above"
                         menus={happyAgentMenus}
-                        onEffortChange={() => undefined}
-                        onModelChange={() => undefined}
-                        onPermissionModeChange={() => undefined}
-                        onServiceTierChange={() => undefined}
                         variant="ghost"
                     />
                 </div>
@@ -74,30 +64,19 @@ export function HappyAgentSessionControlsPage() {
                             ...happyAgentMenus,
                             serviceTierOptions: [{ tier: null, label: "Regular", current: true }],
                         }}
-                        onEffortChange={() => undefined}
-                        onModelChange={() => undefined}
-                        onPermissionModeChange={() => undefined}
-                        onServiceTierChange={() => undefined}
                         variant="ghost"
                     />
                 </div>
             </Specimen>
 
             <Specimen
-                detail="the current model, effort, access, and speed remain legible but cannot be changed"
+                detail="the current effort, access, and speed remain legible but cannot be changed"
                 label="Read only"
                 number="04"
                 stage="surface"
             >
                 <div style={{ width: "620px", padding: "12px", background: "var(--background)" }}>
-                    <HappyAgentSessionControls
-                        disabled
-                        menus={happyAgentMenus}
-                        onEffortChange={() => undefined}
-                        onModelChange={() => undefined}
-                        onPermissionModeChange={() => undefined}
-                        onServiceTierChange={() => undefined}
-                    />
+                    <HappyAgentSessionControls disabled menus={happyAgentMenus} />
                 </div>
             </Specimen>
 
@@ -160,10 +139,6 @@ export function HappyAgentSessionControlsPage() {
                             ],
                             currentServiceTier: "ultrafast",
                         }}
-                        onEffortChange={() => undefined}
-                        onModelChange={() => undefined}
-                        onPermissionModeChange={() => undefined}
-                        onServiceTierChange={() => undefined}
                     />
                 </div>
             </Specimen>
@@ -184,10 +159,6 @@ export function HappyAgentSessionControlsPage() {
                             ],
                             currentServiceTier: "standard",
                         }}
-                        onEffortChange={() => undefined}
-                        onModelChange={() => undefined}
-                        onPermissionModeChange={() => undefined}
-                        onServiceTierChange={() => undefined}
                     />
                 </div>
             </Specimen>

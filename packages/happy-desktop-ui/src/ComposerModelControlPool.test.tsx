@@ -172,8 +172,7 @@ it("nests a pool's accounts under it with their state, and never picks one from 
             if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
         return portalPart(name)!;
     };
-    await userEvent.click(await portalOpen("model-setting"));
-    await portalOpen("models");
+    await portalOpen("menu");
     await userEvent.click(portalPart("account-label")!);
     const panel = await portalOpen("accounts");
     const list = panel.querySelector('[data-slot="dropdown-menu-radio-group"]')!;

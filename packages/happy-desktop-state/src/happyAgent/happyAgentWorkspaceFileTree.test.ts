@@ -142,7 +142,7 @@ function store(
             chat: () => new Promise(() => undefined),
             openInTargetsRead: () => new Promise(() => undefined),
             globalSkills: () => ({
-                get: () => ({ skills: [] }),
+                get: () => ({ skills: [], commands: [] }),
                 subscribe: () => () => undefined,
             }),
             workspaceFileTreeRead: (_group: HappyAgentGroupId, path: string) => disk.read(path),

@@ -96,7 +96,12 @@ export function happyAgentMentionPlaces(input: {
                 chatAdd(conversation.id, conversation.title, "conversation", project.name);
             for (const worktree of project.worktrees)
                 for (const conversation of worktree.conversations)
-                    chatAdd(conversation.id, conversation.title, "conversation", worktree.name);
+                    chatAdd(
+                        conversation.id,
+                        conversation.title,
+                        "conversation",
+                        worktree.conversationOnly ? project.name : worktree.name,
+                    );
         }
     return [...people, ...surfaces, ...chats];
 }

@@ -4,18 +4,20 @@ import {
     GptLiveSettings,
     GptLiveVoiceSettings,
     HappyAgentConnectionSettingsSection,
+    HappyAgentConfigImportsSettings,
     HappyAgentDebugLogPanel,
     HappyAgentDebugSettings,
     HappyAgentExperimentalSettings,
     HappyAgentFileTierSettings,
     HappyAgentGeneralSettings,
-    HappyAgentInstructionsSettings,
     HappyAgentMobileSettings,
     HappyAgentProfileSettings,
     HappyAgentProfilerSettings,
     HappyAgentProviderSettings,
+    HappyAgentRulesSettings,
     HappyAgentSecretSettings,
     HappyAgentSettingsShell,
+    HappyAgentSkillsSettings,
     HappyAgentStateSettings,
     HappyAgentSurfaceSettings,
     HappyAgentUsageSettings,
@@ -24,17 +26,22 @@ import {
 import { themePaletteOf } from "../../src/themes";
 import { ComponentPage, FullScreenSpecimen } from "../kit";
 import {
+    configImportsReady,
     fileTierRows,
-    instructions,
     providers,
+    rulesDocuments,
     secrets,
     settingsDefaultModel,
     settingsMenus,
+    skillsCatalogFolders,
+    skillsCatalogItems,
+    skillsCatalogScopes,
     usageAccounts,
     usageHistoryRecent,
     usageHistoryYear,
     usageNow,
     voiceController,
+    voiceControllerMenus,
 } from "./happyAgentSettingsFixtures";
 import { direct } from "./mobilePairingFixtures";
 import { directSectionSpecimen } from "./mobilePairingSpecimens";
@@ -50,7 +57,9 @@ const categories: readonly HappyAgentSettingsCategory[] = [
     { icon: "mobile", id: "mobile-access", label: "Mobile access" },
     { icon: "link", id: "devices", label: "Devices" },
     { icon: "call", id: "voice", label: "Voice" },
-    { group: "Agents", icon: "doc", id: "instructions", label: "Instructions" },
+    { group: "Agents", icon: "doc", id: "rules", label: "Rules" },
+    { group: "Agents", icon: "spark", id: "skills", label: "Skills" },
+    { group: "Agents", icon: "import", id: "imports", label: "Imported settings" },
     { group: "Agents", icon: "globe", id: "providers", label: "Inference" },
     { group: "Agents", icon: "zap", id: "usage", label: "Usage" },
     { group: "Agents", icon: "lock", id: "secrets", label: "Secrets" },
@@ -70,7 +79,9 @@ const descriptions: Record<string, string> = {
     devices: "This computer and the ones linked with it",
     account: "Your name, email and photo",
     "file-tiers": "Which changed files are listed apart",
-    instructions: "Agent guidance and permission review for this machine",
+    rules: "Master instructions, security policy, and per-harness rule files",
+    skills: "Master global skills and per-CLI skills",
+    imports: "MCP servers, instructions and skills from other coding agents",
     secrets: "Environment variables for agents",
     providers: "The models agents run on, and the accounts behind them",
     usage: "What each provider account has spent",
@@ -151,8 +162,9 @@ function General(props: { pickerOpen?: boolean }) {
             previewUpdatesEnabled={false}
             onUsageAnalyticsChange={noop}
             usageAnalyticsEnabled
+            onDefaultEffortChange={noop}
             onPermissionModeChange={noop}
-            newSessionStart="lastStarted"
+            newSessionStart="default"
             onNewSessionStartChange={noop}
             onScrollbarVisibilityChange={noop}
             onLinkOpenPlacementChange={noop}
@@ -198,6 +210,11 @@ export function HappyAgentSettingsFlowPage() {
         >
             <Screen id="general" number="01" screen="01-general">
                 <General />
+            </Screen>
+            <Screen id="general" number="01b" screen="01b-general-new-sessions">
+                <div ref={scrollToOpenPicker} style={{ display: "contents" }}>
+                    <General />
+                </div>
             </Screen>
             <Screen id="general" number="02" screen="02-general-model-picker">
                 {/* The default model row is far below the window's first screenful,
@@ -249,38 +266,70 @@ export function HappyAgentSettingsFlowPage() {
                     tiers={fileTierRows}
                 />
             </Screen>
-            <Screen id="instructions" number="06" screen="06-instructions">
-                <HappyAgentInstructionsSettings
-                    documents={[
-                        {
-                            bytes: instructions.length,
-                            description:
-                                "Given to every agent this machine starts, on top of the project's own AGENTS.md.",
-                            id: "agents",
-                            label: "AGENTS.md",
-                            maximumBytes: 32 * 1024,
-                            onRevert: noop,
-                            onSave: noop,
-                            onValueChange: noop,
-                            path: "~/Happy/Config/AGENTS.md",
-                            placeholder: "Anything every agent on this machine should know…",
-                            value: instructions,
-                        },
-                        {
-                            bytes: 0,
-                            description:
-                                "Applied when this machine reviews whether an agent action is allowed.",
-                            id: "security",
-                            label: "SECURITY.md",
-                            maximumBytes: 32 * 1024,
-                            onRevert: noop,
-                            onSave: noop,
-                            onValueChange: noop,
-                            path: "~/Happy/Config/SECURITY.md",
-                            placeholder: "Rules for deciding which agent actions are allowed…",
-                            value: "",
-                        },
-                    ]}
+            <Screen id="rules" number="06a" screen="06a-rules">
+                <HappyAgentRulesSettings
+                    importedInstructions={{
+                        summary: "Hermit also imports ~/.claude/CLAUDE.md from Claude Code.",
+                        onOpenImports: noop,
+                    }}
+                    onRuleChange={noop}
+                    onRuleRevert={noop}
+                    onRuleSave={noop}
+                    onRuleSelect={noop}
+                    selectedRuleId="master"
+                    state={{ kind: "ready", rules: rulesDocuments }}
+                />
+            </Screen>
+            <Screen id="skills" number="06b" screen="06b-skills">
+                <HappyAgentSkillsSettings
+                    onScopeCliSyncChange={noop}
+                    onScopeSelect={noop}
+                    onSkillCliSyncChange={noop}
+                    onSkillEnabledChange={noop}
+                    onSkillFolderAdd={noop}
+                    onSkillFolderRemove={noop}
+                    onSkillPreviewClose={noop}
+                    onSkillPreviewOpen={noop}
+                    selectedScopeId="master"
+                    state={{
+                        kind: "ready",
+                        scopes: skillsCatalogScopes,
+                        cliSyncSupported: true,
+                        skills: skillsCatalogItems,
+                        folders: skillsCatalogFolders,
+                        foldersEditable: true,
+                    }}
+                />
+            </Screen>
+            <Screen id="skills" number="06b2" screen="06b2-skills-cli">
+                <HappyAgentSkillsSettings
+                    onScopeCliSyncChange={noop}
+                    onScopeSelect={noop}
+                    onSkillCliSyncChange={noop}
+                    onSkillEnabledChange={noop}
+                    onSkillFolderAdd={noop}
+                    onSkillFolderRemove={noop}
+                    onSkillPreviewClose={noop}
+                    onSkillPreviewOpen={noop}
+                    selectedScopeId="claude_code"
+                    state={{
+                        kind: "ready",
+                        scopes: skillsCatalogScopes,
+                        cliSyncSupported: true,
+                        skills: skillsCatalogItems,
+                        folders: skillsCatalogFolders,
+                        foldersEditable: true,
+                    }}
+                />
+            </Screen>
+            <Screen id="imports" number="06c" screen="06c-imports">
+                <HappyAgentConfigImportsSettings
+                    controlsSupported
+                    imports={configImportsReady}
+                    now={usageNow}
+                    onInstructionsSourceChange={noop}
+                    onSourceEnabledChange={noop}
+                    onSync={noop}
                 />
             </Screen>
             <Screen id="secrets" number="07" screen="07-secrets">
@@ -291,6 +340,14 @@ export function HappyAgentSettingsFlowPage() {
             </Screen>
             <Screen id="providers" number="08" screen="08-providers">
                 <HappyAgentProviderSettings
+                    onModelEnabledChange={noop}
+                    onProviderEnabledChange={noop}
+                    providers={providers}
+                />
+            </Screen>
+            <Screen id="providers" number="08b" screen="08b-providers-cli">
+                <HappyAgentProviderSettings
+                    initialRuntimeId="codex_cli"
                     onModelEnabledChange={noop}
                     onProviderEnabledChange={noop}
                     providers={providers}
@@ -332,7 +389,9 @@ export function HappyAgentSettingsFlowPage() {
                 />
                 <GptLiveVoiceSettings
                     controller={voiceController}
+                    controllerMenus={voiceControllerMenus}
                     fastMode={false}
+                    onControllerEffortChange={noop}
                     onFastModeChange={noop}
                     onPromptCancel={noop}
                     onPromptChange={noop}

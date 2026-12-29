@@ -14,6 +14,17 @@ export interface HappyAgentSidebarProject {
 }
 
 /**
+ * The folders of a project that each belong to one session. Only Home has any.
+ * Their sessions are listed beside the project's own, never under a row for the
+ * folder, and each is opened in its folder.
+ */
+export function happyAgentConversationFolders(
+    project: HappyAgentProjectGroup,
+): readonly HappyAgentWorktreeGroup[] {
+    return project.worktrees.filter((worktree) => worktree.conversationOnly);
+}
+
+/**
  * One Happy Agent's bots and projects, as every surface that describes "what is
  * in the window" reads them: the sidebar, which arranges the projects into its
  * sections with `happyAgentSidebarSections`, and voice, which names the
@@ -22,7 +33,8 @@ export interface HappyAgentSidebarProject {
  * Bots are the host's top-level roots in catalog order; their subtasks are
  * descendants listed under them, never roots of their own. Projects keep the
  * host's arrangement, and a worktree one of those subtasks works in is listed
- * once, as that subtask under its bot, so the project leaves it out.
+ * once, as that subtask under its bot, so the project leaves it out. So it does
+ * a folder that is one session's own, which is listed as that session.
  */
 export interface HappyAgentSidebarTree {
     readonly bots: readonly HappyAgentBot[];
@@ -51,10 +63,9 @@ export function happyAgentSidebarTree(entry: HappyAgentSidebarTreeInput): HappyA
         bots: entry.bots,
         projects: entry.projects.map((project) => ({
             project,
-            worktrees:
-                subtaskWorkspaceIds.size === 0
-                    ? project.worktrees
-                    : project.worktrees.filter((worktree) => !subtaskWorkspaceIds.has(worktree.id)),
+            worktrees: project.worktrees.filter(
+                (worktree) => !worktree.conversationOnly && !subtaskWorkspaceIds.has(worktree.id),
+            ),
         })),
     };
     if (!byBots) {
@@ -132,10 +143,11 @@ export function happyAgentSidebarSections(
     const projects = new Map<string, HappyAgentSidebarProject>();
     let recents: HappyAgentSidebarSections["recents"];
     for (const { project, worktrees } of tree.projects) {
+        const folders = happyAgentConversationFolders(project);
         for (const conversation of project.conversations)
             if (pinnedSessionIds.has(conversation.id))
                 sessions.set(conversation.id, { kind: "session", conversation, project });
-        for (const worktree of worktrees)
+        for (const worktree of [...worktrees, ...folders])
             for (const conversation of worktree.conversations)
                 if (pinnedSessionIds.has(conversation.id))
                     sessions.set(conversation.id, {
@@ -147,7 +159,10 @@ export function happyAgentSidebarSections(
         if (project.kind === "home")
             recents = {
                 home: project,
-                conversations: [...unpinned(project).conversations].sort(
+                conversations: [
+                    ...unpinned(project).conversations,
+                    ...folders.flatMap((folder) => unpinned(folder).conversations),
+                ].sort(
                     (left, right) =>
                         (right.createdAt ?? 0) - (left.createdAt ?? 0) ||
                         (left.id < right.id ? 1 : -1),

@@ -61,6 +61,8 @@ export interface HappyAgentWorktreeGroup {
     readonly name: string;
     /** The agent that created this worktree, or null for one a person made. */
     readonly creatorAgentId: string | null;
+    /** Set when this is one session's own folder: see `HappyAgentWorktree`. */
+    readonly conversationOnly?: true;
     /** Fractional index this worktree sorts by among its project's worktrees. */
     readonly orderKey: string;
     readonly path: string;
@@ -658,6 +660,7 @@ function worktreeGroup(
         projectId: worktree.projectId,
         name: worktree.name,
         creatorAgentId: worktree.creatorAgentId,
+        ...(worktree.conversationOnly ? { conversationOnly: true as const } : {}),
         orderKey: worktree.orderKey,
         path: worktree.path,
         displayPath: worktree.displayPath,

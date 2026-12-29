@@ -6,6 +6,7 @@ import type {
     HappyAgentMenusSnapshot,
     HappyAgentNewSessionStart,
     HappyAgentPermissionMode,
+    HappyAgentThinkingLevel,
 } from "happy-desktop-state";
 import { ChatWallpaperPicker } from "../../ChatWallpaperPicker";
 import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
@@ -158,6 +159,7 @@ export type HappyAgentGeneralSettingsProps = {
     onScrollbarVisibilityChange: (visibility: HappyAgentScrollbarVisibilityChoice) => void;
     onLinkOpenPlacementChange: (placement: HappyAgentLinkOpenPlacementChoice) => void;
     onTitleShimmerChange: (enabled: boolean) => void;
+    onDefaultEffortChange?: (effort?: HappyAgentThinkingLevel) => void;
     onPermissionModeChange: (mode: HappyAgentPermissionMode) => void;
     onAgentCheck?: () => void;
     onAgentUpgrade?: () => void;
@@ -268,6 +270,11 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
     const projectsId = `${idPrefix}-projects-hidden`;
     const keepAwakeId = `${idPrefix}-keep-awake`;
     const previewUpdatesId = `${idPrefix}-preview-updates`;
+    const hasEffortPicker = Boolean(
+        props.defaultAccessMenus &&
+        props.defaultAccessMenus.effortOptions.length > 0 &&
+        props.onDefaultEffortChange,
+    );
     return (
         <>
             {props.error ? (
@@ -502,14 +509,30 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                         props.loading ? (
                             <HappyAgentSettingsPendingInline label="Reading the model catalog…" />
                         ) : props.defaultModel ? (
-                            <ComposerModelControl
-                                {...props.defaultModel}
-                                data-testid="happy-agent-settings-default-model"
-                                disabled={
-                                    props.defaultModel.disabled === true ||
-                                    props.unavailable !== undefined
-                                }
-                            />
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <ComposerModelControl
+                                    {...props.defaultModel}
+                                    align={props.defaultModel.align ?? "end"}
+                                    data-testid="happy-agent-settings-default-model"
+                                    disabled={
+                                        props.defaultModel.disabled === true ||
+                                        props.unavailable !== undefined
+                                    }
+                                    hideEffortLabel={hasEffortPicker}
+                                />
+                                {hasEffortPicker ? (
+                                    <HappyAgentSessionControls
+                                        data-testid="happy-agent-settings-default-effort"
+                                        disabled={
+                                            props.unavailable !== undefined ||
+                                            props.defaultModel.disabled === true
+                                        }
+                                        fields={["effort"]}
+                                        menus={props.defaultAccessMenus}
+                                        onEffortChange={props.onDefaultEffortChange}
+                                    />
+                                ) : null}
+                            </div>
                         ) : null
                     }
                     description={
@@ -529,10 +552,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                             }
                             fields={["permission"]}
                             menus={props.defaultAccessMenus}
-                            onEffortChange={() => undefined}
-                            onModelChange={() => undefined}
                             onPermissionModeChange={props.onPermissionModeChange}
-                            onServiceTierChange={() => undefined}
                             variant="ghost"
                         />
                     }

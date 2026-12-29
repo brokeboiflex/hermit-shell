@@ -8,6 +8,7 @@ import type { ConversationEntry } from "../conversation/conversationEntry.js";
 import type { ConversationSummary } from "../conversation/conversationSummary.js";
 import type { HappyAgentModelStore } from "../happyAgent/happyAgentModelStore.js";
 import {
+    happyAgentConversationFolders,
     happyAgentSidebarTree,
     happyAgentTabsOrdered,
 } from "../happyAgent/happyAgentSidebarTree.js";
@@ -188,14 +189,19 @@ export function gptLiveAppStateRead(source: GptLiveDesktopSource): GptLiveAppSta
         server.projects = bounded(
             tree.projects,
             ROW_LIMIT,
-            ({ project, worktrees }) =>
+            ({ project }) =>
                 project.id === focusedGroupId ||
-                worktrees.some((item) => item.id === focusedGroupId),
+                project.worktrees.some((item) => item.id === focusedGroupId),
         ).map(({ project, worktrees }) => ({
             target: { kind: "project", connectionId, projectId: project.id, groupId: project.id },
             name: text(project.name),
             sessions: bounded(
-                sessionsOf(connectionId, project.id, project.conversations, workspace, text),
+                [
+                    ...sessionsOf(connectionId, project.id, project.conversations, workspace, text),
+                    ...happyAgentConversationFolders(project).flatMap((folder) =>
+                        sessionsOf(connectionId, folder.id, folder.conversations, workspace, text),
+                    ),
+                ],
                 ROW_LIMIT,
                 selectedSession,
             ),
@@ -280,6 +286,7 @@ function gptLiveAppStateBound(
             const project = server.projects[index]!;
             const keepProject =
                 focusedGroup(project.target) ||
+                project.sessions.some(focusedSession) ||
                 project.workspaces.some((item) => focusedGroup(item.target));
             trim(project.sessions, focusedSession);
             for (let wi = project.workspaces.length - 1; wi >= 0 && over(); wi--) {

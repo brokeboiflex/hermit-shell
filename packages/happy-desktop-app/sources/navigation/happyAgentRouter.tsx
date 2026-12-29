@@ -794,12 +794,13 @@ function HappyAgentWorkspaceLayout() {
                             },
                 )
             }
-            onChatClose={(happyAgentId, groupId, chatId, fallbackChatId) => {
+            onChatClose={(happyAgentId, groupId, chatId, fallbackChatId, fallbackGroupId) => {
                 const changed = router.history.sessionForget(
                     happyAgentId,
                     groupId,
                     chatId,
                     fallbackChatId,
+                    fallbackGroupId,
                 );
                 if (changed && router.history.subscribers.size === 0)
                     void router.load({ action: { type: "REPLACE" } });

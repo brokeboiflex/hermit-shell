@@ -243,6 +243,7 @@ export type ComposerInput =
           readonly type: "submissionReturned";
           readonly text: string;
           readonly attachments: readonly ComposerAttachment[];
+          readonly error?: UserError;
       };
 
 export interface ComposerState extends ComposerSnapshot {
@@ -669,23 +670,30 @@ export function composerStoreCreate(
                             mentionCandidates: [],
                         });
                     return;
-                case "submissionReturned":
+                case "submissionReturned": {
                     if (
                         snapshot.voiceDraft ||
                         snapshot.submission.status === "pending" ||
                         snapshot.text.length > 0 ||
-                        snapshot.attachments.length > 0
+                        (event.attachments.length > 0 && snapshot.attachments.length > 0)
                     )
                         return;
+                    const nextRevision = snapshot.revision + 1;
+                    const attachments =
+                        event.attachments.length > 0 ? event.attachments : snapshot.attachments;
                     set({
                         text: event.text,
-                        attachments: event.attachments,
-                        revision: snapshot.revision + 1,
-                        submission: { status: "idle" },
+                        attachments,
+                        revision: nextRevision,
+                        submission:
+                            event.error === undefined
+                                ? { status: "idle" }
+                                : { status: "failed", revision: nextRevision, error: event.error },
                         textUpdatedAt: now(),
                         ...draftDerive(event.text, snapshot.capabilities),
                     });
                     return;
+                }
                 case "submissionFailed":
                     if (
                         snapshot.submission.status === "pending" &&

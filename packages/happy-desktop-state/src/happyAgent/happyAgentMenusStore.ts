@@ -75,8 +75,17 @@ export function happyAgentMenusDerive(
             })),
             ...(defaultEffort === undefined ? {} : { defaultEffort }),
             providerType: provider.type,
+            ...(model.harnessId === undefined ? {} : { harnessId: model.harnessId }),
+            ...(model.harnessName === undefined ? {} : { harnessName: model.harnessName }),
+            ...(model.harnessModelName === undefined
+                ? {}
+                : { harnessModelName: model.harnessModelName }),
+            ...(model.rawSlug === undefined ? {} : { rawSlug: model.rawSlug }),
             ...(rememberedEffort !== undefined && model.thinkingLevels.includes(rememberedEffort)
                 ? { rememberedEffort }
+                : {}),
+            ...(model.serviceTierOptions.length > 0
+                ? { serviceTierOptions: model.serviceTierOptions }
                 : {}),
             ...(poolMembers === undefined ? {} : { poolMembers }),
         };

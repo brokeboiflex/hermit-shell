@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import type { HappyAgentMenusSnapshot, HappyAgentModelSelection } from "happy-desktop-state";
+import type { HappyAgentMenusSnapshot, HappyAgentThinkingLevel } from "happy-desktop-state";
 import "./theme.css";
 import "./styles.css";
 import { HappyAgentSessionControls } from "./HappyAgentSessionControls";
@@ -61,7 +61,7 @@ const menus: HappyAgentMenusSnapshot = {
 };
 
 it("opens a control menu, selects an option, and closes on outside pointer-down", async () => {
-    const selections: HappyAgentModelSelection[] = [];
+    const efforts: (HappyAgentThinkingLevel | undefined)[] = [];
     const view = createRenderer();
     view.render(
         () => (
@@ -69,10 +69,7 @@ it("opens a control menu, selects an option, and closes on outside pointer-down"
                 <HappyAgentSessionControls
                     data-testid="controls"
                     menus={menus}
-                    onEffortChange={() => undefined}
-                    onModelChange={(selection) => selections.push(selection)}
-                    onPermissionModeChange={() => undefined}
-                    onServiceTierChange={() => undefined}
+                    onEffortChange={(effort) => efforts.push(effort)}
                 />
             </div>
         ),
@@ -83,12 +80,12 @@ it("opens a control menu, selects an option, and closes on outside pointer-down"
     // Trigger shows the current value.
     expect(
         view.$(
-            '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="happy-agent-control-value"]',
+            '[data-testid="happy-agent-control-effort"] [data-happy-desktop-ui="happy-agent-control-value"]',
         ).element.textContent,
-    ).toBe("GPT Sol");
+    ).toBe("Medium");
 
     const trigger = view.$(
-        '[data-testid="happy-agent-control-model"] [data-happy-desktop-ui="happy-agent-control-trigger"]',
+        '[data-testid="happy-agent-control-effort"] [data-happy-desktop-ui="happy-agent-control-trigger"]',
     ).element as HTMLButtonElement;
     // The menu opens in the stock DropdownMenu's portal.
     const menu = () =>
@@ -101,17 +98,17 @@ it("opens a control menu, selects an option, and closes on outside pointer-down"
     // The current option carries the check in its leading slot; the others none.
     expect(
         menu()!
-            .querySelector('[data-item-id="codex gpt-5.6-sol"] [data-happy-desktop-ui="icon"]')
+            .querySelector('[data-item-id="medium"] [data-happy-desktop-ui="icon"]')
             ?.getAttribute("data-name"),
     ).toBe("check");
     expect(
-        menu()!.querySelector('[data-item-id="claude opus-4-8"] [data-happy-desktop-ui="icon"]'),
+        menu()!.querySelector('[data-item-id="high"] [data-happy-desktop-ui="icon"]'),
     ).toBeNull();
 
-    // Choose the non-current model → parsed provider/model reported, menu closes.
-    menu()!.querySelector<HTMLElement>('[data-item-id="claude opus-4-8"]')!.click();
-    await vi.waitFor(() => expect(selections.length).toBe(1));
-    expect(selections[0]).toEqual({ providerId: "claude", modelId: "opus-4-8" });
+    // Choose the non-current effort → level reported, menu closes.
+    menu()!.querySelector<HTMLElement>('[data-item-id="high"]')!.click();
+    await vi.waitFor(() => expect(efforts.length).toBe(1));
+    expect(efforts[0]).toBe("high");
     await vi.waitFor(() => expect(menu()).toBeNull());
 
     // Reopen, then dismiss with a press outside it.
@@ -122,7 +119,7 @@ it("opens a control menu, selects an option, and closes on outside pointer-down"
         position: { x: 4, y: 4 },
     });
     await vi.waitFor(() => expect(menu()).toBeNull());
-    expect(selections).toHaveLength(1);
+    expect(efforts).toHaveLength(1);
 
     await view.screenshot("HappyAgentSessionControls.test");
 }, 120_000);
@@ -135,17 +132,13 @@ it("renders only the requested controls, in the requested order", async () => {
                 data-testid="split"
                 fields={["permission", "tier"]}
                 menus={menus}
-                onEffortChange={() => undefined}
-                onModelChange={() => undefined}
-                onPermissionModeChange={() => undefined}
-                onServiceTierChange={() => undefined}
             />
         ),
         { width: 620, height: 120, padding: 16 },
     );
     await view.ready();
 
-    // A surface that shows the model picker elsewhere must not get a second copy.
+    // Unrequested controls are omitted.
     expect(view.container.querySelector('[data-testid="happy-agent-control-model"]')).toBeNull();
     expect(view.container.querySelector('[data-testid="happy-agent-control-effort"]')).toBeNull();
 
@@ -174,10 +167,6 @@ it("drops the speed control for a model that offers only the standard tier", asy
                     ...menus,
                     serviceTierOptions: [{ tier: null, label: "Standard", current: true }],
                 }}
-                onEffortChange={() => undefined}
-                onModelChange={() => undefined}
-                onPermissionModeChange={() => undefined}
-                onServiceTierChange={() => undefined}
             />
         ),
         { width: 620, height: 120, padding: 16 },
@@ -192,19 +181,11 @@ it("drops the speed control for a model that offers only the standard tier", asy
 
 it("defaults to every control when no fields are requested", async () => {
     const view = createRenderer();
-    view.render(
-        () => (
-            <HappyAgentSessionControls
-                data-testid="all"
-                menus={menus}
-                onEffortChange={() => undefined}
-                onModelChange={() => undefined}
-                onPermissionModeChange={() => undefined}
-                onServiceTierChange={() => undefined}
-            />
-        ),
-        { width: 760, height: 120, padding: 16 },
-    );
+    view.render(() => <HappyAgentSessionControls data-testid="all" menus={menus} />, {
+        width: 760,
+        height: 120,
+        padding: 16,
+    });
     await view.ready();
 
     const rendered = [
@@ -212,5 +193,5 @@ it("defaults to every control when no fields are requested", async () => {
             '[data-happy-desktop-ui="happy-agent-control-label"]',
         ),
     ].map((label) => label.textContent);
-    expect(rendered).toEqual(["Model", "Effort", "Speed"]);
+    expect(rendered).toEqual(["Effort", "Speed"]);
 });

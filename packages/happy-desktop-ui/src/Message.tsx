@@ -1459,6 +1459,10 @@ export function MessageList(props: MessageListProps) {
         if (following.current) {
             // A follower carried further down is still at the end.
             if (top > readerScrollTop.current) return false;
+            // An upward wheel or key ends following as it arrives, so after a
+            // downward one only a clamp moves a follower up: a row left the end
+            // before others arrived there in the same commit.
+            if (wheelDirection.current > 0 && !scrollbarDragging.current) return false;
             escapedFromFollow.current = true;
             following.current = false;
             readerEndTop.current = undefined;
@@ -3715,6 +3719,9 @@ export function MessageList(props: MessageListProps) {
                 )
                     event.preventDefault();
                 if (takeover && bottomOffset <= Math.max(FOLLOW_BOTTOM_THRESHOLD, reach)) {
+                    // Taken to the end here, the notch has no native scroll left to
+                    // wait for: a move after it is someone else's.
+                    nativeInputEnd();
                     escapedFromFollow.current = false;
                     following.current = true;
                     sparseInsetRelease();
@@ -3985,6 +3992,7 @@ export function MessageList(props: MessageListProps) {
                 // A key that reaches the end goes there now: its animation
                 // would land on the end as it was, short of a live one.
                 if (bottomOffset > FOLLOW_BOTTOM_THRESHOLD) event.preventDefault();
+                nativeInputEnd();
                 escapedFromFollow.current = false;
                 following.current = true;
                 sparseInsetRelease();

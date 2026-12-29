@@ -525,6 +525,7 @@ function worktreeProject(
         displayPath: workspace.path,
         status: workspace.status,
         presence: workspace.presence,
+        ...(workspace.conversationOnly ? { conversationOnly: true as const } : {}),
         // The host's own sentence about a failed checkout, carried
         // whole. It is present only while the workspace it belongs to
         // reports one, so a workspace that stops failing stops carrying
@@ -675,6 +676,7 @@ function conversationProject(session: GroupSession): HappyAgentConversationSumma
     return {
         id: session.id as HappyAgentSessionId,
         ...(session.archivedAt === undefined ? {} : { archivedAt: session.archivedAt }),
+        ...(session.archivable === undefined ? {} : { archivable: session.archivable }),
         ...(session.orderKey === undefined ? {} : { orderKey: session.orderKey }),
         ...(session.parentSessionId === undefined
             ? {}

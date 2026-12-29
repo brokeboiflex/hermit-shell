@@ -130,13 +130,16 @@ export function gptLiveDesktopContextRead(
                         workspaceId: worktree.id,
                         groupId: worktree.id,
                     };
-                    context.workspaces.push({
-                        target,
-                        name: worktree.name.slice(0, 256),
-                        status: gptLiveWorkspaceStatus(worktree.lifecycle),
-                    });
-                    if (active && workspace.address.groupId === worktree.id)
-                        context.activeTarget = target;
+                    // One session's own folder is that session below, not a place.
+                    if (!worktree.conversationOnly) {
+                        context.workspaces.push({
+                            target,
+                            name: worktree.name.slice(0, 256),
+                            status: gptLiveWorkspaceStatus(worktree.lifecycle),
+                        });
+                        if (active && workspace.address.groupId === worktree.id)
+                            context.activeTarget = target;
+                    }
                     for (const session of worktree.conversations)
                         context.sessions.push({
                             target: { connectionId, groupId: worktree.id, sessionId: session.id },

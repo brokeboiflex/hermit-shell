@@ -442,12 +442,20 @@ const SETTINGS_JUMPS: readonly {
         keywords: "changes tiers tests glob patterns secondary files groups",
     },
     {
-        id: "settings:instructions",
-        title: "Settings › Instructions",
-        section: "instructions",
-        sectionLabel: "Instructions",
+        id: "settings:rules",
+        title: "Settings › Rules",
+        section: "rules",
+        sectionLabel: "Rules",
         icon: "doc",
-        keywords: "agents.md security.md",
+        keywords: "instructions rules agents.md security.md claude.md gemini.md harnesses",
+    },
+    {
+        id: "settings:skills",
+        title: "Settings › Skills",
+        section: "skills",
+        sectionLabel: "Skills",
+        icon: "spark",
+        keywords: "skills slash commands folders claude codex antigravity opencode hermit",
     },
     {
         id: "settings:imports",
@@ -534,9 +542,11 @@ const SETTINGS_JUMPS: readonly {
     },
 ];
 
-/** The second line under a chat: the workspace it belongs to. */
+/** The second line under a chat: the workspace it belongs to, or its project alone. */
 function groupMeta(project: HappyAgentProjectGroup, worktree?: HappyAgentWorktreeGroup): string {
-    return worktree ? `${project.name} / ${worktree.name}` : project.name;
+    return worktree && !worktree.conversationOnly
+        ? `${project.name} / ${worktree.name}`
+        : project.name;
 }
 
 /**
@@ -819,7 +829,8 @@ function workOffers(context: CommandPaletteContext): WorkOffer[] {
             },
         });
         for (const worktree of project.worktrees) {
-            if (subtaskWorkspaces.has(worktree.id)) continue;
+            // One session's own folder is that session, offered below.
+            if (worktree.conversationOnly || subtaskWorkspaces.has(worktree.id)) continue;
             push({
                 key: `workspace:${worktree.id}`,
                 tier: listed || home ? 0 : 1,
@@ -854,7 +865,8 @@ function workOffers(context: CommandPaletteContext): WorkOffer[] {
                     key: `agent:${summary.id}`,
                     tier:
                         listing.pinned.has(summary.id) ||
-                        (project.kind === "home" && worktree === undefined)
+                        (project.kind === "home" &&
+                            (worktree === undefined || worktree.conversationOnly))
                             ? 0
                             : 1,
                     sessions: new Set([summary.id]),
@@ -874,6 +886,8 @@ function workOffers(context: CommandPaletteContext): WorkOffer[] {
     for (const session of context.archivedSessions) {
         // A delegated chat is opened by the session that runs it, never alone.
         if (session.parentSessionId !== undefined) continue;
+        // Opening a closed session restores it, which this reader may not do.
+        if (session.archivable === false) continue;
         const groupId = happyAgentSessionGroupIdOf(session);
         const owner = groupFind(context.projects, groupId);
         if (!owner) continue;
@@ -1516,7 +1530,7 @@ const AGENT_KIND_LABEL = {
  * window holds is its own row; other work opens in the workspace the Happy
  * Agent names, and is left out when it names none, as a message is. Anything
  * archived, which the palette lists apart, is left out too, and so is what
- * the desktop has nowhere to open: a skill, or a person.
+ * the desktop has nowhere to open: a person.
  */
 function remoteRow(
     hit: HappyAgentSearchHit,
@@ -1637,11 +1651,20 @@ function remoteRow(
                 },
             };
         }
-        // The desktop has no page of its own for a person or a skill, so
-        // neither is offered.
+        // The desktop has no page of its own for a person, so one is not offered.
         case "user":
-        case "skill":
             return undefined;
+        case "skill":
+            return {
+                row: {
+                    kind: "command",
+                    id: hit.key,
+                    title: `/${hit.name}`,
+                    meta: hit.description.trim() || "Skill · Settings › Skills",
+                    glyph: { kind: "icon", name: "spark" },
+                    command: { kind: "settingsSectionOpen", section: "skills" },
+                },
+            };
         case "artifact": {
             const type = artifactTypeOf(hit.artifactType);
             return {

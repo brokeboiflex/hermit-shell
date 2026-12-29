@@ -178,6 +178,7 @@ export {
     type ComposerModelControlPreview,
     type ComposerModelControlProps,
     type ComposerModelEffort,
+    type ComposerModelProfile,
     type ComposerModelSelection,
     type ComposerModelService,
     type ComposerModelUsage,
@@ -1162,10 +1163,21 @@ export {
     type HappyAgentProfilerStatus,
 } from "./pages/settings/HappyAgentProfilerSettings";
 export {
-    HappyAgentInstructionsSettings,
-    type HappyAgentInstructionDocument,
-    type HappyAgentInstructionsSettingsProps,
-} from "./pages/settings/HappyAgentInstructionsSettings";
+    HappyAgentRulesSettings,
+    type HappyAgentRuleDocumentView,
+    type HappyAgentRulesSettingsProps,
+    type HappyAgentRulesSettingsState,
+} from "./pages/settings/HappyAgentRulesSettings";
+export {
+    HappyAgentSkillsSettings,
+    type HappyAgentSkillFolderView,
+    type HappyAgentSkillPreviewView,
+    type HappyAgentSkillScopeView,
+    type HappyAgentSkillSettingsItem,
+    type HappyAgentSkillSyncBlockedReason,
+    type HappyAgentSkillsSettingsProps,
+    type HappyAgentSkillsSettingsState,
+} from "./pages/settings/HappyAgentSkillsSettings";
 export {
     HappyAgentConfigImportsSettings,
     happyAgentConfigImportsApplyErrorToastShow,

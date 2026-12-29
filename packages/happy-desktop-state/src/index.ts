@@ -241,7 +241,6 @@ export {
     type HappyAgentFileLink,
     type HappyAgentFileLinkTarget,
 } from "./happyAgent/happyAgentFileLink.js";
-export * from "./happyAgent/happyAgentInstructionsStore.js";
 export * from "./happyAgent/happyAgentMenusStore.js";
 export * from "./happyAgent/happyAgentModelStore.js";
 export * from "./happyAgent/happyAgentNavigationOrderStore.js";
@@ -262,10 +261,11 @@ export * from "./happyAgent/happyAgentDaemonPluginsStore.js";
 export * from "./happyAgent/happyAgentGenUiActions.js";
 export * from "./happyAgent/happyAgentDailyUsageStore.js";
 export * from "./happyAgent/happyAgentVoiceSettingsStore.js";
-export * from "./happyAgent/happyAgentSecurityPolicyStore.js";
 export * from "./happyAgent/happyAgentConfigImportsStore.js";
 export * from "./happyAgent/happyAgentSecretsStore.js";
 export * from "./happyAgent/happyAgentGlobalSkillsStore.js";
+export * from "./happyAgent/happyAgentRulesStore.js";
+export * from "./happyAgent/happyAgentSkillsCatalogStore.js";
 export * from "./happyAgent/happyAgentSessionListStore.js";
 export * from "./happyAgent/happyAgentSettingsStore.js";
 export * from "./happyAgent/happyAgentModelPreferences.js";

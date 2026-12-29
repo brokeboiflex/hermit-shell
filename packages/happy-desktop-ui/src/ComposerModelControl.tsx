@@ -4,10 +4,27 @@ import {
     useCallback,
     useRef,
     useState,
+    type ComponentProps,
     type CSSProperties,
-    type WheelEvent as ReactWheelEvent,
+    type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { ChevronDownIcon, TriangleAlertIcon } from "lucide-react";
+import {
+    BotIcon,
+    CheckIcon,
+    ChevronDownIcon,
+    ChevronRightIcon,
+    CompassIcon,
+    CpuIcon,
+    LayersIcon,
+    PencilIcon,
+    PlusIcon,
+    SearchIcon,
+    SparklesIcon,
+    SquareTerminalIcon,
+    TerminalIcon,
+    TriangleAlertIcon,
+    XIcon,
+} from "lucide-react";
 import { Alert, AlertDescription } from "./components/ui/alert";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
@@ -17,15 +34,17 @@ import {
     DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuPortal,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuSeparator,
-    DropdownMenuSub,
-    DropdownMenuSubContent,
-    DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupButton,
+    InputGroupInput,
+} from "./components/ui/input-group";
 import {
     Popover,
     PopoverContent,
@@ -34,6 +53,7 @@ import {
     PopoverTitle,
     PopoverTrigger,
 } from "./components/ui/popover";
+import { Separator } from "./components/ui/separator";
 import { Spinner } from "./components/ui/spinner";
 import { Textarea } from "./components/ui/textarea";
 import {
@@ -47,9 +67,29 @@ import {
     type ComposerModelUsageWatch,
     type ComposerModelUsageWindow,
 } from "./ComposerModelUsage";
-import { cn } from "./lib/utils";
-import { Tooltip } from "./Tooltip";
 import { UsageMeasureContext } from "./usageMeasure";
+import { cn } from "./lib/utils";
+import { findModelPickerRow, type ModelPickerRow } from "./modelPicker/modelCuration";
+import { fallbackModelSlug } from "./modelPicker/harnessRuntime";
+import {
+    MODEL_PICKER_PROFILES_RAIL_KEY,
+    createModelPickerState,
+    projectModelPicker,
+    reduceModelPicker,
+    resolveModelPickerKey,
+    resolveModelPickerLayout,
+    type ModelPickerInput,
+    type ModelPickerListItem,
+    type ModelPickerPane,
+    type ModelPickerProfileRow,
+    type ModelPickerProjection,
+    type ModelPickerRailItem,
+    type ModelPickerRuntime,
+    type ModelPickerState,
+} from "./modelPicker/modelPickerView";
+import { ProfileEditorPane, type ProfileDraft } from "./modelPicker/ProfileEditorPane";
+import { ScrollArea } from "./Scrollbar";
+import { Tooltip } from "./Tooltip";
 
 export {
     ComposerModelAccountGauge,
@@ -64,161 +104,140 @@ export type ComposerModelEffort = {
     id: string;
     label: string;
 };
+
 export type ComposerModelChoice = {
     id: string;
     label: string;
+    /** Clean slug shown beside the model name (e.g. `gemini-4-carbon`, `claude-opus-5-5`). */
+    rawSlug?: string;
+    /** Underlying provider account ID when a runtime aggregates multiple provider accounts. */
+    accountId?: string;
+    /** Underlying vendor family (`"claude"`, `"codex"`, `"grok"`, ...) for multi-account grouping. */
+    providerType?: string;
+    /** Authoritative harness runtime ID (`"happy"`, `"claude_code"`, `"codex_cli"`, ...). */
+    harnessId?: string;
     /** Every effort the model supports, least to most. Empty shows no effort. */
     efforts: readonly ComposerModelEffort[];
+    /** Service tiers ("Speed") this model offers when more than the default tier exists. */
+    readonly serviceTierOptions?: readonly { readonly id: string; readonly label: string }[];
     /** The effort the model starts on when picked without one. */
     effort?: string;
     disabled?: boolean;
+    /** Folded behind `Older models (N)` when newer generations exist. */
+    legacy?: boolean;
 };
-/** One account a pool routes through, listed under the pool for its state alone. */
+
 export type ComposerModelPoolMember = {
     id: string;
     label: string;
 };
+
 export type ComposerModelAccount = {
     id: string;
     label: string;
-    /** The service's own account, named "Default account" rather than by its id. */
+    /** Vendor family (`"claude"`, `"codex"`, ...) when multiple families share one runtime. */
+    family?: string;
+    /** Human-readable vendor family title (`"Claude"`, `"Codex"`, ...). */
+    familyLabel?: string;
     default?: boolean;
-    /** The models this account offers, in catalog order. */
     models: readonly ComposerModelChoice[];
-    /**
-     * A pool's accounts, in the order it routes through them. They are nested
-     * under the pool so a signed-out or spent one can be told apart, and are
-     * never picked from there: a hidden one stays reachable only through its
-     * pool, and a visible one is its own row in the list as well.
-     */
     members?: readonly ComposerModelPoolMember[];
 };
+
 export type ComposerModelService = {
     id: string;
     label: string;
-    /** The account whose models the service lists until another is picked. */
     account: string;
     accounts: readonly ComposerModelAccount[];
+    /** Optional explicit primary model IDs; remaining models fold behind `All models (N)`. */
+    shownModels?: readonly string[];
+    /** Error message when a runtime is unavailable or signed out. */
+    errorMessage?: string;
 };
+
 export type ComposerModelSelection = {
     service: string;
     account: string;
     model: string;
     effort?: string;
 };
-/**
- * Why the selected account is shown beside the pill although it is not one of
- * the choices. A `hidden` account still works and stays selected; it is only
- * kept out of the lists. An `unavailable` one no longer serves the
- * conversation, and comes with a prepared request for help.
- */
+
+export type ComposerModelProfile = {
+    readonly id: string;
+    readonly name: string;
+    readonly service: string;
+    readonly account: string;
+    readonly model: string;
+    readonly effort?: string;
+    readonly permissionMode?: string;
+    readonly serviceTier?: string;
+};
+
 export type ComposerModelAccountNotice =
     | { kind: "hidden" }
     | {
           kind: "unavailable";
-          /** One line saying what happened to the account. */
           explanation: string;
-          /** The exact text `onAsk` hands over, shown before it is asked. */
           request: string;
-          /** Asks for help. A rejection's message is shown beside the button. */
           onAsk(): Promise<void>;
       };
-/** The menu's own two rows, and the list each of them opens beside it. */
-export type ComposerModelPanel = "main" | "model" | "effort";
-/**
- * States rendered directly, so a blueprint or test can show them without
- * driving a pointer. Each value only seeds the control's local state; a seeded
- * menu is not modal, so a page can hold several open at once. Which row is
- * highlighted stays the stock menu's own.
- */
+
 export type ComposerModelControlPreview = {
-    /** The open menu, and which of its lists is open beside it. */
-    panel?: ComposerModelPanel;
-    /** Service whose account list is open; it opens the model list too. */
-    accounts?: string;
-    /** Account whose usage the account list shows. */
-    accountHover?: string;
-    /** A pool's account whose usage the account list shows, in place of `accountHover`. */
-    poolMemberHover?: { pool: string; member: string };
-    /** The account notice's tooltip or popover, shown open. */
+    /** Seeds the Paseo model picker popover open on mount. */
+    open?: boolean;
+    /** Seeded active left-rail key (`"profiles"` or a runtime ID). */
+    railKey?: string;
+    /** Seeded search query for Blueprint specimens. */
+    query?: string;
+    /** Seeded fold expansion overrides by runtime ID. */
+    foldExpanded?: Readonly<Record<string, boolean>>;
+    /** Seeded profile editor state for Blueprint specimens. */
+    editingProfiles?: boolean;
     accountNoticeOpen?: boolean;
-    /** The pill's usage warning label, shown open. */
     usageWarningOpen?: boolean;
 };
+
 export type ComposerModelControlProps = {
     className?: string;
     "data-testid"?: string;
     disabled?: boolean;
+    /** `ghost` renders Paseo's quiet composer-toolbar pill; `outline` renders a boxed field button. */
+    variant?: "outline" | "ghost";
+    /** Suppresses the trailing effort word on the trigger button when a sibling effort picker is rendered beside it. */
+    readonly hideEffortLabel?: boolean;
+    side?: "top" | "bottom";
+    align?: "start" | "end";
     services: readonly ComposerModelService[];
     selection?: ComposerModelSelection;
-    /**
-     * The selected model when its account is not among `services`' choices —
-     * hidden, switched off, or gone — so the pill can still name it and offer
-     * its efforts.
-     */
     selectionModel?: ComposerModelChoice;
-    /** Shown beside the pill when the selected account is not an ordinary choice. */
     accountNotice?: ComposerModelAccountNotice;
-    /** The Chief of Staff bot's live name, which help is asked of. Defaults to "Chief of Staff". */
     chiefOfStaffName?: string;
-    /**
-     * Each service names its account but cannot change it. Settings picks a
-     * default model this way: the account is whichever one was picked last in
-     * a conversation's model menu.
-     */
     accountsReadOnly?: boolean;
-    /**
-     * Adds "Manage accounts" to the model list's footer. The
-     * menu closes once it settles; a rejection's message is shown under it.
-     */
     onAccountsManage?(): Promise<void>;
-    /**
-     * A model, its account, its effort, or several changed. Picking from a list
-     * closes the menu; stepping with horizontal scroll keeps it open.
-     */
+    /** Opens Settings › Inference when the user clicks the runtime header's pencil button. */
+    onOpenSettings?(): void;
+    /** Saved model + effort + access presets shown under `Profiles` at the top of the rail. */
+    profiles?: readonly ComposerModelProfile[];
+    permissionOptions?: readonly { readonly id: string; readonly label: string }[];
+    currentPermissionMode?: string;
+    readonly currentServiceTier?: string;
+    onProfileApply?(profile: ComposerModelProfile): void;
+    onProfileSave?(profile: ComposerModelProfile): void;
+    onProfileRemove?(profileId: string): void;
     onSelect?(selection: ComposerModelSelection): void;
-    /** Must keep one identity while its source is unchanged: a new one restarts the watch. */
     usageWatch?: ComposerModelUsageWatch;
     preview?: ComposerModelControlPreview;
     style?: CSSProperties;
 };
 
-/** Horizontal scroll that steps an effort or account once. */
-const STEP_SCROLL = 48;
-/** After a step, momentum still arriving from the same flick is ignored this long. */
-const STEP_COOLDOWN = 140;
-/** A pause this long between scroll events starts a new gesture. */
-const GESTURE_IDLE = 200;
-/** Firefox reports a wheel notch in lines. */
-const WHEEL_LINE_HEIGHT = 16;
-
-type Row = {
-    key: string;
-    service: string;
-    account: string;
-    model: ComposerModelChoice;
-    selected: boolean;
-};
-
-function rowKey(service: string, account: string, model: string) {
-    return `${service}\n${account}\n${model}`;
+interface ServiceFamilyGroup {
+    readonly family: string;
+    readonly label: string;
+    readonly accounts: readonly ComposerModelAccount[];
+    readonly activeAccountId: string;
+    readonly activeAccount: ComposerModelAccount;
 }
 
-function memberKey(pool: string, member: string) {
-    return `${pool}\n${member}`;
-}
-
-/** Horizontal scroll, or a vertical wheel with Shift, in pixels; 0 for plain vertical scroll. */
-function horizontalDelta(event: ReactWheelEvent) {
-    const scale = event.deltaMode === 1 ? WHEEL_LINE_HEIGHT : 1;
-    if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return event.deltaX * scale;
-    return event.shiftKey ? event.deltaY * scale : 0;
-}
-
-/**
- * Every account a menu of these services lists, and the selected one: the
- * accounts whose usage is worth reading again when that menu opens.
- */
 export function composerModelListedAccounts(
     services: readonly ComposerModelService[],
     selection: ComposerModelSelection | undefined,
@@ -235,10 +254,6 @@ export function composerModelListedAccounts(
     return [...listed];
 }
 
-/**
- * The model an account is switched onto: the same model when it offers it,
- * otherwise its top model. An account offering neither is no switch at all.
- */
 export function composerModelAccountModel(
     account: ComposerModelAccount,
     model: string | undefined,
@@ -249,17 +264,16 @@ export function composerModelAccountModel(
     );
 }
 
-function failureMessage(error: unknown, fallback: string) {
+function failureMessage(error: unknown, fallback: string): string {
     return error instanceof Error && error.message ? error.message : fallback;
 }
 
-/**
- * The mark beside the pill for a selected account that is not an ordinary
- * choice. A hidden one is a quiet triangle that explains itself in a stock
- * Tooltip. An unavailable one is a destructive icon Button opening a stock
- * Popover, as the popover examples compose one: a header with what happened,
- * the exact request, read-only, and the one Button that asks for it.
- */
+function formatFamilyLabel(family: string, explicit?: string): string {
+    if (explicit) return explicit;
+    if (!family) return "Accounts";
+    return `${family.charAt(0).toUpperCase()}${family.slice(1)}`;
+}
+
 function AccountNotice(props: {
     notice: ComposerModelAccountNotice;
     open?: boolean;
@@ -282,8 +296,6 @@ function AccountNotice(props: {
         );
     return (
         <Popover onOpenChange={setOpen} open={open}>
-            {/* While its popover is open, the bubble would only repeat the
-                popover's own title over it. */}
             <Tooltip label="Account unavailable" open={open ? false : undefined}>
                 <PopoverTrigger
                     aria-label="Account unavailable"
@@ -298,8 +310,6 @@ function AccountNotice(props: {
                 align="end"
                 className="w-80"
                 data-happy-desktop-ui="composer-model-control-notice-popover"
-                // Seeded open with its page, it leaves focus where it is, as
-                // the seeded menu does.
                 initialFocus={props.open === undefined ? undefined : false}
                 side="top"
             >
@@ -348,60 +358,100 @@ function AccountNotice(props: {
     );
 }
 
+export function RuntimeGlyph(props: {
+    runtimeId: string;
+    className?: string;
+    "data-icon"?: "inline-start" | "inline-end";
+}) {
+    const id = props.runtimeId.toLowerCase();
+    const className = cn("shrink-0 text-muted-foreground", props.className);
+    const dataIcon = props["data-icon"];
+    if (id === "happy" || id === "hermit") {
+        return <BotIcon className={className} data-icon={dataIcon} />;
+    }
+    if (id === "claude_code" || id === "claude-code" || id === "claude") {
+        return <SparklesIcon className={className} data-icon={dataIcon} />;
+    }
+    if (id === "codex_cli" || id === "codex-cli" || id === "codex") {
+        return <TerminalIcon className={className} data-icon={dataIcon} />;
+    }
+    if (id === "opencode") {
+        return <SquareTerminalIcon className={className} data-icon={dataIcon} />;
+    }
+    if (id === "antigravity" || id === "gemini") {
+        return <CompassIcon className={className} data-icon={dataIcon} />;
+    }
+    return <CpuIcon className={className} data-icon={dataIcon} />;
+}
+
+const DEFAULT_PERMISSION_OPTIONS = [
+    { id: "auto", label: "Auto" },
+    { id: "workspace_write", label: "Workspace write" },
+    { id: "read_only", label: "Read only" },
+    { id: "full_access", label: "Full access" },
+] as const;
+
 /**
- * C-145 ComposerModelControl — the composer's model picker, on shadcn's stock
- * DropdownMenu as its examples build one. An outline Button names the model
- * and its effort. Its menu holds two submenus, Model and Effort, each naming
- * its current choice: Model lists the catalog by service, each service's
- * models a radio group under a submenu that names and switches its account;
- * Effort lists the chosen model's efforts as a radio group. Base UI places
- * every list and runs its keys, hover and dismissal. Horizontal scroll over
- * the Effort row or a service header steps the effort or account in place.
- * Selection stays controlled; local state only holds which lists are open.
+ * Paseo two-pane searchable model & runtime browser in stock shadcn/ui (`base-nova`).
+ *
+ * Keeps a fixed height (`392px` in two-pane mode) for the lifetime of the open popover so
+ * switching runtimes (`Profiles`, `Hermit`, `Claude Code`, `Codex`, `OpenCode`, `Antigravity`),
+ * expanding `All models (N)` / `Older models (N)`, or typing a cross-runtime search query never
+ * shifts or resizes the surface ("Nothing jumps").
  */
 export function ComposerModelControl(props: ComposerModelControlProps) {
     const preview = props.preview;
     const selection = props.selection;
-    const seeded = preview?.accounts ? "model" : preview?.panel;
-    const [open, setOpen] = useState(seeded !== undefined);
-    /** Which of the menu's two lists is open beside it. */
-    const [panel, setPanel] = useState<"model" | "effort" | null>(
-        seeded === "model" || seeded === "effort" ? seeded : null,
-    );
-    /** The service whose account list is open. */
-    const [accounts, setAccounts] = useState<string | null>(preview?.accounts ?? null);
-    /** Accounts picked for services that do not hold the selection; they only change the list. */
-    const [accountShown, setAccountShown] = useState<ReadonlyMap<string, string>>(() => new Map());
-    const accountOf = (service: ComposerModelService) =>
-        service.id === selection?.service &&
-        service.accounts.some((account) => account.id === selection.account)
-            ? selection.account
-            : (accountShown.get(service.id) ?? service.account);
-    // A pool's account may be listed on its own as well, so pointing at it
-    // under the pool names the pool too.
-    const [accountHover, setAccountHover] = useState<string | null>(() =>
-        preview?.poolMemberHover
-            ? memberKey(preview.poolMemberHover.pool, preview.poolMemberHover.member)
-            : (preview?.accountHover ?? null),
-    );
+    const ghost = props.variant === "ghost";
+    const seededOpen =
+        preview?.open === true ||
+        preview?.railKey !== undefined ||
+        preview?.query !== undefined ||
+        preview?.editingProfiles === true;
+    const [open, setOpen] = useState(seededOpen);
     const [liveUsage, setLiveUsage] = useState<ComposerModelUsage | null>(null);
-    const [remembered, setRemembered] = useState<ReadonlyMap<string, string>>(() => new Map());
-    const [manage, setManage] = useState<{ pending: boolean; error?: string }>({
-        pending: false,
-    });
-    const gesture = useRef({ target: "", scrolled: 0, last: 0, cooldownUntil: 0 });
-    const hasModels =
-        props.selectionModel !== undefined ||
-        props.services.some((service) =>
-            service.accounts.some((account) => account.models.length > 0),
-        );
-    const measure = use(UsageMeasureContext);
+    /** Per-(service:family) active account choice when multiple accounts exist. */
+    const [accountChoices, setAccountChoices] = useState<ReadonlyMap<string, string>>(
+        () => new Map(),
+    );
+    const selectionKey = selection
+        ? `${selection.service}\0${selection.account}\0${selection.model}`
+        : "";
+    const [prevSelectionKey, setPrevSelectionKey] = useState(selectionKey);
+    if (prevSelectionKey !== selectionKey) {
+        setPrevSelectionKey(selectionKey);
+        if (selection && accountChoices.size > 0) {
+            setAccountChoices((prev) => {
+                const serviceObj = props.services.find(
+                    (candidate) => candidate.id === selection.service,
+                );
+                if (!serviceObj) return prev;
+                let changed = false;
+                const next = new Map(prev);
+                for (const [key, chosenId] of prev) {
+                    if (
+                        !key.startsWith(`${selection.service}:`) ||
+                        chosenId === selection.account
+                    ) {
+                        continue;
+                    }
+                    const family = key.slice(selection.service.length + 1);
+                    const inFamily = serviceObj.accounts.some(
+                        (account) =>
+                            (account.family ?? serviceObj.id) === family &&
+                            account.id === selection.account,
+                    );
+                    if (inFamily) {
+                        next.delete(key);
+                        changed = true;
+                    }
+                }
+                return changed ? next : prev;
+            });
+        }
+    }
+
     const usageWatch = props.usageWatch;
-    // Identity contract: the watch runs exactly as long as the control is
-    // mounted, so the closed pill can warn of a running-out account and the
-    // menu opens on usage already at hand. This callback may only change when
-    // the watch itself does — an ordinary re-render must not restart the
-    // owner's usage reads.
     const rootAttach = useCallback(
         (_node: HTMLDivElement) => {
             const release = usageWatch?.subscribe(setLiveUsage);
@@ -413,366 +463,309 @@ export function ComposerModelControl(props: ComposerModelControlProps) {
         },
         [usageWatch],
     );
-    // A removed catalog closes the picker; restoring it must not reopen an old menu.
-    if (!hasModels && open) {
+
+    const hasModels =
+        props.selectionModel !== undefined ||
+        props.services.some((service) =>
+            service.accounts.some((account) => account.models.length > 0),
+        );
+
+    if (!hasModels && open && !seededOpen) {
         setOpen(false);
-        setPanel(null);
-        setAccounts(null);
     }
 
-    const selectedService = props.services.find((service) => service.id === selection?.service);
-    const selectedAccount = selectedService?.accounts.find(
-        (account) => account.id === selection?.account,
-    );
-    const selectedModel =
-        selectedAccount?.models.find((model) => model.id === selection?.model) ??
-        props.selectionModel;
-    const effortIndex = (row: Row) => {
-        const ids = row.model.efforts.map((effort) => effort.id);
-        const candidates = row.selected
-            ? [selection?.effort, remembered.get(row.key), row.model.effort]
-            : [remembered.get(row.key), row.model.effort];
-        for (const candidate of candidates) {
-            const index = candidate === undefined ? -1 : ids.indexOf(candidate);
-            if (index >= 0) return index;
+    const activeAccountForFamily = (
+        service: ComposerModelService,
+        family: string,
+        accounts: readonly ComposerModelAccount[],
+    ): string => {
+        const chosen = accountChoices.get(`${service.id}:${family}`);
+        if (chosen && accounts.some((account) => account.id === chosen)) return chosen;
+        if (
+            service.id === selection?.service &&
+            accounts.some((account) => account.id === selection.account)
+        ) {
+            return selection.account;
         }
-        return 0;
+        if (accounts.some((account) => account.id === service.account)) return service.account;
+        return accounts[0]?.id ?? service.account;
     };
-    const sections = props.services.map((service) => {
-        const account = accountOf(service);
-        const models = service.accounts.find((candidate) => candidate.id === account)?.models;
-        const rows: Row[] = (models ?? []).map((model) => ({
-            key: rowKey(service.id, account, model.id),
-            service: service.id,
-            account,
-            model,
-            selected:
-                service.id === selection?.service &&
-                account === selection.account &&
-                model.id === selection.model,
-        }));
-        return { service, rows };
-    });
-    // A selection on an account the lists do not offer has no row of its own;
-    // it still names its model and steps its effort from the menu.
-    const selectedRow =
-        sections.flatMap((section) => section.rows).find((row) => row.selected) ??
-        (selection && props.selectionModel
-            ? {
-                  key: rowKey(selection.service, selection.account, props.selectionModel.id),
-                  service: selection.service,
-                  account: selection.account,
-                  model: props.selectionModel,
-                  selected: true,
-              }
-            : undefined);
+
+    const runtimes: ModelPickerRuntime[] = [];
+    const allRows: ModelPickerRow[] = [];
+    const familiesByService = new Map<string, readonly ServiceFamilyGroup[]>();
+
+    for (const service of props.services) {
+        const rawFamilies = new Map<string, ComposerModelAccount[]>();
+        for (const account of service.accounts) {
+            const family = account.family ?? service.id;
+            const list = rawFamilies.get(family) ?? [];
+            list.push(account);
+            rawFamilies.set(family, list);
+        }
+
+        const resolvedFamilies: ServiceFamilyGroup[] = [];
+        const rows: ModelPickerRow[] = [];
+
+        for (const [family, accounts] of rawFamilies) {
+            const activeAccountId = activeAccountForFamily(service, family, accounts);
+            const activeAccount =
+                accounts.find((candidate) => candidate.id === activeAccountId) ?? accounts[0];
+            if (!activeAccount) continue;
+            resolvedFamilies.push({
+                family,
+                label: formatFamilyLabel(family, activeAccount.familyLabel ?? service.label),
+                accounts,
+                activeAccountId: activeAccount.id,
+                activeAccount,
+            });
+            for (const model of activeAccount.models) {
+                const accountId = model.accountId ?? activeAccount.id;
+                const rawSlug = model.rawSlug ?? fallbackModelSlug(model.id);
+                const row: ModelPickerRow = {
+                    key: `${service.id}:${accountId}:${model.id}`,
+                    runtimeId: service.id,
+                    runtimeLabel: service.label,
+                    accountId,
+                    accountLabel: activeAccount.label,
+                    serviceId: model.providerType ?? family,
+                    modelId: model.id,
+                    modelLabel: model.label,
+                    rawSlug,
+                    description: rawSlug,
+                    disabled: Boolean(model.disabled),
+                    ...(model.legacy === true ? { legacy: true } : {}),
+                    ...(model.effort === undefined ? {} : { defaultEffort: model.effort }),
+                    efforts: model.efforts,
+                    ...(model.serviceTierOptions === undefined
+                        ? {}
+                        : { serviceTierOptions: model.serviceTierOptions }),
+                };
+                rows.push(row);
+                allRows.push(row);
+            }
+        }
+
+        familiesByService.set(service.id, resolvedFamilies);
+        runtimes.push({
+            id: service.id,
+            label: service.label,
+            status: service.errorMessage || rows.length === 0 ? "error" : "ready",
+            ...(service.errorMessage ? { errorMessage: service.errorMessage } : {}),
+            rows,
+            ...(service.shownModels ? { shownModels: service.shownModels } : {}),
+        });
+    }
+
+    const permissionOptions =
+        props.permissionOptions && props.permissionOptions.length > 0
+            ? props.permissionOptions
+            : DEFAULT_PERMISSION_OPTIONS;
+
+    const profileRows: readonly ModelPickerProfileRow[] | null =
+        props.profiles === undefined && props.onProfileSave === undefined
+            ? null
+            : (props.profiles ?? []).map((profile) => {
+                  const matchedRow = findModelPickerRow(
+                      allRows,
+                      profile.service,
+                      profile.account,
+                      profile.model,
+                      { allowModelOnlyFallback: true },
+                  );
+                  const runtimeLabel =
+                      matchedRow?.runtimeLabel ??
+                      props.services.find((service) => service.id === profile.service)?.label ??
+                      profile.service;
+                  const modelLabel = matchedRow?.modelLabel ?? fallbackModelSlug(profile.model);
+                  const effortLabel = profile.effort
+                      ? (matchedRow?.efforts.find((entry) => entry.id === profile.effort)?.label ??
+                        profile.effort)
+                      : undefined;
+                  const permLabel = profile.permissionMode
+                      ? (permissionOptions.find((entry) => entry.id === profile.permissionMode)
+                            ?.label ?? profile.permissionMode)
+                      : undefined;
+                  const tierLabel = profile.serviceTier
+                      ? (matchedRow?.serviceTierOptions?.find(
+                            (entry) => entry.id === profile.serviceTier,
+                        )?.label ?? profile.serviceTier)
+                      : undefined;
+                  const parts = [
+                      runtimeLabel,
+                      modelLabel,
+                      effortLabel,
+                      tierLabel,
+                      permLabel,
+                  ].filter((part): part is string => Boolean(part));
+                  return {
+                      id: profile.id,
+                      name: profile.name,
+                      summary: parts.join(" · "),
+                      runtimeId: matchedRow?.runtimeId ?? profile.service,
+                      accountId: profile.account,
+                      modelId: profile.model,
+                      ...(profile.effort ? { effort: profile.effort } : {}),
+                      ...(profile.permissionMode ? { permissionMode: profile.permissionMode } : {}),
+                      ...(profile.serviceTier ? { serviceTier: profile.serviceTier } : {}),
+                  };
+              });
+
+    const selectedRow = selection
+        ? findModelPickerRow(allRows, selection.service, selection.account, selection.model)
+        : undefined;
+
+    let foundChoice: ComposerModelChoice | undefined;
+    for (const service of props.services) {
+        for (const account of service.accounts) {
+            const found = account.models.find(
+                (model) =>
+                    (model.accountId ?? account.id) === selection?.account &&
+                    model.id === selection?.model,
+            );
+            if (found) {
+                foundChoice = found;
+                break;
+            }
+        }
+        if (foundChoice) break;
+    }
+    const selectedModelChoice = foundChoice ?? props.selectionModel;
+
     const modelLabel = !hasModels
         ? "Models not configured"
-        : (selectedModel?.label ?? selection?.model ?? "");
-    const effortCurrent = selectedRow ? effortIndex(selectedRow) : -1;
-    const effortLabel = selectedRow?.model.efforts[effortCurrent]?.label;
+        : (selectedRow?.modelLabel ??
+          selectedModelChoice?.label ??
+          selection?.model ??
+          "Select model");
+    const effortsForLabel = selectedRow?.efforts ?? selectedModelChoice?.efforts ?? [];
+    const targetEffortId =
+        selection?.effort ?? selectedRow?.defaultEffort ?? selectedModelChoice?.effort;
+    const effortLabel =
+        ghost || props.hideEffortLabel || effortsForLabel.length === 0
+            ? undefined
+            : (effortsForLabel.find((entry) => entry.id === targetEffortId) ?? effortsForLabel[0])
+                  ?.label;
+
+    const selectedRuntimeId =
+        selectedRow?.runtimeId ??
+        selectedModelChoice?.harnessId ??
+        selection?.service ??
+        runtimes[0]?.id ??
+        "happy";
+
+    const pickerInput: ModelPickerInput = {
+        runtimes,
+        profiles: profileRows,
+        canManageProfiles: Boolean(props.onProfileSave),
+        selectedRuntimeId,
+        selectedAccountId: selection?.account ?? "",
+        selectedModelId: selection?.model ?? "",
+    };
+
+    const measure = use(UsageMeasureContext);
     const warning = selection
         ? composerModelUsageWarning(liveUsage?.accounts.get(selection.account), measure)
         : undefined;
     const chiefOfStaffName = props.chiefOfStaffName ?? "Chief of Staff";
 
-    const close = () => {
-        setOpen(false);
-        setPanel(null);
-        setAccounts(null);
-    };
-    /** Opening the menu is the moment to ask for current usage of every account it lists. */
-    const menuOpenChange = (next: boolean) => {
-        if (!next) {
-            close();
+    const handleOpenChange: NonNullable<ComponentProps<typeof Popover>["onOpenChange"]> = (
+        next,
+        details,
+    ) => {
+        if (!next && details.reason === "escape-key" && details.event.defaultPrevented) {
+            details.cancel();
             return;
         }
-        setOpen(true);
-        props.usageWatch?.refresh(composerModelListedAccounts(props.services, selection));
+        setOpen(next);
+        if (next) {
+            props.usageWatch?.refresh(composerModelListedAccounts(props.services, selection));
+        }
     };
-    const panelOpenChange = (which: "model" | "effort", next: boolean) => {
-        setPanel((current) => (next ? which : current === which ? null : current));
-        if (!next && which === "model") setAccounts(null);
-    };
-    const accountsOpenChange = (service: string, next: boolean) => {
-        if (next) setAccountHover(null);
-        setAccounts((current) => (next ? service : current === service ? null : current));
-    };
-    /** A selection moved onto another account asks for that account's current usage. */
-    const select = (next: ComposerModelSelection) => {
-        if (next.account !== selection?.account) props.usageWatch?.refresh([next.account]);
-        props.onSelect?.(next);
-    };
-    /** Moves a row to an effort, which also makes its model the selected one. */
-    const effortPick = (row: Row, index: number) => {
-        const effort = row.model.efforts[index];
-        if (effort === undefined || row.model.disabled) return;
-        setRemembered((current) => new Map(current).set(row.key, effort.id));
-        if (row.selected && effort.id === selection?.effort) return;
-        select({
-            service: row.service,
-            account: row.account,
-            model: row.model.id,
-            effort: effort.id,
+
+    const handleSelectRow = (row: ModelPickerRow) => {
+        if (row.disabled) return;
+        const nextEffort =
+            row.efforts.find((entry) => entry.id === selection?.effort)?.id ??
+            row.defaultEffort ??
+            row.efforts[0]?.id;
+        if (row.accountId !== selection?.account) {
+            props.usageWatch?.refresh([row.accountId]);
+        }
+        props.onSelect?.({
+            service: row.runtimeId,
+            account: row.accountId,
+            model: row.modelId,
+            ...(nextEffort === undefined ? {} : { effort: nextEffort }),
         });
+        if (!seededOpen) setOpen(false);
     };
-    const effortStep = (row: Row, direction: number) => {
-        const next = effortIndex(row) + direction;
-        if (next >= 0 && next < row.model.efforts.length) effortPick(row, next);
-    };
-    const modelPick = (row: Row) => {
-        if (row.model.disabled) return;
-        if (!row.selected)
-            select({
-                service: row.service,
-                account: row.account,
-                model: row.model.id,
-                effort: row.model.efforts[effortIndex(row)]?.id,
+
+    const handleApplyProfile = (profileId: string) => {
+        const found = props.profiles?.find((entry) => entry.id === profileId);
+        if (!found) return;
+        if (props.onProfileApply) {
+            props.onProfileApply(found);
+        } else {
+            props.onSelect?.({
+                service: found.service,
+                account: found.account,
+                model: found.model,
+                ...(found.effort ? { effort: found.effort } : {}),
             });
-        close();
-    };
-
-    /**
-     * Switching the account of the service that holds the selection moves the
-     * selected model onto it. An account without that model is never refused:
-     * the selection moves to the account's top model, on its remembered or
-     * default effort. Elsewhere a switch only changes which account's models
-     * the service lists.
-     */
-    const accountApply = (service: ComposerModelService, account: ComposerModelAccount) => {
-        if (service.id !== selection?.service) {
-            setAccountShown((current) => new Map(current).set(service.id, account.id));
-            return;
         }
-        if (account.id === selection.account) return;
-        const model = composerModelAccountModel(account, selection.model);
-        if (model === undefined) return;
-        const same = model.id === selection.model;
-        const efforts = model.efforts.map((effort) => effort.id);
-        const effort = [
-            same ? selection.effort : undefined,
-            remembered.get(rowKey(service.id, account.id, model.id)),
-            model.effort,
-            efforts[0],
-        ].find((candidate) => candidate !== undefined && efforts.includes(candidate));
-        select({ service: service.id, account: account.id, model: model.id, effort });
-    };
-    /** Steps to the neighbouring account, stopping at either end. */
-    const accountStep = (service: ComposerModelService, direction: number) => {
-        const current = service.accounts.findIndex((account) => account.id === accountOf(service));
-        const account = service.accounts[current + direction];
-        if (account !== undefined) accountApply(service, account);
+        if (!seededOpen) setOpen(false);
     };
 
-    /**
-     * Horizontal scroll steps one choice per 48px. After a step, momentum still
-     * arriving from the same flick is dropped, so one flick moves one step.
-     */
-    const scrollStep = (event: ReactWheelEvent, target: string) => {
-        const delta = horizontalDelta(event);
-        if (delta === 0) return 0;
-        const state = gesture.current;
-        if (state.target !== target || event.timeStamp - state.last > GESTURE_IDLE) {
-            state.target = target;
-            state.scrolled = 0;
+    const handleAccountSwitch = (
+        service: ComposerModelService,
+        family: string,
+        nextAccountId: string,
+    ) => {
+        setAccountChoices((prev) => {
+            const next = new Map(prev);
+            next.set(`${service.id}:${family}`, nextAccountId);
+            return next;
+        });
+        props.usageWatch?.refresh([nextAccountId]);
+
+        const familyAccounts =
+            familiesByService.get(service.id)?.find((group) => group.family === family)?.accounts ??
+            [];
+        const selectionInSwitchedFamily =
+            selection !== undefined &&
+            service.id === selectedRuntimeId &&
+            familyAccounts.some((account) => account.id === selection.account);
+
+        if (selection && selectionInSwitchedFamily) {
+            const nextAccount = familyAccounts.find((account) => account.id === nextAccountId);
+            if (!nextAccount) return;
+            const targetModel = composerModelAccountModel(nextAccount, selection.model);
+            if (!targetModel) return;
+            const nextEffort =
+                targetModel.efforts.find((entry) => entry.id === selection.effort)?.id ??
+                targetModel.effort ??
+                targetModel.efforts[0]?.id;
+            props.onSelect?.({
+                service: service.id,
+                account: targetModel.accountId ?? nextAccount.id,
+                model: targetModel.id,
+                ...(nextEffort === undefined ? {} : { effort: nextEffort }),
+            });
         }
-        state.last = event.timeStamp;
-        if (event.timeStamp < state.cooldownUntil) return 0;
-        state.scrolled += delta;
-        if (Math.abs(state.scrolled) < STEP_SCROLL) return 0;
-        const direction = Math.sign(state.scrolled);
-        state.scrolled = 0;
-        state.cooldownUntil = event.timeStamp + STEP_COOLDOWN;
-        return direction;
     };
 
-    const usageOf = (id: string) => liveUsage?.accounts.get(id);
-    /** An account says that it is one: the service's own is its default, any other is its id. */
-    const accountName = (account: ComposerModelAccount) =>
-        account.default ? "Default account" : account.label;
-    /** The header names the account after its service; its full usage belongs to the account list. */
-    const accountSummary = (service: ComposerModelService) => {
-        const account = service.accounts.find((candidate) => candidate.id === accountOf(service));
-        if (account === undefined) return accountOf(service);
-        return account.default ? "default account" : account.label;
-    };
-    /** What the header is called: its account, then the window it warns of. */
-    const headerLabel = (service: ComposerModelService) => {
-        const warning = composerModelUsageWarning(usageOf(accountOf(service)), measure);
-        const account = `${service.label} account: ${accountSummary(service)}`;
-        return warning ? `${account}, ${warning.label}` : account;
-    };
-
-    /**
-     * A service's accounts: a radio group of its accounts, each with its usage
-     * badge, a pool's accounts inset under it, then the usage of the account
-     * the pointer or focus is on. Picking an account keeps the menu open on its
-     * models.
-     */
-    const renderAccounts = (service: ComposerModelService) => {
-        const shownMember = service.accounts
-            .flatMap((pool) =>
-                (pool.members ?? []).map((member) => ({
-                    key: memberKey(pool.id, member.id),
-                    member,
-                })),
-            )
-            .find((entry) => entry.key === accountHover)?.member;
-        const shown =
-            shownMember ??
-            service.accounts.find((account) => account.id === accountHover) ??
-            service.accounts.find((account) => account.id === accountOf(service));
-        return (
-            <DropdownMenuSubContent
-                aria-label={`${service.label} account`}
-                className="w-72"
-                data-happy-desktop-ui="composer-model-control-accounts"
-                side="left"
-            >
-                <DropdownMenuRadioGroup
-                    onValueChange={(id: string) => {
-                        const account = service.accounts.find((candidate) => candidate.id === id);
-                        if (!account) return;
-                        accountApply(service, account);
-                        // Picking an account is not the last step: its list
-                        // closes onto that account's models, still open.
-                        setAccounts(null);
-                    }}
-                    value={accountOf(service)}
-                >
-                    {service.accounts.map((account) => (
-                        <Fragment key={account.id}>
-                            <DropdownMenuRadioItem
-                                data-happy-desktop-ui="composer-model-control-account"
-                                onFocus={() => setAccountHover(account.id)}
-                                value={account.id}
-                            >
-                                <span className="min-w-0 flex-1 truncate">
-                                    {accountName(account)}
-                                </span>
-                                <ComposerModelAccountGauge usage={usageOf(account.id)} />
-                            </DropdownMenuRadioItem>
-                            {account.members === undefined ||
-                            account.members.length === 0 ? null : (
-                                <DropdownMenuGroup
-                                    aria-label={`${accountName(account)} accounts`}
-                                    data-happy-desktop-ui="composer-model-control-members"
-                                >
-                                    {account.members.map((member) => (
-                                        // A pool's account is not a choice: pointing at it
-                                        // shows its usage below the list.
-                                        <DropdownMenuItem
-                                            closeOnClick={false}
-                                            data-happy-desktop-ui="composer-model-control-member"
-                                            inset
-                                            key={member.id}
-                                            onFocus={() =>
-                                                setAccountHover(memberKey(account.id, member.id))
-                                            }
-                                        >
-                                            <span className="min-w-0 flex-1 truncate">
-                                                {member.label}
-                                            </span>
-                                            {/* A plain item has no check column, so its badge keeps
-                                                clear of where a radio item's check sits (pr-8 against
-                                                px-1.5), level with the accounts' badges. */}
-                                            <ComposerModelAccountGauge
-                                                className="mr-6.5"
-                                                usage={usageOf(member.id)}
-                                            />
-                                        </DropdownMenuItem>
-                                    ))}
-                                </DropdownMenuGroup>
-                            )}
-                        </Fragment>
-                    ))}
-                </DropdownMenuRadioGroup>
-                {shown ? (
-                    <>
-                        <DropdownMenuSeparator />
-                        <ComposerModelAccountUsageDetails
-                            now={liveUsage?.now}
-                            reserve={service.accounts.flatMap((account) => [
-                                usageOf(account.id),
-                                ...(account.members ?? []).map((member) => usageOf(member.id)),
-                            ])}
-                            usage={usageOf(shown.id)}
-                        />
-                    </>
-                ) : null}
-            </DropdownMenuSubContent>
-        );
-    };
-
-    /**
-     * A service's part of the model list: its header names the service and
-     * its account, and opens the accounts unless they are read-only; its
-     * models are a radio group under it.
-     */
-    const renderService = (service: ComposerModelService, rows: readonly Row[]) => {
-        const selectedKey = rows.find((row) => row.selected)?.key ?? null;
-        return (
-            <DropdownMenuGroup
-                aria-label={service.label}
-                data-happy-desktop-ui="composer-model-control-service"
-            >
-                {props.accountsReadOnly ? (
-                    <DropdownMenuLabel data-happy-desktop-ui="composer-model-control-account-label">
-                        {`${service.label} · ${accountSummary(service)}`}{" "}
-                        <ComposerModelHeaderUsage usage={usageOf(accountOf(service))} />
-                    </DropdownMenuLabel>
-                ) : (
-                    <DropdownMenuSub
-                        onOpenChange={(next) => accountsOpenChange(service.id, next)}
-                        open={accounts === service.id}
-                    >
-                        <DropdownMenuSubTrigger
-                            aria-label={headerLabel(service)}
-                            data-happy-desktop-ui="composer-model-control-account-label"
-                            data-service-header={service.id}
-                            onWheel={(event) => {
-                                const direction = scrollStep(event, service.id);
-                                if (direction !== 0) accountStep(service, direction);
-                            }}
-                        >
-                            <span>{service.label}</span>
-                            <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                                {accountSummary(service)}
-                            </span>
-                            <ComposerModelHeaderUsage usage={usageOf(accountOf(service))} />
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuPortal>{renderAccounts(service)}</DropdownMenuPortal>
-                    </DropdownMenuSub>
-                )}
-                <DropdownMenuRadioGroup
-                    onValueChange={(key: string) => {
-                        const row = rows.find((candidate) => candidate.key === key);
-                        if (row) modelPick(row);
-                    }}
-                    value={selectedKey}
-                >
-                    {rows.map((row) => (
-                        <DropdownMenuRadioItem
-                            closeOnClick
-                            data-happy-desktop-ui="composer-model-control-row"
-                            disabled={row.model.disabled}
-                            key={row.key}
-                            value={row.key}
-                        >
-                            {row.model.label}
-                        </DropdownMenuRadioItem>
-                    ))}
-                </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-        );
-    };
+    const popoverSide = props.side ?? (ghost ? "top" : "bottom");
+    const popoverAlign = props.align ?? "start";
+    const isTwoPane = resolveModelPickerLayout(pickerInput) === "twoPane";
 
     return (
         <div
-            className={cn("flex max-w-full min-w-0 items-center gap-1", props.className)}
+            className={cn("inline-flex min-w-0 items-center gap-1.5", props.className)}
             data-happy-desktop-ui="composer-model-control"
             data-open={open ? "" : undefined}
             data-testid={props["data-testid"]}
+            data-variant={ghost ? "ghost" : "outline"}
             ref={rootAttach}
             style={props.style}
         >
@@ -783,175 +776,1144 @@ export function ComposerModelControl(props: ComposerModelControlProps) {
                     open={preview?.accountNoticeOpen}
                 />
             ) : null}
-            <DropdownMenu
-                // A seeded menu shares its page with others; a real one is modal, as stock.
-                modal={preview === undefined}
-                onOpenChange={menuOpenChange}
-                open={hasModels && open}
-            >
-                <DropdownMenuTrigger
-                    aria-label={
-                        hasModels
-                            ? `Model: ${modelLabel}.${effortLabel ? ` Effort: ${effortLabel}.` : ""}${warning ? ` ${warning.label}.` : ""}`
-                            : modelLabel
-                    }
-                    data-happy-desktop-ui="composer-model-control-trigger"
-                    disabled={props.disabled === true || !hasModels}
-                    render={<Button className="relative max-w-full" variant="outline" />}
+            <Popover modal={!seededOpen} onOpenChange={handleOpenChange} open={open}>
+                <Tooltip
+                    label={warning?.label ?? ""}
+                    open={warning === undefined ? false : open ? false : preview?.usageWarningOpen}
                 >
-                    {warning ? (
-                        /* The label answers the whole pill, not only the badge:
-                           its hit area is stretched over the button, while the
-                           bubble still rises from the badge. The open menu
-                           covers where it would rise, and says more. */
-                        <Tooltip
-                            className="after:absolute after:inset-0"
-                            label={warning.label}
-                            open={open ? false : preview?.usageWarningOpen}
+                    <PopoverTrigger
+                        render={
+                            <Button
+                                aria-label={[
+                                    modelLabel,
+                                    ...(effortLabel === undefined ? [] : [effortLabel]),
+                                    ...(warning === undefined ? [] : [warning.label]),
+                                ].join(", ")}
+                                className="min-w-0 shrink"
+                                data-happy-desktop-ui="composer-model-control-trigger"
+                                disabled={props.disabled || !hasModels}
+                                size={ghost ? "xs" : "sm"}
+                                variant={ghost ? "ghost" : "outline"}
+                            />
+                        }
+                    >
+                        {hasModels ? (
+                            <RuntimeGlyph data-icon="inline-start" runtimeId={selectedRuntimeId} />
+                        ) : null}
+                        <span
+                            className="truncate"
+                            data-happy-desktop-ui="composer-model-control-model"
                         >
+                            {modelLabel}
+                        </span>
+                        {effortLabel === undefined ? null : (
+                            <span
+                                className="text-muted-foreground"
+                                data-happy-desktop-ui="composer-model-control-effort"
+                            >
+                                {effortLabel}
+                            </span>
+                        )}
+                        {warning === undefined ? null : (
                             <Badge
                                 data-happy-desktop-ui="composer-model-control-warning"
                                 data-tone={warning.tone}
+                                data-window={warning.kind}
                                 variant={COMPOSER_MODEL_USAGE_TONE_BADGE[warning.tone]}
                             >
                                 {`${String(warning.share.percent)}%`}
                             </Badge>
-                        </Tooltip>
-                    ) : null}
-                    <span className="min-w-0 truncate">{modelLabel}</span>
-                    {hasModels && effortLabel ? (
-                        <span className="text-muted-foreground">{effortLabel}</span>
-                    ) : null}
-                    {hasModels ? <ChevronDownIcon data-icon="inline-end" /> : null}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                    align="end"
-                    aria-label="Model configuration"
-                    className="min-w-56"
-                    data-happy-desktop-ui="composer-model-control-menu"
-                    side="top"
-                >
-                    <DropdownMenuGroup>
-                        <DropdownMenuSub
-                            onOpenChange={(next) => panelOpenChange("model", next)}
-                            open={panel === "model"}
-                        >
-                            <DropdownMenuSubTrigger data-happy-desktop-ui="composer-model-control-model-setting">
-                                <span className="flex-1">Model</span>
-                                <span className="min-w-0 truncate text-muted-foreground">
-                                    {modelLabel}
-                                </span>
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuPortal>
-                                {/* One width whatever the account is called, so
-                                    switching to a longer-named account never
-                                    resizes the open list; the name truncates. */}
-                                <DropdownMenuSubContent
-                                    aria-label="Select model"
-                                    className="w-56"
-                                    data-happy-desktop-ui="composer-model-control-models"
-                                    side="left"
-                                >
-                                    {sections.map(({ service, rows }, index) => (
-                                        <Fragment key={service.id}>
-                                            {index > 0 ? <DropdownMenuSeparator /> : null}
-                                            {renderService(service, rows)}
-                                        </Fragment>
-                                    ))}
-                                    {props.onAccountsManage ? (
-                                        <>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem
-                                                closeOnClick={false}
-                                                data-happy-desktop-ui="composer-model-control-accounts-manage"
-                                                disabled={manage.pending}
-                                                onClick={() => {
-                                                    const accountsManage = props.onAccountsManage;
-                                                    if (!accountsManage) return;
-                                                    setManage({ pending: true });
-                                                    accountsManage().then(
-                                                        () => {
-                                                            setManage({ pending: false });
-                                                            close();
-                                                        },
-                                                        (error: unknown) =>
-                                                            setManage({
-                                                                pending: false,
-                                                                error: failureMessage(
-                                                                    error,
-                                                                    `Could not open ${chiefOfStaffName}.`,
-                                                                ),
-                                                            }),
-                                                    );
-                                                }}
-                                            >
-                                                Manage accounts
-                                            </DropdownMenuItem>
-                                            {manage.error ? (
-                                                <Alert className="mt-1" variant="destructive">
-                                                    <AlertDescription>
-                                                        {manage.error}
-                                                    </AlertDescription>
-                                                </Alert>
-                                            ) : null}
-                                        </>
-                                    ) : null}
-                                </DropdownMenuSubContent>
-                            </DropdownMenuPortal>
-                        </DropdownMenuSub>
-                        {selectedRow && effortLabel ? (
-                            <DropdownMenuSub
-                                onOpenChange={(next) => panelOpenChange("effort", next)}
-                                open={panel === "effort"}
+                        )}
+                        <ChevronDownIcon data-icon="inline-end" />
+                    </PopoverTrigger>
+                </Tooltip>
+                {open ? (
+                    <PopoverContent
+                        align={popoverAlign}
+                        className={cn(
+                            "gap-0 overflow-hidden p-0",
+                            isTwoPane ? "h-98 w-140" : "h-80 w-90",
+                        )}
+                        data-happy-desktop-ui="composer-model-control-menu"
+                        initialFocus={seededOpen ? false : undefined}
+                        side={popoverSide}
+                        sideOffset={8}
+                    >
+                        <ModelPickerPopoverBody
+                            accountsReadOnly={props.accountsReadOnly}
+                            allRows={allRows}
+                            currentEffort={selection?.effort}
+                            currentPermissionMode={props.currentPermissionMode}
+                            currentServiceTier={props.currentServiceTier}
+                            familiesByService={familiesByService}
+                            input={pickerInput}
+                            liveUsage={liveUsage}
+                            onAccountSwitch={handleAccountSwitch}
+                            onAccountsManage={props.onAccountsManage}
+                            onApplyProfile={handleApplyProfile}
+                            onClose={() => {
+                                if (!seededOpen) setOpen(false);
+                            }}
+                            onOpenSettings={props.onOpenSettings}
+                            onProfileRemove={props.onProfileRemove}
+                            onProfileSave={props.onProfileSave}
+                            onSelectRow={handleSelectRow}
+                            permissionOptions={permissionOptions}
+                            preview={preview}
+                            profiles={props.profiles ?? []}
+                            seededOpen={seededOpen}
+                            services={props.services}
+                        />
+                    </PopoverContent>
+                ) : null}
+            </Popover>
+        </div>
+    );
+}
+
+function ModelPickerPopoverBody(props: {
+    input: ModelPickerInput;
+    services: readonly ComposerModelService[];
+    familiesByService: ReadonlyMap<string, readonly ServiceFamilyGroup[]>;
+    allRows: readonly ModelPickerRow[];
+    profiles: readonly ComposerModelProfile[];
+    permissionOptions: readonly { readonly id: string; readonly label: string }[];
+    currentEffort?: string;
+    currentPermissionMode?: string;
+    currentServiceTier?: string;
+    accountsReadOnly?: boolean;
+    liveUsage: ComposerModelUsage | null;
+    seededOpen: boolean;
+    preview?: ComposerModelControlPreview;
+    onSelectRow: (row: ModelPickerRow) => void;
+    onApplyProfile: (profileId: string) => void;
+    onProfileSave?: (profile: ComposerModelProfile) => void;
+    onProfileRemove?: (profileId: string) => void;
+    onAccountSwitch: (service: ComposerModelService, family: string, nextAccountId: string) => void;
+    onOpenSettings?: () => void;
+    onAccountsManage?: () => Promise<void>;
+    onClose: () => void;
+}) {
+    const pickerRootRef = useRef<HTMLDivElement | null>(null);
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
+    const [state, setState] = useState<ModelPickerState>(() => {
+        const base = createModelPickerState(props.input, props.preview?.railKey);
+        return {
+            ...base,
+            ...(props.preview?.query ? { query: props.preview.query } : {}),
+            ...(props.preview?.foldExpanded ? { foldOverrides: props.preview.foldExpanded } : {}),
+        };
+    });
+    const [profileEditor, setProfileEditor] = useState<ProfileDraft | null>(() => {
+        if (!props.preview?.editingProfiles) return null;
+        const first = props.allRows[0];
+        const seedTier =
+            props.currentServiceTier &&
+            first?.serviceTierOptions !== undefined &&
+            first.serviceTierOptions.length > 1 &&
+            first.serviceTierOptions.some((entry) => entry.id === props.currentServiceTier)
+                ? props.currentServiceTier
+                : undefined;
+        return normalizeProfileDraftValues(props.allRows, props.permissionOptions, {
+            id: `profile-${Date.now()}`,
+            isNew: true,
+            name: first?.modelLabel ?? "Fast review",
+            service: first?.runtimeId ?? "happy",
+            account: first?.accountId ?? "",
+            model: first?.modelId ?? "",
+            effort: first?.defaultEffort ?? first?.efforts[0]?.id ?? "",
+            permissionMode: props.currentPermissionMode ?? "auto",
+            ...(seedTier ? { serviceTier: seedTier } : {}),
+        });
+    });
+    const [managePending, setManagePending] = useState(false);
+    const [manageError, setManageError] = useState<string | null>(null);
+
+    const projection = projectModelPicker(props.input, state);
+
+    const scrollKeyIntoView = (attr: "data-rail-key" | "data-list-key", key: string | null) => {
+        if (!key) return;
+        requestAnimationFrame(() => {
+            const root = pickerRootRef.current;
+            if (!root) return;
+            for (const el of root.querySelectorAll<HTMLElement>(`[${attr}]`)) {
+                if (el.getAttribute(attr) === key) {
+                    el.scrollIntoView({ block: "nearest" });
+                    break;
+                }
+            }
+        });
+    };
+
+    const openNewProfileDraft = (seedRow?: ModelPickerRow) => {
+        const targetRow =
+            seedRow ??
+            findModelPickerRow(
+                props.allRows,
+                props.input.selectedRuntimeId,
+                props.input.selectedAccountId,
+                props.input.selectedModelId,
+            ) ??
+            props.allRows[0];
+        if (!targetRow) return;
+        const seedTier =
+            props.currentServiceTier &&
+            targetRow.serviceTierOptions !== undefined &&
+            targetRow.serviceTierOptions.length > 1 &&
+            targetRow.serviceTierOptions.some((entry) => entry.id === props.currentServiceTier)
+                ? props.currentServiceTier
+                : undefined;
+        setProfileEditor(
+            normalizeProfileDraftValues(props.allRows, props.permissionOptions, {
+                id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                isNew: true,
+                name: targetRow.modelLabel,
+                service: targetRow.runtimeId,
+                account: targetRow.accountId,
+                model: targetRow.modelId,
+                effort: props.currentEffort ?? targetRow.defaultEffort ?? "",
+                permissionMode: props.currentPermissionMode ?? "auto",
+                ...(seedTier ? { serviceTier: seedTier } : {}),
+            }),
+        );
+    };
+
+    const openEditProfileDraft = (profileId: string) => {
+        const existing = props.profiles.find((entry) => entry.id === profileId);
+        if (!existing) {
+            openNewProfileDraft();
+            return;
+        }
+        setProfileEditor(
+            normalizeProfileDraftValues(props.allRows, props.permissionOptions, {
+                id: existing.id,
+                isNew: false,
+                name: existing.name,
+                service: existing.service,
+                account: existing.account,
+                model: existing.model,
+                effort: existing.effort ?? "",
+                permissionMode: existing.permissionMode ?? "auto",
+                ...(existing.serviceTier ? { serviceTier: existing.serviceTier } : {}),
+            }),
+        );
+    };
+
+    const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (event.defaultPrevented) return;
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+            return;
+        }
+        const activeEl = event.currentTarget.ownerDocument.activeElement;
+        const focusedControlOwnsEnter = activeEl instanceof HTMLButtonElement;
+        const result = resolveModelPickerKey(props.input, state, {
+            event,
+            focusedControlOwnsEnter,
+        });
+        if (!result) return;
+        event.preventDefault();
+        event.stopPropagation();
+        switch (result.kind) {
+            case "state": {
+                setState(result.state);
+                searchInputRef.current?.focus();
+                const nextProjection = projectModelPicker(props.input, result.state);
+                if (nextProjection.focus === "rail") {
+                    scrollKeyIntoView("data-rail-key", nextProjection.railKey);
+                } else {
+                    scrollKeyIntoView("data-list-key", nextProjection.activeKey);
+                }
+                return;
+            }
+            case "selectModel":
+                props.onSelectRow(result.row);
+                return;
+            case "applyProfile":
+                props.onApplyProfile(result.profile.id);
+                return;
+            case "createProfile":
+                openNewProfileDraft();
+                return;
+        }
+    };
+
+    if (profileEditor !== null) {
+        return (
+            <ProfileEditorPane
+                allRows={props.allRows}
+                autoFocus={!props.seededOpen}
+                draft={profileEditor}
+                onBack={() => setProfileEditor(null)}
+                onChange={setProfileEditor}
+                onDelete={
+                    !profileEditor.isNew && props.onProfileRemove
+                        ? () => {
+                              props.onProfileRemove?.(profileEditor.id);
+                              setProfileEditor(null);
+                          }
+                        : undefined
+                }
+                onNewDraft={() => openNewProfileDraft()}
+                onSave={() => {
+                    const normalized = normalizeProfileDraftValues(
+                        props.allRows,
+                        props.permissionOptions,
+                        profileEditor,
+                    );
+                    if (!normalized.name.trim() || !normalized.model) return;
+                    props.onProfileSave?.({
+                        id: normalized.id,
+                        name: normalized.name.trim(),
+                        service: normalized.service,
+                        account: normalized.account,
+                        model: normalized.model,
+                        ...(normalized.effort ? { effort: normalized.effort } : {}),
+                        ...(normalized.permissionMode
+                            ? { permissionMode: normalized.permissionMode }
+                            : {}),
+                        ...(normalized.serviceTier ? { serviceTier: normalized.serviceTier } : {}),
+                    });
+                    setProfileEditor(null);
+                    setState((prev) =>
+                        reduceModelPicker(prev, {
+                            kind: "selectRail",
+                            railKey: MODEL_PICKER_PROFILES_RAIL_KEY,
+                        }),
+                    );
+                }}
+                onSelectExisting={openEditProfileDraft}
+                permissionOptions={props.permissionOptions}
+                profiles={props.profiles}
+            />
+        );
+    }
+
+    const isSearching = projection.pane.kind === "search" || projection.pane.kind === "noMatches";
+    const showRail = !isSearching && projection.layout === "twoPane";
+    const searchPlaceholder =
+        (props.input.profiles?.length ?? 0) > 0
+            ? "Search models and profiles..."
+            : "Search models...";
+
+    const handleCustomizeRuntime = () => {
+        if (props.onOpenSettings) {
+            props.onOpenSettings();
+            props.onClose();
+            return;
+        }
+        if (props.onAccountsManage && !managePending) {
+            setManageError(null);
+            setManagePending(true);
+            void props.onAccountsManage().then(
+                () => {
+                    setManagePending(false);
+                    props.onClose();
+                },
+                (error: unknown) => {
+                    setManagePending(false);
+                    setManageError(failureMessage(error, "Could not open Chief of Staff."));
+                },
+            );
+        }
+    };
+
+    return (
+        <div
+            className="flex h-full min-h-0 w-full flex-col"
+            data-happy-desktop-ui="model-picker"
+            onKeyDown={handleKeyDown}
+            ref={pickerRootRef}
+        >
+            <div className="flex-none border-b">
+                <InputGroup className="h-11 rounded-none border-0 bg-transparent px-1 shadow-none ring-0! dark:bg-transparent">
+                    <InputGroupAddon align="inline-start">
+                        <SearchIcon />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                        aria-label="Search models"
+                        autoFocus={!props.seededOpen}
+                        data-happy-desktop-ui="model-picker-search"
+                        onChange={(event) =>
+                            setState((current) =>
+                                reduceModelPicker(current, {
+                                    kind: "query",
+                                    query: event.target.value,
+                                }),
+                            )
+                        }
+                        placeholder={searchPlaceholder}
+                        ref={searchInputRef}
+                        type="text"
+                        value={state.query}
+                    />
+                    {state.query.length > 0 ? (
+                        <InputGroupAddon align="inline-end">
+                            <InputGroupButton
+                                aria-label="Clear search"
+                                onClick={() => {
+                                    setState((current) =>
+                                        reduceModelPicker(current, { kind: "query", query: "" }),
+                                    );
+                                    searchInputRef.current?.focus();
+                                }}
+                                size="icon-xs"
                             >
-                                <DropdownMenuSubTrigger
-                                    data-happy-desktop-ui="composer-model-control-effort-setting"
-                                    onWheel={(event) => {
-                                        const direction = scrollStep(event, "effort");
-                                        if (direction !== 0) effortStep(selectedRow, direction);
-                                    }}
+                                <XIcon />
+                            </InputGroupButton>
+                        </InputGroupAddon>
+                    ) : null}
+                </InputGroup>
+            </div>
+
+            <div className="flex min-h-0 flex-1">
+                {showRail ? (
+                    <ModelPickerRail
+                        onSelectRail={(railKey) => {
+                            setState((current) => ({
+                                ...reduceModelPicker(current, { kind: "selectRail", railKey }),
+                                focus: "list",
+                            }));
+                            searchInputRef.current?.focus();
+                        }}
+                        projection={projection}
+                    />
+                ) : null}
+                <ModelPickerListPane
+                    accountsReadOnly={props.accountsReadOnly}
+                    canCustomizeRuntime={Boolean(props.onOpenSettings || props.onAccountsManage)}
+                    canManageProfiles={Boolean(props.onProfileSave)}
+                    familiesByService={props.familiesByService}
+                    inSearch={isSearching}
+                    input={props.input}
+                    liveUsage={props.liveUsage}
+                    manageError={manageError}
+                    managePending={managePending}
+                    onAccountSwitch={props.onAccountSwitch}
+                    onActivate={(key) =>
+                        setState((current) => reduceModelPicker(current, { kind: "activate", key }))
+                    }
+                    onApplyProfile={props.onApplyProfile}
+                    onCreateProfile={(seedRow) => openNewProfileDraft(seedRow)}
+                    onCustomizeRuntime={handleCustomizeRuntime}
+                    onEditProfile={openEditProfileDraft}
+                    onEditProfiles={() => {
+                        const first = props.profiles[0];
+                        if (first) openEditProfileDraft(first.id);
+                        else openNewProfileDraft();
+                    }}
+                    onSelectRow={props.onSelectRow}
+                    onToggleFold={(runtimeId, expanded, key) => {
+                        setState((current) =>
+                            reduceModelPicker(
+                                reduceModelPicker(current, { kind: "activate", key }),
+                                { kind: "toggleFold", runtimeId, expanded },
+                            ),
+                        );
+                        searchInputRef.current?.focus();
+                        scrollKeyIntoView("data-list-key", key);
+                    }}
+                    projection={projection}
+                    services={props.services}
+                />
+            </div>
+        </div>
+    );
+}
+
+function ModelPickerRail(props: {
+    projection: ModelPickerProjection;
+    onSelectRail: (railKey: string) => void;
+}) {
+    return (
+        <div
+            className="flex w-48 shrink-0 flex-col border-r border-border"
+            data-happy-desktop-ui="model-picker-rail"
+        >
+            <ScrollArea className="min-h-0 flex-1">
+                <div
+                    aria-label="Model runtimes"
+                    aria-orientation="vertical"
+                    className="flex flex-col gap-0.5 p-1.5"
+                    role="tablist"
+                >
+                    {props.projection.rail.map((item) => (
+                        <div className="flex flex-col" key={item.key}>
+                            {item.kind === "runtime" && item.startsErrorGroup ? (
+                                <Separator className="my-1" />
+                            ) : null}
+                            <RailRowButton
+                                focused={props.projection.focus === "rail"}
+                                item={item}
+                                onSelect={props.onSelectRail}
+                                selected={item.key === props.projection.railKey}
+                            />
+                            {item.kind === "profiles" ? <Separator className="my-1" /> : null}
+                        </div>
+                    ))}
+                </div>
+            </ScrollArea>
+        </div>
+    );
+}
+
+function RailRowButton(props: {
+    item: ModelPickerRailItem;
+    selected: boolean;
+    focused: boolean;
+    onSelect: (railKey: string) => void;
+}) {
+    const { item, selected, focused } = props;
+    const isError = item.kind === "runtime" && item.status === "error";
+    return (
+        <button
+            aria-selected={selected}
+            className={cn(
+                "flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors outline-none",
+                selected
+                    ? focused
+                        ? "bg-accent font-medium text-accent-foreground"
+                        : "bg-accent/70 font-medium text-foreground"
+                    : "hover:bg-accent/50",
+                isError ? "text-muted-foreground" : "text-foreground",
+            )}
+            data-active={selected ? "" : undefined}
+            data-happy-desktop-ui={
+                item.kind === "profiles"
+                    ? "model-picker-rail-profiles"
+                    : `model-picker-rail-${item.runtimeId}`
+            }
+            data-rail-key={item.key}
+            onClick={() => props.onSelect(item.key)}
+            role="tab"
+            tabIndex={-1}
+            type="button"
+        >
+            {item.kind === "profiles" ? (
+                <LayersIcon className="size-4 shrink-0 text-muted-foreground" />
+            ) : (
+                <RuntimeGlyph className="size-4" runtimeId={item.runtimeId} />
+            )}
+            <span className="min-w-0 flex-1 truncate">
+                {item.kind === "profiles" ? "Profiles" : item.label}
+            </span>
+            {isError ? (
+                <TriangleAlertIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            ) : null}
+        </button>
+    );
+}
+
+function normalizeProfileDraftValues(
+    allRows: readonly ModelPickerRow[],
+    permissionOptions: readonly { readonly id: string; readonly label: string }[],
+    draft: ProfileDraft,
+): ProfileDraft {
+    const matchedRow = findModelPickerRow(allRows, draft.service, draft.account, draft.model, {
+        allowModelOnlyFallback: true,
+    });
+    const efforts = matchedRow?.efforts ?? [];
+    const effort =
+        efforts.length === 0
+            ? ""
+            : efforts.some((entry) => entry.id === draft.effort)
+              ? draft.effort
+              : (matchedRow?.defaultEffort ?? efforts[0]?.id ?? "");
+    const permissionMode = permissionOptions.some((entry) => entry.id === draft.permissionMode)
+        ? draft.permissionMode
+        : (permissionOptions[0]?.id ?? draft.permissionMode);
+    const validServiceTier =
+        draft.serviceTier &&
+        (!matchedRow ||
+            (matchedRow.serviceTierOptions !== undefined &&
+                matchedRow.serviceTierOptions.length > 1 &&
+                matchedRow.serviceTierOptions.some((entry) => entry.id === draft.serviceTier)))
+            ? draft.serviceTier
+            : undefined;
+    const { serviceTier: _prevTier, ...draftWithoutTier } = draft;
+    return {
+        ...draftWithoutTier,
+        ...(matchedRow
+            ? {
+                  service: matchedRow.runtimeId,
+                  account: matchedRow.accountId,
+                  model: matchedRow.modelId,
+              }
+            : {}),
+        effort,
+        permissionMode,
+        ...(validServiceTier ? { serviceTier: validServiceTier } : {}),
+    };
+}
+
+function ModelPickerListPane(props: {
+    projection: ModelPickerProjection;
+    input: ModelPickerInput;
+    services: readonly ComposerModelService[];
+    familiesByService: ReadonlyMap<string, readonly ServiceFamilyGroup[]>;
+    liveUsage: ComposerModelUsage | null;
+    accountsReadOnly?: boolean;
+    inSearch: boolean;
+    canManageProfiles: boolean;
+    canCustomizeRuntime: boolean;
+    managePending: boolean;
+    manageError: string | null;
+    onSelectRow: (row: ModelPickerRow) => void;
+    onApplyProfile: (profileId: string) => void;
+    onCreateProfile: (seedRow?: ModelPickerRow) => void;
+    onEditProfile: (profileId: string) => void;
+    onEditProfiles: () => void;
+    onCustomizeRuntime: () => void;
+    onAccountSwitch: (service: ComposerModelService, family: string, nextAccountId: string) => void;
+    onToggleFold: (runtimeId: string, expanded: boolean, key: string) => void;
+    onActivate: (key: string) => void;
+}) {
+    const { pane, activeKey } = props.projection;
+    const activeService =
+        pane.kind === "runtime" || pane.kind === "runtimeError"
+            ? props.services.find((service) => service.id === pane.runtimeId)
+            : undefined;
+    const activeServiceFamilies = activeService
+        ? (props.familiesByService.get(activeService.id) ?? [])
+        : [];
+
+    const profiledByModel = new Map<string, ModelPickerProfileRow[]>();
+    for (const profile of props.input.profiles ?? []) {
+        const key = `${profile.runtimeId}:${profile.accountId}:${profile.modelId}`;
+        const list = profiledByModel.get(key) ?? [];
+        list.push(profile);
+        profiledByModel.set(key, list);
+    }
+
+    const renderItem = (item: ModelPickerListItem, inSearchMode: boolean) => (
+        <ListItemView
+            active={item.key === activeKey}
+            canManageProfiles={props.canManageProfiles}
+            inSearch={inSearchMode}
+            input={props.input}
+            item={item}
+            key={item.key}
+            onActivate={props.onActivate}
+            onApplyProfile={props.onApplyProfile}
+            onCreateProfile={props.onCreateProfile}
+            onEditProfile={props.onEditProfile}
+            onSelectRow={props.onSelectRow}
+            onToggleFold={props.onToggleFold}
+            profiledByModel={profiledByModel}
+        />
+    );
+
+    return (
+        <div
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+            data-happy-desktop-ui="model-picker-list"
+        >
+            {!props.inSearch ? (
+                <ListPaneHeader
+                    accountsReadOnly={props.accountsReadOnly}
+                    canCustomizeRuntime={props.canCustomizeRuntime}
+                    canManageProfiles={props.canManageProfiles}
+                    families={activeServiceFamilies}
+                    liveUsage={props.liveUsage}
+                    managePending={props.managePending}
+                    onAccountSwitch={props.onAccountSwitch}
+                    onCustomizeRuntime={props.onCustomizeRuntime}
+                    onEditProfiles={props.onEditProfiles}
+                    pane={pane}
+                    service={activeService}
+                />
+            ) : null}
+            {props.manageError ? (
+                <div className="px-2.5 pb-1">
+                    <Alert variant="destructive">
+                        <AlertDescription>{props.manageError}</AlertDescription>
+                    </Alert>
+                </div>
+            ) : null}
+
+            <ScrollArea className="min-h-0 flex-1">
+                <div
+                    aria-label="Models"
+                    className="flex flex-col gap-0.5 px-1.5 pt-0.5 pb-2"
+                    role="group"
+                >
+                    {pane.kind === "noMatches" ? (
+                        <div
+                            className="flex flex-col items-center justify-center gap-1 py-12 text-center"
+                            data-happy-desktop-ui="model-picker-empty"
+                        >
+                            <p className="text-sm font-medium text-foreground">
+                                No matching models
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                Nothing matched “{pane.query}”.
+                            </p>
+                        </div>
+                    ) : pane.kind === "runtimeError" ? (
+                        <div
+                            className="flex flex-col items-start gap-2 px-2 py-6"
+                            data-happy-desktop-ui="model-picker-runtime-error"
+                        >
+                            <p className="text-sm text-muted-foreground">{pane.message}</p>
+                            {props.canCustomizeRuntime ? (
+                                <Button
+                                    onClick={props.onCustomizeRuntime}
+                                    size="xs"
+                                    variant="outline"
                                 >
-                                    <span className="flex-1">Effort</span>
-                                    <span className="min-w-0 truncate text-muted-foreground">
-                                        {effortLabel}
-                                    </span>
-                                </DropdownMenuSubTrigger>
-                                <DropdownMenuPortal>
-                                    <DropdownMenuSubContent
-                                        aria-label="Select effort"
-                                        data-happy-desktop-ui="composer-model-control-efforts"
-                                        side="left"
+                                    Open inference settings
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : pane.kind === "search" ? (
+                        <>
+                            {pane.profiles.length > 0 ? (
+                                <>
+                                    <SectionHeading title="Profiles" />
+                                    {pane.profiles.map((item) => renderItem(item, true))}
+                                    {pane.models.length > 0 ? (
+                                        <SectionHeading title="Models" />
+                                    ) : null}
+                                </>
+                            ) : null}
+                            {pane.models.map((item) => renderItem(item, true))}
+                        </>
+                    ) : pane.items.length === 0 && pane.kind === "profiles" ? (
+                        <div className="flex flex-col items-start gap-2 px-2 py-6">
+                            <p className="text-sm text-muted-foreground">
+                                Save model, effort, and access combinations for one-click switching.
+                            </p>
+                            {props.canManageProfiles ? (
+                                <Button
+                                    onClick={() => props.onCreateProfile()}
+                                    size="xs"
+                                    variant="outline"
+                                >
+                                    <PlusIcon data-icon="inline-start" />
+                                    Create profile
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : (
+                        pane.items.map((item) => renderItem(item, false))
+                    )}
+                </div>
+            </ScrollArea>
+        </div>
+    );
+}
+
+function SectionHeading(props: { title: string }) {
+    return (
+        <div
+            aria-hidden="true"
+            className="flex h-8 items-center px-2.5 text-xs font-medium text-muted-foreground"
+        >
+            {props.title}
+        </div>
+    );
+}
+
+function ListPaneHeader(props: {
+    pane: ModelPickerPane;
+    service: ComposerModelService | undefined;
+    families: readonly ServiceFamilyGroup[];
+    liveUsage: ComposerModelUsage | null;
+    accountsReadOnly?: boolean;
+    canManageProfiles: boolean;
+    canCustomizeRuntime: boolean;
+    managePending: boolean;
+    onEditProfiles: () => void;
+    onCustomizeRuntime: () => void;
+    onAccountSwitch: (service: ComposerModelService, family: string, nextAccountId: string) => void;
+}) {
+    const [hoveredAccountId, setHoveredAccountId] = useState<string | null>(null);
+    const { pane, service, families } = props;
+    if (pane.kind === "search" || pane.kind === "noMatches") return null;
+
+    if (pane.kind === "profiles") {
+        return (
+            <div className="flex h-9 flex-none items-center justify-between gap-2 pr-1.5 pl-3">
+                <span className="truncate text-xs font-medium text-muted-foreground">Profiles</span>
+                {props.canManageProfiles ? (
+                    <Tooltip label="Edit profiles">
+                        <Button
+                            aria-label="Edit profiles"
+                            data-happy-desktop-ui="model-profiles-edit"
+                            onClick={props.onEditProfiles}
+                            size="icon-xs"
+                            variant="ghost"
+                        >
+                            <PencilIcon />
+                        </Button>
+                    </Tooltip>
+                ) : null}
+            </div>
+        );
+    }
+
+    const switchableFamilies = families.filter(
+        (group) =>
+            group.accounts.length > 1 ||
+            group.accounts.some((account) => (account.members?.length ?? 0) > 0),
+    );
+    const serviceActiveFamily = families.find(
+        (group) => group.activeAccountId === service?.account,
+    );
+    const preferredAccountId =
+        serviceActiveFamily?.activeAccountId ?? families[0]?.activeAccountId ?? service?.account;
+    const preferredUsage =
+        preferredAccountId !== undefined
+            ? props.liveUsage?.accounts.get(preferredAccountId)
+            : undefined;
+    const measure = use(UsageMeasureContext);
+    const familyWarnedUsage =
+        composerModelUsageWarning(preferredUsage, measure) !== undefined
+            ? preferredUsage
+            : families
+                  .map((group) => props.liveUsage?.accounts.get(group.activeAccountId))
+                  .find((usage) => composerModelUsageWarning(usage, measure) !== undefined);
+    const primaryAccountUsage = familyWarnedUsage ?? preferredUsage;
+    const singleSwitchableAccountId =
+        switchableFamilies.length === 1 ? switchableFamilies[0]!.activeAccountId : undefined;
+    const switcherWarning =
+        singleSwitchableAccountId !== undefined
+            ? composerModelUsageWarning(
+                  props.liveUsage?.accounts.get(singleSwitchableAccountId),
+                  measure,
+              )
+            : composerModelUsageWarning(primaryAccountUsage, measure);
+    const inspectedAccountId =
+        hoveredAccountId ?? switchableFamilies[0]?.activeAccountId ?? preferredAccountId;
+    const inspectedUsage =
+        inspectedAccountId !== undefined
+            ? props.liveUsage?.accounts.get(inspectedAccountId)
+            : undefined;
+    const reservedAccountUsages = props.liveUsage
+        ? switchableFamilies.flatMap((group) =>
+              group.accounts.flatMap((account) => [
+                  props.liveUsage?.accounts.get(account.id),
+                  ...(account.members ?? []).map((member) =>
+                      props.liveUsage?.accounts.get(member.id),
+                  ),
+              ]),
+          )
+        : undefined;
+    const switcherAccountName =
+        switchableFamilies.length === 1 ? switchableFamilies[0]!.activeAccount.label : "Accounts";
+    const switcherAriaLabel = [
+        `${pane.label} account: ${switcherAccountName}`,
+        ...(switcherWarning ? [switcherWarning.label] : []),
+    ].join(", ");
+
+    return (
+        <div className="flex h-9 flex-none items-center justify-between gap-2 pr-1.5 pl-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="truncate text-xs font-medium text-muted-foreground">
+                    {pane.label}
+                </span>
+                <ComposerModelHeaderUsage usage={primaryAccountUsage} />
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+                {service && !props.accountsReadOnly && switchableFamilies.length > 0 ? (
+                    <DropdownMenu
+                        onOpenChange={(nextOpen) => {
+                            if (!nextOpen) setHoveredAccountId(null);
+                        }}
+                    >
+                        <DropdownMenuTrigger
+                            render={
+                                <Button
+                                    aria-label={switcherAriaLabel}
+                                    data-happy-desktop-ui="composer-model-control-account-label"
+                                    size="xs"
+                                    variant="ghost"
+                                />
+                            }
+                        >
+                            <span className="max-w-28 truncate text-xs text-muted-foreground">
+                                {switcherAccountName}
+                            </span>
+                            <ChevronDownIcon data-icon="inline-end" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            align="end"
+                            className="w-64"
+                            data-happy-desktop-ui="composer-model-control-accounts"
+                        >
+                            {switchableFamilies.map((group, idx) => (
+                                <DropdownMenuGroup key={group.family}>
+                                    {idx > 0 ? <DropdownMenuSeparator /> : null}
+                                    <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+                                    <DropdownMenuRadioGroup
+                                        onValueChange={(nextId) =>
+                                            props.onAccountSwitch(
+                                                service,
+                                                group.family,
+                                                String(nextId),
+                                            )
+                                        }
+                                        value={group.activeAccountId}
                                     >
-                                        <DropdownMenuRadioGroup
-                                            onValueChange={(id: string) =>
-                                                effortPick(
-                                                    selectedRow,
-                                                    selectedRow.model.efforts.findIndex(
-                                                        (effort) => effort.id === id,
-                                                    ),
-                                                )
-                                            }
-                                            value={
-                                                selectedRow.model.efforts[effortCurrent]?.id ?? null
-                                            }
-                                        >
-                                            {selectedRow.model.efforts.map((effort) => (
+                                        {group.accounts.map((account) => (
+                                            <Fragment key={account.id}>
                                                 <DropdownMenuRadioItem
                                                     closeOnClick
-                                                    key={effort.id}
-                                                    value={effort.id}
+                                                    data-happy-desktop-ui="composer-model-control-account"
+                                                    onFocus={() => setHoveredAccountId(account.id)}
+                                                    onPointerEnter={() =>
+                                                        setHoveredAccountId(account.id)
+                                                    }
+                                                    value={account.id}
                                                 >
-                                                    {effort.label}
+                                                    <span className="min-w-0 flex-1 truncate">
+                                                        {account.label}
+                                                    </span>
+                                                    <ComposerModelAccountGauge
+                                                        usage={props.liveUsage?.accounts.get(
+                                                            account.id,
+                                                        )}
+                                                    />
                                                 </DropdownMenuRadioItem>
-                                            ))}
-                                        </DropdownMenuRadioGroup>
-                                    </DropdownMenuSubContent>
-                                </DropdownMenuPortal>
-                            </DropdownMenuSub>
-                        ) : null}
-                    </DropdownMenuGroup>
-                </DropdownMenuContent>
-            </DropdownMenu>
+                                                {account.members && account.members.length > 0 ? (
+                                                    <div
+                                                        aria-label={`${account.label} accounts`}
+                                                        className="flex flex-col"
+                                                        data-happy-desktop-ui="composer-model-control-members"
+                                                        role="group"
+                                                    >
+                                                        {account.members.map((member) => (
+                                                            <DropdownMenuItem
+                                                                className="justify-between gap-2 text-xs text-muted-foreground"
+                                                                closeOnClick={false}
+                                                                data-happy-desktop-ui="composer-model-control-member"
+                                                                inset
+                                                                key={`${account.id}:${member.id}`}
+                                                                onFocus={() =>
+                                                                    setHoveredAccountId(member.id)
+                                                                }
+                                                                onPointerEnter={() =>
+                                                                    setHoveredAccountId(member.id)
+                                                                }
+                                                            >
+                                                                <span className="min-w-0 flex-1 truncate">
+                                                                    {member.label}
+                                                                </span>
+                                                                <ComposerModelAccountGauge
+                                                                    className="mr-6.5"
+                                                                    usage={props.liveUsage?.accounts.get(
+                                                                        member.id,
+                                                                    )}
+                                                                />
+                                                            </DropdownMenuItem>
+                                                        ))}
+                                                    </div>
+                                                ) : null}
+                                            </Fragment>
+                                        ))}
+                                    </DropdownMenuRadioGroup>
+                                </DropdownMenuGroup>
+                            ))}
+                            {props.liveUsage ? (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <ComposerModelAccountUsageDetails
+                                        now={props.liveUsage.now}
+                                        reserve={reservedAccountUsages}
+                                        usage={inspectedUsage}
+                                    />
+                                </>
+                            ) : null}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                ) : null}
+                {props.canCustomizeRuntime ? (
+                    <Tooltip label={`Configure ${pane.label}`}>
+                        <Button
+                            aria-label={`Configure ${pane.label}`}
+                            data-happy-desktop-ui={`model-picker-settings-${pane.runtimeId}`}
+                            disabled={props.managePending}
+                            onClick={props.onCustomizeRuntime}
+                            size="icon-xs"
+                            variant="ghost"
+                        >
+                            {props.managePending ? <Spinner /> : <PencilIcon />}
+                        </Button>
+                    </Tooltip>
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
+function ListItemView(props: {
+    item: ModelPickerListItem;
+    active: boolean;
+    inSearch: boolean;
+    canManageProfiles: boolean;
+    input: ModelPickerInput;
+    profiledByModel: ReadonlyMap<string, readonly ModelPickerProfileRow[]>;
+    onSelectRow: (row: ModelPickerRow) => void;
+    onApplyProfile: (profileId: string) => void;
+    onCreateProfile: (seedRow?: ModelPickerRow) => void;
+    onEditProfile: (profileId: string) => void;
+    onToggleFold: (runtimeId: string, expanded: boolean, key: string) => void;
+    onActivate: (key: string) => void;
+}) {
+    const { item, active } = props;
+
+    if (item.kind === "fold") {
+        const FoldChevron = item.expanded ? ChevronDownIcon : ChevronRightIcon;
+        const label =
+            item.foldKind === "older"
+                ? `Older models (${String(item.count)})`
+                : `All models (${String(item.count)})`;
+        return (
+            <button
+                aria-expanded={item.expanded}
+                className={cn(
+                    "flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs text-muted-foreground transition-colors outline-none",
+                    active ? "bg-accent text-foreground" : "hover:bg-accent/50",
+                )}
+                data-happy-desktop-ui={`model-fold-${item.runtimeId}`}
+                data-list-key={item.key}
+                onClick={() => props.onToggleFold(item.runtimeId, !item.expanded, item.key)}
+                onPointerEnter={() => props.onActivate(item.key)}
+                tabIndex={-1}
+                type="button"
+            >
+                <FoldChevron className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">{label}</span>
+            </button>
+        );
+    }
+
+    if (item.kind === "createProfile") {
+        return (
+            <button
+                className={cn(
+                    "flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-muted-foreground transition-colors outline-none",
+                    active ? "bg-accent text-foreground" : "hover:bg-accent/50",
+                )}
+                data-happy-desktop-ui="model-profiles-create"
+                data-list-key={item.key}
+                onClick={() => props.onCreateProfile()}
+                onPointerEnter={() => props.onActivate(item.key)}
+                tabIndex={-1}
+                type="button"
+            >
+                <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="truncate">Create profile</span>
+            </button>
+        );
+    }
+
+    if (item.kind === "profile") {
+        return (
+            <button
+                className={cn(
+                    "flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors outline-none",
+                    active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
+                )}
+                data-happy-desktop-ui={`model-profile-row-${item.profile.id}`}
+                data-list-key={item.key}
+                onClick={() => props.onApplyProfile(item.profile.id)}
+                onPointerEnter={() => props.onActivate(item.key)}
+                tabIndex={-1}
+                type="button"
+            >
+                <RuntimeGlyph className="size-4" runtimeId={item.profile.runtimeId} />
+                <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <span className="shrink-0 font-medium text-foreground">
+                        {item.profile.name}
+                    </span>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">
+                        {item.profile.summary}
+                    </span>
+                </div>
+            </button>
+        );
+    }
+
+    const row = item.row;
+    const isSelected =
+        row.runtimeId === props.input.selectedRuntimeId &&
+        row.accountId === props.input.selectedAccountId &&
+        row.modelId === props.input.selectedModelId;
+    const description = props.inSearch ? `${row.runtimeLabel} · ${row.rawSlug}` : row.rawSlug;
+    const existingProfiles =
+        props.profiledByModel.get(`${row.runtimeId}:${row.accountId}:${row.modelId}`) ?? [];
+    const tagLabel = item.tag === "older" ? "Older" : item.tag === "all" ? "All models" : undefined;
+
+    return (
+        <div
+            className={cn(
+                "group flex h-9 w-full items-center gap-1.5 rounded-md pr-2.5 transition-colors",
+                active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
+                row.disabled ? "opacity-50" : "",
+            )}
+            data-list-key={item.key}
+            onPointerEnter={() => props.onActivate(item.key)}
+        >
+            <button
+                aria-pressed={isSelected}
+                className={cn(
+                    "flex h-full min-w-0 flex-1 items-center gap-2.5 pl-2.5 text-left text-sm outline-none",
+                    row.disabled ? "cursor-not-allowed" : "",
+                )}
+                data-active={active ? "" : undefined}
+                data-happy-desktop-ui="composer-model-row"
+                data-model-id={row.modelId}
+                data-selected={isSelected ? "" : undefined}
+                disabled={row.disabled}
+                onClick={() => props.onSelectRow(row)}
+                tabIndex={-1}
+                type="button"
+            >
+                <RuntimeGlyph className="size-3.5" runtimeId={row.runtimeId} />
+                <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <span className="shrink-0 truncate font-normal text-foreground">
+                        {row.modelLabel}
+                    </span>
+                    {tagLabel ? <Badge variant="secondary">{tagLabel}</Badge> : null}
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                        {description}
+                    </span>
+                </div>
+            </button>
+            {props.canManageProfiles && !row.disabled ? (
+                <Tooltip
+                    label={
+                        existingProfiles.length > 0
+                            ? `Edit profile (${existingProfiles[0]!.name})`
+                            : "Save as profile"
+                    }
+                >
+                    <Button
+                        aria-label={
+                            existingProfiles.length > 0
+                                ? `Edit profile ${existingProfiles[0]!.name}`
+                                : `Save ${row.modelLabel} as profile`
+                        }
+                        className="pointer-events-none shrink-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+                        onClick={() => {
+                            if (existingProfiles.length > 0) {
+                                props.onEditProfile(existingProfiles[0]!.id);
+                            } else {
+                                props.onCreateProfile(row);
+                            }
+                        }}
+                        size="icon-xs"
+                        variant="ghost"
+                    >
+                        {existingProfiles.length > 0 ? <LayersIcon /> : <PlusIcon />}
+                    </Button>
+                </Tooltip>
+            ) : null}
+            {isSelected ? (
+                <div className="flex size-4 shrink-0 items-center justify-center">
+                    <CheckIcon className="size-4 text-foreground" />
+                </div>
+            ) : null}
         </div>
     );
 }

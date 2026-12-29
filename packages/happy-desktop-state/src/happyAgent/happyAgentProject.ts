@@ -48,6 +48,12 @@ function modelProject(
         ...(definition.autoCompactWindow === undefined || definition.autoCompactWindow === null
             ? {}
             : { autoCompactWindow: definition.autoCompactWindow }),
+        ...(reference?.harnessId === undefined ? {} : { harnessId: reference.harnessId }),
+        ...(reference?.harnessName === undefined ? {} : { harnessName: reference.harnessName }),
+        ...(reference?.harnessModelName === undefined
+            ? {}
+            : { harnessModelName: reference.harnessModelName }),
+        ...(reference?.rawSlug === undefined ? {} : { rawSlug: reference.rawSlug }),
     };
 }
 

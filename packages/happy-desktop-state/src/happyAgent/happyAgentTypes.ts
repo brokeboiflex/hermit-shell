@@ -228,6 +228,14 @@ export interface HappyAgentModel {
      * window. Absent when the daemon predates the field or the model has no curated threshold.
      */
     readonly autoCompactWindow?: number;
+    /** Authoritative harness runtime ID (`"happy"`, `"claude_code"`, `"codex_cli"`, `"antigravity"`, `"opencode"`, ...). */
+    readonly harnessId?: string;
+    /** Daemon-owned display label for `harnessId` (`"Hermit"`, `"Claude Code"`, `"Codex"`, ...). */
+    readonly harnessName?: string;
+    /** Harness-relative display label without redundant runtime prefix (e.g. `"Opus 4.7 (1M)"`). */
+    readonly harnessModelName?: string;
+    /** Underlying provider/harness model slug (e.g. `"claude-opus-4-7"`). */
+    readonly rawSlug?: string;
 }
 
 export interface HappyAgentModelProvider {
@@ -601,6 +609,13 @@ export interface HappyAgentWorktree {
     readonly name: string;
     /** The agent that created this worktree, or null for one a person made. */
     readonly creatorAgentId: string | null;
+    /**
+     * Set when this is the folder of one conversation rather than a checkout
+     * work is started in. To a reader it is that session, listed among the
+     * project's own: the folder only answers where the session's files are, and
+     * is never a place listed, named, or given a second session.
+     */
+    readonly conversationOnly?: true;
     /** Fractional index the host sorts a project's worktrees by. */
     readonly orderKey: string;
     readonly path: string;
@@ -702,6 +717,8 @@ export interface HappyAgentSessionSummary {
     readonly id: HappyAgentSessionId;
     /** Epoch milliseconds when the host archived it; absent while active. */
     readonly archivedAt?: number;
+    /** Set when the host will not let this reader archive or restore it. */
+    readonly archivable?: false;
     /** The project containing this code chat. */
     readonly projectId: HappyAgentProjectId;
     /** Set when the chat belongs to one of the project's workspaces. */
@@ -822,12 +839,22 @@ export interface HappyAgentModelOption {
     readonly current: boolean;
     /** The configured service type of the provider, shared by every account of that service. */
     readonly providerType: string;
+    /** Authoritative harness runtime ID executing this provider/model route. */
+    readonly harnessId?: string;
+    /** Human-readable harness runtime display name (`"Hermit"`, `"Claude Code"`, `"Codex"`, ...). */
+    readonly harnessName?: string;
+    /** Harness-relative display label without redundant runtime prefix. */
+    readonly harnessModelName?: string;
+    /** Underlying provider/harness model slug. */
+    readonly rawSlug?: string;
     /** Every reasoning level this model supports, least to most; empty when it has none. */
     readonly efforts: readonly HappyAgentModelEffortOption[];
     /** The reasoning level this model starts on; absent when it has none. */
     readonly defaultEffort?: HappyAgentThinkingLevel;
     /** The effort last chosen for this model on this provider, when one is remembered. */
     readonly rememberedEffort?: HappyAgentThinkingLevel;
+    /** The complete, labeled speed menu offered by this model/account, when non-empty. */
+    readonly serviceTierOptions?: readonly HappyAgentServiceTierChoice[];
     /** The accounts this provider routes through when it is a pool, in failover order. */
     readonly poolMembers?: readonly HappyAgentPoolMember[];
 }

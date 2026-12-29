@@ -44,13 +44,13 @@ const OFF: HappyAgentSearchSnapshot = { status: "off" };
 
 /**
  * One wire result as its product variant; a person takes their photo from the
- * team. A Happy Agent's own tasks are not part of this product, so one it finds
- * is no hit here.
+ * team. A Happy Agent keeps some conversations apart as tasks; to this product
+ * each is a session like any other.
  */
 function hitProject(
     result: SearchResult,
     photos: ReadonlyMap<string, string | undefined>,
-): HappyAgentSearchHit | undefined {
+): HappyAgentSearchHit {
     const base = { key: result.key, rank: result.rank };
     switch (result.type) {
         case "vault_file":
@@ -157,13 +157,12 @@ function hitProject(
                 name: result.name,
             };
         case "agent":
-            if (result.kind === "task") return undefined;
             return {
                 ...base,
                 type: "agent",
                 agentId: result.agentId as HappyAgentSessionId,
                 title: result.title,
-                kind: result.kind,
+                kind: result.kind === "task" ? "chat" : result.kind,
                 archived: result.archived,
                 workspaceId: result.workspaceId as HappyAgentGroupId | null,
                 projectId: result.projectId as HappyAgentProjectId | null,
@@ -228,7 +227,7 @@ export function happyAgentSearchStoreCreate(deps: HappyAgentSearchDeps): HappyAg
                 set({
                     status: "ready",
                     query,
-                    hits: response.results.flatMap((result) => hitProject(result, photos) ?? []),
+                    hits: response.results.map((result) => hitProject(result, photos)),
                     partial: response.partial,
                 });
             },

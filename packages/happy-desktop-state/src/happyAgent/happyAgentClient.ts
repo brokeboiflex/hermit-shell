@@ -75,14 +75,6 @@ import {
     type HappyAgentInboxStore,
 } from "./happyAgentInboxStore.js";
 import {
-    happyAgentInstructionsStoreCreate,
-    type HappyAgentInstructionsStore,
-} from "./happyAgentInstructionsStore.js";
-import {
-    happyAgentSecurityPolicyStoreCreate,
-    type HappyAgentSecurityPolicyStore,
-} from "./happyAgentSecurityPolicyStore.js";
-import {
     happyAgentConfigImportsStoreCreate,
     type HappyAgentConfigImportsStore,
 } from "./happyAgentConfigImportsStore.js";
@@ -94,6 +86,11 @@ import {
     happyAgentGlobalSkillsStoreCreate,
     type HappyAgentGlobalSkillsStore,
 } from "./happyAgentGlobalSkillsStore.js";
+import { happyAgentRulesStoreCreate, type HappyAgentRulesStore } from "./happyAgentRulesStore.js";
+import {
+    happyAgentSkillsCatalogStoreCreate,
+    type HappyAgentSkillsCatalogStore,
+} from "./happyAgentSkillsCatalogStore.js";
 import {
     happyAgentProviderUsageStoreCreate,
     type HappyAgentProviderUsageSource,
@@ -295,14 +292,6 @@ export interface HappyAgentWorkspaceClient {
     /** The authenticated person's Surface autojoin preference, materialized on first access. */
     surfaceSettings(): HappyAgentSurfaceSettingsStore;
     /**
-     * This Happy Agent's own machine-wide instructions, as one editable document.
-     * Materialized on first access and shared, so the settings window and
-     * anything else showing them are looking at the same draft.
-     */
-    instructions(): HappyAgentInstructionsStore;
-    /** This Happy Agent's machine-wide permission-review policy, as one editable document. */
-    securityPolicy(): HappyAgentSecurityPolicyStore;
-    /**
      * What this Happy Agent imports from other coding agents on its own
      * machine, and syncing or configuring it. Materialized on first access and
      * shared, so the sync an app start asks for and the settings page are the
@@ -316,6 +305,10 @@ export interface HappyAgentWorkspaceClient {
      * exists to answer for its own catalog. Materialized on first access.
      */
     globalSkills(): HappyAgentGlobalSkillsStore;
+    /** Unified master + per-harness rules documents for Settings › Rules. */
+    rules(): HappyAgentRulesStore;
+    /** Unified multi-source skills catalog and folder management for Settings › Skills. */
+    skillsCatalog(): HappyAgentSkillsCatalogStore;
     /**
      * This Happy Agent's published artifacts: the catalog, the list beside a
      * chat, and the viewer. Materialized on first access; a daemon too old to
@@ -728,11 +721,11 @@ export function happyAgentWorkspaceClientCreate(
     let dailyUsageStore: HappyAgentDailyUsageStore | undefined;
     let voiceSettingsStore: HappyAgentVoiceSettingsStore | undefined;
     let surfaceSettingsStore: HappyAgentSurfaceSettingsStore | undefined;
-    let instructionsStore: HappyAgentInstructionsStore | undefined;
-    let securityPolicyStore: HappyAgentSecurityPolicyStore | undefined;
     let configImportsStore: HappyAgentConfigImportsStore | undefined;
     let secretsStore: HappyAgentSecretsStore | undefined;
     let globalSkillsStore: HappyAgentGlobalSkillsStore | undefined;
+    let rulesStore: HappyAgentRulesStore | undefined;
+    let skillsCatalogStore: HappyAgentSkillsCatalogStore | undefined;
     let artifacts: HappyAgentArtifacts | undefined;
     let feed: HappyAgentFeed | undefined;
     const feedOf = (): HappyAgentFeed =>
@@ -1189,16 +1182,6 @@ export function happyAgentWorkspaceClientCreate(
             voiceSettingsStore ??= happyAgentVoiceSettingsStoreCreate({ client: deps.client });
             return voiceSettingsStore;
         },
-        instructions() {
-            if (disposed) throw new Error("The Hermit Agent client is disposed.");
-            instructionsStore ??= happyAgentInstructionsStoreCreate({ client: deps.client });
-            return instructionsStore;
-        },
-        securityPolicy() {
-            if (disposed) throw new Error("The Hermit Agent client is disposed.");
-            securityPolicyStore ??= happyAgentSecurityPolicyStoreCreate({ client: deps.client });
-            return securityPolicyStore;
-        },
         configImports() {
             if (disposed) throw new Error("The Hermit Agent client is disposed.");
             configImportsStore ??= happyAgentConfigImportsStoreCreate({
@@ -1223,6 +1206,22 @@ export function happyAgentWorkspaceClientCreate(
                 sync: deps.connection.sync,
             });
             return globalSkillsStore;
+        },
+        rules() {
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
+            rulesStore ??= happyAgentRulesStoreCreate({
+                client: deps.client,
+                sync: deps.connection.sync,
+            });
+            return rulesStore;
+        },
+        skillsCatalog() {
+            if (disposed) throw new Error("The Hermit Agent client is disposed.");
+            skillsCatalogStore ??= happyAgentSkillsCatalogStoreCreate({
+                client: deps.client,
+                sync: deps.connection.sync,
+            });
+            return skillsCatalogStore;
         },
         async chat(sessionId) {
             if (disposed) throw new Error("The Hermit Agent client is disposed.");
@@ -1380,16 +1379,16 @@ export function happyAgentWorkspaceClientCreate(
             voiceSettingsStore = undefined;
             surfaceSettingsStore?.[Symbol.dispose]();
             surfaceSettingsStore = undefined;
-            instructionsStore?.[Symbol.dispose]();
-            instructionsStore = undefined;
-            securityPolicyStore?.[Symbol.dispose]();
-            securityPolicyStore = undefined;
             configImportsStore?.[Symbol.dispose]();
             configImportsStore = undefined;
             secretsStore?.[Symbol.dispose]();
             secretsStore = undefined;
             globalSkillsStore?.[Symbol.dispose]();
             globalSkillsStore = undefined;
+            rulesStore?.[Symbol.dispose]();
+            rulesStore = undefined;
+            skillsCatalogStore?.[Symbol.dispose]();
+            skillsCatalogStore = undefined;
             artifacts?.[Symbol.dispose]();
             toolMediaDocument?.[Symbol.dispose]();
             for (const store of deviceBridgeStores.values()) store[Symbol.dispose]();

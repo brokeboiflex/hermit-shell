@@ -38,6 +38,45 @@ export interface HappyAgentModelPreferenceIdentity {
     readonly modelId: string;
 }
 
+/** Maximum number of saved model profiles persisted per connection. */
+export const HAPPY_AGENT_MODEL_PROFILES_MAX = 64;
+
+/** Saved model + effort + access preset shown in the Paseo model picker's `Profiles` tab. */
+export interface HappyAgentModelProfile {
+    readonly id: string;
+    readonly name: string;
+    readonly providerId: string;
+    readonly modelId: string;
+    readonly harnessId?: string;
+    readonly effort?: HappyAgentThinkingLevel;
+    readonly permissionMode?: HappyAgentPermissionMode;
+    readonly serviceTier?: HappyAgentServiceTier;
+}
+
+export function happyAgentModelProfileNormalize(input: {
+    readonly id?: string | undefined;
+    readonly name?: string | undefined;
+    readonly providerId?: string | undefined;
+    readonly modelId?: string | undefined;
+    readonly harnessId?: string | undefined;
+    readonly effort?: HappyAgentThinkingLevel | undefined;
+    readonly permissionMode?: HappyAgentPermissionMode | undefined;
+    readonly serviceTier?: HappyAgentServiceTier | undefined;
+}): HappyAgentModelProfile | undefined {
+    const trimmedName = input.name?.trim();
+    if (!input.id || !trimmedName || !input.providerId || !input.modelId) return undefined;
+    return {
+        id: input.id,
+        name: trimmedName,
+        providerId: input.providerId,
+        modelId: input.modelId,
+        ...(input.harnessId ? { harnessId: input.harnessId } : {}),
+        ...(input.effort ? { effort: input.effort } : {}),
+        ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+        ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
+    };
+}
+
 /**
  * What a new session's model and effort come from: the last new session
  * started (`lastStarted`), or only what was chosen in Settings (`default`).
@@ -69,6 +108,7 @@ export interface HappyAgentModelPreferenceDocument {
      */
     readonly lastPickedProviderId?: string;
     readonly preferences: HappyAgentModelPreferences;
+    readonly profiles?: readonly HappyAgentModelProfile[];
 }
 
 export interface HappyAgentModelPreferencePersistence {
@@ -90,6 +130,7 @@ export type HappyAgentModelStoreSnapshot =
            */
           readonly defaultSelection: HappyAgentSelection;
           readonly menus: HappyAgentMenusSnapshot;
+          readonly profiles: readonly HappyAgentModelProfile[];
       };
 
 export type HappyAgentModelStoreReadySnapshot = Extract<
@@ -138,6 +179,10 @@ export interface HappyAgentModelStore {
     modelSelect(current: HappyAgentSelection, input: HappyAgentModelSelection): HappyAgentSelection;
     /** The effort last chosen for a model on a provider, when this machine remembers one. */
     effortRemembered(providerId: string, modelId: string): HappyAgentThinkingLevel | undefined;
+    /** Creates or updates a saved model profile preset by ID. */
+    profileSave(profile: HappyAgentModelProfile): void;
+    /** Removes a saved model profile preset by ID. */
+    profileRemove(profileId: string): void;
     [Symbol.dispose](): void;
 }
 
@@ -209,6 +254,8 @@ export function happyAgentModelStoreCreate(
         defaultsPublish();
     };
 
+    const EMPTY_PROFILES: readonly HappyAgentModelProfile[] = [];
+
     /** Re-derives what a new session starts on after the preference document changed. */
     const defaultsPublish = (): void => {
         if (snapshot.type !== "ready") return;
@@ -217,6 +264,7 @@ export function happyAgentModelStoreCreate(
             ...snapshot,
             defaultSelection,
             menus: happyAgentMenusDerive(snapshot.catalog, defaultSelection, effortRemembered),
+            profiles: document.profiles ?? EMPTY_PROFILES,
         });
     };
 
@@ -246,6 +294,7 @@ export function happyAgentModelStoreCreate(
             catalog,
             defaultSelection,
             menus: happyAgentMenusDerive(catalog, defaultSelection, effortRemembered),
+            profiles: document.profiles ?? EMPTY_PROFILES,
         };
         publish(ready);
         return ready;
@@ -440,6 +489,26 @@ export function happyAgentModelStoreCreate(
             };
         },
         effortRemembered,
+        profileSave(profile) {
+            if (disposed || snapshot.type !== "ready") return;
+            const normalized = happyAgentModelProfileNormalize(profile);
+            if (normalized === undefined) return;
+            const currentProfiles = document.profiles ?? [];
+            const index = currentProfiles.findIndex((entry) => entry.id === normalized.id);
+            const nextProfiles =
+                index >= 0
+                    ? currentProfiles.map((entry, idx) => (idx === index ? normalized : entry))
+                    : [...currentProfiles, normalized].slice(-HAPPY_AGENT_MODEL_PROFILES_MAX);
+            documentWrite({ ...document, profiles: nextProfiles });
+        },
+        profileRemove(profileId) {
+            if (disposed || snapshot.type !== "ready") return;
+            const currentProfiles = document.profiles ?? [];
+            if (!currentProfiles.some((entry) => entry.id === profileId)) return;
+            const nextProfiles = currentProfiles.filter((entry) => entry.id !== profileId);
+            const { profiles: _profiles, ...rest } = document;
+            documentWrite(nextProfiles.length > 0 ? { ...rest, profiles: nextProfiles } : rest);
+        },
         [Symbol.dispose]() {
             disposed = true;
             catalogRetryCancel();
@@ -561,3 +630,20 @@ function happyAgentSelectionModelUpdateWithoutPreferences(
     if (snapshot.type !== "ready") return current;
     return happyAgentSelectionModelUpdate(snapshot.catalog, current, input);
 }
+
+const LOADING_MODEL_STORE_SNAPSHOT: HappyAgentModelStoreSnapshot = { type: "loading" };
+
+export const happyAgentModelStoreNoop: HappyAgentModelStore = {
+    get: () => LOADING_MODEL_STORE_SNAPSHOT,
+    subscribe: () => () => undefined,
+    load: () => Promise.reject(new UserError("Hermit Agent models are unavailable.")),
+    catalogChanged: () => undefined,
+    selectionUsed: () => undefined,
+    providerPicked: () => undefined,
+    selectionStarted: () => undefined,
+    modelSelect: (current) => current,
+    effortRemembered: () => undefined,
+    profileSave: () => undefined,
+    profileRemove: () => undefined,
+    [Symbol.dispose]: () => undefined,
+};

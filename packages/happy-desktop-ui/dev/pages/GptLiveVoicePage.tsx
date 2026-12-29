@@ -1,5 +1,9 @@
 import { useState } from "react";
-import type { HappyAgentMenusSnapshot, HappyAgentModelOption } from "happy-desktop-state";
+import type {
+    HappyAgentMenusSnapshot,
+    HappyAgentModelOption,
+    HappyAgentThinkingLevel,
+} from "happy-desktop-state";
 import { AppShell } from "../../src/AppShell";
 import { Box } from "../../src/Box";
 import { ConnectionShell, type ConnectionShellItem } from "../../src/ConnectionShell";
@@ -114,7 +118,10 @@ function option(
     };
 }
 
-const menus = (modelId: string): HappyAgentMenusSnapshot => {
+const menus = (
+    modelId: string,
+    effort: HappyAgentThinkingLevel = "low",
+): HappyAgentMenusSnapshot => {
     const modelOptions = [
         option("codex", "codex", "gpt-6.1-sol", "GPT-6.1 Sol", modelId === "gpt-6.1-sol"),
         option("codex", "codex", "gpt-6-luna", "GPT-6 Luna", modelId === "gpt-6-luna"),
@@ -122,14 +129,18 @@ const menus = (modelId: string): HappyAgentMenusSnapshot => {
     ];
     return {
         modelOptions,
-        effortOptions: [],
+        effortOptions: [
+            { level: "low", label: "Low", current: effort === "low", isDefault: true },
+            { level: "medium", label: "Medium", current: effort === "medium", isDefault: false },
+            { level: "high", label: "High", current: effort === "high", isDefault: false },
+        ],
         permissionModeOptions: [],
         serviceTierOptions: [],
         currentProviderId: modelId === "opus-5-5" ? "claude" : "codex",
         currentModelId: modelId,
         currentAccount: "available",
         currentOption: modelOptions.find((item) => item.current)!,
-        currentEffort: "low",
+        currentEffort: effort,
         currentPermissionMode: "read_only",
     };
 };
@@ -146,17 +157,21 @@ function VoiceSettings(props: {
     restartError?: string;
 }) {
     const [modelId, setModelId] = useState(props.custom ? "opus-5-5" : "gpt-6.1-sol");
+    const [effort, setEffort] = useState<HappyAgentThinkingLevel>("low");
     const [fastMode, setFastMode] = useState(false);
     const [draft, setDraft] = useState<string | undefined>(
         props.custom ? `${DEFAULT_PROMPT}\nKeep every answer under ten words.` : undefined,
     );
     const fastModeAvailable = modelId !== "opus-5-5";
+    const currentMenus = menus(modelId, effort);
     return (
         <GptLiveVoiceSettings
-            controller={happyAgentComposerModelControlProps(menus(modelId), {
+            controller={happyAgentComposerModelControlProps(currentMenus, {
                 onModelChange: (selection) => setModelId(selection.modelId),
-                onEffortChange: () => undefined,
+                onEffortChange: (next) => setEffort(next ?? "low"),
             })}
+            controllerMenus={currentMenus}
+            onControllerEffortChange={(next) => setEffort(next ?? "low")}
             {...(props.custom
                 ? { controllerNotice: "Fast mode is ignored: Opus 5.5 has no priority tier." }
                 : {})}

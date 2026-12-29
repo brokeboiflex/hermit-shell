@@ -271,9 +271,8 @@ it("asks for fresh usage on opening and on switching account, and dates what it 
     await expect.poll(() => fake.refresh.mock.calls.length).toBe(1);
     expect([...fake.refresh.mock.calls[0]![0]].sort()).toEqual(["claude", "claude_extra", "codex"]);
 
-    await userEvent.click(await portalOpen("model-setting"));
     await userEvent.click(
-        (await portalOpen("models")).querySelector<HTMLElement>(
+        (await portalOpen("menu")).querySelector<HTMLElement>(
             '[data-happy-desktop-ui="composer-model-control-account-label"]',
         )!,
     );
@@ -313,8 +312,7 @@ it("warns of at most one window, week first, on the pill and the header alike", 
     await view.ready();
     const trigger = view.$('[data-happy-desktop-ui="composer-model-control-trigger"]');
     await userEvent.click(trigger.element);
-    await userEvent.click(await portalOpen("model-setting"));
-    const models = await portalOpen("models");
+    const models = await portalOpen("menu");
 
     const week = (usedPercent: number) => ({
         label: "Week",
@@ -368,17 +366,15 @@ it("warns of at most one window, week first, on the pill and the header alike", 
                 '[data-happy-desktop-ui="composer-model-control-header-usage"]',
             );
             const pillLabel = trigger.element.getAttribute("aria-label") ?? "";
-            const claudeHeader = Array.from(
-                models.querySelectorAll(
-                    '[data-happy-desktop-ui="composer-model-control-account-label"]',
-                ),
-            ).find((header) => header.textContent?.includes("Claude"));
+            const claudeHeader = models.querySelector(
+                '[data-happy-desktop-ui="composer-model-control-account-label"]',
+            );
             const headerLabel = claudeHeader?.getAttribute("aria-label") ?? "";
             if (shown === undefined) {
                 expect(pillWarnings, name).toHaveLength(0);
                 expect(headers, name).toHaveLength(0);
                 expect(pillLabel, name).not.toContain("limit");
-                expect(headerLabel, name).toBe("Claude account: default account");
+                expect(headerLabel, name).toBe("Claude account: claude");
                 return;
             }
             const label =
@@ -394,7 +390,7 @@ it("warns of at most one window, week first, on the pill and the header alike", 
             expect(headers[0]?.dataset.window, name).toBe(shown.window);
             expect(headers[0]?.textContent, name).toBe(`${String(shown.left)}%`);
             expect(headers[0]?.getAttribute("title"), name).toBe(label);
-            expect(headerLabel, name).toBe(`Claude account: default account, ${label}`);
+            expect(headerLabel, name).toBe(`Claude account: claude, ${label}`);
         });
     }
 }, 60000);

@@ -100,6 +100,7 @@ export function happyAgentConversationSummaryProject(
             : { unreadMentioned: true }),
         ...(session.statusLine === undefined ? {} : { statusLine: session.statusLine }),
         ...(session.draftPreview === undefined ? {} : { draftPreview: session.draftPreview }),
+        ...(session.archivable === undefined ? {} : { archivable: session.archivable }),
         participants: [happyAgentOwnerAuthor, agentAuthor],
     };
     summaryCache.set(session, value);

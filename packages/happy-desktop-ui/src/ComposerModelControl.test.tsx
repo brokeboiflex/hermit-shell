@@ -116,64 +116,27 @@ it("composes the controlled model picker into the composer and navigates its men
     await expect.poll(() => menuPart("menu")).not.toBeNull();
     const menu = menuPart("menu")!;
     settle();
-    // It opens above the trigger, ending at the control's right edge.
-    await expect
-        .poll(() =>
-            Math.abs(
-                Math.round(
-                    menu.getBoundingClientRect().right -
-                        control.element.getBoundingClientRect().right,
-                ),
-            ),
-        )
-        .toBe(0);
-    expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-        trigger.element.getBoundingClientRect().top,
-    );
-    // The menu is two rows naming the current model and effort.
-    expect(menuPart("model-setting")!.textContent).toContain("Model5.6 Sol");
-    expect(menuPart("effort-setting")!.textContent).toContain("EffortExtra High");
-    // Effort opens its own list beside the menu; picking applies it and closes the menu.
-    await userEvent.click(menuPart("effort-setting")!);
-    await expect.poll(() => menuPart("efforts")).not.toBeNull();
-    const standard = menuPart("efforts")!.querySelector<HTMLElement>('[role="menuitemradio"]')!;
-    expect(standard.textContent).toBe("Standard");
-    await userEvent.click(standard);
-    expect(trigger.element.textContent).toContain("Standard");
-    await expect.poll(() => menuPart("menu")).toBeNull();
-    await userEvent.click(trigger.element);
-    await expect.poll(() => menuPart("model-setting")).not.toBeNull();
-    await userEvent.click(menuPart("model-setting")!);
-    await expect.poll(() => menuPart("models")).not.toBeNull();
-    const models = menuPart("models")!;
-    expect(models.textContent).toContain("5.6 Terra");
-    const account = models.querySelector<HTMLElement>(
-        '[data-service-header="codex"][data-happy-desktop-ui="composer-model-control-account-label"]',
+    expect(menu.textContent).toContain("5.6 Terra");
+    const account = menu.querySelector<HTMLElement>(
+        '[data-happy-desktop-ui="composer-model-control-account-label"]',
     )!;
     await userEvent.click(account);
     await expect.poll(() => menuPart("accounts")).not.toBeNull();
     settle();
     const choices = menuPart("accounts")!;
     expect(choices.textContent).toContain("work");
-    // The account panel opens as a column beside the model list, inside the window.
-    const panel = choices.getBoundingClientRect();
-    const list = models.getBoundingClientRect();
-    expect(
-        // The stock submenu tucks a few pixels under its parent's edge.
-        panel.left >= list.right - 8 || panel.right <= list.left + 8,
-        `accounts ${JSON.stringify(panel.toJSON())} beside models ${JSON.stringify(list.toJSON())}`,
-    ).toBe(true);
-    expect(panel.left).toBeGreaterThanOrEqual(0);
-    expect(panel.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(choices.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+    expect(choices.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
     // Picking an account is not the last step: the picker stays open, on
     // that account's models, and the header names it.
     const work = menuParts("account").find((choice) => choice.textContent?.includes("work"));
     await userEvent.click(work!);
     await expect.poll(() => menuPart("accounts")).toBeNull();
-    expect(menuPart("models")).not.toBeNull();
+    expect(menuPart("menu")).not.toBeNull();
     expect(account.textContent).toContain("work");
-    await expect.poll(() => document.activeElement).toBe(account);
-    const terra = menuParts("row").find((choice) => choice.textContent === "5.6 Terra");
+    const terra = [
+        ...document.querySelectorAll<HTMLElement>('[data-happy-desktop-ui="composer-model-row"]'),
+    ].find((choice) => choice.textContent?.includes("5.6 Terra"));
     // A model is the last step: picking one closes the picker.
     await userEvent.click(terra!);
     expect(trigger.element.textContent).toContain("5.6 Terra");
@@ -226,27 +189,24 @@ it("truncates a long account name in its header without widening the model list"
                 `[data-testid="account-${account}"] [data-happy-desktop-ui="composer-model-control-trigger"]`,
             ).element,
         );
-        await expect.poll(() => menuPart("model-setting")).not.toBeNull();
-        await userEvent.click(menuPart("model-setting")!);
-        await expect.poll(() => menuPart("models")?.textContent?.includes(account)).toBe(true);
+        await expect.poll(() => menuPart("menu")?.textContent?.includes(account)).toBe(true);
         settle();
     };
     const accountName = () =>
-        menuPart("models")!.querySelector<HTMLElement>(
+        menuPart("menu")!.querySelector<HTMLElement>(
             '[data-happy-desktop-ui="composer-model-control-account-label"] .truncate',
         )!;
     await open(SHORT);
-    const shortWidth = menuPart("models")!.getBoundingClientRect().width;
+    const shortWidth = menuPart("menu")!.getBoundingClientRect().width;
     // A short name still reads whole.
     expect(accountName().scrollWidth).toBe(accountName().clientWidth);
-    await userEvent.keyboard("{Escape}");
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => menuPart("menu")).toBeNull();
     await open(LONG);
     // The list is as wide as its model names make it, whatever the account is called.
-    expect(menuPart("models")!.getBoundingClientRect().width).toBe(shortWidth);
+    expect(menuPart("menu")!.getBoundingClientRect().width).toBe(shortWidth);
     // The service stays whole; only the name gives way.
-    const header = menuPart("models")!.querySelector<HTMLElement>(
+    const header = menuPart("menu")!.querySelector<HTMLElement>(
         '[data-happy-desktop-ui="composer-model-control-account-label"]',
     )!;
     const name = accountName();
@@ -254,7 +214,7 @@ it("truncates a long account name in its header without widening the model list"
     expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
     expect(getComputedStyle(name).textOverflow).toBe("ellipsis");
     expect(header.getBoundingClientRect().right).toBeLessThanOrEqual(
-        menuPart("models")!.getBoundingClientRect().right,
+        menuPart("menu")!.getBoundingClientRect().right,
     );
     expect(header.getAttribute("aria-label")).toBe(`Codex account: ${LONG}`);
 }, 60000);

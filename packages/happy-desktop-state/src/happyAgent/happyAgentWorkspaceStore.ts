@@ -3,7 +3,7 @@ import { happyAgentPanelChatOpen, type HappyAgentPanelChatHandle } from "./happy
 import type { HappyAgentDeviceBridgesStore } from "./happyAgentDeviceBridgesStore.js";
 import type { HappyAgentDeviceBridgeSupportStore } from "./happyAgentDeviceBridgeSupportStore.js";
 import type { HappyAgentToolMediaDocumentStore } from "./happyAgentToolMediaDocumentStore.js";
-import type { HappyAgentGlobalSkill } from "./happyAgentGlobalSkillsStore.js";
+import type { HappyAgentGlobalSkillsSnapshot } from "./happyAgentGlobalSkillsStore.js";
 import { HappyAgentApiError } from "@slopus/happy-agent-client";
 import { createStore } from "zustand/vanilla";
 import {
@@ -239,20 +239,45 @@ function composerCommandsProject(
 }
 
 /**
- * What a group's composer offers before its first conversation exists: the
- * Happy Agent's global skills, as that conversation's agent would offer them.
- * Commands an agent runs are not offered, since there is no agent yet.
+ * Projects the pre-agent slash command catalog for a group or bot-create
+ * composer before any agent exists, preserving `kind` (`undefined` for harness
+ * commands, `"skill"` for skills) and grouping commands ahead of skills.
  */
-function globalSkillCommandsProject(
-    skills: readonly HappyAgentGlobalSkill[],
+function preAgentCommandsProject(
+    snapshot: HappyAgentGlobalSkillsSnapshot,
 ): readonly ComposerCommand[] {
-    return skills.map((skill) => ({
-        id: skill.name,
-        label: `/${skill.name}`,
-        description: skill.description,
-        hasArguments: true,
-        kind: "skill",
+    const provided = snapshot.commands.map((command) => ({
+        id: command.name,
+        label: `/${command.name}`,
+        description: command.description,
+        hasArguments: command.hasArguments,
+        ...(command.kind === undefined ? {} : { kind: command.kind }),
     }));
+    return [
+        ...provided.filter((command) => command.kind !== "skill"),
+        ...provided.filter((command) => command.kind === "skill"),
+    ];
+}
+
+function preAgentCommandInvocationOf(
+    text: string,
+    event: { readonly commandId: string; readonly arguments?: string },
+): {
+    readonly fallbackText: string;
+    readonly skill: { readonly name: string; readonly arguments?: string };
+} {
+    return {
+        fallbackText:
+            text.length > 0
+                ? text
+                : event.arguments === undefined
+                  ? `/${event.commandId}`
+                  : `/${event.commandId} ${event.arguments}`,
+        skill: {
+            name: event.commandId,
+            ...(event.arguments === undefined ? {} : { arguments: event.arguments }),
+        },
+    };
 }
 
 /** Number of `@`-mention candidates a local composer asks the workspace for. */
@@ -1635,6 +1660,11 @@ export interface HappyAgentWorkspaceStore {
         source: HappyAgentConversationSource,
     ): Promise<void>;
     /**
+     * Starts a conversation in Home, outside any project, and turns the window
+     * to it. A machine that has no Home yet gets one first.
+     */
+    homeConversationCreate(source: HappyAgentConversationSource): Promise<void>;
+    /**
      * Closes a conversation: it leaves the list durably without ending the
      * session. The caller addresses somewhere else first when the closed
      * conversation is the open one; this store does not navigate.
@@ -2046,6 +2076,8 @@ export interface HappyAgentWorkspaceStore {
     botCreateEffortUpdate(effort?: HappyAgentThinkingLevel): void;
     botCreatePermissionModeUpdate(permissionMode: HappyAgentPermissionMode): void;
     botCreateServiceTierUpdate(serviceTier?: HappyAgentServiceTier): void;
+    /** Invokes a pre-agent skill or slash command selected from the new-bot `/` picker. */
+    botCreateCommandInvoke(commandId: string): void;
     /**
      * Sends the first message, which makes the bot on the way: the bot's row
      * stands in the list before the host is asked, the message is said to the
@@ -2767,8 +2799,15 @@ export function happyAgentWorkspaceStoreCreate(
     let groupDraftWriter: HappyAgentSessionDraftWriter | undefined;
     let unsubscribeGroupDraft: (() => void) | undefined;
     let groupDraftGeneration = 0;
-    /** Follows the global skills the group's composer offers, while it is open. */
-    let unsubscribeGroupSkills: (() => void) | undefined;
+    /** Single active pre-agent skills subscription for whichever pre-agent composer is visible. */
+    let activePreAgentSkills:
+        | {
+              readonly kind: "group" | "botCreate";
+              readonly target: ComposerStore;
+              readonly groupId?: HappyAgentGroupId;
+              readonly unsubscribe: () => void;
+          }
+        | undefined;
     /**
      * Where each conversation was last being read, by conversation id. Switching
      * sessions disposes the transcript that held the position, so it is kept
@@ -5757,7 +5796,7 @@ export function happyAgentWorkspaceStoreCreate(
         for (const project of projects.value) {
             if (project.id === groupId) return { create: { cwd: project.path } };
             for (const worktree of project.worktrees)
-                if (worktree.id === groupId)
+                if (worktree.id === groupId && !worktree.conversationOnly)
                     return {
                         create: { cwd: worktree.path, worktreeId: worktree.id },
                         worktreeId: worktree.id,
@@ -5882,6 +5921,7 @@ export function happyAgentWorkspaceStoreCreate(
         attachments: readonly ComposerAttachment[],
         selection: HappyAgentSelection | undefined,
         skill?: { readonly name: string; readonly arguments?: string },
+        onSessionCreated?: (location: HappyAgentSessionLocation) => void,
     ): Promise<HappyAgentSessionLocation> => {
         const refusal = groupConversationRefusalFind(groupId);
         if (refusal) return Promise.reject(new Error(refusal));
@@ -5921,6 +5961,7 @@ export function happyAgentWorkspaceStoreCreate(
                 if (selection) client.models.selectionStarted(selection);
                 const model = activityModel(create);
                 activityRecord({ kind: "conversationCreated", source: "workspace", model });
+                onSessionCreated?.(location);
                 output({ type: "conversationOpenRequested", location });
                 const acquired = await client.chat(location.sessionId);
                 try {
@@ -5989,8 +6030,12 @@ export function happyAgentWorkspaceStoreCreate(
      * effort and speed, and a model picked in it makes its provider the one
      * new sessions start on. A catalog the daemon changed is nobody's choice.
      */
-    const draftSelectionFollow = (draft: HappyAgentSessionDraftStore): (() => void) => {
+    const draftSelectionFollow = (
+        draft: HappyAgentSessionDraftStore,
+        onSelectionChanged?: (selection: HappyAgentSelection) => void,
+    ): (() => void) => {
         let picked = draft.get().selection;
+        onSelectionChanged?.(picked);
         return draft.subscribe(() => {
             const selection = draft.get().selection;
             if (!draftsCatalogApplying) {
@@ -6001,9 +6046,106 @@ export function happyAgentWorkspaceStoreCreate(
                 )
                     client.models.providerPicked(selection.providerId);
             }
+            if (
+                selection.providerId !== picked.providerId ||
+                selection.modelId !== picked.modelId
+            ) {
+                onSelectionChanged?.(selection);
+            }
             picked = selection;
             recompute();
         });
+    };
+
+    const readyDefaultSelection = (): HappyAgentSelection | undefined => {
+        const models = client.models.get();
+        return models.type === "ready" ? models.defaultSelection : undefined;
+    };
+
+    const resolvePreAgentSkillsGroupScope = (
+        groupId: HappyAgentGroupId | undefined,
+    ): { readonly projectId?: string; readonly workspaceId?: string } => {
+        if (groupId === undefined) return {};
+        const listSnapshot = list.get();
+        if (
+            listSnapshot.bots.some((bot) => bot.workspaceId === groupId) ||
+            happyAgentBotSubtasks(listSnapshot.bots).some(
+                (subtask) => subtask.workspaceId === groupId,
+            )
+        ) {
+            return { workspaceId: groupId };
+        }
+        const projects = listSnapshot.projects;
+        if (projects.type !== "ready") return {};
+        for (const project of projects.value) {
+            if (project.id === groupId) return { projectId: project.id };
+            if (project.worktrees.some((worktree) => worktree.id === groupId)) {
+                return { workspaceId: groupId };
+            }
+        }
+        return {};
+    };
+
+    const preAgentSkillsSyncContext = (
+        groupId?: HappyAgentGroupId,
+        selection?: HappyAgentSelection,
+    ): void => {
+        client.globalSkills?.()?.contextUpdate?.({
+            ...resolvePreAgentSkillsGroupScope(groupId),
+            ...(selection === undefined
+                ? {}
+                : {
+                      providerId: selection.providerId,
+                      modelId: selection.modelId,
+                  }),
+        });
+    };
+
+    const preAgentSkillsDetach = (kind?: "group" | "botCreate"): void => {
+        if (!activePreAgentSkills) return;
+        if (kind !== undefined && activePreAgentSkills.kind !== kind) return;
+        activePreAgentSkills.unsubscribe();
+        activePreAgentSkills = undefined;
+    };
+
+    const preAgentSkillsAttach = (
+        kind: "group" | "botCreate",
+        target: ComposerStore,
+        groupId: HappyAgentGroupId | undefined,
+        selection: HappyAgentSelection | undefined,
+    ): void => {
+        const skills = client.globalSkills?.();
+        if (!skills) {
+            preAgentSkillsDetach();
+            return;
+        }
+        if (
+            activePreAgentSkills?.kind === kind &&
+            activePreAgentSkills.target === target &&
+            activePreAgentSkills.groupId === groupId
+        ) {
+            preAgentSkillsSyncContext(groupId, selection);
+            return;
+        }
+        preAgentSkillsDetach();
+        preAgentSkillsSyncContext(groupId, selection);
+        const reconcile = (): void => {
+            if (activePreAgentSkills?.target !== target) return;
+            const snapshot = skills.get();
+            if (!snapshot) return;
+            target.getState().composerInput({
+                type: "commandsReconciled",
+                commands: preAgentCommandsProject(snapshot),
+            });
+        };
+        const unsubscribe = skills.subscribe(reconcile);
+        activePreAgentSkills = {
+            kind,
+            target,
+            ...(groupId === undefined ? {} : { groupId }),
+            unsubscribe,
+        };
+        reconcile();
     };
 
     /**
@@ -6028,7 +6170,14 @@ export function happyAgentWorkspaceStoreCreate(
                 });
                 botCreateSessionDraft = owned.store;
                 botCreateSessionDraftWriter = owned.writer;
-                unsubscribeBotCreateSessionDraft = draftSelectionFollow(owned.store);
+                unsubscribeBotCreateSessionDraft = draftSelectionFollow(
+                    owned.store,
+                    (selection) => {
+                        if (activePreAgentSkills?.kind === "botCreate") {
+                            preAgentSkillsSyncContext(undefined, selection);
+                        }
+                    },
+                );
                 recompute();
             },
             () => undefined,
@@ -6046,18 +6195,28 @@ export function happyAgentWorkspaceStoreCreate(
             for (const attachment of botCreateComposer?.getState().attachments ?? [])
                 happyAgentComposerAttachmentPreviewRelease(attachment);
         botCreateComposer = undefined;
+        preAgentSkillsDetach("botCreate");
         unsubscribeBotCreateSessionDraft?.();
         unsubscribeBotCreateSessionDraft = undefined;
         botCreateSessionDraft = undefined;
         botCreateSessionDraftWriter = undefined;
         botCreateSessionDraftGeneration += 1;
         botCreateDraft = undefined;
+        if (openGroupId !== undefined && groupComposer !== undefined) {
+            preAgentSkillsAttach(
+                "group",
+                groupComposer,
+                openGroupId,
+                groupDraft?.get().selection ?? readyDefaultSelection(),
+            );
+        }
     };
 
     /** A first message as the composer hands it over: the words and what is attached to them. */
     interface BotCreateMessage {
         readonly text: string;
         readonly attachments: readonly ComposerAttachment[];
+        readonly skill?: { readonly name: string; readonly arguments?: string };
     }
 
     /**
@@ -6105,7 +6264,7 @@ export function happyAgentWorkspaceStoreCreate(
         // a bot behind that nobody asked for.
         if (message !== undefined) happyAgentComposerAttachmentsValidate(message.attachments);
         const name = pending.name.trim();
-        const selection = botCreateSessionDraft?.get().selection;
+        const selection = botCreateSessionDraft?.get().selection ?? readyDefaultSelection();
         botCreateDraft = { ...pending, submitting: true, error: undefined };
         recompute();
         let created: { readonly location: HappyAgentSessionLocation };
@@ -6150,7 +6309,9 @@ export function happyAgentWorkspaceStoreCreate(
         };
         if (
             message === undefined ||
-            (message.text.trim().length === 0 && message.attachments.length === 0)
+            (message.text.trim().length === 0 &&
+                message.attachments.length === 0 &&
+                message.skill === undefined)
         ) {
             // Read now rather than when the host was asked: the composer
             // stayed live while the host answered, and what was typed
@@ -6173,6 +6334,10 @@ export function happyAgentWorkspaceStoreCreate(
         // conversation moves the words from the composer into the transcript.
         // It is also the thing that cannot be undone: it is what the host
         // names an unnamed bot from.
+        const carriedAttachments =
+            message.skill !== undefined && message.attachments.length === 0
+                ? (botCreateComposer?.getState().attachments ?? [])
+                : message.attachments;
         try {
             const images = await happyAgentImageInputsOf(message.attachments);
             const { text } = await attachmentsPlace(
@@ -6181,7 +6346,14 @@ export function happyAgentWorkspaceStoreCreate(
                 message.text,
                 message.attachments,
             );
-            await withAddressedChat(location.sessionId, (store) => store.messageSend(text, images));
+            await withAddressedChat(location.sessionId, (store) =>
+                message.skill === undefined
+                    ? store.messageSend(text, images)
+                    : groupSkillRun(store, location.sessionId, message.skill, text),
+            );
+            if (message.skill !== undefined && carriedAttachments.length > 0) {
+                conversationAttachmentsCarry(location.sessionId, carriedAttachments);
+            }
             activityRecord({
                 kind: "messageSent",
                 // A bot made from here is always the reader's own, never a system bot.
@@ -6200,7 +6372,10 @@ export function happyAgentWorkspaceStoreCreate(
             // the reader is about to look, for them to send again, and the
             // refusal is still reported as an unsent message.
             if (!disposed) {
-                await conversationDraftCarry(location.sessionId, message);
+                await conversationDraftCarry(location.sessionId, {
+                    text: message.text,
+                    attachments: carriedAttachments,
+                });
                 if (!disposed) turn();
             }
             throw error;
@@ -6216,33 +6391,74 @@ export function happyAgentWorkspaceStoreCreate(
      * what is being written into it.
      */
     const botCreateDraftOpen = (): void => {
-        if (disposed || botCreateDraft) return;
+        if (disposed) return;
+        if (botCreateDraft && botCreateComposer) {
+            preAgentSkillsAttach(
+                "botCreate",
+                botCreateComposer,
+                undefined,
+                botCreateSessionDraft?.get().selection ?? readyDefaultSelection(),
+            );
+            return;
+        }
         botCreateDraft = { name: "", submitting: false };
         const created: ComposerStore = composerStoreCreate(BOT_CREATE_COMPOSER_SCOPE, {
             capabilities: { shellMode: false, commands: [], mentions: false },
             output: (event) => {
-                if (event.type !== "textSubmitted") return;
-                // The composer's own submission lifecycle carries the
-                // whole act: pending while the bot is made and the message
-                // sent, and failed — with the host's reason and a retry —
-                // when the bot could not be made.
-                submitting(
-                    created,
-                    event.revision,
-                    () => botCreateRun({ text: event.text, attachments: event.attachments }),
-                    event.attachments,
-                );
+                if (event.type === "textSubmitted") {
+                    submitting(
+                        created,
+                        event.revision,
+                        () => botCreateRun({ text: event.text, attachments: event.attachments }),
+                        event.attachments,
+                    );
+                    return;
+                }
+                if (event.type === "commandInvoked") {
+                    const state = created.getState();
+                    const { fallbackText, skill } = preAgentCommandInvocationOf(state.text, event);
+                    const run = () =>
+                        botCreateRun({
+                            text: fallbackText,
+                            attachments: [],
+                            skill,
+                        });
+                    if (event.revision !== undefined) {
+                        submitting(created, event.revision, run, []);
+                    } else {
+                        if (botCreateDraft?.submitting) return;
+                        void run().catch((error: unknown) => {
+                            if (disposed || botCreateComposer !== created || !botCreateDraft)
+                                return;
+                            const userError = happyAgentUserError(error);
+                            created.getState().composerInput({
+                                type: "submissionReturned",
+                                text: fallbackText,
+                                attachments: [],
+                                error: userError,
+                            });
+                            if (created.getState().submission.status !== "failed") {
+                                botCreateDraft = {
+                                    ...botCreateDraft,
+                                    submitting: false,
+                                    error: userError.message,
+                                };
+                                recompute();
+                            }
+                        });
+                    }
+                }
             },
         });
         botCreateComposer = created;
+        preAgentSkillsAttach("botCreate", created, undefined, readyDefaultSelection());
         botCreateSessionDraftEnsure();
         recompute();
     };
 
     const releaseGroup = (): void => {
         groupComposer = undefined;
-        unsubscribeGroupSkills?.();
-        unsubscribeGroupSkills = undefined;
+        preAgentSkillsDetach("group");
         unsubscribeGroupDraft?.();
         unsubscribeGroupDraft = undefined;
         groupDraft = undefined;
@@ -6251,23 +6467,6 @@ export function happyAgentWorkspaceStoreCreate(
         // itself to a group that has since been left.
         groupDraftGeneration += 1;
         openGroupId = undefined;
-    };
-
-    /**
-     * Offers the global skills in the addressed group's composer. Following
-     * starts with a fresh read, so the catalog is current each time the
-     * composer opens, and `skills.updated` keeps it current while it is open.
-     */
-    const groupSkillsFollow = (target: ComposerStore): void => {
-        unsubscribeGroupSkills?.();
-        const skills = client.globalSkills();
-        const reconcile = (): void =>
-            target.getState().composerInput({
-                type: "commandsReconciled",
-                commands: globalSkillCommandsProject(skills.get().skills),
-            });
-        unsubscribeGroupSkills = skills.subscribe(reconcile);
-        reconcile();
     };
 
     /**
@@ -6291,7 +6490,14 @@ export function happyAgentWorkspaceStoreCreate(
                 });
                 groupDraft = owned.store;
                 groupDraftWriter = owned.writer;
-                unsubscribeGroupDraft = draftSelectionFollow(owned.store);
+                unsubscribeGroupDraft = draftSelectionFollow(owned.store, (selection) => {
+                    if (
+                        activePreAgentSkills?.kind === "group" &&
+                        activePreAgentSkills.groupId === groupId
+                    ) {
+                        preAgentSkillsSyncContext(groupId, selection);
+                    }
+                });
                 recompute();
             },
             () => undefined,
@@ -6304,20 +6510,8 @@ export function happyAgentWorkspaceStoreCreate(
         selection: HappyAgentSelection | undefined,
         source: HappyAgentConversationSource,
     ): Promise<HappyAgentSessionLocation> => {
-        const projects = list.get().projects;
-        const home =
-            projects.type === "ready"
-                ? projects.value.find((project) => project.kind === "home")
-                : undefined;
-        if (home === undefined)
-            throw new UserError("Sessions are still loading. Try again in a moment.");
-        const refusal = groupConversationRefusalFind(home.id);
-        if (refusal) throw new UserError(refusal);
-        const create = {
-            cwd: home.path,
-            ...(selection === undefined ? {} : selectionCreateFields(selection)),
-        };
-        const location = await list.sessionCreate(create);
+        const create = selection === undefined ? {} : selectionCreateFields(selection);
+        const location = await list.homeSessionCreate(create);
         if (!location)
             throw list.get().mutationError ?? new UserError("The session could not be started.");
         activityRecord({ kind: "conversationCreated", source, model: activityModel(create) });
@@ -6720,7 +6914,11 @@ export function happyAgentWorkspaceStoreCreate(
         const listedIds = new Set<string>();
         for (const project of projects.value) {
             listedIds.add(project.id);
-            for (const worktree of project.worktrees) listedIds.add(worktree.id);
+            // The folder of one conversation is that conversation to a reader, so it
+            // is gone once the conversation is closed, here or anywhere else.
+            for (const worktree of project.worktrees)
+                if (!worktree.conversationOnly || worktree.conversations.length > 0)
+                    listedIds.add(worktree.id);
         }
         // A bot is addressed through its own workspace, which hangs off no
         // project. It is listed here so an open bot counts as confirmed rather
@@ -6873,6 +7071,15 @@ export function happyAgentWorkspaceStoreCreate(
             catalogAuthoritativeApply();
             subtasksRemovedApply();
             retainedListApply();
+            if (
+                activePreAgentSkills?.kind === "group" &&
+                activePreAgentSkills.groupId !== undefined
+            ) {
+                preAgentSkillsSyncContext(
+                    activePreAgentSkills.groupId,
+                    groupDraft?.get().selection ?? readyDefaultSelection(),
+                );
+            }
             recompute();
         });
         // The tree already listed is where removals are counted from.
@@ -6882,6 +7089,14 @@ export function happyAgentWorkspaceStoreCreate(
         // still names it), so remounting re-acquires it rather than opening
         // nothing.
         if (openId) acquireConversation(openId);
+        else if (openGroupId === undefined && botCreateDraft && botCreateComposer) {
+            preAgentSkillsAttach(
+                "botCreate",
+                botCreateComposer,
+                undefined,
+                botCreateSessionDraft?.get().selection ?? readyDefaultSelection(),
+            );
+        }
         for (const tab of fileTabs) {
             const revalidation = fileTabRevalidations.get(tab.id);
             if (reconcileFileDocuments || tab.loading || revalidation !== undefined)
@@ -6948,6 +7163,7 @@ export function happyAgentWorkspaceStoreCreate(
         fileTabs = fileTabs.map((tab) =>
             tab.revalidating ? { ...tab, revalidating: false } : tab,
         );
+        preAgentSkillsDetach();
         releaseGroup();
         releaseConversation();
         // Nothing is on screen to keep views for.
@@ -7052,7 +7268,9 @@ export function happyAgentWorkspaceStoreCreate(
                 const worktree = project.worktrees.find(
                     (candidate) => candidate.id === input.workspaceId,
                 );
-                if (worktree) return worktree.id;
+                // The folder of one conversation takes no second one, so a new
+                // one is started beside it.
+                if (worktree) return worktree.conversationOnly ? project.id : worktree.id;
             }
             return undefined;
         }
@@ -7061,7 +7279,14 @@ export function happyAgentWorkspaceStoreCreate(
                 ? (input.projectId as HappyAgentProjectId)
                 : undefined;
         }
-        return addressedGroupId ?? openGroupId;
+        const addressed = (addressedGroupId ?? openGroupId) as HappyAgentGroupId | undefined;
+        return (
+            projects.value.find((project) =>
+                project.worktrees.some(
+                    (worktree) => worktree.conversationOnly && worktree.id === addressed,
+                ),
+            )?.id ?? addressed
+        );
     };
 
     /**
@@ -7309,6 +7534,7 @@ export function happyAgentWorkspaceStoreCreate(
                 fileReferenceReset();
                 fileCommentsSwitch(addressedGroupId, groupId);
             }
+            preAgentSkillsDetach();
             releaseGroup();
             if (groupId !== undefined) {
                 client.memory.recentTabRemember({
@@ -7356,13 +7582,21 @@ export function happyAgentWorkspaceStoreCreate(
             // file opens on every file. Applied even when this group already
             // owns the empty-session composer.
             if (fileScopeOf(groupId) === "all") workspaceFilesEnsure(groupId);
-            if (openGroupId === groupId) return;
+            if (openGroupId === groupId && groupComposer !== undefined) {
+                preAgentSkillsAttach(
+                    "group",
+                    groupComposer,
+                    groupId,
+                    groupDraft?.get().selection ?? readyDefaultSelection(),
+                );
+                return;
+            }
             releaseGroup();
             openGroupId = groupId;
             const submittingComposer = composerSubmissions.get(groupId)?.composer;
             if (submittingComposer) {
                 groupComposer = submittingComposer;
-                groupSkillsFollow(submittingComposer);
+                preAgentSkillsAttach("group", submittingComposer, groupId, readyDefaultSelection());
                 groupDraftEnsure(groupId);
                 recompute();
                 return;
@@ -7374,27 +7608,96 @@ export function happyAgentWorkspaceStoreCreate(
              * draft with it.
              */
             const groupSubmitting = (
-                revision: number,
+                revision: number | undefined,
                 attachments: readonly ComposerAttachment[],
                 run: (selection: HappyAgentSelection | undefined) => Promise<void>,
+                options?: {
+                    readonly fallbackText?: string;
+                    readonly createdSessionId?: () => HappyAgentSessionId | undefined;
+                },
             ): void => {
-                const selection = groupDraft?.get().selection;
-                const submission = composerSubmissions.get(groupId) ?? {
+                const fallbackText = options?.fallbackText;
+                const existingSubmission = composerSubmissions.get(groupId);
+                if ((existingSubmission?.pending ?? 0) > 0) {
+                    const busyError = new UserError(
+                        "Wait for the conversation to finish starting.",
+                    );
+                    if (revision !== undefined) {
+                        submitting(created, revision, () => Promise.reject(busyError), attachments);
+                    } else if (fallbackText !== undefined) {
+                        created.getState().composerInput({
+                            type: "submissionReturned",
+                            text: fallbackText,
+                            attachments: [],
+                            error: busyError,
+                        });
+                        client.memory.groupDraftWrite(groupId, created.getState().text);
+                    }
+                    return;
+                }
+                const selection = groupDraft?.get().selection ?? readyDefaultSelection();
+                const submission = existingSubmission ?? {
                     composer: created,
                     pending: 0,
                 };
                 submission.pending += 1;
                 composerSubmissions.set(groupId, submission);
-                submitting(
-                    created,
-                    revision,
-                    () => run(selection),
-                    attachments,
+                const finish = (): void => {
+                    client.memory.groupDraftWrite(groupId, created.getState().text);
+                    attachmentsRemember(groupAttachments, groupId, created);
+                    submission.pending -= 1;
+                    if (submission.pending === 0) composerSubmissions.delete(groupId);
+                };
+                const carryPostCreateFailure = (error: unknown): boolean => {
+                    const targetSessionId = options?.createdSessionId?.();
+                    if (targetSessionId === undefined || fallbackText === undefined) return false;
+                    const userError = happyAgentUserError(error);
+                    if (openId === targetSessionId && composer !== undefined) {
+                        composer.getState().composerInput({
+                            type: "submissionReturned",
+                            text: fallbackText,
+                            attachments: [],
+                            error: userError,
+                        });
+                        void withAddressedChat(targetSessionId, (store) =>
+                            store.draftSet(fallbackText, nextDraftUpdatedAt(), draftOrigin),
+                        ).catch(() => undefined);
+                    } else {
+                        void conversationDraftCarry(targetSessionId, {
+                            text: fallbackText,
+                            attachments: [],
+                        }).catch(() => undefined);
+                    }
+                    return true;
+                };
+                if (revision !== undefined) {
+                    submitting(
+                        created,
+                        revision,
+                        () =>
+                            run(selection).catch((error: unknown) => {
+                                if (carryPostCreateFailure(error)) return;
+                                throw error;
+                            }),
+                        attachments,
+                        finish,
+                    );
+                    return;
+                }
+                void run(selection).then(
                     () => {
-                        client.memory.groupDraftWrite(groupId, created.getState().text);
-                        attachmentsRemember(groupAttachments, groupId, created);
-                        submission.pending -= 1;
-                        if (submission.pending === 0) composerSubmissions.delete(groupId);
+                        finish();
+                    },
+                    (error: unknown) => {
+                        if (!carryPostCreateFailure(error) && fallbackText !== undefined) {
+                            created.getState().composerInput({
+                                type: "submissionReturned",
+                                text: fallbackText,
+                                attachments: [],
+                                error: happyAgentUserError(error),
+                            });
+                        }
+                        finish();
                     },
                 );
             };
@@ -7433,23 +7736,44 @@ export function happyAgentWorkspaceStoreCreate(
                             );
                             return;
                         case "commandInvoked": {
-                            // Only a submitted draft starts a conversation: a
-                            // skill picked from the menu is written into the
-                            // draft for its arguments rather than run.
-                            if (event.revision === undefined) return;
-                            // The words as typed, for an agent that does not
-                            // offer this skill under its name.
-                            const text = created.getState().text;
-                            const skill = {
-                                name: event.commandId,
-                                ...(event.arguments === undefined
-                                    ? {}
-                                    : { arguments: event.arguments }),
-                            };
-                            groupSubmitting(event.revision, [], (selection) =>
-                                groupSubmit(groupId, text, [], selection, skill).then(
-                                    () => undefined,
-                                ),
+                            const { fallbackText, skill } = preAgentCommandInvocationOf(
+                                created.getState().text,
+                                event,
+                            );
+                            let createdSessionId: HappyAgentSessionId | undefined;
+                            groupSubmitting(
+                                event.revision,
+                                [],
+                                (selection) =>
+                                    groupSubmit(
+                                        groupId,
+                                        fallbackText,
+                                        [],
+                                        selection,
+                                        skill,
+                                        (location) => {
+                                            createdSessionId = location.sessionId;
+                                            const staged = created
+                                                .getState()
+                                                .attachments.filter(
+                                                    (attachment) =>
+                                                        attachment.kind !== "reviewComments",
+                                                );
+                                            if (staged.length === 0) return;
+                                            for (const attachment of staged) {
+                                                created.getState().attachmentRemove(attachment.id);
+                                            }
+                                            groupAttachments.delete(groupId);
+                                            conversationAttachmentsCarry(
+                                                location.sessionId,
+                                                staged,
+                                            );
+                                        },
+                                    ).then(() => undefined),
+                                {
+                                    fallbackText,
+                                    createdSessionId: () => createdSessionId,
+                                },
                             );
                             return;
                         }
@@ -7459,12 +7783,13 @@ export function happyAgentWorkspaceStoreCreate(
                 },
             });
             groupComposer = created;
-            groupSkillsFollow(created);
+            preAgentSkillsAttach("group", created, groupId, readyDefaultSelection());
             groupDraftEnsure(groupId);
             recompute();
         },
         conversationClose: () => {
             addressApply(undefined, undefined);
+            preAgentSkillsDetach();
             releaseGroup();
             // Addressing the Happy Agent's list addresses no group.
             fileCommentsSwitch(addressedGroupId, undefined);
@@ -7689,6 +8014,14 @@ export function happyAgentWorkspaceStoreCreate(
                 text: input.draft,
                 attachments: [],
             });
+            if (!disposed) openRequest(location);
+        },
+        async homeConversationCreate(source) {
+            const models = client.models.get();
+            const location = await homeSessionCreate(
+                models.type === "ready" ? models.defaultSelection : undefined,
+                source,
+            );
             if (!disposed) openRequest(location);
         },
         draftUpdate: (sessionId, message) =>
@@ -8461,8 +8794,16 @@ export function happyAgentWorkspaceStoreCreate(
             (groupComposer ?? composer)?.getState().focusUpdate(focused),
         composerTextSubmit: (delivery) =>
             (groupComposer ?? composer)?.getState().textSubmit(delivery),
-        composerCommandInvoke: (commandId) =>
-            (groupComposer ?? composer)?.getState().commandInvoke(commandId),
+        composerCommandInvoke(commandId) {
+            if (
+                groupComposer !== undefined &&
+                openGroupId !== undefined &&
+                (composerSubmissions.get(openGroupId)?.pending ?? 0) > 0
+            ) {
+                return;
+            }
+            (groupComposer ?? composer)?.getState().commandInvoke(commandId);
+        },
         composerAttachmentsAdd(files) {
             const target = groupComposer ?? composer;
             if (target) attachmentsAddTo(target, files);
@@ -8586,6 +8927,10 @@ export function happyAgentWorkspaceStoreCreate(
         botCreateAttachmentRemove(attachmentId) {
             if (botCreateComposer && !botCreateDraft?.submitting)
                 attachmentRemoveFrom(botCreateComposer, attachmentId);
+        },
+        botCreateCommandInvoke: (commandId) => {
+            if (botCreateDraft?.submitting) return;
+            botCreateComposer?.getState().commandInvoke(commandId);
         },
         botCreateMessageSend: () => {
             if (botCreateDraft?.submitting) return;
@@ -8723,6 +9068,8 @@ export function happyAgentWorkspaceStoreCreate(
                 }
                 const worktree = project.worktrees.find((candidate) => candidate.id === groupId);
                 if (!worktree) continue;
+                // One conversation's folder is archived as that conversation.
+                if (worktree.conversationOnly) return;
                 groupArchive = {
                     kind: "worktree",
                     projectId: project.id,

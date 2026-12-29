@@ -127,10 +127,6 @@ export function botCreationSpecimen(
                                     menuPlacement="above"
                                     variant="ghost"
                                     menus={happyAgentMenus}
-                                    onEffortChange={noop}
-                                    onModelChange={noop}
-                                    onPermissionModeChange={noop}
-                                    onServiceTierChange={noop}
                                 />
                             }
                             note="Sending also creates the bot"

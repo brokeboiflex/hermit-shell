@@ -1,5 +1,6 @@
 import { CircleAlertIcon, CopyIcon, HistoryIcon } from "lucide-react";
 import { useId } from "react";
+import type { HappyAgentMenusSnapshot, HappyAgentThinkingLevel } from "happy-desktop-state";
 import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
@@ -16,6 +17,7 @@ import { Spinner } from "./components/ui/spinner";
 import { Textarea } from "./components/ui/textarea";
 import { ComposerModelControl, type ComposerModelControlProps } from "./ComposerModelControl";
 import { FormRow } from "./FormRow";
+import { HappyAgentSessionControls } from "./HappyAgentSessionControls";
 import { Switch } from "./Switch";
 import { HappyAgentSettingsSection } from "./pages/settings/HappyAgentSettingsShell";
 
@@ -26,6 +28,9 @@ export interface GptLiveVoiceSettingsProps {
     unavailable?: string;
     /** The controller picker: the session model picker, opened on the controller in effect. */
     controller?: ComposerModelControlProps;
+    /** Menus snapshot for the controller model so an inline Effort picker can sit beside it. */
+    readonly controllerMenus?: HappyAgentMenusSnapshot;
+    readonly onControllerEffortChange?: (effort?: HappyAgentThinkingLevel) => void;
     /** Why the controller in effect is not exactly the one chosen, in the machine's words. */
     controllerNotice?: string;
     fastMode: boolean;
@@ -81,6 +86,11 @@ export function GptLiveVoiceSettings(props: GptLiveVoiceSettingsProps) {
                 </Alert>
             </HappyAgentSettingsSection>
         );
+    const hasControllerEffortPicker = Boolean(
+        props.controllerMenus &&
+        props.controllerMenus.effortOptions.length > 0 &&
+        props.onControllerEffortChange,
+    );
     return (
         <div className="flex w-full flex-col gap-8" data-happy-desktop-ui="gpt-live-voice-settings">
             <HappyAgentSettingsSection
@@ -89,7 +99,23 @@ export function GptLiveVoiceSettings(props: GptLiveVoiceSettingsProps) {
             >
                 <FormRow
                     control={
-                        props.controller ? <ComposerModelControl {...props.controller} /> : null
+                        props.controller ? (
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <ComposerModelControl
+                                    {...props.controller}
+                                    align={props.controller.align ?? "end"}
+                                    hideEffortLabel={hasControllerEffortPicker}
+                                />
+                                {hasControllerEffortPicker ? (
+                                    <HappyAgentSessionControls
+                                        disabled={props.controller.disabled}
+                                        fields={["effort"]}
+                                        menus={props.controllerMenus}
+                                        onEffortChange={props.onControllerEffortChange}
+                                    />
+                                ) : null}
+                            </div>
+                        ) : null
                     }
                     description={props.controllerNotice ?? "The model voice hands your requests to"}
                     label="Model"

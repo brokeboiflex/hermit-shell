@@ -1,227 +1,127 @@
-import {
-    HappyAgentApiError,
-    type GlobalSkill,
-    type HappyAgentClient,
-} from "@slopus/happy-agent-client";
+import { HappyAgentApiError, type HappyAgentClient } from "@slopus/happy-agent-client";
 import { createStore } from "zustand/vanilla";
 import type { HappyAgentSync } from "../happyAgentConnection/happyAgentSync.js";
 import { deepEqual } from "./happyAgentSupport.js";
+import { happyAgentSyncedReaderCreate } from "./happyAgentSyncedReader.js";
+import type { HappyAgentSlashCommand } from "./happyAgentTypes.js";
 
-/** One installed global skill a composer may offer before any agent exists. */
+/** One installed skill a composer may offer before any agent exists. */
 export interface HappyAgentGlobalSkill {
     readonly name: string;
     readonly description: string;
 }
 
-export interface HappyAgentGlobalSkillsSnapshot {
-    /** Enabled, ready global skills in the daemon's order, one per name. */
-    readonly skills: readonly HappyAgentGlobalSkill[];
+export interface HappyAgentPreAgentSkillsContext {
+    readonly workspaceId?: string;
+    readonly projectId?: string;
+    readonly providerId?: string;
+    readonly modelId?: string;
 }
 
-/** This Happy Agent's global skill catalog, live while watched. */
+export interface HappyAgentGlobalSkillsSnapshot {
+    /** Enabled, ready effective skills in precedence order, one per name. */
+    readonly skills: readonly HappyAgentGlobalSkill[];
+    /** Merged pre-agent slash commands (effective skills + known harness commands). */
+    readonly commands: readonly HappyAgentSlashCommand[];
+}
+
+/** This Happy Agent's pre-agent skill and command catalog, live while watched. */
 export interface HappyAgentGlobalSkillsStore {
     get(): HappyAgentGlobalSkillsSnapshot;
     subscribe(listener: () => void): () => void;
+    /** Scopes pre-agent discovery to the open project/worktree and draft model route. */
+    contextUpdate(context: HappyAgentPreAgentSkillsContext): void;
     [Symbol.dispose](): void;
 }
 
 export interface HappyAgentGlobalSkillsStoreDeps {
-    readonly client: Pick<HappyAgentClient, "listGlobalSkills">;
+    readonly client: Pick<HappyAgentClient, "getSkillCatalog">;
     readonly sync: HappyAgentSync;
 }
 
-const EMPTY: HappyAgentGlobalSkillsSnapshot = { skills: [] };
-/** How long a failed read waits before it is tried again while the catalog is watched. */
-const SKILLS_RETRY_MS = 4_000;
-const SKILLS_PAGE_SIZE = 100;
-/** How many times a catalog that changed under its own pagination is read again from the start. */
-const SKILLS_RESTART_LIMIT = 3;
-const SKILL_EVENTS = ["skills.updated"] as const;
+const EMPTY: HappyAgentGlobalSkillsSnapshot = { skills: [], commands: [] };
+const SKILL_EVENTS = ["skills.updated", "config.updated"] as const;
+
+function buildCatalogQuery(context: HappyAgentPreAgentSkillsContext): {
+    readonly workspaceId?: string;
+    readonly projectId?: string;
+    readonly providerId?: string;
+    readonly modelId?: string;
+} {
+    return {
+        ...(context.workspaceId === undefined ? {} : { workspaceId: context.workspaceId }),
+        ...(context.projectId === undefined ? {} : { projectId: context.projectId }),
+        ...(context.providerId === undefined ? {} : { providerId: context.providerId }),
+        ...(context.modelId === undefined ? {} : { modelId: context.modelId }),
+    };
+}
 
 /**
- * Global skills, for the composer of a conversation that does not exist yet.
- *
- * Live while watched: the connection's bootstrap, reconciles, and
- * `skills.updated` are delivery hints, each answered by one authoritative read
- * of `GET /v0/skills`, and the last unsubscribe stops following. A daemon that
- * does not serve the catalog answers nothing and is never retried until it
- * reconnects; any other failure keeps what was last read and tries again.
+ * Pre-agent skills and harness commands for the composer of a conversation
+ * that does not exist yet (`GET /v0/skills/catalog`).
  */
 export function happyAgentGlobalSkillsStoreCreate(
     deps: HappyAgentGlobalSkillsStoreDeps,
 ): HappyAgentGlobalSkillsStore {
     const store = createStore<HappyAgentGlobalSkillsSnapshot>()(() => EMPTY);
-    const listeners = new Set<() => void>();
-    let disposed = false;
-    let follower: AbortController | undefined;
-    let readController: AbortController | undefined;
-    /** A hint arrived while a read was out, so the read may predate what it hinted at. */
-    let readAgain = false;
-    let retry: ReturnType<typeof setTimeout> | undefined;
+    let context: HappyAgentPreAgentSkillsContext = {};
 
-    const retryCancel = (): void => {
-        if (retry === undefined) return;
-        clearTimeout(retry);
-        retry = undefined;
+    const settle = (next: HappyAgentGlobalSkillsSnapshot): void => {
+        if (deepEqual(store.getState(), next)) return;
+        store.setState(next, true);
     };
 
-    const retrySchedule = (): void => {
-        if (disposed || listeners.size === 0 || retry !== undefined) return;
-        retry = setTimeout(() => {
-            retry = undefined;
-            load();
-        }, SKILLS_RETRY_MS);
-    };
-
-    const settle = (next: readonly HappyAgentGlobalSkill[]): void => {
-        const current = store.getState().skills;
-        if (deepEqual(current, next)) return;
-        store.setState({ skills: next }, true);
-    };
-
-    const readAll = async (controller: AbortController): Promise<readonly GlobalSkill[]> => {
-        for (let attempt = 0; ; attempt += 1) {
-            const skills: GlobalSkill[] = [];
-            let cursor: string | undefined;
-            try {
-                do {
-                    const page = await deps.client.listGlobalSkills(
-                        {
-                            limit: SKILLS_PAGE_SIZE,
-                            ...(cursor === undefined ? {} : { pageCursor: cursor }),
-                        },
-                        { signal: controller.signal },
-                    );
-                    skills.push(...page.skills);
-                    const next = page.nextPageCursor ?? undefined;
-                    if (next !== undefined && next === cursor)
-                        throw new Error("Hermit Agent returned a repeating skills cursor.");
-                    cursor = next;
-                } while (cursor !== undefined);
-                return skills;
-            } catch (error) {
-                // The catalog changed between two pages; the only coherent
-                // answer is a fresh read from its first page.
-                if (
-                    error instanceof HappyAgentApiError &&
-                    error.status === 409 &&
-                    attempt < SKILLS_RESTART_LIMIT
-                )
-                    continue;
-                throw error;
-            }
-        }
-    };
-
-    const readFinish = (): void => {
-        readController = undefined;
-        if (!readAgain) return;
-        readAgain = false;
-        load();
-    };
-
-    /** Reads the catalog once, or once more after the read already out. */
-    const load = (): void => {
-        if (disposed || listeners.size === 0) return;
-        if (readController !== undefined) {
-            readAgain = true;
-            return;
-        }
-        retryCancel();
-        const controller = new AbortController();
-        readController = controller;
-        void readAll(controller).then(
-            (skills) => {
-                if (disposed || readController !== controller) return;
-                settle(globalSkillsProject(skills));
-                readFinish();
-            },
-            (error: unknown) => {
-                if (disposed || readController !== controller || controller.signal.aborted) return;
-                // A daemon without the catalog offers nothing, and says nothing about it.
-                if (
-                    error instanceof HappyAgentApiError &&
-                    (error.status === 404 || error.status === 501)
-                ) {
-                    settle([]);
-                    readFinish();
-                    return;
-                }
-                readFinish();
-                if (readController === undefined) retrySchedule();
-            },
-        );
-    };
-
-    const follow = (): void => {
-        if (disposed || follower !== undefined || listeners.size === 0) return;
-        const active = new AbortController();
-        follower = active;
-        void (async () => {
-            for await (const input of deps.sync.follow({
-                signal: active.signal,
-                events: SKILL_EVENTS,
-            })) {
-                if (input.kind === "error") continue;
-                // Every new connection may be a different daemon, which may
-                // serve a catalog the last one did not.
-                if (
-                    input.kind === "bootstrap" ||
-                    input.kind === "reconcile" ||
-                    input.update.kind === "event" ||
-                    input.update.kind === "connected"
-                )
-                    load();
-            }
-        })()
-            .catch(() => undefined)
-            .finally(() => {
-                if (follower === active) follower = undefined;
+    const reader = happyAgentSyncedReaderCreate({
+        sync: deps.sync,
+        events: SKILL_EVENTS,
+        read: async (signal): Promise<HappyAgentGlobalSkillsSnapshot> => {
+            const catalog = await deps.client.getSkillCatalog(buildCatalogQuery(context), {
+                signal,
             });
-    };
-
-    const stop = (): void => {
-        follower?.abort();
-        follower = undefined;
-        retryCancel();
-        readController?.abort();
-        readController = undefined;
-        readAgain = false;
-    };
+            const hasRoute = context.providerId !== undefined || context.modelId !== undefined;
+            const seenNames = new Set<string>();
+            const skills: HappyAgentGlobalSkill[] = [];
+            for (const entry of catalog.skills) {
+                if (!entry.effective) continue;
+                if (!hasRoute && entry.scopeId !== "project" && entry.scopeId !== "master") {
+                    continue;
+                }
+                if (seenNames.has(entry.name)) continue;
+                seenNames.add(entry.name);
+                skills.push({ name: entry.name, description: entry.description });
+            }
+            const commands: HappyAgentSlashCommand[] = catalog.commands.map((command) => ({
+                name: command.name,
+                description: command.description,
+                hasArguments: command.hasArguments,
+                ...(command.kind === undefined ? {} : { kind: command.kind }),
+            }));
+            return { skills, commands };
+        },
+        onSuccess: settle,
+        onError: (error) => {
+            if (
+                error instanceof HappyAgentApiError &&
+                (error.status === 404 || error.status === 501)
+            ) {
+                settle(EMPTY);
+                return true;
+            }
+            return false;
+        },
+    });
 
     return {
         get: () => store.getState(),
-        subscribe(listener) {
-            if (disposed) return () => undefined;
-            listeners.add(listener);
-            const unsubscribe = store.subscribe(listener);
-            if (listeners.size === 1) follow();
-            let released = false;
-            return () => {
-                if (released) return;
-                released = true;
-                unsubscribe();
-                listeners.delete(listener);
-                if (listeners.size === 0) stop();
-            };
+        subscribe: (listener) => reader.subscribe(store.subscribe, listener),
+        contextUpdate(nextContext) {
+            if (reader.isDisposed() || deepEqual(context, nextContext)) return;
+            context = nextContext;
+            settle(EMPTY);
+            reader.invalidateInFlight({ reloadNow: true });
         },
         [Symbol.dispose]() {
-            if (disposed) return;
-            disposed = true;
-            stop();
-            listeners.clear();
+            reader.dispose();
         },
     };
-}
-
-/** The skills a composer offers: enabled and ready, the first of each name. */
-function globalSkillsProject(skills: readonly GlobalSkill[]): readonly HappyAgentGlobalSkill[] {
-    const names = new Set<string>();
-    const offered: HappyAgentGlobalSkill[] = [];
-    for (const skill of skills) {
-        if (!skill.enabled || skill.status !== "ready" || names.has(skill.name)) continue;
-        names.add(skill.name);
-        offered.push({ name: skill.name, description: skill.description });
-    }
-    return offered;
 }

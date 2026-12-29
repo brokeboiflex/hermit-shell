@@ -10,9 +10,7 @@ import type {
     MobilePairingMethodStore,
     ProjectsVisibilityStore,
     GptLiveStore,
-    HappyAgentInstructionsSnapshot,
     HappyAgentDebugLogSnapshot,
-    HappyAgentSecurityPolicySnapshot,
     HappyAgentSecret,
     HappyAgentModelKey,
     HappyAgentCustomProviderEditor,
@@ -33,8 +31,6 @@ import type {
 import {
     EXPERIMENTAL_FEATURES,
     HAPPY_AGENT_CHANGE_TIERS_MAX,
-    HAPPY_AGENT_INSTRUCTIONS_MAX_BYTES,
-    HAPPY_AGENT_SECURITY_POLICY_MAX_BYTES,
     happyAgentMenusDerive,
     happyAgentModelKey,
     happyAgentServiceName,
@@ -59,7 +55,9 @@ import {
     type HappyAgentProviderUsageStore,
     happyAgentProvidersStoreNoop,
     happyAgentDailyUsageStoreNoop,
+    happyAgentRulesStoreNoop,
     happyAgentSecretsStoreNoop,
+    happyAgentSkillsCatalogStoreNoop,
     happyAgentVoiceSettingsStoreNoop,
     happyAgentWindowStoreNoop,
     happyAgentAttentionConnection,
@@ -78,7 +76,6 @@ import {
     HappyAgentDebugLogPanel,
     HappyAgentDebugSettings,
     HappyAgentFileTierSettings,
-    HappyAgentInstructionsSettings,
     HappyAgentMobileLinkSettings,
     HappyAgentMobileSettings,
     happyAgentMobileLinkHeading,
@@ -103,6 +100,8 @@ import {
 import { chatWallpaperImageRead } from "../chatWallpaperImage";
 import { AppBibleSettings } from "../components/AppBibleSettings";
 import { AppConfigImportsSettings } from "../components/AppConfigImportsSettings";
+import { AppRulesSettings } from "../components/AppRulesSettings";
+import { AppSkillsSettings } from "../components/AppSkillsSettings";
 import { AppDevicesSettings } from "../components/AppDevicesSettings";
 import { HappyAgentVersionProvider } from "../HappyAgentVersionProvider";
 import {
@@ -136,7 +135,8 @@ export const HAPPY_AGENT_SETTINGS_CATEGORIES: readonly HappyAgentSettingsCategor
     { icon: "repository", id: "bible", label: "Bible" },
     { icon: "call", id: "voice", label: "Voice" },
     // What agents on this machine are told, run on, and may use.
-    { group: "Agents", icon: "doc", id: "instructions", label: "Instructions" },
+    { group: "Agents", icon: "doc", id: "rules", label: "Rules" },
+    { group: "Agents", icon: "spark", id: "skills", label: "Skills" },
     // What this machine's Hermit Agent reads from other coding agents.
     { group: "Agents", icon: "import", id: "imports", label: "Imported settings" },
     { group: "Agents", icon: "globe", id: "providers", label: "Inference" },
@@ -157,6 +157,7 @@ export const HAPPY_AGENT_SETTINGS_MOVED_CATEGORIES: Readonly<Record<string, stri
     surfaces: "sharing",
     // Team servers are added and removed by asking the Chief of Staff now.
     servers: "general",
+    instructions: "rules",
 };
 
 /**
@@ -164,7 +165,8 @@ export const HAPPY_AGENT_SETTINGS_MOVED_CATEGORIES: Readonly<Record<string, stri
  * this window has no such page.
  */
 export function happyAgentSettingsSectionOf(page: string): string | undefined {
-    return happyAgentSettingsCategoryExists(page) ? page : undefined;
+    const target = page === "instructions" ? "rules" : page;
+    return happyAgentSettingsCategoryExists(target) ? target : undefined;
 }
 
 /** True when `section` addresses a category this window actually has. */
@@ -369,7 +371,8 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
     bible: "Your notes and files, in one repository every agent on every computer uses",
     account: "Your name, email and photo",
     "file-tiers": "Which changed files are listed apart",
-    instructions: "Agent guidance and permission review for this machine",
+    rules: "Master instructions, security policy, and per-harness rule files",
+    skills: "Master global skills and per-CLI skills",
     imports: "MCP servers, instructions and skills from other coding agents",
     secrets: "Environment variables for agents",
     providers: "The models agents run on, and the accounts behind them",
@@ -520,22 +523,23 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
         props.happyAgents.get,
     );
     const host = hostHappyAgent(directory);
-    // Subscribing is what starts the read, so the instructions are asked for
-    // only while this window is open, and only once however often it is.
-    const instructionsStore = host?.session?.instructions;
-    const instructions = useSyncExternalStore(
-        instructionsStore?.subscribe ?? noSubscribe,
-        instructionsStore?.get ?? instructionsUnavailable,
-        instructionsStore?.get ?? instructionsUnavailable,
-    );
-    const securityPolicyStore = host?.session?.securityPolicy;
-    const securityPolicy = useSyncExternalStore(
-        securityPolicyStore?.subscribe ?? noSubscribe,
-        securityPolicyStore?.get ?? securityPolicyUnavailable,
-        securityPolicyStore?.get ?? securityPolicyUnavailable,
-    );
-    const section = props.section;
+    const section = HAPPY_AGENT_SETTINGS_MOVED_CATEGORIES[props.section] ?? props.section;
     const stateOpen = section === "debug";
+    const debugRulesStore =
+        (stateOpen ? host?.session?.rules?.() : undefined) ?? happyAgentRulesStoreNoop;
+    const rules = useSyncExternalStore(
+        debugRulesStore.subscribe,
+        debugRulesStore.get,
+        debugRulesStore.get,
+    );
+    const debugSkillsCatalogStore =
+        (stateOpen ? host?.session?.skillsCatalog?.() : undefined) ??
+        happyAgentSkillsCatalogStoreNoop;
+    const skillsCatalog = useSyncExternalStore(
+        debugSkillsCatalogStore.subscribe,
+        debugSkillsCatalogStore.get,
+        debugSkillsCatalogStore.get,
+    );
     // The Bible is listed only where this computer's Happy Agent keeps one.
     const bibleStore = host?.session?.bible?.();
     const categories = HAPPY_AGENT_SETTINGS_CATEGORIES.filter(
@@ -849,6 +853,7 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                                 }
                                 {...(voiceSettings.menus
                                     ? {
+                                          controllerMenus: voiceSettings.menus,
                                           controller: happyAgentComposerModelControlProps(
                                               voiceSettings.menus,
                                               {
@@ -869,6 +874,10 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                                           ),
                                       }
                                     : {})}
+                                onControllerEffortChange={(effort) => {
+                                    if (happyAgentOnline())
+                                        voiceSettingsStore.controllerEffortUpdate(effort);
+                                }}
                                 {...(voiceSettings.settings?.effectiveController.notice
                                     ? {
                                           controllerNotice:
@@ -1105,13 +1114,13 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                             },
                             experiments,
                             happyIntegration,
-                            instructions,
                             models,
                             profile,
                             providers,
+                            rules,
                             secrets,
-                            securityPolicy,
                             settings,
+                            skillsCatalog,
                             titleShimmer,
                             usage,
                             windowState,
@@ -1212,64 +1221,23 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                 />
             ) : section === "file-tiers" ? (
                 fileTierSettings(changeTiers, changeTiersStore, unavailable)
-            ) : section === "instructions" ? (
-                <HappyAgentInstructionsSettings
-                    documents={[
-                        {
-                            bytes: instructions.bytes,
-                            description:
-                                "Given to every agent this machine starts, on top of the project's own AGENTS.md.",
-                            dirty: instructions.dirty,
-                            error: documentError(instructionsStore, instructions),
-                            id: "agents",
-                            label: "AGENTS.md",
-                            loading: documentLoading(instructionsStore, instructions),
-                            maximumBytes: HAPPY_AGENT_INSTRUCTIONS_MAX_BYTES,
-                            onRevert: () => instructionsStore?.revert(),
-                            onSave: () => {
-                                if (happyAgentOnline()) instructionsStore?.save();
-                            },
-                            onValueChange: (value) => instructionsStore?.draftUpdate(value),
-                            path: INSTRUCTIONS_PATH,
-                            placeholder: "Anything every agent on this machine should know…",
-                            saveError: instructions.saveError?.message,
-                            saving: instructions.saving,
-                            value: instructions.draft,
-                            ...(unavailable === undefined
-                                ? {}
-                                : {
-                                      saveDisabled: true,
-                                      saveDisabledReason: unavailable,
-                                  }),
-                        },
-                        {
-                            bytes: securityPolicy.bytes,
-                            description:
-                                "Applied when this machine reviews whether an agent action is allowed.",
-                            dirty: securityPolicy.dirty,
-                            error: documentError(securityPolicyStore, securityPolicy),
-                            id: "security",
-                            label: "SECURITY.md",
-                            loading: documentLoading(securityPolicyStore, securityPolicy),
-                            maximumBytes: HAPPY_AGENT_SECURITY_POLICY_MAX_BYTES,
-                            onRevert: () => securityPolicyStore?.revert(),
-                            onSave: () => {
-                                if (happyAgentOnline()) securityPolicyStore?.save();
-                            },
-                            onValueChange: (value) => securityPolicyStore?.draftUpdate(value),
-                            path: SECURITY_POLICY_PATH,
-                            placeholder: "Rules for deciding which agent actions are allowed…",
-                            saveError: securityPolicy.saveError?.message,
-                            saving: securityPolicy.saving,
-                            value: securityPolicy.draft,
-                            ...(unavailable === undefined
-                                ? {}
-                                : {
-                                      saveDisabled: true,
-                                      saveDisabledReason: unavailable,
-                                  }),
-                        },
-                    ]}
+            ) : section === "rules" ? (
+                <AppRulesSettings
+                    {...(host?.session?.configImports
+                        ? { configImports: host.session.configImports() }
+                        : {})}
+                    onOpenImports={() => props.onCategorySelect("imports")}
+                    online={happyAgentOnline}
+                    rules={host?.session?.rules?.() ?? happyAgentRulesStoreNoop}
+                    {...(unavailable === undefined ? {} : { unavailable })}
+                />
+            ) : section === "skills" ? (
+                <AppSkillsSettings
+                    online={happyAgentOnline}
+                    skillsCatalog={
+                        host?.session?.skillsCatalog?.() ?? happyAgentSkillsCatalogStoreNoop
+                    }
+                    {...(unavailable === undefined ? {} : { unavailable })}
                 />
             ) : section === "imports" ? (
                 // Mounting this reads the imports afresh while the category is
@@ -1478,6 +1446,9 @@ export function AppHappyAgentSettingsView(props: AppHappyAgentSettingsViewProps)
                           }
                         : {})}
                     {...(defaultMenus ? { defaultAccessMenus: defaultMenus } : {})}
+                    onDefaultEffortChange={(next) => {
+                        if (next && happyAgentOnline()) props.settings.defaultEffortUpdate(next);
+                    }}
                     onPermissionModeChange={(mode) => {
                         if (happyAgentOnline()) props.settings.defaultPermissionModeUpdate(mode);
                     }}
@@ -1520,13 +1491,13 @@ function stateDocuments(snapshots: {
     readonly appearance: unknown;
     readonly experiments: unknown;
     readonly happyIntegration: unknown;
-    readonly instructions: unknown;
     readonly models: unknown;
     readonly profile: unknown;
     readonly providers: unknown;
+    readonly rules: unknown;
     readonly secrets: unknown;
-    readonly securityPolicy: unknown;
     readonly settings: unknown;
+    readonly skillsCatalog: unknown;
     readonly titleShimmer: unknown;
     readonly usage: unknown;
     readonly windowState: unknown;
@@ -1575,16 +1546,16 @@ function stateDocuments(snapshots: {
             value: stateText(snapshots.settings),
         },
         {
-            description: "Machine-wide AGENTS.md, as stored and as drafted",
-            id: "instructions",
-            label: "Instructions",
-            value: stateText(snapshots.instructions),
+            description: "Master rules, security policy, and per-harness rule files",
+            id: "rules",
+            label: "Rules",
+            value: stateText(snapshots.rules),
         },
         {
-            description: "Machine-wide SECURITY.md, as stored and as drafted",
-            id: "security-policy",
-            label: "Security policy",
-            value: stateText(snapshots.securityPolicy),
+            description: "Unified skills catalog across Hermit, coding harnesses, and folders",
+            id: "skills-catalog",
+            label: "Skills catalog",
+            value: stateText(snapshots.skillsCatalog),
         },
         {
             description: "Theme and scrollbar preferences for this window",
@@ -1630,13 +1601,6 @@ function stateReplacer(_key: string, value: unknown): unknown {
     if (value instanceof Error) return { message: value.message, name: value.name };
     return value;
 }
-
-/**
- * Where the daemon keeps its global instructions. The path is fixed by Happy Agent
- * itself and is shown rather than asked for, so it is plain what a save changes.
- */
-const INSTRUCTIONS_PATH = "~/Happy/Config/AGENTS.md";
-const SECURITY_POLICY_PATH = "~/Happy/Config/SECURITY.md";
 
 const noSubscribe = () => () => undefined;
 const surfaceSettingsLoading: HappyAgentSurfaceSettingsSnapshot = { status: "loading" };
@@ -1820,38 +1784,6 @@ function usageOpenSubscribe(
     return subscribe;
 }
 
-const INSTRUCTIONS_UNAVAILABLE: HappyAgentInstructionsSnapshot = {
-    stored: { type: "unloaded" },
-    draft: "",
-    dirty: false,
-    bytes: 0,
-    saving: false,
-};
-/** Stands in while no Happy Agent on this machine is connected to read them from. */
-const instructionsUnavailable = () => INSTRUCTIONS_UNAVAILABLE;
-const SECURITY_POLICY_UNAVAILABLE: HappyAgentSecurityPolicySnapshot = INSTRUCTIONS_UNAVAILABLE;
-const securityPolicyUnavailable = () => SECURITY_POLICY_UNAVAILABLE;
-
-function documentError(
-    store: { get(): HappyAgentInstructionsSnapshot } | undefined,
-    snapshot: HappyAgentInstructionsSnapshot,
-): string | undefined {
-    return store === undefined
-        ? "This window is not connected to a Hermit Agent on this machine."
-        : snapshot.stored.type === "error"
-          ? snapshot.stored.error.message
-          : undefined;
-}
-
-function documentLoading(
-    store: { get(): HappyAgentInstructionsSnapshot } | undefined,
-    snapshot: HappyAgentInstructionsSnapshot,
-): boolean {
-    return (
-        store !== undefined && snapshot.stored.type !== "ready" && snapshot.stored.type !== "error"
-    );
-}
-
 function providerRow(
     provider: HappyAgentProviderEntry,
     settings: HappyAgentSettingsSnapshot,
@@ -1867,7 +1799,10 @@ function providerRow(
             id: happyAgentModelKey(provider.id, model.id),
             isDefault: provider.id === selection?.providerId && model.id === selection.modelId,
             modelId: model.id,
-            name: model.name,
+            name: model.harnessModelName ?? model.name,
+            ...(model.rawSlug === undefined ? {} : { rawSlug: model.rawSlug }),
+            ...(model.harnessId === undefined ? {} : { harnessId: model.harnessId }),
+            ...(model.harnessName === undefined ? {} : { harnessName: model.harnessName }),
         })),
         name: providerAccountName(provider.id, provider.name),
         ...providerTypeName(provider),

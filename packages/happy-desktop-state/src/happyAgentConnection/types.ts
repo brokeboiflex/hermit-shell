@@ -626,6 +626,8 @@ export interface GroupSession {
     /** Direct interactive child work; hidden subagents remain covered by the total count. */
     subtaskActivity?: HappyAgentSubtaskActivity;
     archived: boolean;
+    /** Set when the daemon will not let this reader archive or restore it. */
+    archivable?: false;
     /** When the host archived it, for recovery-history order. */
     archivedAt?: number;
     createdAt: number;
@@ -681,6 +683,12 @@ export interface WorkspaceGroup {
     path: string;
     presence: "present" | "missing";
     projectId: string;
+    /**
+     * Set when the workspace is the folder of one conversation and holds nothing else. To a
+     * reader that is a session of the project's own: the folder is where its files are, never a
+     * place listed, named, or given a second session.
+     */
+    conversationOnly?: true;
     status: "initializing" | "ready" | "failed";
     error?: string;
     git?: GitChangeSnapshot;
@@ -1119,6 +1127,11 @@ export interface HappyAgentConnection {
         add(path: string, options?: ProjectAddOptions): Promise<Project>;
         archive(projectId: string): MutationId;
         clone(input: CreateRemoteProjectInput): MutationId;
+        /**
+         * Home, the project of every session outside a repository. A daemon has none until its
+         * home folder is registered, so one that is missing or archived is registered here.
+         */
+        homeEnsure(): Promise<Project>;
     };
     createWorkspace(input: CreateWorkspaceInput): MutationId;
     /** Resolves the already-issued creation's authoritative response; never starts or retries another creation. */

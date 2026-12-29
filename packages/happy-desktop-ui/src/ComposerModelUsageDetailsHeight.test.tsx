@@ -139,9 +139,8 @@ it("keeps the model picker's account list the same height whichever account is p
     await userEvent.click(
         view.$('[data-happy-desktop-ui="composer-model-control-trigger"]').element,
     );
-    await userEvent.click(await portalOpen("composer-model-control-model-setting"));
     await userEvent.click(
-        (await portalOpen("composer-model-control-models")).querySelector<HTMLElement>(
+        (await portalOpen("composer-model-control-menu")).querySelector<HTMLElement>(
             '[data-happy-desktop-ui="composer-model-control-account-label"]',
         )!,
     );

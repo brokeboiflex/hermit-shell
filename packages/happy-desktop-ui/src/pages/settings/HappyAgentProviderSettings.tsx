@@ -1,4 +1,3 @@
-import { GlobeIcon, PlusIcon } from "lucide-react";
 import { Fragment, useId, useState } from "react";
 import type { BadgeVariant } from "../../Badge";
 import { Banner } from "../../Banner";
@@ -13,20 +12,17 @@ import {
     FieldGroup,
     FieldLabel,
 } from "../../components/ui/field";
-import {
-    Item,
-    ItemActions,
-    ItemContent,
-    ItemDescription,
-    ItemFooter,
-    ItemGroup,
-    ItemMedia,
-    ItemSeparator,
-    ItemTitle,
-} from "../../components/ui/item";
+import { Separator } from "../../components/ui/separator";
 import { Spinner } from "../../components/ui/spinner";
 import { Switch } from "../../components/ui/switch";
+import { RuntimeGlyph } from "../../ComposerModelControl";
 import { EmptyState } from "../../EmptyState";
+import { cn } from "../../lib/utils";
+import {
+    compareHarnessRuntimeOrder,
+    fallbackModelSlug,
+    resolveHarnessRuntimeLabel,
+} from "../../modelPicker/harnessRuntime";
 import { TextField } from "../../TextField";
 import {
     HAPPY_AGENT_CUSTOM_PROVIDER_PROTOCOL_LABELS,
@@ -46,6 +42,12 @@ export interface HappyAgentProviderModelRow {
     readonly name: string;
     /** The model's own identifier, shown as the machine-readable subtitle. */
     readonly modelId: string;
+    /** Clean unprefixed slug when `modelId` carries a harness/vendor prefix. */
+    readonly rawSlug?: string;
+    /** Harness runtime ID (`"happy"`, `"claude_code"`, `"codex_cli"`, `"opencode"`, `"antigravity"`). */
+    readonly harnessId?: string;
+    /** Human-readable harness runtime label (`"Hermit"`, `"Claude Code"`, `"Codex"`, ...). */
+    readonly harnessName?: string;
     readonly enabled: boolean;
     /** The workspace default; it is offered even when the rest are switched off. */
     readonly isDefault: boolean;
@@ -104,6 +106,8 @@ export interface HappyAgentProviderRow {
 
 export type HappyAgentProviderSettingsProps = {
     providers: readonly HappyAgentProviderRow[];
+    /** Initial runtime tab selected in Blueprint specimens; defaults to the first runtime (`"happy"`). */
+    initialRuntimeId?: string;
     loading?: boolean;
     error?: string;
     /** Why the last provider change was refused. */
@@ -137,27 +141,155 @@ const STATUS_VARIANTS: Record<HappyAgentProviderStatus, BadgeVariant> = {
     no_models: "neutral",
 };
 
-/** What has to happen in Happy Agent itself before the provider's models become usable. */
 const STATUS_HINTS: Partial<Record<HappyAgentProviderStatus, string>> = {
-    not_authenticated: "Sign it in from Hermit Agent to use its models.",
-    not_enabled: "No agent on this machine may use it.",
+    not_authenticated: "Sign in from Hermit Agent to use its models.",
+    not_enabled: "Turned off for every agent on this machine.",
 };
 
+const OWN_LOGIN_RUNTIME_IDS: ReadonlySet<string> = new Set(["antigravity", "opencode"]);
+
+interface RuntimeProviderSlice {
+    readonly provider: HappyAgentProviderRow;
+    readonly models: readonly HappyAgentProviderModelRow[];
+    readonly sharedAcrossRuntimes: boolean;
+}
+
+interface InferenceRuntimeScope {
+    readonly id: string;
+    readonly label: string;
+    readonly slices: readonly RuntimeProviderSlice[];
+}
+
+function formatProviderTitle(provider: HappyAgentProviderRow): string {
+    return provider.typeName ? `${provider.typeName} · ${provider.name}` : provider.name;
+}
+
+function projectInferenceRuntimes(
+    providers: readonly HappyAgentProviderRow[],
+): readonly InferenceRuntimeScope[] {
+    const runtimeMap = new Map<
+        string,
+        { id: string; label: string; slices: RuntimeProviderSlice[] }
+    >();
+
+    const ensureRuntime = (id: string, label: string) => {
+        let entry = runtimeMap.get(id);
+        if (!entry) {
+            entry = { id, label, slices: [] };
+            runtimeMap.set(id, entry);
+        }
+        return entry;
+    };
+
+    for (const provider of providers) {
+        if (provider.models.length === 0) {
+            const runtimeId = OWN_LOGIN_RUNTIME_IDS.has(provider.id) ? provider.id : "happy";
+            const label = resolveHarnessRuntimeLabel(
+                runtimeId,
+                runtimeId === "happy" ? undefined : provider.name,
+            );
+            ensureRuntime(runtimeId, label).slices.push({
+                provider,
+                models: [],
+                sharedAcrossRuntimes: false,
+            });
+            continue;
+        }
+
+        const modelsByRuntime = new Map<
+            string,
+            { id: string; label: string; models: HappyAgentProviderModelRow[] }
+        >();
+        for (const model of provider.models) {
+            const runtimeId =
+                model.harnessId ?? (OWN_LOGIN_RUNTIME_IDS.has(provider.id) ? provider.id : "happy");
+            const label = resolveHarnessRuntimeLabel(runtimeId, model.harnessName);
+            let bucket = modelsByRuntime.get(runtimeId);
+            if (!bucket) {
+                bucket = { id: runtimeId, label, models: [] };
+                modelsByRuntime.set(runtimeId, bucket);
+            }
+            bucket.models.push(model);
+        }
+
+        const shared = modelsByRuntime.size > 1;
+        for (const bucket of modelsByRuntime.values()) {
+            ensureRuntime(bucket.id, bucket.label).slices.push({
+                provider,
+                models: bucket.models,
+                sharedAcrossRuntimes: shared,
+            });
+        }
+    }
+
+    return [...runtimeMap.values()].sort((left, right) =>
+        compareHarnessRuntimeOrder(left.id, left.label, right.id, right.label),
+    );
+}
+
+function summarizeRuntime(runtime: InferenceRuntimeScope): string {
+    let readyTotal = 0;
+    let readyEnabled = 0;
+    let fallbackTotal = 0;
+    for (const slice of runtime.slices) {
+        fallbackTotal += slice.models.length;
+        if (slice.provider.status === "ready") {
+            readyTotal += slice.models.length;
+            readyEnabled += slice.models.filter((model) => model.enabled).length;
+        }
+    }
+    if (readyTotal > 0) {
+        if (readyEnabled === readyTotal) {
+            return `${String(readyTotal)} ${readyTotal === 1 ? "model" : "models"}`;
+        }
+        return `${String(readyEnabled)} of ${String(readyTotal)} models`;
+    }
+    const first = runtime.slices[0]?.provider;
+    if (!first) return "0 models";
+    if (fallbackTotal === 0) return STATUS_LABELS[first.status];
+    return STATUS_LABELS[first.status];
+}
+
+function summarizeSlice(slice: RuntimeProviderSlice): string | undefined {
+    const hint = providerHint(slice.provider);
+    if (slice.provider.status !== "ready" && hint) return hint;
+    const total = slice.models.length;
+    if (total === 0) return hint;
+    const enabled = slice.models.filter((model) => model.enabled).length;
+    const countText =
+        enabled === total
+            ? `${String(total)} ${total === 1 ? "model" : "models"}`
+            : `${String(enabled)} of ${String(total)} models`;
+    return [countText, slice.provider.serviceTiers.join(", ")].filter(Boolean).join(" · ");
+}
+
+function isExpandedProviderSlice(slice: RuntimeProviderSlice): boolean {
+    return (
+        slice.provider.status === "ready" ||
+        slice.provider.keys !== undefined ||
+        slice.provider.custom !== undefined
+    );
+}
+
 /**
- * The Inference category: every provider the daemon knows about, whether it is
- * usable, and which of its models the session pickers may offer. A provider that
- * is not signed in or switched off still lists its models — knowing what would be
- * available is the reason to go and connect it.
+ * Settings › Inference: selects one runtime at a time (Hermit above installed
+ * coding CLIs, matching Rules, Skills, and the session model picker). Within
+ * the chosen runtime, every connected/configured provider displays its models
+ * directly — never hiding Claude behind Codex or vice versa — while disabled or
+ * unauthenticated built-in providers collapse into quiet single-line rows.
  */
 export function HappyAgentProviderSettings(props: HappyAgentProviderSettingsProps) {
-    if (props.error)
+    const [selectedRuntimeId, setSelectedRuntimeId] = useState(props.initialRuntimeId ?? "happy");
+
+    if (props.error) {
         return (
             <Banner tone="danger" title="Inference unavailable">
                 {props.error}
             </Banner>
         );
+    }
     if (props.loading) return <HappyAgentSettingsPending label="Reading the model catalog…" />;
-    if (props.providers.length === 0)
+    if (props.providers.length === 0) {
         return (
             <EmptyState
                 description="This Hermit Agent daemon reports no model providers yet."
@@ -165,6 +297,33 @@ export function HappyAgentProviderSettings(props: HappyAgentProviderSettingsProp
                 title="No providers"
             />
         );
+    }
+
+    const runtimes = projectInferenceRuntimes(props.providers);
+    const activeRuntime =
+        runtimes.find((runtime) => runtime.id === selectedRuntimeId) ?? runtimes[0]!;
+    const directRuntimes = runtimes.filter((runtime) => runtime.id === "happy");
+    const cliRuntimes = runtimes.filter((runtime) => runtime.id !== "happy");
+
+    const canCreateCustom =
+        props.onCustomProviderCreate !== undefined &&
+        (runtimes.length === 1 || activeRuntime.id === "happy");
+
+    const expandedSlices =
+        activeRuntime.slices.length === 1
+            ? activeRuntime.slices
+            : activeRuntime.slices.filter(isExpandedProviderSlice);
+    const collapsedSlices =
+        activeRuntime.slices.length === 1
+            ? []
+            : activeRuntime.slices.filter((slice) => !isExpandedProviderSlice(slice));
+
+    const sharedSingleRuntime =
+        activeRuntime.slices.length === 1 && activeRuntime.slices[0]?.sharedAcrossRuntimes === true;
+    const sectionDescription = sharedSingleRuntime
+        ? `Account shared with Hermit. Turning off a model hides it only from ${activeRuntime.label} pickers.`
+        : "Turning off a provider stops agents using it. Turning off a model hides it from session pickers.";
+
     return (
         <>
             {props.unavailable ? (
@@ -177,92 +336,178 @@ export function HappyAgentProviderSettings(props: HappyAgentProviderSettingsProp
                     {props.saveError}
                 </Banner>
             ) : null}
+
+            {runtimes.length > 1 ? (
+                <HappyAgentSettingsSection
+                    description="Choose a runtime to manage its connected accounts and which models appear in session pickers."
+                    rows="cards"
+                    title="Runtimes"
+                >
+                    <Card data-happy-desktop-ui="happy-agent-inference-runtimes">
+                        <CardContent className="flex flex-col gap-3">
+                            <RuntimeScopeGroup
+                                activeId={activeRuntime.id}
+                                onSelect={setSelectedRuntimeId}
+                                runtimes={directRuntimes}
+                                title="Direct"
+                            />
+                            {directRuntimes.length > 0 && cliRuntimes.length > 0 ? (
+                                <Separator />
+                            ) : null}
+                            <RuntimeScopeGroup
+                                activeId={activeRuntime.id}
+                                onSelect={setSelectedRuntimeId}
+                                runtimes={cliRuntimes}
+                                title="CLIs"
+                            />
+                        </CardContent>
+                    </Card>
+                </HappyAgentSettingsSection>
+            ) : null}
+
             <HappyAgentSettingsSection
-                description="Off for a provider stops every agent here using it. Off for a model only hides it from this window’s pickers."
+                description={sectionDescription}
                 rows="cards"
-                title="Model providers"
+                title={runtimes.length > 1 ? activeRuntime.label : "Model providers"}
             >
-                <Card>
-                    <CardContent>
-                        <ItemGroup aria-label="Model providers">
-                            {props.providers.map((provider, index) => (
-                                <Fragment key={provider.id}>
-                                    {index > 0 ? <ItemSeparator /> : null}
-                                    <ProviderRow {...props} provider={provider} />
+                {expandedSlices.map((slice) => (
+                    <ProviderActiveCard
+                        key={`${activeRuntime.id}:${slice.provider.id}`}
+                        onCustomProviderEdit={props.onCustomProviderEdit}
+                        onKeyAdd={props.onKeyAdd}
+                        onKeyEnabledChange={props.onKeyEnabledChange}
+                        onKeyRemove={props.onKeyRemove}
+                        onModelEnabledChange={props.onModelEnabledChange}
+                        onProviderEnabledChange={props.onProviderEnabledChange}
+                        runtimeLabel={activeRuntime.label}
+                        slice={slice}
+                        unavailable={props.unavailable}
+                    />
+                ))}
+
+                {collapsedSlices.length > 0 ? (
+                    <Card>
+                        <CardContent className="flex flex-col gap-3">
+                            {expandedSlices.length > 0 ? (
+                                <span className="text-xs font-medium text-muted-foreground">
+                                    Inactive providers
+                                </span>
+                            ) : null}
+                            {collapsedSlices.map((slice, index) => (
+                                <Fragment key={`${activeRuntime.id}:${slice.provider.id}`}>
+                                    {index > 0 ? <Separator /> : null}
+                                    <ProviderHeaderRow
+                                        onCustomProviderEdit={props.onCustomProviderEdit}
+                                        onProviderEnabledChange={props.onProviderEnabledChange}
+                                        slice={slice}
+                                        unavailable={props.unavailable}
+                                    />
                                 </Fragment>
                             ))}
-                            {props.onCustomProviderCreate ? (
-                                <>
-                                    <ItemSeparator />
-                                    <Item role="listitem">
-                                        <ItemMedia variant="icon">
-                                            <PlusIcon />
-                                        </ItemMedia>
-                                        <ItemContent className="min-w-56">
-                                            <ItemTitle>Add a provider</ItemTitle>
-                                            <ItemDescription>
-                                                Any endpoint that speaks the OpenAI Responses API,
-                                                such as vLLM or a gateway.
-                                            </ItemDescription>
-                                        </ItemContent>
-                                        <ItemActions>
-                                            <Button
-                                                disabled={props.unavailable !== undefined}
-                                                icon="plus"
-                                                onClick={props.onCustomProviderCreate}
-                                                size="small"
-                                                variant="secondary"
-                                            >
-                                                Add a provider
-                                            </Button>
-                                        </ItemActions>
-                                    </Item>
-                                </>
-                            ) : null}
-                        </ItemGroup>
-                    </CardContent>
-                </Card>
+                        </CardContent>
+                    </Card>
+                ) : null}
+
+                {canCreateCustom ? (
+                    <Card>
+                        <CardContent className="flex items-center justify-between gap-3">
+                            <span className="text-sm text-muted-foreground">
+                                Connect an OpenAI-compatible endpoint such as vLLM or a gateway.
+                            </span>
+                            <Button
+                                disabled={props.unavailable !== undefined}
+                                icon="plus"
+                                onClick={props.onCustomProviderCreate}
+                                size="small"
+                                variant="secondary"
+                            >
+                                Add a provider
+                            </Button>
+                        </CardContent>
+                    </Card>
+                ) : null}
             </HappyAgentSettingsSection>
         </>
     );
 }
 
-/**
- * One provider: an Item with its name, what it offers and its state, its own
- * switch at the trailing edge, and under it its models (and team keys) as
- * stock horizontal Fields, each with its switch. A provider that cannot be
- * used yet still lists its models, muted, so they read as unavailable rather
- * than as switched off by the reader.
- */
-function ProviderRow(
-    props: HappyAgentProviderSettingsProps & { readonly provider: HappyAgentProviderRow },
-) {
-    const { provider } = props;
-    const idBase = useId();
-    const hint = providerHint(provider);
+function RuntimeScopeGroup(props: {
+    readonly title: string;
+    readonly runtimes: readonly InferenceRuntimeScope[];
+    readonly activeId: string;
+    readonly onSelect: (runtimeId: string) => void;
+}) {
+    if (props.runtimes.length === 0) return null;
     return (
-        <Item
+        <div className="flex flex-col gap-1">
+            <span className="px-2 text-xs font-medium text-muted-foreground">{props.title}</span>
+            <div aria-label={props.title} className="flex flex-col gap-0.5" role="listbox">
+                {props.runtimes.map((runtime) => {
+                    const active = runtime.id === props.activeId;
+                    return (
+                        <button
+                            aria-selected={active}
+                            className={cn(
+                                "flex min-h-9 w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
+                            )}
+                            data-active={active ? "" : undefined}
+                            data-happy-desktop-ui={`happy-agent-inference-runtime-${runtime.id}`}
+                            key={runtime.id}
+                            onClick={() => props.onSelect(runtime.id)}
+                            role="option"
+                            type="button"
+                        >
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                <RuntimeGlyph className="size-4" runtimeId={runtime.id} />
+                                <span className="truncate font-medium text-foreground">
+                                    {runtime.label}
+                                </span>
+                            </div>
+                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                                {summarizeRuntime(runtime)}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+function ProviderHeaderRow(props: {
+    readonly slice: RuntimeProviderSlice;
+    readonly unavailable: string | undefined;
+    readonly onProviderEnabledChange: (id: string, enabled: boolean) => void;
+    readonly onCustomProviderEdit?: (providerId: string) => void;
+}) {
+    const { provider } = props.slice;
+    const providerTitle = formatProviderTitle(provider);
+    const meta = summarizeSlice(props.slice);
+
+    return (
+        <div
+            className="flex items-center justify-between gap-3"
             data-happy-desktop-ui="happy-agent-provider"
             data-status={provider.status}
-            role="listitem"
         >
-            <ItemMedia variant="icon">
-                <GlobeIcon />
-            </ItemMedia>
-            <ItemContent className="min-w-56">
-                <ItemTitle data-happy-desktop-ui="happy-agent-provider-name">
-                    {provider.typeName ? `${provider.typeName} · ${provider.name}` : provider.name}
-                </ItemTitle>
-                <ItemDescription data-happy-desktop-ui="happy-agent-provider-meta">
-                    {providerMeta(provider)}
-                </ItemDescription>
-                {hint ? (
-                    <ItemDescription data-happy-desktop-ui="happy-agent-provider-hint">
-                        {hint}
-                    </ItemDescription>
+            <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+                <span
+                    className="shrink-0 text-sm font-medium text-foreground"
+                    data-happy-desktop-ui="happy-agent-provider-name"
+                >
+                    {providerTitle}
+                </span>
+                {meta ? (
+                    <span
+                        className="min-w-0 truncate text-xs text-muted-foreground"
+                        data-happy-desktop-ui="happy-agent-provider-meta"
+                    >
+                        {meta}
+                    </span>
                 ) : null}
-            </ItemContent>
-            <ItemActions>
+            </div>
+            <div className="flex shrink-0 items-center gap-2.5">
                 <HappyAgentSettingsStatus
                     label={STATUS_LABELS[provider.status]}
                     variant={STATUS_VARIANTS[provider.status]}
@@ -280,76 +525,139 @@ function ProviderRow(
                     />
                 ) : null}
                 <Switch
-                    aria-label={`${provider.typeName ? `${provider.typeName} · ` : ""}${provider.name} enabled`}
+                    aria-label={`${providerTitle} enabled`}
                     checked={provider.enabled}
                     disabled={props.unavailable !== undefined || provider.saving}
                     onCheckedChange={(enabled) =>
                         props.onProviderEnabledChange(provider.id, enabled)
                     }
+                    size="sm"
                 />
-            </ItemActions>
-            <ItemFooter>
-                <FieldGroup>
-                    {provider.models.map((model, index) => {
-                        const id = `${idBase}-model-${String(index)}`;
-                        return (
-                            <Field
-                                data-disabled={provider.status === "ready" ? undefined : "true"}
-                                data-happy-desktop-ui="happy-agent-provider-model"
-                                key={model.id}
-                                orientation="horizontal"
-                            >
-                                <FieldContent className="min-w-0">
-                                    <FieldLabel
-                                        data-happy-desktop-ui="happy-agent-provider-model-name"
-                                        htmlFor={id}
+            </div>
+        </div>
+    );
+}
+
+function ProviderActiveCard(props: {
+    readonly runtimeLabel: string;
+    readonly slice: RuntimeProviderSlice;
+    readonly unavailable: string | undefined;
+    readonly onProviderEnabledChange: (id: string, enabled: boolean) => void;
+    readonly onModelEnabledChange: (id: string, enabled: boolean) => void;
+    readonly onCustomProviderEdit?: (providerId: string) => void;
+    readonly onKeyAdd?: (providerId: string, input: HappyAgentProviderKeyInput) => Promise<void>;
+    readonly onKeyEnabledChange?: (providerId: string, keyId: string, enabled: boolean) => void;
+    readonly onKeyRemove?: (providerId: string, keyId: string) => void;
+}) {
+    const idBase = useId();
+    const { provider, models } = props.slice;
+    const hint = providerHint(provider);
+
+    return (
+        <Card>
+            <CardContent className="flex flex-col gap-3">
+                <ProviderHeaderRow
+                    onCustomProviderEdit={props.onCustomProviderEdit}
+                    onProviderEnabledChange={props.onProviderEnabledChange}
+                    slice={props.slice}
+                    unavailable={props.unavailable}
+                />
+
+                {provider.keys ? (
+                    <>
+                        <Separator />
+                        <FieldGroup>
+                            <HappyAgentProviderKeyList
+                                keys={provider.keys}
+                                providerId={provider.id}
+                                providerName={provider.name}
+                                unavailable={props.unavailable !== undefined}
+                                {...(props.onKeyAdd ? { onKeyAdd: props.onKeyAdd } : {})}
+                                {...(props.onKeyEnabledChange
+                                    ? { onKeyEnabledChange: props.onKeyEnabledChange }
+                                    : {})}
+                                {...(props.onKeyRemove ? { onKeyRemove: props.onKeyRemove } : {})}
+                            />
+                        </FieldGroup>
+                    </>
+                ) : null}
+
+                <Separator />
+
+                {models.length === 0 ? (
+                    <span
+                        className="text-sm text-muted-foreground"
+                        data-happy-desktop-ui="happy-agent-provider-models-empty"
+                    >
+                        {hint ?? "This provider offers no models right now."}
+                    </span>
+                ) : (
+                    <div
+                        className="flex flex-col gap-3"
+                        data-happy-desktop-ui="happy-agent-provider-models"
+                    >
+                        {models.map((model, index) => {
+                            const id = `${idBase}-model-${String(index)}`;
+                            const slug = model.rawSlug ?? fallbackModelSlug(model.modelId);
+                            const showSlug = slug.toLowerCase() !== model.name.toLowerCase();
+                            const disabled =
+                                props.unavailable !== undefined ||
+                                model.isDefault ||
+                                provider.status !== "ready";
+
+                            return (
+                                <Fragment key={model.id}>
+                                    {index > 0 ? <Separator /> : null}
+                                    <div
+                                        className={cn(
+                                            "flex items-center justify-between gap-3",
+                                            provider.status !== "ready" ? "opacity-60" : undefined,
+                                        )}
+                                        data-disabled={
+                                            provider.status === "ready" ? undefined : "true"
+                                        }
+                                        data-happy-desktop-ui="happy-agent-provider-model"
                                     >
-                                        {model.name}
-                                        {model.isDefault ? (
-                                            <Badge variant="secondary">Default</Badge>
-                                        ) : null}
-                                    </FieldLabel>
-                                    <FieldDescription data-happy-desktop-ui="happy-agent-provider-model-meta">
-                                        <span className="font-mono">{modelMeta(model)}</span>
-                                    </FieldDescription>
-                                </FieldContent>
-                                <Switch
-                                    aria-label={`${model.name} enabled`}
-                                    checked={model.enabled}
-                                    disabled={
-                                        props.unavailable !== undefined ||
-                                        model.isDefault ||
-                                        provider.status !== "ready"
-                                    }
-                                    id={id}
-                                    onCheckedChange={(enabled) =>
-                                        props.onModelEnabledChange(model.id, enabled)
-                                    }
-                                />
-                            </Field>
-                        );
-                    })}
-                    {provider.models.length === 0 ? (
-                        <FieldDescription data-happy-desktop-ui="happy-agent-provider-models-empty">
-                            This provider offers no models right now.
-                        </FieldDescription>
-                    ) : null}
-                    {provider.keys ? (
-                        <HappyAgentProviderKeyList
-                            keys={provider.keys}
-                            providerId={provider.id}
-                            providerName={provider.name}
-                            unavailable={props.unavailable !== undefined}
-                            {...(props.onKeyAdd ? { onKeyAdd: props.onKeyAdd } : {})}
-                            {...(props.onKeyEnabledChange
-                                ? { onKeyEnabledChange: props.onKeyEnabledChange }
-                                : {})}
-                            {...(props.onKeyRemove ? { onKeyRemove: props.onKeyRemove } : {})}
-                        />
-                    ) : null}
-                </FieldGroup>
-            </ItemFooter>
-        </Item>
+                                        <label
+                                            className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2"
+                                            data-happy-desktop-ui="happy-agent-provider-model-name"
+                                            htmlFor={id}
+                                        >
+                                            <span className="truncate text-sm font-medium text-foreground">
+                                                {model.name}
+                                            </span>
+                                            {showSlug ? (
+                                                <span
+                                                    className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+                                                    data-happy-desktop-ui="happy-agent-provider-model-meta"
+                                                >
+                                                    {slug}
+                                                </span>
+                                            ) : null}
+                                            {model.isDefault ? (
+                                                <Badge className="shrink-0" variant="secondary">
+                                                    Default
+                                                </Badge>
+                                            ) : null}
+                                        </label>
+                                        <Switch
+                                            aria-label={`${props.runtimeLabel} ${model.name} enabled`}
+                                            checked={model.enabled}
+                                            disabled={disabled}
+                                            id={id}
+                                            onCheckedChange={(enabled) =>
+                                                props.onModelEnabledChange(model.id, enabled)
+                                            }
+                                            size="sm"
+                                        />
+                                    </div>
+                                </Fragment>
+                            );
+                        })}
+                    </div>
+                )}
+            </CardContent>
+        </Card>
     );
 }
 
@@ -461,6 +769,7 @@ function HappyAgentProviderKeyList(props: {
                         onCheckedChange={(enabled) =>
                             props.onKeyEnabledChange?.(props.providerId, key.id, enabled)
                         }
+                        size="sm"
                     />
                     <Button
                         aria-label={`Remove ${key.label}`}
@@ -554,17 +863,4 @@ function keyInput(draft: KeyDraft): HappyAgentProviderKeyInput | string {
     const apiKey = draft.apiKey.trim();
     if (!apiKey) return "Paste the API key.";
     return { label: draft.label.trim() || "Team key", apiKey };
-}
-
-function providerMeta(provider: HappyAgentProviderRow): string {
-    const models = `${provider.models.length} ${provider.models.length === 1 ? "model" : "models"}`;
-    return [models, provider.serviceTiers.join(", ")].filter(Boolean).join(" · ");
-}
-
-function modelMeta(model: HappyAgentProviderModelRow): string {
-    const parts = [model.modelId];
-    if (model.contextWindow !== undefined)
-        parts.push(`${Math.round(model.contextWindow / 1000)}K context`);
-    if (model.efforts.length > 0) parts.push(model.efforts.join(" · "));
-    return parts.join("  —  ");
 }

@@ -314,8 +314,8 @@ importers:
         specifier: ^0.34.49
         version: 0.34.52
       '@slopus/happy-agent-client':
-        specifier: file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7.tgz
-        version: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7.tgz
+        specifier: file:../../vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7-dirty.tgz
+        version: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7-dirty.tgz
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1(patch_hash=dad7ef3811d9695542897805549d74c7e31a4042cb0ee6f913d221781a6ff0c4)
@@ -2553,8 +2553,8 @@ packages:
     resolution: {integrity: sha512-xNjm8bZwWyWJ46Z7azXyNIz2UWHNEXRIH2hI4SndhLpozESgUbhNJIFidNjqs+N6suxuUeCg+0aU/y/kmFejqw==}
     engines: {node: '>=20'}
 
-  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7.tgz':
-    resolution: {integrity: sha512-89XgzoHw+lE9Ogad43ojTyuH1Okn8YAQtVySThBPHzO6/8m1vm3mFaw4kr63Ss05s9S/CBzUou9E84GnSW0K/w==, tarball: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7.tgz}
+  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7-dirty.tgz':
+    resolution: {integrity: sha512-mvXTj+oRaNJhOt5vyU/evXPG2Jnhuj0ZjjoKHc7s5FfJdugp1QDXW8LJea8iW4QhEban92m9noJAvZQxnW3HvQ==, tarball: file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7-dirty.tgz}
     version: 0.0.186
     engines: {node: '>=20'}
 
@@ -8912,7 +8912,7 @@ snapshots:
       '@sinclair/typebox': 0.34.52
       parse5: 8.0.1
 
-  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7.tgz':
+  '@slopus/happy-agent-client@file:vendor/happy-agent-client/slopus-happy-agent-client-0.0.186-hermit-7bd5565b7-dirty.tgz':
     dependencies:
       '@noble/hashes': 1.8.0
       '@sinclair/typebox': 0.34.52

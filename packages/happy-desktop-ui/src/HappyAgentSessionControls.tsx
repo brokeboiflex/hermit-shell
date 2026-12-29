@@ -1,12 +1,11 @@
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import type {
     HappyAgentMenusSnapshot,
-    HappyAgentModelSelection,
     HappyAgentPermissionMode,
     HappyAgentServiceTier,
     HappyAgentThinkingLevel,
 } from "happy-desktop-state";
-import { ChevronDownIcon } from "lucide-react";
+import { BrainIcon, ChevronDownIcon, ShieldIcon, ZapIcon } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { ButtonGroup } from "./components/ui/button-group";
 import {
@@ -15,13 +14,6 @@ import {
     DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 import { MenuItems, type MenuItem } from "./Menu";
-
-/**
- * Separator between provider and model in a menu option id. A space is safe: it is
- * a valid DOM attribute/CSS-selector character (unlike U+0000, which browsers
- * mangle) and neither provider nor model identifiers contain spaces.
- */
-const MODEL_ID_SEP = " ";
 
 export type HappyAgentControlMenuProps = {
     /**
@@ -35,6 +27,8 @@ export type HappyAgentControlMenuProps = {
      * where the control stands for something that brings its own artwork.
      */
     leadingIconUrl?: string;
+    /** Lucide icon shown before the value in quiet composer-footer pills. */
+    leadingIcon?: ReactNode;
     /**
      * Current value shown on the trigger. A control with no value is an action
      * rather than a picker — its label alone names what the menu does — and the
@@ -97,6 +91,7 @@ export function HappyAgentControlMenu(props: HappyAgentControlMenuProps) {
     const size = ghost ? "xs" : "sm";
     const face = (
         <>
+            {props.leadingIcon ?? null}
             {props.leadingIconUrl === undefined ? null : (
                 <img
                     alt=""
@@ -205,14 +200,9 @@ export function HappyAgentControlMenu(props: HappyAgentControlMenuProps) {
 }
 
 /** One control in the session bar; `fields` selects which of them render. */
-export type HappyAgentSessionControlField = "model" | "effort" | "permission" | "tier";
+export type HappyAgentSessionControlField = "effort" | "permission" | "tier";
 
-const ALL_FIELDS: readonly HappyAgentSessionControlField[] = [
-    "model",
-    "effort",
-    "permission",
-    "tier",
-];
+const ALL_FIELDS: readonly HappyAgentSessionControlField[] = ["effort", "permission", "tier"];
 
 export type HappyAgentSessionControlsProps = {
     /** Absent while a session is loading; controls remain mounted but inert. */
@@ -220,10 +210,9 @@ export type HappyAgentSessionControlsProps = {
     /** Shows the current session configuration without allowing it to change. */
     disabled?: boolean;
     /**
-     * Which controls to render, in this order. Defaults to all four. A surface
-     * that has already placed the model picker elsewhere (the composer toolbar)
-     * asks for only the controls it still owns, instead of rendering a second
-     * copy of one it already shows.
+     * Which controls to render, in this order. Defaults to all three. A surface
+     * that needs only a subset (such as an effort or permission picker in
+     * settings or the composer footer) asks for only the controls it owns.
      */
     fields?: readonly HappyAgentSessionControlField[];
     /** Direction each selected control's menu opens. Defaults to below. */
@@ -234,10 +223,9 @@ export type HappyAgentSessionControlsProps = {
      * the message you are writing.
      */
     variant?: "outlined" | "ghost";
-    onModelChange: (selection: HappyAgentModelSelection) => void;
-    onEffortChange: (effort?: HappyAgentThinkingLevel) => void;
-    onPermissionModeChange: (mode: HappyAgentPermissionMode) => void;
-    onServiceTierChange: (tier?: HappyAgentServiceTier) => void;
+    onEffortChange?: (effort?: HappyAgentThinkingLevel) => void;
+    onPermissionModeChange?: (mode: HappyAgentPermissionMode) => void;
+    onServiceTierChange?: (tier?: HappyAgentServiceTier) => void;
     className?: string;
     "data-testid"?: string;
     style?: CSSProperties;
@@ -250,17 +238,13 @@ const PERMISSION_LABELS: Record<HappyAgentPermissionMode, string> = {
     full_access: "Full access",
 };
 
-function currentModelName(menus: HappyAgentMenusSnapshot): string {
-    return menus.currentOption?.name ?? menus.currentModelId;
-}
-
 function currentEffortLabel(menus: HappyAgentMenusSnapshot): string {
     const current = menus.effortOptions.find((option) => option.current);
     return current?.label ?? menus.currentEffort ?? "Default";
 }
 
 /**
- * HappyAgentSessionControls — the model / effort / permission / service-tier control bar
+ * HappyAgentSessionControls — the effort / permission / service-tier control bar
  * for a Happy Agent session, driven entirely by a `HappyAgentMenusSnapshot`. Each control is a
  * `HappyAgentControlMenu` whose current option carries a check mark; selecting an option
  * calls the matching handler. Pure props + handlers, so the app layer supplies one
@@ -268,14 +252,6 @@ function currentEffortLabel(menus: HappyAgentMenusSnapshot): string {
  */
 export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps) {
     const { menus } = props;
-
-    const modelItems: MenuItem[] = (menus?.modelOptions ?? []).map((option) => ({
-        kind: "item",
-        id: `${option.providerId}${MODEL_ID_SEP}${option.modelId}`,
-        label: option.name,
-        disabled: option.disabled,
-        icon: option.current ? "check" : undefined,
-    }));
 
     const effortItems: MenuItem[] = (menus?.effortOptions ?? []).map((option) => ({
         kind: "item",
@@ -303,24 +279,6 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
         (menus ? "Unavailable" : "…");
 
     const control = (field: HappyAgentSessionControlField) => {
-        if (field === "model")
-            return (
-                <HappyAgentControlMenu
-                    data-testid="happy-agent-control-model"
-                    disabled={props.disabled || !menus}
-                    items={modelItems}
-                    key={field}
-                    label="Model"
-                    menuPlacement={props.menuPlacement}
-                    variant={props.variant}
-                    menuWidth={240}
-                    onSelect={(id) => {
-                        const [providerId, modelId] = id.split(MODEL_ID_SEP);
-                        if (modelId) props.onModelChange({ providerId, modelId });
-                    }}
-                    value={menus ? currentModelName(menus) : "…"}
-                />
-            );
         if (field === "effort") {
             if (menus !== undefined && effortItems.length === 0) return null;
             return (
@@ -329,10 +287,15 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
                     disabled={props.disabled || !menus}
                     items={effortItems}
                     key={field}
-                    label="Effort"
+                    label={props.variant === "ghost" ? undefined : "Effort"}
+                    leadingIcon={
+                        props.variant === "ghost" ? (
+                            <BrainIcon className="text-muted-foreground" data-icon="inline-start" />
+                        ) : undefined
+                    }
                     menuPlacement={props.menuPlacement}
                     variant={props.variant}
-                    onSelect={(id) => props.onEffortChange(id as HappyAgentThinkingLevel)}
+                    onSelect={(id) => props.onEffortChange?.(id as HappyAgentThinkingLevel)}
                     value={menus ? currentEffortLabel(menus) : "…"}
                 />
             );
@@ -344,10 +307,20 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
                     disabled={props.disabled || !menus}
                     items={permissionItems}
                     key={field}
+                    leadingIcon={
+                        props.variant === "ghost" ? (
+                            <ShieldIcon
+                                className="text-muted-foreground"
+                                data-icon="inline-start"
+                            />
+                        ) : undefined
+                    }
                     menuPlacement={props.menuPlacement}
                     variant={props.variant}
                     menuWidth={200}
-                    onSelect={(id) => props.onPermissionModeChange(id as HappyAgentPermissionMode)}
+                    onSelect={(id) =>
+                        props.onPermissionModeChange?.(id as HappyAgentPermissionMode)
+                    }
                     value={menus ? PERMISSION_LABELS[menus.currentPermissionMode] : "…"}
                 />
             );
@@ -360,13 +333,18 @@ export function HappyAgentSessionControls(props: HappyAgentSessionControlsProps)
                 items={serviceTierItems}
                 key={field}
                 label={props.variant === "ghost" ? undefined : "Speed"}
+                leadingIcon={
+                    props.variant === "ghost" ? (
+                        <ZapIcon className="text-muted-foreground" data-icon="inline-start" />
+                    ) : undefined
+                }
                 menuPlacement={props.menuPlacement}
                 variant={props.variant}
                 onSelect={(id) => {
                     const option = menus?.serviceTierOptions.find(
                         (candidate) => JSON.stringify(candidate.tier) === id,
                     );
-                    if (option) props.onServiceTierChange(option.tier ?? undefined);
+                    if (option) props.onServiceTierChange?.(option.tier ?? undefined);
                 }}
                 value={currentTierLabel}
             />

@@ -2,6 +2,7 @@ import type { MutationRejectedDelta, HappyAgentConnection } from "../happyAgentC
 import type { HappyAgentClient } from "@slopus/happy-agent-client";
 import { createStore } from "zustand/vanilla";
 import { happyAgentBotSubtasks, type HappyAgentSubtaskRoot } from "./happyAgentBotSubtasks.js";
+import { happyAgentConversationSummaryProject } from "./happyAgentConversationAuthors.js";
 import type { ConversationSummary } from "../conversation/conversationSummary.js";
 import type { Loadable } from "../conversation/loadable.js";
 import { UserError } from "../types.js";
@@ -85,6 +86,12 @@ export interface HappyAgentSessionListSnapshot {
     /** Last failed create/fork/reset, surfaced without rejecting the action. */
     readonly mutationError?: UserError;
     /**
+     * Why the last session started, archived or restored outside any project
+     * was refused. Such a session may have no row to say it on, so it stands
+     * by itself until the reader does any of those again.
+     */
+    readonly homeSessionFailure?: HappyAgentHomeSessionFailure;
+    /**
      * How many times the host's own answer has actually changed what this list
      * describes, counting from zero. It is what tells an optimistic publication
      * apart from the host's own answer: a surface that must not act on a row this
@@ -133,6 +140,14 @@ export interface HappyAgentSessionListSnapshot {
 /** A refused act on one bot subtask, and the host's reason. */
 export interface HappyAgentSubtaskFailure {
     readonly action: "archive" | "reorder";
+    readonly error: UserError;
+}
+
+/** A session outside any project that the host would not start, archive or restore. */
+export interface HappyAgentHomeSessionFailure {
+    readonly action: "start" | "archive" | "restore";
+    /** The session's title; absent for one that never started. */
+    readonly title?: string;
     readonly error: UserError;
 }
 
@@ -267,6 +282,13 @@ export interface HappyAgentSessionListStore {
      */
     sessionCreate(
         input: HappyAgentSessionCreateInput,
+    ): Promise<HappyAgentSessionLocation | undefined>;
+    /**
+     * Starts a session in Home, outside any project. A host that has no Home
+     * yet makes it first. A failure is recorded in `mutationError`.
+     */
+    homeSessionCreate(
+        input: Omit<HappyAgentSessionCreateInput, "cwd" | "worktreeId">,
     ): Promise<HappyAgentSessionLocation | undefined>;
     /**
      * Closes a session: it leaves this list immediately and stays out of it
@@ -536,7 +558,10 @@ export interface HappyAgentSessionListDeps {
         | "switchModel"
         | "sessionModeSaveWait"
     > & {
-        readonly projects: Pick<HappyAgentConnection["projects"], "archive" | "clone">;
+        readonly projects: Pick<
+            HappyAgentConnection["projects"],
+            "archive" | "clone" | "homeEnsure"
+        >;
     };
     /**
      * Terminal failures for mutations issued through `connectActions`. They
@@ -1827,6 +1852,25 @@ export function happyAgentSessionListStoreCreate(
         }
     };
 
+    const sessionInHome = (
+        session: HappyAgentSessionSummary | undefined,
+    ): session is HappyAgentSessionSummary =>
+        session !== undefined &&
+        internal
+            .getState()
+            .catalog.projects.some(
+                (project) => project.id === session.projectId && project.kind === "home",
+            );
+
+    const homeSessionFailureSet = (failure: HappyAgentHomeSessionFailure | undefined): void => {
+        const { homeSessionFailure, ...rest } = store.getState();
+        if (disposed || homeSessionFailure === failure) return;
+        store.setState(
+            failure === undefined ? rest : { ...rest, homeSessionFailure: failure },
+            true,
+        );
+    };
+
     const mutationRejected = (rejection: MutationRejectedDelta): void => {
         // Another surface's refusal is not this list's to report, and the
         // withdrawal of an optimistic created row is the connection's own
@@ -1836,11 +1880,19 @@ export function happyAgentSessionListStoreCreate(
         const error = happyAgentUserError(new Error(rejection.message));
         const archivedSessionId = sessionArchiveMutationIds.get(rejection.mutationId);
         sessionArchiveMutationIds.delete(rejection.mutationId);
-        if (
-            archivedSessionId !== undefined &&
-            sessionArchiveIntents.get(archivedSessionId)?.mutationId === rejection.mutationId
-        )
+        const archiveIntent =
+            archivedSessionId === undefined
+                ? undefined
+                : sessionArchiveIntents.get(archivedSessionId);
+        if (archivedSessionId !== undefined && archiveIntent?.mutationId === rejection.mutationId) {
             sessionArchiveIntents.delete(archivedSessionId);
+            if (sessionInHome(archiveIntent.summary))
+                homeSessionFailureSet({
+                    action: archiveIntent.archived ? "archive" : "restore",
+                    title: happyAgentConversationSummaryProject(archiveIntent.summary).title,
+                    error,
+                });
+        }
         // A picture the host refused must come off the row now rather than at
         // the next incidental read: what the row shows is the host's face or
         // none, never one the host does not have.
@@ -2370,6 +2422,24 @@ export function happyAgentSessionListStoreCreate(
         workspaceCreationWait: (workspaceId) =>
             deps.connectActions.workspaceCreationWait(workspaceId),
         sessionCreate: (input) => mutate(async () => sessionCreateRun(input)),
+        homeSessionCreate: (input) =>
+            mutate(async () => {
+                homeSessionFailureSet(undefined);
+                try {
+                    const { id } = await deps.connectActions.projects.homeEnsure();
+                    const home = internal
+                        .getState()
+                        .catalog.projects.find((project) => project.id === id);
+                    if (home === undefined)
+                        throw new UserError("Sessions are still loading. Try again in a moment.");
+                    const refusal = happyAgentProjectWriteRefusal(home);
+                    if (refusal) throw new UserError(refusal);
+                    return sessionCreateRun({ ...input, cwd: home.path });
+                } catch (error) {
+                    homeSessionFailureSet({ action: "start", error: happyAgentUserError(error) });
+                    throw error;
+                }
+            }),
         projectCloneGithub(repository, name) {
             return connectMutationTrack(
                 deps.connectActions.projects.clone({
@@ -2385,6 +2455,7 @@ export function happyAgentSessionListStoreCreate(
                 // recorded in `mutationError`; its rejection then reconciles
                 // the authoritative catalog and puts the row back.
                 const closing = sessionFind(sessionId);
+                if (sessionInHome(closing)) homeSessionFailureSet(undefined);
                 internal.setState((state) => {
                     return {
                         archivedSessions: closing
@@ -2416,6 +2487,7 @@ export function happyAgentSessionListStoreCreate(
             if (sessionFind(sessionId) !== undefined) return { type: "restored" };
             const restoring = state.archivedSessions.find((existing) => existing.id === sessionId);
             store.setState({ ...store.getState(), mutationError: undefined });
+            if (sessionInHome(restoring)) homeSessionFailureSet(undefined);
             internal.setState((current) => ({
                 archivedSessions: current.archivedSessions.filter(
                     (existing) => existing.id !== sessionId,
