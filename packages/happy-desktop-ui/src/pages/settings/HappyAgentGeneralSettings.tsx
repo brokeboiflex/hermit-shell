@@ -1,5 +1,5 @@
 import { CircleAlertIcon, WifiOffIcon } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { use, useId, useSyncExternalStore, type ReactNode } from "react";
 import type {
     ChatWallpaper,
     HappyAgentCompletionSound,
@@ -26,6 +26,12 @@ import { SegmentedControl } from "../../SegmentedControl";
 import { Select, type SelectOption } from "../../Select";
 import { SIDEBAR_KEEP_AWAKE_OPTIONS, type SidebarKeepAwakeMode } from "../../SidebarKeepAwakeMenu";
 import type { ThemeMode, ThemePalette } from "../../themes";
+import { CustomThemeContext } from "../../WallpaperArt";
+import {
+    wallpaperShaderBlocked,
+    wallpaperShaderBlockedSubscribe,
+    wallpaperShaderUnblock,
+} from "../../wallpaperShader";
 import { HappyAgentProductAnalyticsSettings } from "./HappyAgentProductAnalyticsSettings";
 import { HappyAgentSettingsPendingInline } from "./HappyAgentSettingsPending";
 import { HappyAgentSettingsSection } from "./HappyAgentSettingsShell";
@@ -261,6 +267,15 @@ const linkOpenSegments = [
  * already decide which models exist.
  */
 export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps) {
+    const custom = use(CustomThemeContext);
+    const shaderBlocked = useSyncExternalStore(
+        wallpaperShaderBlockedSubscribe,
+        () =>
+            custom.theme?.wallpaper.style === "shader" &&
+            wallpaperShaderBlocked(custom.theme.wallpaper.source),
+        () => false,
+    );
+    const customWallpaperActive = custom.theme !== null && custom.theme.wallpaper.style !== "none";
     const idPrefix = useId();
     const wallpaperSyncId = `${idPrefix}-chat-wallpaper-sync`;
     const shimmerId = `${idPrefix}-title-shimmer`;
@@ -286,11 +301,52 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
             ) : null}
             <HappyAgentSettingsSection title="Appearance">
                 <HappyAgentThemeSettings
+                    customThemeName={custom.theme?.name}
                     mode={props.appearance}
                     onModeChange={props.onAppearanceChange}
-                    onPaletteChange={props.onPaletteChange}
+                    onPaletteChange={(next) => {
+                        if (custom.theme) custom.remove?.();
+                        props.onPaletteChange(next);
+                    }}
                     palette={props.palette}
                 />
+                {custom.theme && custom.remove ? (
+                    <SettingsField
+                        control={
+                            <div className="flex items-center gap-2">
+                                {shaderBlocked && custom.theme.wallpaper.style === "shader" ? (
+                                    <Button
+                                        onClick={() => {
+                                            if (custom.theme?.wallpaper.style === "shader")
+                                                wallpaperShaderUnblock(
+                                                    custom.theme.wallpaper.source,
+                                                );
+                                        }}
+                                        size="sm"
+                                        type="button"
+                                        variant="outline"
+                                    >
+                                        Run shader
+                                    </Button>
+                                ) : null}
+                                <Button
+                                    onClick={custom.remove}
+                                    size="sm"
+                                    type="button"
+                                    variant="outline"
+                                >
+                                    Remove
+                                </Button>
+                            </div>
+                        }
+                        description={
+                            shaderBlocked
+                                ? `Active custom theme: ${custom.theme.name} (shader paused after graphics error)`
+                                : `Active custom theme: ${custom.theme.name}`
+                        }
+                        label="Custom theme"
+                    />
+                ) : null}
                 {props.statusBar ? (
                     <StatusBarField
                         idPrefix={idPrefix}
@@ -300,7 +356,7 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                         shown={props.statusBar.themeShown}
                     />
                 ) : null}
-                {props.chatWallpaper && props.onChatWallpaperChange ? (
+                {props.chatWallpaper && props.onChatWallpaperChange && !customWallpaperActive ? (
                     <SettingsField
                         control={
                             <ChatWallpaperPicker
@@ -320,7 +376,9 @@ export function HappyAgentGeneralSettings(props: HappyAgentGeneralSettingsProps)
                         orientation="vertical"
                     />
                 ) : null}
-                {props.chatWallpaper && props.onChatWallpaperSyncChange ? (
+                {props.chatWallpaper &&
+                props.onChatWallpaperSyncChange &&
+                !customWallpaperActive ? (
                     <SettingsField
                         control={
                             <Switch

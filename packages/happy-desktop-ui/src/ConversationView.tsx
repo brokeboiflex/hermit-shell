@@ -2,6 +2,7 @@ import {
     type CSSProperties,
     memo,
     type ReactNode,
+    use,
     useRef,
     useState,
     useSyncExternalStore,
@@ -88,6 +89,7 @@ import {
     type ConversationInlinePages,
 } from "./conversationInlinePages";
 import { ConversationEmptyGreeting } from "./ConversationEmptyGreeting";
+import { CustomThemeContext, CustomThemeWallpaper } from "./WallpaperArt";
 import {
     Message,
     MessageList,
@@ -669,6 +671,8 @@ function failureRowContext(failure: ConversationEntryFailureProps): Conversation
 }
 
 export function ConversationView(props: ConversationViewProps) {
+    const custom = use(CustomThemeContext);
+    const customWallpaper = custom.theme !== null && custom.theme.wallpaper.style !== "none";
     /* The switch target picked on each failure card. Picking only changes the
        target; it is this view's own UI state, keyed like row expansion so it
        never leaks into another conversation. */
@@ -1110,6 +1114,7 @@ export function ConversationView(props: ConversationViewProps) {
         <section
             className={[
                 "happy-conversation flex size-full min-h-0 flex-col bg-background @container-size",
+                customWallpaper && "relative isolate",
                 props.className,
             ]
                 .filter(Boolean)
@@ -1118,6 +1123,7 @@ export function ConversationView(props: ConversationViewProps) {
             data-testid={props["data-testid"]}
             style={props.style}
         >
+            <CustomThemeWallpaper />
             {props.title === undefined ? null : (
                 <ChannelHeader
                     actions={

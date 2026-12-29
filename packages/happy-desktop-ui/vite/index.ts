@@ -7,9 +7,16 @@ import {
     THEME_PALETTE_IDS,
     themeOptions,
 } from "happy-desktop-ui/themes/options";
+import {
+    HERMIT_PALETTE_STYLE_ID,
+    HERMIT_THEME_CSS_KEY,
+} from "happy-desktop-ui/themes/hermit-palette";
 
 const themesSourceDir = resolve(import.meta.dirname, "../src/themes");
 const themeInitScriptFile = "theme-init.js";
+
+/** Tiny blocking prepaint snippet: injects the cached custom palette CSS before first paint. */
+const hermitPrepaintScript = `(()=>{try{var css=localStorage.getItem(${JSON.stringify(HERMIT_THEME_CSS_KEY)});if(!css)return;var s=document.createElement("style");s.id=${JSON.stringify(HERMIT_PALETTE_STYLE_ID)};s.textContent=css;document.head.appendChild(s);document.documentElement.dataset.hermitTheme=""}catch{}})();`;
 
 /**
  * Keeps the public Vite integration boundary stable for consumers that compile
@@ -31,8 +38,10 @@ export function lottieLocalWasmPlugin(): Plugin {
  * matches the already-injected `<link data-shadcn-palette>` without flashing
  * or re-injecting.
  */
-export function happyThemePlugin(): Plugin {
-    const initScript = getThemeScript(themeOptions);
+export function happyThemePlugin(options?: { customThemePrepaint?: boolean }): Plugin {
+    const initScript = options?.customThemePrepaint
+        ? `${getThemeScript(themeOptions)};\n${hermitPrepaintScript}`
+        : getThemeScript(themeOptions);
     let isLibraryBuild = false;
 
     return {

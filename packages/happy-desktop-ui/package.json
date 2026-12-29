@@ -10,6 +10,7 @@
         "./testing": "./src/testing/index.ts",
         "./artifact-code": "./src/artifactCodeRenderer.ts",
         "./themes/options": "./src/themes/options.ts",
+        "./themes/hermit-palette": "./src/themes/hermitPalette.ts",
         "./vite": "./vite/index.ts"
     },
     "scripts": {

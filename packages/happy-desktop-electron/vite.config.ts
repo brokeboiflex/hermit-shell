@@ -119,7 +119,7 @@ export default defineConfig({
         tailwindcss(),
         react(),
         babel({ presets: [reactCompilerPreset()] }),
-        happyThemePlugin(),
+        happyThemePlugin({ customThemePrepaint: true }),
         profilerEntryPlugin(profileBuild),
         sourceAgentPlugin(),
         // Happy-ui's empty-state marks are drawn by a WASM Lottie renderer that

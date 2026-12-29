@@ -16,6 +16,8 @@ export type HappyAgentThemeSettingsProps = {
     mode: ThemeMode;
     /** The window's colour palette, as the ThemeProvider has it. */
     palette: ThemePalette;
+    /** Active custom theme name, when one overrides the stock palette. */
+    customThemeName?: string;
     onModeChange: (mode: ThemeMode) => void;
     onPaletteChange: (palette: ThemePalette) => void;
 };
@@ -39,6 +41,11 @@ const MODES: readonly {
  * `useTheme()` holds; the app passes them in.
  */
 export function HappyAgentThemeSettings(props: HappyAgentThemeSettingsProps) {
+    const customValue = "__custom__";
+    const items = props.customThemeName
+        ? [...THEME_PALETTE_OPTIONS, { value: customValue, label: props.customThemeName }]
+        : THEME_PALETTE_OPTIONS;
+    const selected = props.customThemeName ? customValue : props.palette;
     return (
         <>
             <FormRow
@@ -67,12 +74,12 @@ export function HappyAgentThemeSettings(props: HappyAgentThemeSettingsProps) {
             <FormRow
                 control={
                     <Select
-                        items={THEME_PALETTE_OPTIONS}
+                        items={items}
                         onValueChange={(next) => {
-                            if (next !== null && next !== props.palette)
-                                props.onPaletteChange(next);
+                            if (next !== null && next !== selected && next !== customValue)
+                                props.onPaletteChange(next as ThemePalette);
                         }}
-                        value={props.palette}
+                        value={selected}
                     >
                         <SelectTrigger id="happy-agent-settings-theme">
                             <SelectValue />

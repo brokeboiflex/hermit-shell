@@ -1301,3 +1301,6 @@ export {
     type HarnessExternalSessionItem,
     type HarnessExternalSessionsDialogProps,
 } from "./HarnessExternalSessionsDialog";
+export { CustomThemeContext, type CustomThemeScopeValue } from "./WallpaperArt";
+export { ThemePreviewAction, type ThemePreviewActionProps } from "./ThemePreviewDialog";
+export { hermitPaletteApply } from "./themes/hermitPalette";

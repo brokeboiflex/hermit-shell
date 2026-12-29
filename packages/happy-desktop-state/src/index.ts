@@ -19,6 +19,8 @@ export * from "./conversation/loadable.js";
 export * from "./appearance/appearanceStore.js";
 export * from "./appearance/chatWallpaper.js";
 export * from "./appearance/chatWallpaperSync.js";
+export * from "./appearance/hermitThemeDocument.js";
+export * from "./appearance/hermitThemeStore.js";
 export * from "./keepAwake/keepAwakeStore.js";
 export * from "./commandPalette/commandPaletteStore.js";
 export * from "./commandPalette/searchFuse.js";

@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from "react";
 import type { ConversationMediaItem, HappyAgentToolMediaDocumentStore } from "happy-desktop-state";
-import { FilePreview, filePreviewKind, type FilePreviewContent } from "happy-desktop-ui";
+import {
+    FilePreview,
+    ThemePreviewAction,
+    filePreviewKind,
+    type FilePreviewContent,
+} from "happy-desktop-ui";
 import { fileDownload } from "../fileDownload";
 import { useDisposableLease } from "../useDisposableLease";
 
@@ -87,6 +92,9 @@ export function HappyAgentToolMediaPreview(props: {
     return (
         <FilePreview
             key={item.url}
+            {...(/\.hermit-theme\.json$/iu.test(item.name)
+                ? { actions: <ThemePreviewAction size={item.size} url={item.url} /> }
+                : {})}
             closeLabel="Close preview"
             content={content}
             {...(item.width !== undefined && item.height !== undefined

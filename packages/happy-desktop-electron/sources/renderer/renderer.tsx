@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { desktopThemeStorage } from "./desktopThemeStorage";
 import { ThemeProvider, useTheme, type ThemeMode } from "shadcn-theme-provider";
 import { RouterProvider } from "@tanstack/react-router";
 import {
@@ -34,6 +35,7 @@ import {
     appearanceStoreOwnedCreate,
     chatWallpaperSyncCreate,
     CHAT_WALLPAPER_SYNCED_IMAGE_MAX_LENGTH,
+    hermitThemeStoreCreate,
     type ChatWallpaperSync,
     keepAwakeStoreOwnedCreate,
     type KeepAwakeStore,
@@ -89,6 +91,8 @@ import {
     SetupHandoff,
     SetupPage,
     ThemeScope,
+    CustomThemeContext,
+    hermitPaletteApply,
     themeOptions,
     Toasts,
     toastDismiss,
@@ -401,23 +405,34 @@ function DesktopAppearanceScope(props: {
         props.appearance.get,
         props.appearance.get,
     );
+    const custom = useSyncExternalStore(customThemes.subscribe, customThemes.get);
     const powerSaving = useSyncExternalStore(
         props.powerSaving?.subscribe ?? powerSavingNever.subscribe,
         props.powerSaving?.get ?? powerSavingNever.get,
         props.powerSaving?.get ?? powerSavingNever.get,
     );
     const theme = useTheme();
+    const customWallpaperActive = custom.theme !== null && custom.theme.wallpaper.style !== "none";
+    const customContext = {
+        theme: custom.theme,
+        mediaUrl: custom.mediaUrl,
+        paused: powerSaving,
+        apply: themeActions.apply,
+        remove: themeActions.remove,
+    };
     return (
-        <ThemeScope
-            avatarsAnimated={appearance.avatarsAnimated && !powerSaving}
-            chatWallpaper={appearance.chatWallpaper}
-            chatWallpaperImage={appearance.chatWallpaperImage}
-            ref={props.bridge ? nativeAppearancePublish(props.bridge, theme.mode) : undefined}
-            scheme={theme.resolvedMode}
-            scrollbarVisibility={appearance.scrollbarVisibility}
-        >
-            {props.children}
-        </ThemeScope>
+        <CustomThemeContext value={customContext}>
+            <ThemeScope
+                avatarsAnimated={appearance.avatarsAnimated && !powerSaving}
+                chatWallpaper={customWallpaperActive ? "none" : appearance.chatWallpaper}
+                chatWallpaperImage={appearance.chatWallpaperImage}
+                ref={props.bridge ? nativeAppearancePublish(props.bridge, theme.mode) : undefined}
+                scheme={theme.resolvedMode}
+                scrollbarVisibility={appearance.scrollbarVisibility}
+            >
+                {props.children}
+            </ThemeScope>
+        </CustomThemeContext>
     );
 }
 
@@ -1214,6 +1229,31 @@ function DesktopRuntimeContent(
 const browserLocal =
     document.querySelector('meta[name="happy-browser-local"]')?.getAttribute("content") === "1";
 const bridge = window.happyDesktop ?? (browserLocal ? browserDevBridgeCreate() : undefined);
+const HERMIT_THEME_SYNC_KEY = "happy-desktop.appearance.hermitTheme.sync";
+const themeSyncNotify = () => {
+    try {
+        window.localStorage.setItem(HERMIT_THEME_SYNC_KEY, String(Date.now()));
+    } catch {
+        // Storage may be unavailable.
+    }
+};
+const customThemes = hermitThemeStoreCreate(desktopThemeStorage, hermitPaletteApply);
+customThemes.hydrate();
+window.addEventListener("storage", (event) => {
+    if (event.storageArea !== null && event.storageArea !== window.localStorage) return;
+    if (event.key === null || event.key === HERMIT_THEME_SYNC_KEY) customThemes.hydrate();
+});
+const themeActions = {
+    apply: async (doc: Parameters<typeof customThemes.themeApply>[0]) => {
+        await customThemes.themeApply(doc);
+        themeSyncNotify();
+    },
+    remove: () =>
+        void customThemes
+            .themeReset()
+            .then(themeSyncNotify)
+            .catch(() => customThemes.hydrate()),
+};
 desktopRowHeightCheckInstall();
 const root = createRoot(document.getElementById("root")!);
 // A todo list is laid over a picture; fetching and decoding both of them now
